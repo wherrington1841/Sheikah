@@ -188,7 +188,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                       categoryName="Preview" 
                       color={formData.color} 
                       iconId={index}
-                      size="w-6 h-6"
+                      size="w-7 h-7"
                     />
                   </button>
                 ))}
@@ -240,7 +240,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                       categoryName={category.name} 
                       color={category.color} 
                       iconId={category.iconId}
-                      size="w-6 h-6"
+                      size="w-9 h-9"
                     />
                   </div>
                   <div>
@@ -282,8 +282,14 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
           onClick={handleCancel}
         >
           <div 
-            className="bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-accent/50 p-6 w-full max-w-md animate-energy-flow relative"
+            className="bg-sheikah-card/95 backdrop-blur-md rounded-lg border border-sheikah-accent/50 p-6 w-full max-w-md relative animate-in slide-in-from-bottom-4 zoom-in-95 duration-300"
             onClick={(e) => e.stopPropagation()}
+            style={{
+              transform: 'translateZ(0)',
+              willChange: 'box-shadow',
+              animation: 'modalGlow 3s ease-in-out infinite',
+              boxShadow: '0 0 20px rgba(6, 182, 212, 0.4)'
+            }}
           >
             {/* Delete Button - Top Right Corner */}
             <button
@@ -376,7 +382,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                         categoryName="Preview" 
                         color={formData.color} 
                         iconId={index}
-                        size="w-6 h-6"
+                        size="w-7 h-7"
                       />
                     </button>
                   ))}

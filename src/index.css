@@ -68,3 +68,13 @@
 .text-glow {
   text-shadow: 0 0 10px rgba(6, 182, 212, 0.7);
 }
+
+/* Modal glow animation - mobile optimized */
+@keyframes modalGlow {
+  0%, 100% { 
+    box-shadow: 0 0 20px rgba(6, 182, 212, 0.4);
+  }
+  50% { 
+    box-shadow: 0 0 30px rgba(34, 211, 238, 0.7);
+  }
+}

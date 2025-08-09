@@ -523,7 +523,15 @@ function TransactionModal({
   if (isModalMode) {
     return (
       <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-        <div className="bg-sheikah-card/95 backdrop-blur-sm border border-sheikah-border/50 rounded-lg shadow-sheikah-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto scrollbar-hide">
+        <div 
+          className="bg-sheikah-card/95 backdrop-blur-sm border border-sheikah-border/50 rounded-lg shadow-sheikah-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto scrollbar-hide"
+          style={{
+            transform: 'translateZ(0)',
+            willChange: 'box-shadow',
+            animation: 'modalGlow 3s ease-in-out infinite',
+            boxShadow: '0 0 20px rgba(6, 182, 212, 0.4)'
+          }}
+        >
           {content}
         </div>
       </div>

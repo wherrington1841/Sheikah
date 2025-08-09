@@ -54,22 +54,41 @@ const CategoryIcon = ({ categoryName, color, iconId, size = 'w-8 h-8' }) => {
   return (
     <div className={`${size} flex items-center justify-center`}>
       <svg 
-        viewBox="0 0 52 50" 
+        viewBox="-10 -10 72 70" 
         className="w-full h-full transition-all duration-300"
+        style={{ 
+          transform: 'translateZ(0)',
+          willChange: 'transform'
+        }}
       >
+        <defs>
+          {/* Mobile-optimized SVG filter for smooth animations */}
+          <filter id={`glow-${categoryName.replace(/\s+/g, '-')}`} x="-150%" y="-150%" width="400%" height="400%" filterUnits="userSpaceOnUse">
+            <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+            <feGaussianBlur stdDeviation="6" result="coloredBlur2"/>
+            <feGaussianBlur stdDeviation="1.5" result="coloredBlur3"/>
+            <feColorMatrix in="coloredBlur2" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.7 0" result="softenedBlur2"/>
+            <feColorMatrix in="coloredBlur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.8 0" result="softenedBlur"/>
+            <feMerge> 
+              <feMergeNode in="softenedBlur2"/>
+              <feMergeNode in="softenedBlur"/>
+              <feMergeNode in="coloredBlur3"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+        </defs>
+        
         {/* Background shadow layer - colored */}
         <path
           d={selectedIcon.path}
           fill="none"
           stroke={color}
-          strokeWidth="8"
-          opacity="0.8"
+          strokeWidth="9"
+          opacity="0.9"
           strokeLinecap="round"
           strokeLinejoin="round"
           transform={selectedIcon.transform}
-          style={{
-            filter: `drop-shadow(0 0 4px ${color}) drop-shadow(0 0 6px ${color}90)`,
-          }}
+          filter={`url(#glow-${categoryName.replace(/\s+/g, '-')})`}
         />
         
         {/* Foreground bright layer - almost white */}
@@ -82,9 +101,6 @@ const CategoryIcon = ({ categoryName, color, iconId, size = 'w-8 h-8' }) => {
           strokeLinecap="round"
           strokeLinejoin="round"
           transform={selectedIcon.transform}
-          style={{
-            filter: `drop-shadow(0 0 2px ${color}FF)`,
-          }}
         />
       </svg>
     </div>

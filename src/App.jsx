@@ -254,7 +254,7 @@ function App() {
   ]
 
   return (
-    <div className="min-h-screen bg-sheikah-bg sheikah-pattern">
+    <div className="bg-sheikah-bg sheikah-pattern">
       {/* Navigation */}
       <nav className="bg-sheikah-card/95 backdrop-blur-sm border-b border-sheikah-border shadow-sheikah">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

@@ -304,7 +304,7 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
                             categoryName={transaction.category || 'Other'}
                             color={categoryColor}
                             iconId={category?.iconId}
-                            size="w-6 h-6"
+                            size="w-9 h-9"
                           />
                         </div>
                         
