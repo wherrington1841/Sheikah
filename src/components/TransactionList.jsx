@@ -1,8 +1,10 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { format, isToday, isYesterday, parseISO } from 'date-fns'
-import { Search, Filter, ArrowUpDown, CreditCard, Banknote, Building2, Loader2 } from 'lucide-react'
+import { Search, Filter, ArrowUpDown, Loader2, Plus } from 'lucide-react'
+import TransactionModal from './TransactionModal'
+import { CategoryIcon } from '../utils/categoryIcons'
 
-function TransactionList({ transactions, categories, onEditTransaction, loading }) {
+function TransactionList({ transactions, categories, onEditTransaction, onAddTransaction, loading }) {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('')
   const [selectedType, setSelectedType] = useState('')
@@ -10,6 +12,7 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
   const [sortOrder, setSortOrder] = useState('desc')
   const [loadedDays, setLoadedDays] = useState(7) // Start with 7 days loaded
   const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [showAddModal, setShowAddModal] = useState(false)
   const observerRef = useRef()
   const lastDateElementRef = useRef()
 
@@ -173,15 +176,7 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
     return '#6b7280'
   }
 
-  const getAccountIcon = (accountName) => {
-    if (accountName?.includes('Credit') || accountName?.includes('Card')) {
-      return CreditCard
-    }
-    if (accountName?.includes('Checking') || accountName?.includes('Savings')) {
-      return Banknote
-    }
-    return Building2
-  }
+
 
   const handleSort = (field) => {
     if (sortBy === field) {
@@ -204,7 +199,7 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
       {/* Search Bar */}
       <div className="relative">
         <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-          <Search className="h-5 w-5 text-gray-400" />
+          <Search className="h-5 w-5 text-sheikah-accent" />
         </div>
         <input
           type="text"
@@ -214,39 +209,50 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
             setSearchTerm(e.target.value)
             resetLoadedDays()
           }}
-          className="w-full pl-12 pr-12 py-3 bg-gray-100 border border-transparent rounded-lg focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
+          className="w-full pl-12 pr-12 py-3 bg-sheikah-card/50 border border-sheikah-border rounded-lg focus:bg-sheikah-card focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
         />
         <div className="absolute inset-y-0 right-0 pr-4 flex items-center">
-          <Filter className="h-5 w-5 text-gray-400" />
+          <Filter className="h-5 w-5 text-sheikah-accent" />
         </div>
+      </div>
+
+      {/* Add Transaction Button */}
+      <div className="flex justify-center">
+        <button
+          onClick={() => setShowAddModal(true)}
+          disabled={loading}
+          className="w-full max-w-md px-6 py-4 bg-sheikah-card/50 border-2 border-dashed border-sheikah-accent/50 hover:border-sheikah-accent hover:bg-sheikah-card/70 text-sheikah-accent rounded-lg transition-all duration-300 disabled:opacity-50 glow-input font-medium uppercase tracking-wide text-xs"
+        >
+          Add a New Transaction
+        </button>
       </div>
 
       {/* Quick Filters */}
       {(selectedCategory || selectedType) && (
         <div className="flex items-center space-x-2">
           {selectedCategory && (
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-blue-100 text-blue-800">
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
               {selectedCategory}
               <button
                 onClick={() => {
                   setSelectedCategory('')
                   resetLoadedDays()
                 }}
-                className="ml-2 text-blue-600 hover:text-blue-800"
+                className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
               >
                 ×
               </button>
             </span>
           )}
           {selectedType && (
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-blue-100 text-blue-800">
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
               {selectedType}
               <button
                 onClick={() => {
                   setSelectedType('')
                   resetLoadedDays()
                 }}
-                className="ml-2 text-blue-600 hover:text-blue-800"
+                className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
               >
                 ×
               </button>
@@ -258,8 +264,8 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
       {/* Transactions List */}
       <div className="space-y-4">
         {visibleDates.length === 0 ? (
-          <div className="bg-white rounded-lg shadow p-12 text-center">
-            <p className="text-gray-500">
+          <div className="bg-sheikah-card/50 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-12 text-center">
+            <p className="text-sheikah-text/70">
               {transactions.length === 0 ? 'No transactions recorded yet' : 'No transactions match your filters'}
             </p>
           </div>
@@ -271,49 +277,51 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
               ref={dateIndex === visibleDates.length - 1 ? lastDateElementCallback : null}
             >
               {/* Date Header */}
-              <h3 className="text-sm font-medium text-gray-500 uppercase tracking-wide px-4">
+              <h3 className="text-sm font-medium text-sheikah-accent uppercase tracking-wide px-4 text-glow">
                 {formatDateHeader(date)}
               </h3>
               
               {/* Transactions for this date */}
-              <div className="bg-white rounded-lg shadow overflow-hidden">
+              <div className="bg-sheikah-card/70 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border overflow-hidden">
                 {groupedTransactions[date].map((transaction, index) => {
-                  const AccountIcon = getAccountIcon(transaction.account)
                   const isGreyedOut = transaction.excluded
+                  const categoryColor = getCategoryColor(transaction.category, transaction.categoryId)
+                  const category = categories.find(c => 
+                    c.id === transaction.categoryId || c.name === transaction.category
+                  )
                   return (
                     <div
                       key={`${transaction.id}-${date}-${index}`}
                       onClick={() => onEditTransaction(transaction)}
-                      className={`flex items-center justify-between p-4 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 transition-colors ${
+                      className={`flex items-center justify-between p-4 hover:bg-sheikah-accent/10 cursor-pointer border-b border-sheikah-border/50 last:border-b-0 transition-all duration-300 ${
                         isGreyedOut ? 'opacity-50' : ''
                       }`}
                     >
                       <div className="flex items-center space-x-3 flex-1 min-w-0">
-                        {/* Account Icon */}
+                        {/* Category Icon */}
                         <div className="flex-shrink-0">
-                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                            isGreyedOut ? 'bg-gray-50' : 'bg-gray-100'
-                          }`}>
-                            <AccountIcon className={`w-5 h-5 ${
-                              isGreyedOut ? 'text-gray-400' : 'text-gray-600'
-                            }`} />
-                          </div>
+                          <CategoryIcon 
+                            categoryName={transaction.category || 'Other'}
+                            color={categoryColor}
+                            iconId={category?.iconId}
+                            size="w-6 h-6"
+                          />
                         </div>
                         
                         {/* Transaction Details */}
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-gray-900 truncate">
+                          <p className="text-sm font-medium text-sheikah-text truncate">
                             {transaction.description}
                           </p>
                           
                           <div className="flex items-center space-x-2 mt-1">
                             {transaction.type === 'internal transfer' && (
-                              <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-gray-200 text-gray-600 flex-shrink-0">
+                              <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-sheikah-border/50 text-sheikah-text/70 flex-shrink-0">
                                 T
                               </span>
                             )}
                             {transaction.type === 'income' && (
-                              <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-green-100 text-green-700 flex-shrink-0">
+                              <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-green-500/20 text-green-400 flex-shrink-0 border border-green-500/30">
                                 I
                               </span>
                             )}
@@ -326,12 +334,12 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
                               </span>
                             )}
                             {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
-                              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-700 text-gray-200 flex-shrink-0">
+                              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-orange-500/20 text-orange-400 flex-shrink-0 border border-orange-500/30">
                                 Excluded
                               </span>
                             )}
                             {transaction.tags && (
-                              <span className="text-xs text-gray-500 truncate">
+                              <span className="text-xs text-sheikah-text/60 truncate">
                                 {transaction.tags.split(',').map(tag => `#${tag.trim()}`).join(' ')}
                               </span>
                             )}
@@ -343,10 +351,10 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
                       <div className="flex-shrink-0 text-right ml-4">
                         <p className={`text-sm font-semibold ${
                           isGreyedOut 
-                            ? 'text-gray-400' 
+                            ? 'text-sheikah-text/40' 
                             : transaction.type === 'income' 
-                              ? 'text-green-600' 
-                              : 'text-gray-900'
+                              ? 'text-green-400' 
+                              : 'text-sheikah-text'
                         }`}>
                           {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount || 0)}
                         </p>
@@ -363,18 +371,31 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
       {/* Loading Indicator */}
       {isLoadingMore && (
         <div className="flex items-center justify-center py-8">
-          <Loader2 className="w-6 h-6 animate-spin text-gray-400 mr-3" />
-          <span className="text-gray-500">Loading more transactions...</span>
+          <Loader2 className="w-6 h-6 animate-spin text-sheikah-accent mr-3 shadow-glow" />
+          <span className="text-sheikah-text/70">Loading more transactions...</span>
         </div>
       )}
 
       {/* End of Results */}
       {!hasMoreDates && visibleDates.length > 0 && (
         <div className="text-center py-8">
-          <p className="text-gray-500 text-sm">
+          <p className="text-sheikah-text/60 text-sm">
             You've reached the end! All {filteredAndSortedTransactions.length} transactions are now loaded.
           </p>
         </div>
+      )}
+
+      {/* Add Transaction Modal */}
+      {showAddModal && (
+        <TransactionModal
+          categories={categories}
+          onAddTransaction={async (transaction) => {
+            await onAddTransaction(transaction)
+            setShowAddModal(false)
+          }}
+          onClose={() => setShowAddModal(false)}
+          loading={loading}
+        />
       )}
     </div>
   )

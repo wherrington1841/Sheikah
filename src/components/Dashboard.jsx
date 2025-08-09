@@ -99,8 +99,8 @@ function Dashboard({ transactions, categories }) {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-3xl font-bold text-gray-900">Dashboard</h2>
-        <p className="text-gray-600 mt-1">
+        <h2 className="text-3xl font-bold text-sheikah-text text-glow">Dashboard</h2>
+        <p className="text-sheikah-text/70 mt-1">
           Overview for {format(currentMonth, 'MMMM yyyy')}
         </p>
       </div>
@@ -108,81 +108,81 @@ function Dashboard({ transactions, categories }) {
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Income Card */}
-        <div className="bg-white rounded-lg shadow p-6">
+        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg border border-sheikah-border/50 p-6 shadow-sheikah hover:shadow-sheikah-lg transition-all duration-300">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-gray-600">Total Income</p>
-              <p className="text-3xl font-bold text-green-600">
+              <p className="text-sm font-medium text-sheikah-text/70">Total Income</p>
+              <p className="text-3xl font-bold text-green-400">
                 {formatCurrency(stats.currentIncome)}
               </p>
             </div>
-            <div className="p-3 bg-green-100 rounded-full">
-              <TrendingUp className="w-6 h-6 text-green-600" />
+            <div className="p-3 bg-green-500/20 rounded-full border border-green-400/30">
+              <TrendingUp className="w-6 h-6 text-green-400" />
             </div>
           </div>
           <div className="mt-4 flex items-center">
-            <span className={`text-sm font-medium ${stats.incomeChange >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+            <span className={`text-sm font-medium ${stats.incomeChange >= 0 ? 'text-green-400' : 'text-red-400'}`}>
               {formatChange(stats.incomeChange)}
             </span>
-            <span className="text-sm text-gray-500 ml-2">from last month</span>
+            <span className="text-sm text-sheikah-text/50 ml-2">from last month</span>
           </div>
         </div>
 
         {/* Expenses Card */}
-        <div className="bg-white rounded-lg shadow p-6">
+        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg border border-sheikah-border/50 p-6 shadow-sheikah hover:shadow-sheikah-lg transition-all duration-300">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-gray-600">Total Expenses</p>
-              <p className="text-3xl font-bold text-red-600">
+              <p className="text-sm font-medium text-sheikah-text/70">Total Expenses</p>
+              <p className="text-3xl font-bold text-red-400">
                 {formatCurrency(stats.currentExpenses)}
               </p>
             </div>
-            <div className="p-3 bg-red-100 rounded-full">
-              <TrendingDown className="w-6 h-6 text-red-600" />
+            <div className="p-3 bg-red-500/20 rounded-full border border-red-400/30">
+              <TrendingDown className="w-6 h-6 text-red-400" />
             </div>
           </div>
           <div className="mt-4 flex items-center">
-            <span className={`text-sm font-medium ${stats.expenseChange <= 0 ? 'text-green-600' : 'text-red-600'}`}>
+            <span className={`text-sm font-medium ${stats.expenseChange <= 0 ? 'text-green-400' : 'text-red-400'}`}>
               {formatChange(stats.expenseChange)}
             </span>
-            <span className="text-sm text-gray-500 ml-2">from last month</span>
+            <span className="text-sm text-sheikah-text/50 ml-2">from last month</span>
           </div>
         </div>
 
         {/* Net Income Card */}
-        <div className="bg-white rounded-lg shadow p-6">
+        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg border border-sheikah-border/50 p-6 shadow-sheikah hover:shadow-sheikah-lg transition-all duration-300">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-gray-600">Net Income</p>
-              <p className={`text-3xl font-bold ${stats.currentNet >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+              <p className="text-sm font-medium text-sheikah-text/70">Net Income</p>
+              <p className={`text-3xl font-bold ${stats.currentNet >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                 {formatCurrency(stats.currentNet)}
               </p>
             </div>
-            <div className={`p-3 rounded-full ${stats.currentNet >= 0 ? 'bg-green-100' : 'bg-red-100'}`}>
-              <DollarSign className={`w-6 h-6 ${stats.currentNet >= 0 ? 'text-green-600' : 'text-red-600'}`} />
+            <div className={`p-3 rounded-full border ${stats.currentNet >= 0 ? 'bg-green-500/20 border-green-400/30' : 'bg-red-500/20 border-red-400/30'}`}>
+              <DollarSign className={`w-6 h-6 ${stats.currentNet >= 0 ? 'text-green-400' : 'text-red-400'}`} />
             </div>
           </div>
           <div className="mt-4 flex items-center">
-            <span className={`text-sm font-medium ${stats.netChange >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+            <span className={`text-sm font-medium ${stats.netChange >= 0 ? 'text-green-400' : 'text-red-400'}`}>
               {formatChange(stats.netChange)}
             </span>
-            <span className="text-sm text-gray-500 ml-2">from last month</span>
+            <span className="text-sm text-sheikah-text/50 ml-2">from last month</span>
           </div>
         </div>
       </div>
 
       {/* Category Breakdown */}
-      <div className="bg-white rounded-lg shadow">
-        <div className="p-6 border-b border-gray-200">
+      <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg border border-sheikah-border/50 shadow-sheikah">
+        <div className="p-6 border-b border-sheikah-border/30">
           <div className="flex items-center">
-            <PieChart className="w-5 h-5 text-gray-600 mr-2" />
-            <h3 className="text-lg font-semibold text-gray-900">Expense Breakdown</h3>
+            <PieChart className="w-5 h-5 text-sheikah-accent mr-2" />
+            <h3 className="text-lg font-semibold text-sheikah-text">Expense Breakdown</h3>
           </div>
         </div>
         <div className="p-6">
           {categoryBreakdown.length === 0 ? (
             <div className="text-center py-8">
-              <p className="text-gray-500">No expenses recorded this month</p>
+              <p className="text-sheikah-text/50">No expenses recorded this month</p>
             </div>
           ) : (
             <div className="space-y-4">
@@ -190,17 +190,17 @@ function Dashboard({ transactions, categories }) {
                 <div key={`category-${category.id || category.name}-${index}`} className="flex items-center justify-between">
                   <div className="flex items-center">
                     <div
-                      className="w-4 h-4 rounded-full mr-3"
+                      className="w-4 h-4 rounded-full mr-3 shadow-sm"
                       style={{ backgroundColor: category.color }}
                     ></div>
                     <div>
-                      <p className="font-medium text-gray-900">{category.name}</p>
-                      <p className="text-sm text-gray-500">{category.transactions} transactions</p>
+                      <p className="font-medium text-sheikah-text">{category.name}</p>
+                      <p className="text-sm text-sheikah-text/50">{category.transactions} transactions</p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="font-semibold text-gray-900">{formatCurrency(category.total)}</p>
-                    <p className="text-sm text-gray-500">{category.percentage.toFixed(1)}%</p>
+                    <p className="font-semibold text-sheikah-text">{formatCurrency(category.total)}</p>
+                    <p className="text-sm text-sheikah-text/50">{category.percentage.toFixed(1)}%</p>
                   </div>
                 </div>
               ))}
@@ -210,14 +210,14 @@ function Dashboard({ transactions, categories }) {
       </div>
 
       {/* Recent Transactions */}
-      <div className="bg-white rounded-lg shadow">
-        <div className="p-6 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-900">Recent Transactions</h3>
+      <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg border border-sheikah-border/50 shadow-sheikah">
+        <div className="p-6 border-b border-sheikah-border/30">
+          <h3 className="text-lg font-semibold text-sheikah-text">Recent Transactions</h3>
         </div>
         <div className="p-6">
           {transactions.length === 0 ? (
             <div className="text-center py-8">
-              <p className="text-gray-500">No transactions recorded yet</p>
+              <p className="text-sheikah-text/50">No transactions recorded yet</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -227,19 +227,19 @@ function Dashboard({ transactions, categories }) {
                 )
                 return (
                   <div key={`transaction-${transaction.id || transaction.description}-${index}`} className="flex items-center justify-between py-2">
-                    <div className="flex items-center">
+                    <div className="flex items-center min-w-0 flex-1 mr-4">
                       <div
-                        className="w-3 h-3 rounded-full mr-3"
-                        style={{ backgroundColor: category?.color || '#gray' }}
+                        className="w-3 h-3 rounded-full mr-3 shadow-sm flex-shrink-0"
+                        style={{ backgroundColor: category?.color || '#64748b' }}
                       ></div>
-                      <div>
-                        <p className="font-medium text-gray-900">{transaction.description}</p>
-                        <p className="text-sm text-gray-500">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-sheikah-text truncate">{transaction.description}</p>
+                        <p className="text-sm text-sheikah-text/50">
                           {category?.name} • {format(new Date(transaction.date), 'MMM d, yyyy')}
                         </p>
                       </div>
                     </div>
-                    <p className={`font-semibold ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
+                    <p className={`font-semibold flex-shrink-0 ${transaction.type === 'income' ? 'text-green-400' : 'text-red-400'}`}>
                       {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount || 0)}
                     </p>
                   </div>

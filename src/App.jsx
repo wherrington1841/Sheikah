@@ -248,16 +248,15 @@ function App() {
 
   const tabs = [
     { id: 'dashboard', name: 'Dashboard', icon: BarChart3 },
-    { id: 'add', name: 'Add Transaction', icon: PlusCircle },
     { id: 'transactions', name: 'Transactions', icon: List },
     { id: 'categories', name: 'Categories', icon: Settings },
     { id: 'import', name: 'Import CSV', icon: Upload },
   ]
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-sheikah-bg sheikah-pattern">
       {/* Navigation */}
-      <nav className="bg-white shadow-sm">
+      <nav className="bg-sheikah-card/95 backdrop-blur-sm border-b border-sheikah-border shadow-sheikah">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Desktop Navigation */}
           <div className="hidden sm:flex sm:justify-between sm:items-center">
@@ -271,13 +270,13 @@ function App() {
                     setActiveTab(tab.id)
                     setEditingTransaction(null) // Clear edit state when navigating
                   }}
-                  className={`flex items-center px-3 py-4 text-sm font-medium border-b-2 transition-colors ${
+                  className={`flex items-center px-3 py-4 text-sm font-medium border-b-2 transition-all duration-300 ${
                     activeTab === tab.id
-                      ? 'border-primary-500 text-primary-600'
-                      : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                      ? 'border-sheikah-accent text-sheikah-accent text-glow'
+                      : 'border-transparent text-sheikah-text/70 hover:text-sheikah-accent hover:border-sheikah-accent/50'
                   }`}
                 >
-                  <Icon className="w-4 h-4 mr-2" />
+                  <Icon className={`w-4 h-4 mr-2 ${activeTab === tab.id ? 'animate-pulse-cyan' : ''}`} />
                   {tab.name}
                 </button>
               )
@@ -286,8 +285,8 @@ function App() {
             
             {/* Syncing Indicator */}
             {loading && (
-              <div className="flex items-center text-sm text-gray-500 py-4">
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-500 mr-2"></div>
+              <div className="flex items-center text-sm text-sheikah-accent py-4 text-glow">
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-sheikah-accent mr-2 shadow-glow"></div>
                 Syncing...
               </div>
             )}
@@ -305,13 +304,13 @@ function App() {
                       setActiveTab(tab.id)
                       setEditingTransaction(null) // Clear edit state when navigating
                     }}
-                    className={`flex flex-col items-center px-3 py-3 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
+                    className={`flex flex-col items-center px-3 py-3 text-xs font-medium border-b-2 transition-all duration-300 whitespace-nowrap ${
                       activeTab === tab.id
-                        ? 'border-primary-500 text-primary-600'
-                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                        ? 'border-sheikah-accent text-sheikah-accent text-glow'
+                        : 'border-transparent text-sheikah-text/70 hover:text-sheikah-accent hover:border-sheikah-accent/50'
                     }`}
                   >
-                    <Icon className="w-5 h-5 mb-1" />
+                    <Icon className={`w-5 h-5 mb-1 ${activeTab === tab.id ? 'animate-pulse-cyan' : ''}`} />
                     <span className="text-xs leading-none">{tab.name}</span>
                   </button>
                 )
@@ -319,8 +318,8 @@ function App() {
               
               {/* Mobile Syncing Indicator */}
               {loading && (
-                <div className="flex items-center justify-center text-xs text-gray-500 px-3 py-2 min-w-max">
-                  <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-primary-500 mr-1"></div>
+                <div className="flex items-center justify-center text-xs text-sheikah-accent px-3 py-2 min-w-max text-glow">
+                  <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-sheikah-accent mr-1 shadow-glow"></div>
                   Sync
                 </div>
               )}
@@ -330,22 +329,17 @@ function App() {
       </nav>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 relative">
+
         {activeTab === 'dashboard' && (
           <Dashboard transactions={transactions} categories={categories} />
-        )}
-        {activeTab === 'add' && (
-          <TransactionModal
-            categories={categories}
-            onAddTransaction={addTransaction}
-            loading={loading}
-          />
         )}
         {activeTab === 'transactions' && (
           <TransactionList
             transactions={transactions}
             categories={categories}
             onEditTransaction={handleEditTransaction}
+            onAddTransaction={addTransaction}
             loading={loading}
           />
         )}

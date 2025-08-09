@@ -57,7 +57,7 @@ async function getCategories(sheets) {
   try {
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A2:D', // Updated range: ID, Name, Color, Parent Category
+      range: 'Categories!A2:E', // Updated range: ID, Name, Color, Parent Category, Icon ID
     });
 
     const rows = response.data.values || [];
@@ -67,6 +67,7 @@ async function getCategories(sheets) {
       name: row[1] || '',
       color: row[2] || '#3b82f6',
       parentCategory: row[3] || '',
+      iconId: parseInt(row[4]) || 0,
     }));
   } catch (error) {
     console.error('Error getting categories:', error);
@@ -265,11 +266,12 @@ async function addCategory(sheets, category) {
       category.name,
       category.color,
       category.parentCategory || '',
+      category.iconId || 0,
     ]];
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A:D',
+      range: 'Categories!A:E',
       valueInputOption: 'USER_ENTERED',
       insertDataOption: 'INSERT_ROWS',
       resource: { values },
@@ -288,7 +290,7 @@ async function updateCategory(sheets, category) {
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A:D',
+      range: 'Categories!A:E',
     });
 
     const rows = response.data.values || [];
@@ -299,13 +301,13 @@ async function updateCategory(sheets, category) {
     });
     
     if (rowIndex > 0) { // Don't update header row
-      const range = `Categories!A${rowIndex + 1}:D${rowIndex + 1}`;
+      const range = `Categories!A${rowIndex + 1}:E${rowIndex + 1}`;
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
         range: range,
         valueInputOption: 'USER_ENTERED',
         resource: {
-          values: [[category.id, category.name, category.color, category.parentCategory || '']],
+          values: [[category.id, category.name, category.color, category.parentCategory || '', category.iconId || 0]],
         },
       });
     } else {
@@ -340,7 +342,7 @@ async function deleteCategory(sheets, id) {
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A:D',
+      range: 'Categories!A:E',
     });
 
     const rows = response.data.values || [];

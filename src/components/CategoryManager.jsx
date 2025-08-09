@@ -1,19 +1,35 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Plus, Edit2, Trash2, Tag } from 'lucide-react'
+import { CategoryIcon, iconVariants } from '../utils/categoryIcons'
 
 function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDeleteCategory, loading }) {
   const [isAdding, setIsAdding] = useState(false)
   const [editingId, setEditingId] = useState(null)
+  const [editingIndex, setEditingIndex] = useState(null)
+  const [flashingId, setFlashingId] = useState(null)
   const [formData, setFormData] = useState({
     name: '',
     color: '#3b82f6',
-    parentCategory: ''
+    parentCategory: '',
+    iconId: 0
   })
 
   const predefinedColors = [
     '#ef4444', '#f97316', '#eab308', '#84cc16', '#10b981',
     '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e'
   ]
+
+  // ESC key support for modal
+  useEffect(() => {
+    const handleEscape = (e) => {
+      if (e.key === 'Escape' && editingId) {
+        handleCancel()
+      }
+    }
+
+    document.addEventListener('keydown', handleEscape)
+    return () => document.removeEventListener('keydown', handleEscape)
+  }, [editingId])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -26,6 +42,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
       // Update existing category
       await onUpdateCategory({ id: editingId, ...formData })
       setEditingId(null)
+      setEditingIndex(null)
     } else {
       // Add new category
       await onAddCategory(formData)
@@ -40,14 +57,20 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     })
   }
 
-  const handleEdit = (category) => {
+  const handleEdit = (category, index) => {
     setFormData({
       name: category.name,
       color: category.color,
-      parentCategory: category.parentCategory || ''
+      parentCategory: category.parentCategory || '',
+      iconId: category.iconId !== undefined ? category.iconId : 0
     })
     setEditingId(category.id)
+    setEditingIndex(index)
     setIsAdding(false)
+  }
+
+  const handleMouseDown = (category, index) => {
+    setFlashingId(category.id)
   }
 
   const handleDelete = async (id) => {
@@ -59,10 +82,13 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
   const handleCancel = () => {
     setIsAdding(false)
     setEditingId(null)
+    setEditingIndex(null)
+    setFlashingId(null)
     setFormData({
       name: '',
       color: '#3b82f6',
-      parentCategory: ''
+      parentCategory: '',
+      iconId: 0
     })
   }
 
@@ -72,35 +98,22 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold text-gray-900">Categories</h2>
-          <p className="text-gray-600 mt-1">
-            Manage your transaction categories
-          </p>
-        </div>
-        <button
-          onClick={() => setIsAdding(true)}
-          disabled={loading}
-          className="flex items-center px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          Add Category
-        </button>
+      <div>
+        <h2 className="text-3xl font-bold text-sheikah-text text-glow">Categories</h2>
       </div>
 
-      {/* Add/Edit Form */}
-      {(isAdding || editingId) && (
-        <div className="bg-white rounded-lg shadow p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            {editingId ? 'Edit Category' : 'Add New Category'}
+      {/* Add Form */}
+      {isAdding && (
+        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-6">
+          <h3 className="text-lg font-semibold text-sheikah-text text-glow mb-4">
+            Add New Category
           </h3>
           
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Name */}
               <div>
-                <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="name" className="block text-sm font-medium text-sheikah-text mb-2">
                   Category Name
                 </label>
                 <input
@@ -108,7 +121,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                   id="name"
                   value={formData.name}
                   onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
+                  className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
                   placeholder="Enter category name"
                   required
                 />
@@ -116,7 +129,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
 
               {/* Parent Category */}
               <div>
-                <label htmlFor="parentCategory" className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="parentCategory" className="block text-sm font-medium text-sheikah-text mb-2">
                   Parent Category
                 </label>
                 <input
@@ -124,7 +137,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                   id="parentCategory"
                   value={formData.parentCategory}
                   onChange={(e) => setFormData(prev => ({ ...prev, parentCategory: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
+                  className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
                   placeholder="Enter parent category (optional)"
                 />
               </div>
@@ -132,7 +145,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
 
             {/* Color */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-sheikah-text mb-2">
                 Color
               </label>
               <div className="flex items-center space-x-2">
@@ -141,8 +154,8 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                     key={color}
                     type="button"
                     onClick={() => setFormData(prev => ({ ...prev, color }))}
-                    className={`w-8 h-8 rounded-full border-2 transition-transform hover:scale-110 ${
-                      formData.color === color ? 'border-gray-800 ring-2 ring-gray-300' : 'border-gray-300'
+                    className={`w-8 h-8 rounded-full border-2 transition-all duration-300 hover:scale-110 ${
+                      formData.color === color ? 'border-sheikah-accent ring-2 ring-sheikah-accent/50 shadow-glow' : 'border-sheikah-border'
                     }`}
                     style={{ backgroundColor: color }}
                   />
@@ -151,8 +164,34 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                   type="color"
                   value={formData.color}
                   onChange={(e) => setFormData(prev => ({ ...prev, color: e.target.value }))}
-                  className="w-8 h-8 rounded border border-gray-300 cursor-pointer"
+                  className="w-8 h-8 rounded border border-sheikah-border cursor-pointer bg-sheikah-card/50"
                 />
+              </div>
+            </div>
+
+            {/* Icon */}
+            <div>
+              <label className="block text-sm font-medium text-sheikah-text mb-2">
+                Icon
+              </label>
+              <div className="grid grid-cols-6 gap-2">
+                {iconVariants.map((variant, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    onClick={() => setFormData(prev => ({ ...prev, iconId: index }))}
+                    className={`w-10 h-10 rounded-lg border-2 transition-all duration-300 hover:scale-110 flex items-center justify-center ${
+                      formData.iconId === index ? 'border-sheikah-accent ring-2 ring-sheikah-accent/50 shadow-glow bg-sheikah-accent/10' : 'border-sheikah-border bg-sheikah-card/30'
+                    }`}
+                  >
+                    <CategoryIcon 
+                      categoryName="Preview" 
+                      color={formData.color} 
+                      iconId={index}
+                      size="w-6 h-6"
+                    />
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -161,15 +200,15 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
               <button
                 type="submit"
                 disabled={loading}
-                className="px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-2 bg-sheikah-accent text-sheikah-bg rounded-md hover:bg-sheikah-glow transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed glow-button shadow-sheikah font-medium"
               >
-                {editingId ? 'Update' : 'Add'} Category
+                Add Category
               </button>
               <button
                 type="button"
                 onClick={handleCancel}
                 disabled={loading}
-                className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-2 bg-sheikah-card/50 border border-sheikah-border text-sheikah-text rounded-md hover:bg-sheikah-card hover:border-sheikah-accent/50 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
@@ -178,61 +217,194 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
         </div>
       )}
 
-      {/* All Categories */}
-      <div className="bg-white rounded-lg shadow">
-        <div className="p-6 border-b border-gray-200">
-          <div className="flex items-center">
-            <Tag className="w-5 h-5 text-blue-600 mr-2" />
-            <h3 className="text-lg font-semibold text-gray-900">All Categories</h3>
-            <span className="ml-2 text-sm text-gray-500">({allCategories.length})</span>
-          </div>
+      {/* Categories List */}
+      {allCategories.length === 0 ? (
+        <div className="text-center py-12">
+          <p className="text-sheikah-text/70 mb-4">No categories yet</p>
         </div>
-        <div className="p-6">
-          {allCategories.length === 0 ? (
-            <p className="text-gray-500 text-center py-4">No categories yet</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {allCategories.map((category) => (
-                <div
-                  key={category.id}
-                  className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:shadow-md transition-shadow"
-                >
-                  <div className="flex items-center">
-                    <div
-                      className="w-4 h-4 rounded-full mr-3"
-                      style={{ backgroundColor: category.color }}
-                    ></div>
-                    <div>
-                      <span className="font-medium text-gray-900">{category.name}</span>
-                      {category.parentCategory && (
-                        <div className="text-xs text-gray-500">
-                          Parent: {category.parentCategory}
-                        </div>
-                      )}
-                    </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {allCategories.map((category, index) => (
+            <div key={category.id} className="space-y-4">
+              {/* Category Card */}
+              <div
+                onMouseDown={() => handleMouseDown(category, index)}
+                onClick={() => handleEdit(category, index)}
+                className={`flex items-center justify-between p-4 bg-sheikah-card/60 backdrop-blur-sm border border-sheikah-border rounded-lg hover:bg-sheikah-card/80 hover:shadow-sheikah transition-all duration-300 cursor-pointer hover:border-sheikah-accent/50 ${
+                  flashingId === category.id || editingId === category.id ? 'animate-category-flash' : ''
+                }`}
+              >
+                <div className="flex items-center">
+                  <div className="mr-3">
+                    <CategoryIcon 
+                      categoryName={category.name} 
+                      color={category.color} 
+                      iconId={category.iconId}
+                      size="w-6 h-6"
+                    />
                   </div>
-                  <div className="flex items-center space-x-2">
-                    <button
-                      onClick={() => handleEdit(category)}
-                      disabled={loading}
-                      className="text-gray-400 hover:text-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(category.id)}
-                      disabled={loading}
-                      className="text-gray-400 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                  <div>
+                    <span className="font-medium text-sheikah-text">{category.name}</span>
+                    {category.parentCategory && (
+                      <div className="text-xs text-sheikah-text/60">
+                        Parent: {category.parentCategory}
+                      </div>
+                    )}
                   </div>
                 </div>
-              ))}
+                <div className="text-sheikah-accent/60">
+                  <Edit2 className="w-4 h-4" />
+                </div>
+              </div>
+
+
             </div>
-          )}
+          ))}
         </div>
+      )}
+
+      {/* Add Category Button at Bottom */}
+      <div className="flex justify-center pt-4">
+        <button
+          onClick={() => setIsAdding(true)}
+          disabled={loading}
+          className="flex items-center px-6 py-3 bg-sheikah-card/50 border border-sheikah-accent/50 text-sheikah-accent rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium shadow-glow"
+        >
+          <Plus className="w-4 h-4 mr-2" />
+          ADD A CATEGORY
+        </button>
       </div>
+
+      {/* Edit Category Modal */}
+      {editingId && (
+        <div 
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-300"
+          onClick={handleCancel}
+        >
+          <div 
+            className="bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-accent/50 p-6 w-full max-w-md animate-energy-flow relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Delete Button - Top Right Corner */}
+            <button
+              type="button"
+              onClick={() => handleDelete(editingId)}
+              disabled={loading}
+              className="absolute top-4 right-4 w-8 h-8 bg-red-500/20 border border-red-500/50 text-red-400 rounded hover:bg-red-500/30 hover:border-red-400 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+
+            <h3 className="text-lg font-semibold text-sheikah-text text-glow mb-4 pr-10">
+              Edit Category
+            </h3>
+            
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Name */}
+              <div>
+                <label htmlFor="edit-name" className="block text-sm font-medium text-sheikah-text mb-2">
+                  Category Name
+                </label>
+                <input
+                  type="text"
+                  id="edit-name"
+                  value={formData.name}
+                  onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                  className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
+                  placeholder="Enter category name"
+                  required
+                />
+              </div>
+
+              {/* Parent Category */}
+              <div>
+                <label htmlFor="edit-parent" className="block text-sm font-medium text-sheikah-text mb-2">
+                  Parent Category
+                </label>
+                <input
+                  type="text"
+                  id="edit-parent"
+                  value={formData.parentCategory}
+                  onChange={(e) => setFormData(prev => ({ ...prev, parentCategory: e.target.value }))}
+                  className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
+                  placeholder="Enter parent category (optional)"
+                />
+              </div>
+
+              {/* Color */}
+              <div>
+                <label className="block text-sm font-medium text-sheikah-text mb-2">
+                  Color
+                </label>
+                <div className="flex items-center space-x-2">
+                  {predefinedColors.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, color }))}
+                      className={`w-8 h-8 rounded-full border-2 transition-all duration-300 hover:scale-110 ${
+                        formData.color === color ? 'border-sheikah-accent ring-2 ring-sheikah-accent/50 shadow-glow' : 'border-sheikah-border'
+                      }`}
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    value={formData.color}
+                    onChange={(e) => setFormData(prev => ({ ...prev, color: e.target.value }))}
+                    className="w-8 h-8 rounded border border-sheikah-border cursor-pointer bg-sheikah-card/50"
+                  />
+                </div>
+              </div>
+
+              {/* Icon */}
+              <div>
+                <label className="block text-sm font-medium text-sheikah-text mb-2">
+                  Icon
+                </label>
+                <div className="grid grid-cols-6 gap-2">
+                  {iconVariants.map((variant, index) => (
+                    <button
+                      key={index}
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, iconId: index }))}
+                      className={`w-10 h-10 rounded-lg border-2 transition-all duration-300 hover:scale-110 flex items-center justify-center ${
+                        formData.iconId === index ? 'border-sheikah-accent ring-2 ring-sheikah-accent/50 shadow-glow bg-sheikah-accent/10' : 'border-sheikah-border bg-sheikah-card/30'
+                      }`}
+                    >
+                      <CategoryIcon 
+                        categoryName="Preview" 
+                        color={formData.color} 
+                        iconId={index}
+                        size="w-6 h-6"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-6 py-3 bg-sheikah-accent text-white rounded-md hover:bg-sheikah-glow transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed font-medium border border-sheikah-accent shadow-glow"
+                >
+                  Update Category
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  disabled={loading}
+                  className="px-6 py-3 bg-sheikah-card/50 border border-sheikah-border text-sheikah-text rounded-md hover:bg-sheikah-card hover:border-sheikah-accent/50 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
