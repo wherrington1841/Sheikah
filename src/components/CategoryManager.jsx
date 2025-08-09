@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus, Edit2, Trash2, Tag } from 'lucide-react'
 
-function CategoryManager({ categories, setCategories }) {
+function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDeleteCategory, loading }) {
   const [isAdding, setIsAdding] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [formData, setFormData] = useState({
@@ -15,7 +15,7 @@ function CategoryManager({ categories, setCategories }) {
     '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e'
   ]
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     
     if (!formData.name.trim()) {
@@ -24,19 +24,11 @@ function CategoryManager({ categories, setCategories }) {
 
     if (editingId) {
       // Update existing category
-      setCategories(prev => prev.map(cat => 
-        cat.id === editingId 
-          ? { ...cat, ...formData }
-          : cat
-      ))
+      await onUpdateCategory({ id: editingId, ...formData })
       setEditingId(null)
     } else {
       // Add new category
-      const newCategory = {
-        id: Date.now(),
-        ...formData
-      }
-      setCategories(prev => [...prev, newCategory])
+      await onAddCategory(formData)
       setIsAdding(false)
     }
 
@@ -58,9 +50,9 @@ function CategoryManager({ categories, setCategories }) {
     setIsAdding(false)
   }
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     if (window.confirm('Are you sure you want to delete this category? This action cannot be undone.')) {
-      setCategories(prev => prev.filter(cat => cat.id !== id))
+      await onDeleteCategory(id)
     }
   }
 
@@ -89,7 +81,8 @@ function CategoryManager({ categories, setCategories }) {
         </div>
         <button
           onClick={() => setIsAdding(true)}
-          className="flex items-center px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 transition-colors"
+          disabled={loading}
+          className="flex items-center px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Plus className="w-4 h-4 mr-2" />
           Add Category
@@ -168,14 +161,16 @@ function CategoryManager({ categories, setCategories }) {
             <div className="flex items-center space-x-3">
               <button
                 type="submit"
-                className="px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 transition-colors"
+                disabled={loading}
+                className="px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {editingId ? 'Update' : 'Add'} Category
               </button>
               <button
                 type="button"
                 onClick={handleCancel}
-                className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400 transition-colors"
+                disabled={loading}
+                className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
@@ -213,13 +208,15 @@ function CategoryManager({ categories, setCategories }) {
                   <div className="flex items-center space-x-2">
                     <button
                       onClick={() => handleEdit(category)}
-                      className="text-gray-400 hover:text-gray-600"
+                      disabled={loading}
+                      className="text-gray-400 hover:text-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Edit2 className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleDelete(category.id)}
-                      className="text-gray-400 hover:text-red-600"
+                      disabled={loading}
+                      className="text-gray-400 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -260,13 +257,15 @@ function CategoryManager({ categories, setCategories }) {
                   <div className="flex items-center space-x-2">
                     <button
                       onClick={() => handleEdit(category)}
-                      className="text-gray-400 hover:text-gray-600"
+                      disabled={loading}
+                      className="text-gray-400 hover:text-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Edit2 className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleDelete(category.id)}
-                      className="text-gray-400 hover:text-red-600"
+                      disabled={loading}
+                      className="text-gray-400 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

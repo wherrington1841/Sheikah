@@ -1,8 +1,8 @@
 import { useState, useMemo } from 'react'
 import { format } from 'date-fns'
-import { Search, Filter, Trash2, ArrowUpDown } from 'lucide-react'
+import { Search, Filter, Edit2, ArrowUpDown } from 'lucide-react'
 
-function TransactionList({ transactions, categories, onDeleteTransaction, loading }) {
+function TransactionList({ transactions, categories, onEditTransaction, loading }) {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('')
   const [selectedType, setSelectedType] = useState('')
@@ -66,10 +66,8 @@ function TransactionList({ transactions, categories, onDeleteTransaction, loadin
     }).format(amount)
   }
 
-  const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this transaction?')) {
-      onDeleteTransaction(id)
-    }
+  const handleEdit = (transaction) => {
+    onEditTransaction(transaction)
   }
 
   const SortButton = ({ field, children }) => (
@@ -169,7 +167,7 @@ function TransactionList({ transactions, categories, onDeleteTransaction, loadin
                       <SortButton field="amount">Amount</SortButton>
                     </th>
                     <th className="px-6 py-3 text-left">Type</th>
-                    <th className="px-6 py-3 text-right">Actions</th>
+                    <th className="px-6 py-3 text-right">Edit</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
@@ -208,11 +206,11 @@ function TransactionList({ transactions, categories, onDeleteTransaction, loadin
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                           <button
-                            onClick={() => handleDelete(transaction.id)}
+                            onClick={() => handleEdit(transaction)}
                             disabled={loading}
-                            className="text-red-600 hover:text-red-900 disabled:opacity-50"
+                            className="text-primary-600 hover:text-primary-900 disabled:opacity-50"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Edit2 className="w-4 h-4" />
                           </button>
                         </td>
                       </tr>
@@ -236,11 +234,11 @@ function TransactionList({ transactions, categories, onDeleteTransaction, loadin
                               {transaction.description}
                             </p>
                             <button
-                              onClick={() => handleDelete(transaction.id)}
+                              onClick={() => handleEdit(transaction)}
                               disabled={loading}
-                              className="text-red-600 hover:text-red-900 disabled:opacity-50"
+                              className="text-primary-600 hover:text-primary-900 disabled:opacity-50"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Edit2 className="w-4 h-4" />
                             </button>
                           </div>
                           <div className="mt-1 flex items-center space-x-3">

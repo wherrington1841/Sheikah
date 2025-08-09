@@ -101,6 +101,57 @@ async function addTransaction(sheets, transaction) {
   }
 }
 
+// Update a transaction in Google Sheets
+async function updateTransaction(sheets, transaction) {
+  try {
+    // First, get the category name
+    const categories = await getCategories(sheets);
+    const category = categories.find(c => c.id === transaction.categoryId);
+    const categoryName = category ? category.name : 'Unknown';
+
+    // Get current data to find the row
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'Transactions!A:H',
+    });
+
+    const rows = response.data.values || [];
+    // Find the row by ID (stored in column H, index 7)
+    const rowIndex = rows.findIndex((row, index) => {
+      if (index === 0) return false; // Skip header row
+      return row[7] === transaction.id || `txn_${index + 1}` === transaction.id;
+    });
+    
+    if (rowIndex > 0) { // Don't update header row
+      const range = `Transactions!A${rowIndex + 1}:H${rowIndex + 1}`;
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ID,
+        range: range,
+        valueInputOption: 'USER_ENTERED',
+        resource: {
+          values: [[
+            transaction.date,
+            transaction.type,
+            transaction.amount,
+            transaction.description,
+            transaction.categoryId,
+            categoryName,
+            transaction.createdAt || new Date().toISOString(),
+            transaction.id,
+          ]],
+        },
+      });
+    } else {
+      throw new Error(`Transaction with ID ${transaction.id} not found for update`);
+    }
+
+    return { ...transaction, category: categoryName };
+  } catch (error) {
+    console.error('Error updating transaction:', error);
+    throw error;
+  }
+}
+
 // Delete a transaction from Google Sheets
 async function deleteTransaction(sheets, id) {
   try {
@@ -153,6 +204,129 @@ async function deleteTransaction(sheets, id) {
     }
   } catch (error) {
     console.error('Error deleting transaction:', error);
+    throw error;
+  }
+}
+
+// Add a new category to Google Sheets
+async function addCategory(sheets, category) {
+  try {
+    // Get the next available ID
+    const categories = await getCategories(sheets);
+    const maxId = categories.length > 0 ? Math.max(...categories.map(c => c.id)) : 0;
+    const newId = maxId + 1;
+
+    const values = [[
+      newId,
+      category.name,
+      category.type,
+      category.color,
+    ]];
+
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'Categories!A:D',
+      valueInputOption: 'USER_ENTERED',
+      insertDataOption: 'INSERT_ROWS',
+      resource: { values },
+    });
+
+    return { ...category, id: newId };
+  } catch (error) {
+    console.error('Error adding category:', error);
+    throw error;
+  }
+}
+
+// Update a category in Google Sheets
+async function updateCategory(sheets, category) {
+  try {
+    // Get current data to find the row
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'Categories!A:D',
+    });
+
+    const rows = response.data.values || [];
+    // Find the row by ID (stored in column A, index 0)
+    const rowIndex = rows.findIndex((row, index) => {
+      if (index === 0) return false; // Skip header row
+      return parseInt(row[0]) === category.id;
+    });
+    
+    if (rowIndex > 0) { // Don't update header row
+      const range = `Categories!A${rowIndex + 1}:D${rowIndex + 1}`;
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ID,
+        range: range,
+        valueInputOption: 'USER_ENTERED',
+        resource: {
+          values: [[category.id, category.name, category.type, category.color]],
+        },
+      });
+    } else {
+      throw new Error(`Category with ID ${category.id} not found for update`);
+    }
+
+    return category;
+  } catch (error) {
+    console.error('Error updating category:', error);
+    throw error;
+  }
+}
+
+// Delete a category from Google Sheets
+async function deleteCategory(sheets, id) {
+  try {
+    // Get spreadsheet metadata to find the Categories sheet ID
+    const spreadsheetInfo = await sheets.spreadsheets.get({
+      spreadsheetId: SPREADSHEET_ID,
+    });
+
+    const categoriesSheet = spreadsheetInfo.data.sheets.find(
+      sheet => sheet.properties.title === 'Categories'
+    );
+
+    if (!categoriesSheet) {
+      throw new Error('Categories sheet not found');
+    }
+
+    const sheetId = categoriesSheet.properties.sheetId;
+
+    // Get current data to find the row
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'Categories!A:D',
+    });
+
+    const rows = response.data.values || [];
+    // Find the row by ID (stored in column A, index 0)
+    const rowIndex = rows.findIndex((row, index) => {
+      if (index === 0) return false; // Skip header row
+      return parseInt(row[0]) === id;
+    });
+    
+    if (rowIndex > 0) { // Don't delete header row
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: SPREADSHEET_ID,
+        resource: {
+          requests: [{
+            deleteDimension: {
+              range: {
+                sheetId: sheetId, // Use the actual sheet ID
+                dimension: 'ROWS',
+                startIndex: rowIndex,
+                endIndex: rowIndex + 1,
+              },
+            },
+          }],
+        },
+      });
+    } else {
+      console.log(`Category with ID ${id} not found for deletion`);
+    }
+  } catch (error) {
+    console.error('Error deleting category:', error);
     throw error;
   }
 }
@@ -238,7 +412,7 @@ exports.handler = async (event, context) => {
   const headers = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   };
 
   // Handle preflight OPTIONS request
@@ -294,6 +468,46 @@ exports.handler = async (event, context) => {
         };
       }
 
+      if (body.action === 'addCategory') {
+        const newCategory = await addCategory(sheets, body.data);
+        
+        return {
+          statusCode: 200,
+          headers,
+          body: JSON.stringify(newCategory),
+        };
+      }
+
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({ error: 'Invalid action' }),
+      };
+    }
+
+    if (event.httpMethod === 'PUT') {
+      const body = JSON.parse(event.body);
+      
+      if (body.action === 'updateTransaction') {
+        const updatedTransaction = await updateTransaction(sheets, body.data);
+        
+        return {
+          statusCode: 200,
+          headers,
+          body: JSON.stringify(updatedTransaction),
+        };
+      }
+
+      if (body.action === 'updateCategory') {
+        const updatedCategory = await updateCategory(sheets, body.data);
+        
+        return {
+          statusCode: 200,
+          headers,
+          body: JSON.stringify(updatedCategory),
+        };
+      }
+
       return {
         statusCode: 400,
         headers,
@@ -306,6 +520,16 @@ exports.handler = async (event, context) => {
       
       if (body.action === 'deleteTransaction') {
         await deleteTransaction(sheets, body.id);
+        
+        return {
+          statusCode: 200,
+          headers,
+          body: JSON.stringify({ success: true }),
+        };
+      }
+
+      if (body.action === 'deleteCategory') {
+        await deleteCategory(sheets, body.id);
         
         return {
           statusCode: 200,
