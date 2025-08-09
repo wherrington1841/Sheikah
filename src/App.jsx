@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import Dashboard from './components/Dashboard'
-import TransactionForm from './components/TransactionForm'
+import TransactionModal from './components/TransactionModal'
 import TransactionList from './components/TransactionList'
-import TransactionEdit from './components/TransactionEdit'
 import CategoryManager from './components/CategoryManager'
 import CSVImport from './components/CSVImport'
 import { PlusCircle, BarChart3, List, Settings, Upload } from 'lucide-react'
@@ -85,7 +84,6 @@ function App() {
         // Reload all data to ensure everything is in sync
         await loadData()
         setEditingTransaction(null)
-        setActiveTab('transactions')
       }
     } catch (error) {
       console.error('Error updating transaction:', error)
@@ -109,7 +107,6 @@ function App() {
         // Reload all data to ensure everything is in sync
         await loadData()
         setEditingTransaction(null)
-        setActiveTab('transactions')
       }
     } catch (error) {
       console.error('Error deleting transaction:', error)
@@ -186,12 +183,10 @@ function App() {
 
   const handleEditTransaction = (transaction) => {
     setEditingTransaction(transaction)
-    setActiveTab('edit')
   }
 
-  const handleCancelEdit = () => {
+  const handleCloseEditModal = () => {
     setEditingTransaction(null)
-    setActiveTab('transactions')
   }
 
   const importCSV = async (csvData) => {
@@ -261,30 +256,12 @@ function App() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center">
-              <h1 className="text-2xl font-bold text-gray-900">Budget Tracker</h1>
-            </div>
-            <div className="flex items-center space-x-4">
-              {loading && (
-                <div className="flex items-center text-sm text-gray-500">
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-500 mr-2"></div>
-                  Syncing...
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
-
       {/* Navigation */}
       <nav className="bg-white shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Desktop Navigation */}
-          <div className="hidden sm:flex sm:space-x-8">
+          <div className="hidden sm:flex sm:justify-between sm:items-center">
+            <div className="flex space-x-8">
             {tabs.map((tab) => {
               const Icon = tab.icon
               return (
@@ -305,6 +282,15 @@ function App() {
                 </button>
               )
             })}
+            </div>
+            
+            {/* Syncing Indicator */}
+            {loading && (
+              <div className="flex items-center text-sm text-gray-500 py-4">
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-500 mr-2"></div>
+                Syncing...
+              </div>
+            )}
           </div>
           
           {/* Mobile Navigation */}
@@ -330,6 +316,14 @@ function App() {
                   </button>
                 )
               })}
+              
+              {/* Mobile Syncing Indicator */}
+              {loading && (
+                <div className="flex items-center justify-center text-xs text-gray-500 px-3 py-2 min-w-max">
+                  <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-primary-500 mr-1"></div>
+                  Sync
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -341,7 +335,7 @@ function App() {
           <Dashboard transactions={transactions} categories={categories} />
         )}
         {activeTab === 'add' && (
-          <TransactionForm
+          <TransactionModal
             categories={categories}
             onAddTransaction={addTransaction}
             loading={loading}
@@ -355,16 +349,7 @@ function App() {
             loading={loading}
           />
         )}
-        {activeTab === 'edit' && editingTransaction && (
-          <TransactionEdit
-            transaction={editingTransaction}
-            categories={categories}
-            onUpdateTransaction={updateTransaction}
-            onDeleteTransaction={deleteTransaction}
-            onCancel={handleCancelEdit}
-            loading={loading}
-          />
-        )}
+
         {activeTab === 'categories' && (
           <CategoryManager
             categories={categories}
@@ -382,6 +367,18 @@ function App() {
           />
         )}
       </main>
+
+      {/* Transaction Edit Modal */}
+      {editingTransaction && (
+        <TransactionModal
+          transaction={editingTransaction}
+          categories={categories}
+          onUpdateTransaction={updateTransaction}
+          onDeleteTransaction={deleteTransaction}
+          onClose={handleCloseEditModal}
+          loading={loading}
+        />
+      )}
     </div>
   )
 }

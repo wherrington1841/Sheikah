@@ -62,7 +62,6 @@ function Dashboard({ transactions, categories }) {
     })
 
     const breakdown = categories
-      .filter(c => c.type === 'expense')
       .map(category => {
         const categoryTransactions = currentMonthExpenses.filter(t => {
           // Handle both old (categoryId) and new (category) data structures

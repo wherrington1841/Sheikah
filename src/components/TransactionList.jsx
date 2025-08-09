@@ -154,25 +154,23 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
     }
   }
 
-  const getCategoryColor = (categoryName) => {
-    const categoryColors = {
-      'Utilities': '#f97316', // orange
-      'Groceries': '#10b981', // green
-      'Rent': '#ef4444', // red
-      'Subscriptions': '#ec4899', // pink
-      'Insurance': '#8b5cf6', // purple
-      'Entertainment': '#06b6d4', // cyan
-      'Gas': '#eab308', // yellow
-      'Shopping': '#3b82f6', // blue
-      'Other': '#6b7280', // gray
-      'Transportation': '#84cc16', // lime
-      'Health': '#f43f5e', // rose
-      'Phone': '#14b8a6', // teal
-      'Gifts': '#a855f7', // violet
-      'Rewards': '#059669', // emerald
-      'Savings': '#0891b2', // sky
+  const getCategoryColor = (categoryName, categoryId) => {
+    // First try to find by category ID for accuracy
+    if (categoryId) {
+      const category = categories.find(cat => cat.id === categoryId)
+      if (category && category.color) {
+        return category.color
+      }
     }
-    return categoryColors[categoryName] || '#6b7280'
+    
+    // Fallback to finding by name
+    const category = categories.find(cat => cat.name === categoryName)
+    if (category && category.color) {
+      return category.color
+    }
+    
+    // Default fallback color
+    return '#6b7280'
   }
 
   const getAccountIcon = (accountName) => {
@@ -281,17 +279,24 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
               <div className="bg-white rounded-lg shadow overflow-hidden">
                 {groupedTransactions[date].map((transaction, index) => {
                   const AccountIcon = getAccountIcon(transaction.account)
+                  const isGreyedOut = transaction.excluded
                   return (
                     <div
                       key={`${transaction.id}-${date}-${index}`}
                       onClick={() => onEditTransaction(transaction)}
-                      className="flex items-center justify-between p-4 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 transition-colors"
+                      className={`flex items-center justify-between p-4 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 transition-colors ${
+                        isGreyedOut ? 'opacity-50' : ''
+                      }`}
                     >
                       <div className="flex items-center space-x-3 flex-1 min-w-0">
                         {/* Account Icon */}
                         <div className="flex-shrink-0">
-                          <div className="w-10 h-10 rounded-lg bg-gray-100 flex items-center justify-center">
-                            <AccountIcon className="w-5 h-5 text-gray-600" />
+                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                            isGreyedOut ? 'bg-gray-50' : 'bg-gray-100'
+                          }`}>
+                            <AccountIcon className={`w-5 h-5 ${
+                              isGreyedOut ? 'text-gray-400' : 'text-gray-600'
+                            }`} />
                           </div>
                         </div>
                         
@@ -302,16 +307,26 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
                           </p>
                           
                           <div className="flex items-center space-x-2 mt-1">
+                            {transaction.type === 'internal transfer' && (
+                              <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-gray-200 text-gray-600 flex-shrink-0">
+                                T
+                              </span>
+                            )}
+                            {transaction.type === 'income' && (
+                              <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-green-100 text-green-700 flex-shrink-0">
+                                I
+                              </span>
+                            )}
                             {transaction.category && (
                               <span 
                                 className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium text-white flex-shrink-0"
-                                style={{ backgroundColor: getCategoryColor(transaction.category) }}
+                                style={{ backgroundColor: getCategoryColor(transaction.category, transaction.categoryId) }}
                               >
                                 {transaction.category}
                               </span>
                             )}
-                            {transaction.excluded && (
-                              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800 flex-shrink-0">
+                            {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
+                              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-700 text-gray-200 flex-shrink-0">
                                 Excluded
                               </span>
                             )}
@@ -327,13 +342,14 @@ function TransactionList({ transactions, categories, onEditTransaction, loading 
                       {/* Amount */}
                       <div className="flex-shrink-0 text-right ml-4">
                         <p className={`text-sm font-semibold ${
-                          transaction.type === 'income' ? 'text-green-600' : 'text-gray-900'
+                          isGreyedOut 
+                            ? 'text-gray-400' 
+                            : transaction.type === 'income' 
+                              ? 'text-green-600' 
+                              : 'text-gray-900'
                         }`}>
                           {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount || 0)}
                         </p>
-                        {transaction.type === 'income' && (
-                          <span className="inline-flex items-center w-2 h-2 bg-green-400 rounded-full mt-1"></span>
-                        )}
                       </div>
                     </div>
                   )

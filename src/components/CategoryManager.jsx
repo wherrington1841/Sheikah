@@ -6,7 +6,6 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
   const [editingId, setEditingId] = useState(null)
   const [formData, setFormData] = useState({
     name: '',
-    type: 'expense',
     color: '#3b82f6',
     parentCategory: ''
   })
@@ -36,7 +35,6 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     // Reset form
     setFormData({
       name: '',
-      type: 'expense',
       color: '#3b82f6',
       parentCategory: ''
     })
@@ -45,7 +43,6 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
   const handleEdit = (category) => {
     setFormData({
       name: category.name,
-      type: category.type,
       color: category.color,
       parentCategory: category.parentCategory || ''
     })
@@ -64,14 +61,13 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     setEditingId(null)
     setFormData({
       name: '',
-      type: 'expense',
       color: '#3b82f6',
       parentCategory: ''
     })
   }
 
-  const incomeCategories = categories.filter(cat => cat.type === 'income')
-  const expenseCategories = categories.filter(cat => cat.type === 'expense')
+  // Show all categories in one list
+  const allCategories = categories
 
   return (
     <div className="space-y-6">
@@ -80,7 +76,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
         <div>
           <h2 className="text-3xl font-bold text-gray-900">Categories</h2>
           <p className="text-gray-600 mt-1">
-            Manage your income and expense categories
+            Manage your transaction categories
           </p>
         </div>
         <button
@@ -101,7 +97,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
           </h3>
           
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Name */}
               <div>
                 <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
@@ -116,22 +112,6 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                   placeholder="Enter category name"
                   required
                 />
-              </div>
-
-              {/* Type */}
-              <div>
-                <label htmlFor="type" className="block text-sm font-medium text-gray-700 mb-2">
-                  Type
-                </label>
-                <select
-                  id="type"
-                  value={formData.type}
-                  onChange={(e) => setFormData(prev => ({ ...prev, type: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
-                >
-                  <option value="expense">Expense</option>
-                  <option value="income">Income</option>
-                </select>
               </div>
 
               {/* Parent Category */}
@@ -198,77 +178,21 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
         </div>
       )}
 
-      {/* Income Categories */}
+      {/* All Categories */}
       <div className="bg-white rounded-lg shadow">
         <div className="p-6 border-b border-gray-200">
           <div className="flex items-center">
-            <Tag className="w-5 h-5 text-green-600 mr-2" />
-            <h3 className="text-lg font-semibold text-gray-900">Income Categories</h3>
-            <span className="ml-2 text-sm text-gray-500">({incomeCategories.length})</span>
+            <Tag className="w-5 h-5 text-blue-600 mr-2" />
+            <h3 className="text-lg font-semibold text-gray-900">All Categories</h3>
+            <span className="ml-2 text-sm text-gray-500">({allCategories.length})</span>
           </div>
         </div>
         <div className="p-6">
-          {incomeCategories.length === 0 ? (
-            <p className="text-gray-500 text-center py-4">No income categories yet</p>
+          {allCategories.length === 0 ? (
+            <p className="text-gray-500 text-center py-4">No categories yet</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {incomeCategories.map((category) => (
-                <div
-                  key={category.id}
-                  className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:shadow-md transition-shadow"
-                >
-                  <div className="flex items-center">
-                    <div
-                      className="w-4 h-4 rounded-full mr-3"
-                      style={{ backgroundColor: category.color }}
-                    ></div>
-                    <div>
-                      <span className="font-medium text-gray-900">{category.name}</span>
-                      {category.parentCategory && (
-                        <div className="text-xs text-gray-500">
-                          Parent: {category.parentCategory}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <button
-                      onClick={() => handleEdit(category)}
-                      disabled={loading}
-                      className="text-gray-400 hover:text-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(category.id)}
-                      disabled={loading}
-                      className="text-gray-400 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Expense Categories */}
-      <div className="bg-white rounded-lg shadow">
-        <div className="p-6 border-b border-gray-200">
-          <div className="flex items-center">
-            <Tag className="w-5 h-5 text-red-600 mr-2" />
-            <h3 className="text-lg font-semibold text-gray-900">Expense Categories</h3>
-            <span className="ml-2 text-sm text-gray-500">({expenseCategories.length})</span>
-          </div>
-        </div>
-        <div className="p-6">
-          {expenseCategories.length === 0 ? (
-            <p className="text-gray-500 text-center py-4">No expense categories yet</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {expenseCategories.map((category) => (
+              {allCategories.map((category) => (
                 <div
                   key={category.id}
                   className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:shadow-md transition-shadow"

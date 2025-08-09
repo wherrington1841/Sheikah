@@ -37,13 +37,13 @@ async function getTransactions(sheets) {
       categoryId: parseInt(row[4]) || null, // Category ID (new)
       category: row[5] || '', // Category name for display
       parentCategory: row[6] || '',
-      excluded: row[7] === 'true' || row[7] === true,
+      excluded: row[7] === 'true' || row[7] === 'TRUE' || row[7] === true,
       tags: row[8] || '',
       type: row[9] || 'regular',
       account: row[10] || '',
       accountMask: row[11] || '',
       note: row[12] || '',
-      recurring: row[13] === 'true' || row[13] === true,
+      recurring: row[13] === 'true' || row[13] === 'TRUE' || row[13] === true,
       rowIndex: index + 2, // Store the actual row number for deletion
     }));
   } catch (error) {
@@ -57,7 +57,7 @@ async function getCategories(sheets) {
   try {
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A2:E', // Extended to include parent category
+      range: 'Categories!A2:D', // Updated range: ID, Name, Color, Parent Category
     });
 
     const rows = response.data.values || [];
@@ -65,9 +65,8 @@ async function getCategories(sheets) {
     return rows.map((row, index) => ({
       id: parseInt(row[0]) || index + 1,
       name: row[1] || '',
-      type: row[2] || '',
-      color: row[3] || '#3b82f6',
-      parentCategory: row[4] || '',
+      color: row[2] || '#3b82f6',
+      parentCategory: row[3] || '',
     }));
   } catch (error) {
     console.error('Error getting categories:', error);
@@ -103,7 +102,7 @@ async function addTransaction(sheets, transaction) {
       transaction.accountMask || '',
       transaction.note || '',
       transaction.recurring || false,
-      transaction.id || Date.now().toString(), // Store the transaction ID
+      transaction.id || `txn_${Date.now()}_${Math.floor(Math.random() * 1000)}`, // Store the transaction ID
     ]];
 
     await sheets.spreadsheets.values.append({
@@ -144,11 +143,21 @@ async function updateTransaction(sheets, transaction) {
     // Find the row by ID (stored in column O, index 14)
     const rowIndex = rows.findIndex((row, index) => {
       if (index === 0) return false; // Skip header row
-      return row[14] === transaction.id || `txn_${index + 1}` === transaction.id;
+      const storedId = String(row[14] || '').trim();
+      const searchId = String(transaction.id || '').trim();
+      const fallbackId = `txn_${index + 1}`;
+      
+      console.log(`Comparing row ${index + 1}: storedId="${storedId}", searchId="${searchId}", fallbackId="${fallbackId}"`);
+      
+      return storedId === searchId || fallbackId === searchId;
     });
+    
+    console.log(`Update transaction ID ${transaction.id}: rowIndex found = ${rowIndex}`);
     
     if (rowIndex > 0) { // Don't update header row
       const range = `Transactions!A${rowIndex + 1}:O${rowIndex + 1}`;
+      console.log(`Updating transaction at range: ${range}`);
+      
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
         range: range,
@@ -173,7 +182,10 @@ async function updateTransaction(sheets, transaction) {
           ]],
         },
       });
+      
+      console.log(`Successfully updated transaction ${transaction.id}`);
     } else {
+      console.error(`Transaction with ID ${transaction.id} not found for update. Available rows:`, rows.map((row, i) => ({ index: i, id: row[14] })));
       throw new Error(`Transaction with ID ${transaction.id} not found for update`);
     }
 
@@ -251,14 +263,13 @@ async function addCategory(sheets, category) {
     const values = [[
       newId,
       category.name,
-      category.type,
       category.color,
       category.parentCategory || '',
     ]];
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A:E',
+      range: 'Categories!A:D',
       valueInputOption: 'USER_ENTERED',
       insertDataOption: 'INSERT_ROWS',
       resource: { values },
@@ -277,7 +288,7 @@ async function updateCategory(sheets, category) {
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A:E',
+      range: 'Categories!A:D',
     });
 
     const rows = response.data.values || [];
@@ -288,13 +299,13 @@ async function updateCategory(sheets, category) {
     });
     
     if (rowIndex > 0) { // Don't update header row
-      const range = `Categories!A${rowIndex + 1}:E${rowIndex + 1}`;
+      const range = `Categories!A${rowIndex + 1}:D${rowIndex + 1}`;
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
         range: range,
         valueInputOption: 'USER_ENTERED',
         resource: {
-          values: [[category.id, category.name, category.type, category.color, category.parentCategory || '']],
+          values: [[category.id, category.name, category.color, category.parentCategory || '']],
         },
       });
     } else {
@@ -329,7 +340,7 @@ async function deleteCategory(sheets, id) {
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A:E',
+      range: 'Categories!A:D',
     });
 
     const rows = response.data.values || [];
@@ -409,17 +420,9 @@ async function importTransactions(sheets, csvData) {
     // Add child categories
     for (const category of categorySet) {
       if (!existingCategoryNames.has(category)) {
-        // Try to determine if this is an income category based on transaction types
-        // Note: CSV amounts are flipped, so negative amounts in CSV are actually income
-        const isIncomeCategory = csvData.some(transaction => 
-          transaction.category === category && 
-          (transaction.type === 'income' || parseFloat(transaction.amount) < 0)
-        );
-        
         categoriesToCreate.push({
           name: category,
-          type: isIncomeCategory ? 'income' : 'expense',
-          color: isIncomeCategory ? '#10b981' : '#ef4444', // Green for income, red for expense
+          color: '#6b7280', // Default gray color for new categories
           parentCategory: ''
         });
         existingCategoryNames.add(category);
@@ -434,14 +437,23 @@ async function importTransactions(sheets, csvData) {
     }
 
     // Step 4: Import transactions with proper category IDs
-    const values = csvData.map(transaction => {
+    const baseTimestamp = Date.now();
+    const values = csvData.map((transaction, index) => {
       // Flip the amount sign - CSV has negative for income, positive for expenses
       // We want positive for income, negative for expenses in our system
       const originalAmount = parseFloat(transaction.amount) || 0;
       const correctedAmount = -originalAmount; // Flip the sign
       
-      // Determine transaction type based on corrected amount
-      const transactionType = correctedAmount > 0 ? 'income' : 'regular';
+      // Use the type from CSV, fallback to calculating based on amount if not provided
+      let transactionType = transaction.type || 'regular';
+      
+      // If no type in CSV, determine based on corrected amount
+      if (!transaction.type || transaction.type.trim() === '') {
+        transactionType = correctedAmount > 0 ? 'income' : 'regular';
+      }
+      
+      // Generate truly unique ID using timestamp + index + random
+      const uniqueId = `txn_${baseTimestamp}_${String(index).padStart(4, '0')}_${Math.floor(Math.random() * 10000)}`;
       
       return [
         convertExcelDate(transaction.date),
@@ -451,14 +463,14 @@ async function importTransactions(sheets, csvData) {
         categoryNameToId[transaction.category] || null, // Use category ID instead of name
         transaction.category || '', // Keep category name for reference
         transaction['parent category'] || '',
-        transaction.excluded === 'true' || transaction.excluded === true,
+        transaction.excluded === 'true' || transaction.excluded === 'TRUE' || transaction.excluded === true,
         transaction.tags || '',
         transactionType, // Use calculated type based on corrected amount
         transaction.account || '',
         transaction['account mask'] || '',
         transaction.note || '',
-        transaction.recurring === 'true' || transaction.recurring === true,
-        Date.now() + Math.random().toString(), // Generate unique ID
+        transaction.recurring === 'true' || transaction.recurring === 'TRUE' || transaction.recurring === true,
+        uniqueId, // Truly unique ID
       ];
     });
 
@@ -531,7 +543,7 @@ async function deleteAllData(sheets) {
     // Delete all categories (keep header row)
     await sheets.spreadsheets.values.clear({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A2:E', // Clear all data rows but keep headers
+      range: 'Categories!A2:D', // Clear all data rows but keep headers
     });
 
     return {
@@ -597,19 +609,19 @@ async function initializeSheets(sheets) {
 
       // Add headers and default categories
       const defaultCategories = [
-        ['ID', 'Name', 'Type', 'Color', 'Parent Category'],
-        [1, 'Food & Dining', 'expense', '#ef4444', ''],
-        [2, 'Transportation', 'expense', '#f97316', ''],
-        [3, 'Shopping', 'expense', '#eab308', ''],
-        [4, 'Entertainment', 'expense', '#84cc16', ''],
-        [5, 'Bills & Utilities', 'expense', '#06b6d4', ''],
-        [6, 'Salary', 'income', '#10b981', ''],
-        [7, 'Freelance', 'income', '#8b5cf6', ''],
+        ['ID', 'Name', 'Color', 'Parent Category'],
+        [1, 'Food & Dining', '#ef4444', ''],
+        [2, 'Transportation', '#f97316', ''],
+        [3, 'Shopping', '#eab308', ''],
+        [4, 'Entertainment', '#84cc16', ''],
+        [5, 'Bills & Utilities', '#06b6d4', ''],
+        [6, 'Salary', '#10b981', ''],
+        [7, 'Freelance', '#8b5cf6', ''],
       ];
 
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
-        range: 'Categories!A1:E8',
+        range: 'Categories!A1:D8',
         valueInputOption: 'USER_ENTERED',
         resource: { values: defaultCategories },
       });
