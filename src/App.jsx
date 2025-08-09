@@ -4,7 +4,8 @@ import TransactionForm from './components/TransactionForm'
 import TransactionList from './components/TransactionList'
 import TransactionEdit from './components/TransactionEdit'
 import CategoryManager from './components/CategoryManager'
-import { PlusCircle, BarChart3, List, Settings } from 'lucide-react'
+import CSVImport from './components/CSVImport'
+import { PlusCircle, BarChart3, List, Settings, Upload } from 'lucide-react'
 
 function App() {
   const [activeTab, setActiveTab] = useState('dashboard')
@@ -193,11 +194,69 @@ function App() {
     setActiveTab('transactions')
   }
 
+  const importCSV = async (csvData) => {
+    setLoading(true)
+    try {
+      const response = await fetch('/.netlify/functions/sheets-api', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ action: 'importCSV', data: csvData }),
+      })
+
+      if (response.ok) {
+        const result = await response.json()
+        // Reload all data to ensure everything is in sync
+        await loadData()
+        return result
+      }
+      throw new Error('Import failed')
+    } catch (error) {
+      console.error('Error importing CSV:', error)
+      throw error
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const deleteAllData = async () => {
+    if (!window.confirm('⚠️ DANGER: This will permanently delete ALL transactions and categories. Are you absolutely sure?')) {
+      return
+    }
+
+    setLoading(true)
+    try {
+      const response = await fetch('/.netlify/functions/sheets-api', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ action: 'deleteAllData' }),
+      })
+
+      if (response.ok) {
+        const result = await response.json()
+        // Reload all data to ensure everything is in sync
+        await loadData()
+        return result
+      }
+      throw new Error('Delete all data failed')
+    } catch (error) {
+      console.error('Error deleting all data:', error)
+      alert('❌ Failed to delete all data')
+      throw error
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const tabs = [
     { id: 'dashboard', name: 'Dashboard', icon: BarChart3 },
     { id: 'add', name: 'Add Transaction', icon: PlusCircle },
     { id: 'transactions', name: 'Transactions', icon: List },
     { id: 'categories', name: 'Categories', icon: Settings },
+    { id: 'import', name: 'Import CSV', icon: Upload },
   ]
 
   return (
@@ -312,6 +371,13 @@ function App() {
             onAddCategory={addCategory}
             onUpdateCategory={updateCategory}
             onDeleteCategory={deleteCategory}
+            loading={loading}
+          />
+        )}
+        {activeTab === 'import' && (
+          <CSVImport
+            onImport={importCSV}
+            onDeleteAllData={deleteAllData}
             loading={loading}
           />
         )}

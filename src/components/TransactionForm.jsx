@@ -1,23 +1,31 @@
 import { useState } from 'react'
 import { format } from 'date-fns'
-import { Plus, DollarSign, Calendar, Tag, FileText } from 'lucide-react'
+import { Plus, DollarSign, Calendar, Tag, FileText, CreditCard, Hash, ToggleLeft, Repeat } from 'lucide-react'
 
 function TransactionForm({ categories, onAddTransaction, loading }) {
   const [formData, setFormData] = useState({
-    type: 'expense',
+    type: 'regular',
     amount: '',
     description: '',
-    categoryId: '',
+    category: '',
+    parentCategory: '',
     date: format(new Date(), 'yyyy-MM-dd'),
+    status: 'posted',
+    tags: '',
+    excluded: false,
+    recurring: false,
+    account: '',
+    accountMask: '',
+    note: '',
   })
 
   const [errors, setErrors] = useState({})
 
   const handleChange = (e) => {
-    const { name, value } = e.target
+    const { name, value, type, checked } = e.target
     setFormData(prev => ({
       ...prev,
-      [name]: value
+      [name]: type === 'checkbox' ? checked : value
     }))
     
     // Clear error when user starts typing
@@ -40,8 +48,8 @@ function TransactionForm({ categories, onAddTransaction, loading }) {
       newErrors.description = 'Please enter a description'
     }
 
-    if (!formData.categoryId) {
-      newErrors.categoryId = 'Please select a category'
+    if (!formData.category.trim()) {
+      newErrors.category = 'Please enter a category'
     }
 
     if (!formData.date) {
@@ -70,15 +78,33 @@ function TransactionForm({ categories, onAddTransaction, loading }) {
 
     // Reset form
     setFormData({
-      type: 'expense',
+      type: 'regular',
       amount: '',
       description: '',
-      categoryId: '',
+      category: '',
+      parentCategory: '',
       date: format(new Date(), 'yyyy-MM-dd'),
+      status: 'posted',
+      tags: '',
+      excluded: false,
+      recurring: false,
+      account: '',
+      accountMask: '',
+      note: '',
     })
   }
 
-  const filteredCategories = categories.filter(cat => cat.type === formData.type)
+  const transactionTypes = [
+    { value: 'regular', label: 'Regular' },
+    { value: 'income', label: 'Income' },
+    { value: 'internal transfer', label: 'Internal Transfer' },
+  ]
+
+  const statusOptions = [
+    { value: 'posted', label: 'Posted' },
+    { value: 'pending', label: 'Pending' },
+    { value: 'cleared', label: 'Cleared' },
+  ]
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -91,69 +117,56 @@ function TransactionForm({ categories, onAddTransaction, loading }) {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          {/* Transaction Type */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-3">
-              Transaction Type
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setFormData(prev => ({ ...prev, type: 'expense', categoryId: '' }))}
-                className={`p-4 rounded-lg border-2 transition-colors ${
-                  formData.type === 'expense'
-                    ? 'border-red-500 bg-red-50 text-red-700'
-                    : 'border-gray-200 hover:border-gray-300'
-                }`}
-              >
-                <div className="text-center">
-                  <div className="text-lg font-semibold">Expense</div>
-                  <div className="text-sm">Money going out</div>
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setFormData(prev => ({ ...prev, type: 'income', categoryId: '' }))}
-                className={`p-4 rounded-lg border-2 transition-colors ${
-                  formData.type === 'income'
-                    ? 'border-green-500 bg-green-50 text-green-700'
-                    : 'border-gray-200 hover:border-gray-300'
-                }`}
-              >
-                <div className="text-center">
-                  <div className="text-lg font-semibold">Income</div>
-                  <div className="text-sm">Money coming in</div>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          {/* Amount */}
-          <div>
-            <label htmlFor="amount" className="flex items-center text-sm font-medium text-gray-700 mb-2">
-              <DollarSign className="w-4 h-4 mr-1" />
-              Amount
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <span className="text-gray-500 sm:text-sm">$</span>
-              </div>
+          {/* Basic Information Row */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Date */}
+            <div>
+              <label htmlFor="date" className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                <Calendar className="w-4 h-4 mr-1" />
+                Date
+              </label>
               <input
-                type="number"
-                id="amount"
-                name="amount"
-                step="0.01"
-                value={formData.amount}
+                type="date"
+                id="date"
+                name="date"
+                value={formData.date}
                 onChange={handleChange}
-                className={`w-full pl-7 pr-3 py-2 border rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 ${
-                  errors.amount ? 'border-red-300' : 'border-gray-300'
+                className={`w-full px-3 py-2 border rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 ${
+                  errors.date ? 'border-red-300' : 'border-gray-300'
                 }`}
-                placeholder="0.00"
               />
+              {errors.date && (
+                <p className="mt-1 text-sm text-red-600">{errors.date}</p>
+              )}
             </div>
-            {errors.amount && (
-              <p className="mt-1 text-sm text-red-600">{errors.amount}</p>
-            )}
+
+            {/* Amount */}
+            <div>
+              <label htmlFor="amount" className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                <DollarSign className="w-4 h-4 mr-1" />
+                Amount
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <span className="text-gray-500 sm:text-sm">$</span>
+                </div>
+                <input
+                  type="number"
+                  id="amount"
+                  name="amount"
+                  step="0.01"
+                  value={formData.amount}
+                  onChange={handleChange}
+                  className={`w-full pl-7 pr-3 py-2 border rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 ${
+                    errors.amount ? 'border-red-300' : 'border-gray-300'
+                  }`}
+                  placeholder="0.00"
+                />
+              </div>
+              {errors.amount && (
+                <p className="mt-1 text-sm text-red-600">{errors.amount}</p>
+              )}
+            </div>
           </div>
 
           {/* Description */}
@@ -178,52 +191,202 @@ function TransactionForm({ categories, onAddTransaction, loading }) {
             )}
           </div>
 
-          {/* Category */}
-          <div>
-            <label htmlFor="categoryId" className="flex items-center text-sm font-medium text-gray-700 mb-2">
-              <Tag className="w-4 h-4 mr-1" />
-              Category
-            </label>
-            <select
-              id="categoryId"
-              name="categoryId"
-              value={formData.categoryId}
-              onChange={handleChange}
-              className={`w-full px-3 py-2 border rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 ${
-                errors.categoryId ? 'border-red-300' : 'border-gray-300'
-              }`}
-            >
-              <option value="">Select a category</option>
-              {filteredCategories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-            {errors.categoryId && (
-              <p className="mt-1 text-sm text-red-600">{errors.categoryId}</p>
-            )}
+          {/* Status and Type Row */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Status */}
+            <div>
+              <label htmlFor="status" className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                <Hash className="w-4 h-4 mr-1" />
+                Status
+              </label>
+              <select
+                id="status"
+                name="status"
+                value={formData.status}
+                onChange={handleChange}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
+              >
+                {statusOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Transaction Type */}
+            <div>
+              <label htmlFor="type" className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                <Tag className="w-4 h-4 mr-1" />
+                Type
+              </label>
+              <select
+                id="type"
+                name="type"
+                value={formData.type}
+                onChange={handleChange}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
+              >
+                {transactionTypes.map((type) => (
+                  <option key={type.value} value={type.value}>
+                    {type.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          {/* Date */}
+          {/* Category and Parent Category Row */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Category */}
+            <div>
+              <label htmlFor="category" className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                <Tag className="w-4 h-4 mr-1" />
+                Category
+              </label>
+              <select
+                id="category"
+                name="category"
+                value={formData.category}
+                onChange={handleChange}
+                className={`w-full px-3 py-2 border rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 ${
+                  errors.category ? 'border-red-300' : 'border-gray-300'
+                }`}
+              >
+                <option value="">Select a category</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.name}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+              {errors.category && (
+                <p className="mt-1 text-sm text-red-600">{errors.category}</p>
+              )}
+            </div>
+
+            {/* Parent Category */}
+            <div>
+              <label htmlFor="parentCategory" className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                <Tag className="w-4 h-4 mr-1" />
+                Parent Category
+              </label>
+              <input
+                type="text"
+                id="parentCategory"
+                name="parentCategory"
+                value={formData.parentCategory}
+                onChange={handleChange}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
+                placeholder="Enter parent category (optional)"
+              />
+            </div>
+          </div>
+
+          {/* Account Information Row */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Account */}
+            <div>
+              <label htmlFor="account" className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                <CreditCard className="w-4 h-4 mr-1" />
+                Account
+              </label>
+              <input
+                type="text"
+                id="account"
+                name="account"
+                value={formData.account}
+                onChange={handleChange}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
+                placeholder="Enter account name"
+              />
+            </div>
+
+            {/* Account Mask */}
+            <div>
+              <label htmlFor="accountMask" className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                <Hash className="w-4 h-4 mr-1" />
+                Account Mask
+              </label>
+              <input
+                type="text"
+                id="accountMask"
+                name="accountMask"
+                value={formData.accountMask}
+                onChange={handleChange}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
+                placeholder="e.g., 1234"
+              />
+            </div>
+          </div>
+
+          {/* Tags */}
           <div>
-            <label htmlFor="date" className="flex items-center text-sm font-medium text-gray-700 mb-2">
-              <Calendar className="w-4 h-4 mr-1" />
-              Date
+            <label htmlFor="tags" className="flex items-center text-sm font-medium text-gray-700 mb-2">
+              <Tag className="w-4 h-4 mr-1" />
+              Tags
             </label>
             <input
-              type="date"
-              id="date"
-              name="date"
-              value={formData.date}
+              type="text"
+              id="tags"
+              name="tags"
+              value={formData.tags}
               onChange={handleChange}
-              className={`w-full px-3 py-2 border rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 ${
-                errors.date ? 'border-red-300' : 'border-gray-300'
-              }`}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
+              placeholder="Enter tags (comma-separated)"
             />
-            {errors.date && (
-              <p className="mt-1 text-sm text-red-600">{errors.date}</p>
-            )}
+          </div>
+
+          {/* Note */}
+          <div>
+            <label htmlFor="note" className="flex items-center text-sm font-medium text-gray-700 mb-2">
+              <FileText className="w-4 h-4 mr-1" />
+              Note
+            </label>
+            <textarea
+              id="note"
+              name="note"
+              rows="3"
+              value={formData.note}
+              onChange={handleChange}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
+              placeholder="Enter any additional notes"
+            />
+          </div>
+
+          {/* Checkboxes Row */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Excluded */}
+            <div className="flex items-center">
+              <input
+                type="checkbox"
+                id="excluded"
+                name="excluded"
+                checked={formData.excluded}
+                onChange={handleChange}
+                className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+              />
+              <label htmlFor="excluded" className="ml-2 flex items-center text-sm font-medium text-gray-700">
+                <ToggleLeft className="w-4 h-4 mr-1" />
+                Exclude from calculations
+              </label>
+            </div>
+
+            {/* Recurring */}
+            <div className="flex items-center">
+              <input
+                type="checkbox"
+                id="recurring"
+                name="recurring"
+                checked={formData.recurring}
+                onChange={handleChange}
+                className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+              />
+              <label htmlFor="recurring" className="ml-2 flex items-center text-sm font-medium text-gray-700">
+                <Repeat className="w-4 h-4 mr-1" />
+                Recurring transaction
+              </label>
+            </div>
           </div>
 
           {/* Submit Button */}

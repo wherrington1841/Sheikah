@@ -7,7 +7,8 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
   const [formData, setFormData] = useState({
     name: '',
     type: 'expense',
-    color: '#3b82f6'
+    color: '#3b82f6',
+    parentCategory: ''
   })
 
   const predefinedColors = [
@@ -36,7 +37,8 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     setFormData({
       name: '',
       type: 'expense',
-      color: '#3b82f6'
+      color: '#3b82f6',
+      parentCategory: ''
     })
   }
 
@@ -44,7 +46,8 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     setFormData({
       name: category.name,
       type: category.type,
-      color: category.color
+      color: category.color,
+      parentCategory: category.parentCategory || ''
     })
     setEditingId(category.id)
     setIsAdding(false)
@@ -62,7 +65,8 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     setFormData({
       name: '',
       type: 'expense',
-      color: '#3b82f6'
+      color: '#3b82f6',
+      parentCategory: ''
     })
   }
 
@@ -97,7 +101,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
           </h3>
           
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Name */}
               <div>
                 <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
@@ -128,6 +132,21 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                   <option value="expense">Expense</option>
                   <option value="income">Income</option>
                 </select>
+              </div>
+
+              {/* Parent Category */}
+              <div>
+                <label htmlFor="parentCategory" className="block text-sm font-medium text-gray-700 mb-2">
+                  Parent Category
+                </label>
+                <input
+                  type="text"
+                  id="parentCategory"
+                  value={formData.parentCategory}
+                  onChange={(e) => setFormData(prev => ({ ...prev, parentCategory: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
+                  placeholder="Enter parent category (optional)"
+                />
               </div>
             </div>
 
@@ -203,7 +222,14 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                       className="w-4 h-4 rounded-full mr-3"
                       style={{ backgroundColor: category.color }}
                     ></div>
-                    <span className="font-medium text-gray-900">{category.name}</span>
+                    <div>
+                      <span className="font-medium text-gray-900">{category.name}</span>
+                      {category.parentCategory && (
+                        <div className="text-xs text-gray-500">
+                          Parent: {category.parentCategory}
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center space-x-2">
                     <button
@@ -252,7 +278,14 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                       className="w-4 h-4 rounded-full mr-3"
                       style={{ backgroundColor: category.color }}
                     ></div>
-                    <span className="font-medium text-gray-900">{category.name}</span>
+                    <div>
+                      <span className="font-medium text-gray-900">{category.name}</span>
+                      {category.parentCategory && (
+                        <div className="text-xs text-gray-500">
+                          Parent: {category.parentCategory}
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center space-x-2">
                     <button

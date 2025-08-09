@@ -23,20 +23,27 @@ async function getTransactions(sheets) {
   try {
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Transactions!A2:H', // Include ID column
+      range: 'Transactions!A2:O', // Extended to include category ID column
     });
 
     const rows = response.data.values || [];
     
     return rows.map((row, index) => ({
-      id: row[7] || `txn_${index + 2}`, // Use stored ID or fallback to row number
+      id: row[14] || `txn_${index + 2}`, // Use stored ID or fallback to row number
       date: row[0] || '',
-      type: row[1] || '',
+      description: row[1] || '',
       amount: parseFloat(row[2]) || 0,
-      description: row[3] || '',
-      categoryId: parseInt(row[4]) || null,
-      category: row[5] || '',
-      createdAt: row[6] || '',
+      status: row[3] || 'posted',
+      categoryId: parseInt(row[4]) || null, // Category ID (new)
+      category: row[5] || '', // Category name for display
+      parentCategory: row[6] || '',
+      excluded: row[7] === 'true' || row[7] === true,
+      tags: row[8] || '',
+      type: row[9] || 'regular',
+      account: row[10] || '',
+      accountMask: row[11] || '',
+      note: row[12] || '',
+      recurring: row[13] === 'true' || row[13] === true,
       rowIndex: index + 2, // Store the actual row number for deletion
     }));
   } catch (error) {
@@ -50,7 +57,7 @@ async function getCategories(sheets) {
   try {
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A2:D', // Skip header row
+      range: 'Categories!A2:E', // Extended to include parent category
     });
 
     const rows = response.data.values || [];
@@ -60,6 +67,7 @@ async function getCategories(sheets) {
       name: row[1] || '',
       type: row[2] || '',
       color: row[3] || '#3b82f6',
+      parentCategory: row[4] || '',
     }));
   } catch (error) {
     console.error('Error getting categories:', error);
@@ -70,31 +78,43 @@ async function getCategories(sheets) {
 // Add a new transaction to Google Sheets
 async function addTransaction(sheets, transaction) {
   try {
-    // First, get the category name
-    const categories = await getCategories(sheets);
-    const category = categories.find(c => c.id === transaction.categoryId);
-    const categoryName = category ? category.name : 'Unknown';
+    // Get category ID from category name if not provided
+    let categoryId = transaction.categoryId || null;
+    let categoryName = transaction.category || '';
+    
+    if (!categoryId && categoryName) {
+      const categories = await getCategories(sheets);
+      const category = categories.find(cat => cat.name === categoryName);
+      categoryId = category ? category.id : null;
+    }
 
     const values = [[
-      transaction.date,
-      transaction.type,
-      transaction.amount,
-      transaction.description,
-      transaction.categoryId,
-      categoryName,
-      transaction.createdAt || new Date().toISOString(),
-      transaction.id, // Store the transaction ID
+      transaction.date || '',
+      transaction.description || '',
+      transaction.amount || 0,
+      transaction.status || 'posted',
+      categoryId, // Category ID
+      categoryName, // Category name for display
+      transaction.parentCategory || '',
+      transaction.excluded || false,
+      transaction.tags || '',
+      transaction.type || 'regular',
+      transaction.account || '',
+      transaction.accountMask || '',
+      transaction.note || '',
+      transaction.recurring || false,
+      transaction.id || Date.now().toString(), // Store the transaction ID
     ]];
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Transactions!A:H',
+      range: 'Transactions!A:O',
       valueInputOption: 'USER_ENTERED',
       insertDataOption: 'INSERT_ROWS',
       resource: { values },
     });
 
-    return { ...transaction, category: categoryName };
+    return { ...transaction, categoryId, category: categoryName };
   } catch (error) {
     console.error('Error adding transaction:', error);
     throw error;
@@ -104,39 +124,51 @@ async function addTransaction(sheets, transaction) {
 // Update a transaction in Google Sheets
 async function updateTransaction(sheets, transaction) {
   try {
-    // First, get the category name
-    const categories = await getCategories(sheets);
-    const category = categories.find(c => c.id === transaction.categoryId);
-    const categoryName = category ? category.name : 'Unknown';
+    // Get category ID from category name if not provided
+    let categoryId = transaction.categoryId || null;
+    let categoryName = transaction.category || '';
+    
+    if (!categoryId && categoryName) {
+      const categories = await getCategories(sheets);
+      const category = categories.find(cat => cat.name === categoryName);
+      categoryId = category ? category.id : null;
+    }
 
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Transactions!A:H',
+      range: 'Transactions!A:O',
     });
 
     const rows = response.data.values || [];
-    // Find the row by ID (stored in column H, index 7)
+    // Find the row by ID (stored in column O, index 14)
     const rowIndex = rows.findIndex((row, index) => {
       if (index === 0) return false; // Skip header row
-      return row[7] === transaction.id || `txn_${index + 1}` === transaction.id;
+      return row[14] === transaction.id || `txn_${index + 1}` === transaction.id;
     });
     
     if (rowIndex > 0) { // Don't update header row
-      const range = `Transactions!A${rowIndex + 1}:H${rowIndex + 1}`;
+      const range = `Transactions!A${rowIndex + 1}:O${rowIndex + 1}`;
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
         range: range,
         valueInputOption: 'USER_ENTERED',
         resource: {
           values: [[
-            transaction.date,
-            transaction.type,
-            transaction.amount,
-            transaction.description,
-            transaction.categoryId,
-            categoryName,
-            transaction.createdAt || new Date().toISOString(),
+            transaction.date || '',
+            transaction.description || '',
+            transaction.amount || 0,
+            transaction.status || 'posted',
+            categoryId, // Category ID
+            categoryName, // Category name for display
+            transaction.parentCategory || '',
+            transaction.excluded || false,
+            transaction.tags || '',
+            transaction.type || 'regular',
+            transaction.account || '',
+            transaction.accountMask || '',
+            transaction.note || '',
+            transaction.recurring || false,
             transaction.id,
           ]],
         },
@@ -145,7 +177,7 @@ async function updateTransaction(sheets, transaction) {
       throw new Error(`Transaction with ID ${transaction.id} not found for update`);
     }
 
-    return { ...transaction, category: categoryName };
+    return { ...transaction, categoryId, category: categoryName };
   } catch (error) {
     console.error('Error updating transaction:', error);
     throw error;
@@ -173,14 +205,14 @@ async function deleteTransaction(sheets, id) {
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Transactions!A:H',
+      range: 'Transactions!A:O',
     });
 
     const rows = response.data.values || [];
-    // Find the row by ID (stored in column H, index 7)
+    // Find the row by ID (stored in column O, index 14)
     const rowIndex = rows.findIndex((row, index) => {
       if (index === 0) return false; // Skip header row
-      return row[7] === id || `txn_${index + 1}` === id;
+      return row[14] === id || `txn_${index + 1}` === id;
     });
     
     if (rowIndex > 0) { // Don't delete header row
@@ -221,11 +253,12 @@ async function addCategory(sheets, category) {
       category.name,
       category.type,
       category.color,
+      category.parentCategory || '',
     ]];
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A:D',
+      range: 'Categories!A:E',
       valueInputOption: 'USER_ENTERED',
       insertDataOption: 'INSERT_ROWS',
       resource: { values },
@@ -244,7 +277,7 @@ async function updateCategory(sheets, category) {
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A:D',
+      range: 'Categories!A:E',
     });
 
     const rows = response.data.values || [];
@@ -255,13 +288,13 @@ async function updateCategory(sheets, category) {
     });
     
     if (rowIndex > 0) { // Don't update header row
-      const range = `Categories!A${rowIndex + 1}:D${rowIndex + 1}`;
+      const range = `Categories!A${rowIndex + 1}:E${rowIndex + 1}`;
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
         range: range,
         valueInputOption: 'USER_ENTERED',
         resource: {
-          values: [[category.id, category.name, category.type, category.color]],
+          values: [[category.id, category.name, category.type, category.color, category.parentCategory || '']],
         },
       });
     } else {
@@ -296,7 +329,7 @@ async function deleteCategory(sheets, id) {
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A:D',
+      range: 'Categories!A:E',
     });
 
     const rows = response.data.values || [];
@@ -331,6 +364,186 @@ async function deleteCategory(sheets, id) {
   }
 }
 
+// Import multiple transactions from CSV data
+async function importTransactions(sheets, csvData) {
+  try {
+    // Step 1: Extract unique categories from CSV data
+    const categorySet = new Set();
+    const parentCategorySet = new Set();
+    
+    csvData.forEach(transaction => {
+      if (transaction.category && transaction.category.trim()) {
+        categorySet.add(transaction.category.trim());
+      }
+      if (transaction['parent category'] && transaction['parent category'].trim()) {
+        parentCategorySet.add(transaction['parent category'].trim());
+      }
+    });
+
+    // Step 2: Get existing categories
+    const existingCategories = await getCategories(sheets);
+    const existingCategoryNames = new Set(existingCategories.map(cat => cat.name));
+    const categoryNameToId = {};
+    
+    // Map existing categories
+    existingCategories.forEach(cat => {
+      categoryNameToId[cat.name] = cat.id;
+    });
+
+    // Step 3: Create missing categories
+    const categoriesToCreate = [];
+    
+    // Add parent categories first (they should be created before child categories)
+    for (const parentCategory of parentCategorySet) {
+      if (!existingCategoryNames.has(parentCategory)) {
+        categoriesToCreate.push({
+          name: parentCategory,
+          type: 'expense', // Default to expense, user can change later
+          color: '#3b82f6', // Default color
+          parentCategory: ''
+        });
+        existingCategoryNames.add(parentCategory);
+      }
+    }
+    
+    // Add child categories
+    for (const category of categorySet) {
+      if (!existingCategoryNames.has(category)) {
+        // Try to determine if this is an income category based on transaction types
+        // Note: CSV amounts are flipped, so negative amounts in CSV are actually income
+        const isIncomeCategory = csvData.some(transaction => 
+          transaction.category === category && 
+          (transaction.type === 'income' || parseFloat(transaction.amount) < 0)
+        );
+        
+        categoriesToCreate.push({
+          name: category,
+          type: isIncomeCategory ? 'income' : 'expense',
+          color: isIncomeCategory ? '#10b981' : '#ef4444', // Green for income, red for expense
+          parentCategory: ''
+        });
+        existingCategoryNames.add(category);
+      }
+    }
+
+    // Create missing categories
+    for (const categoryData of categoriesToCreate) {
+      const newCategory = await addCategory(sheets, categoryData);
+      categoryNameToId[newCategory.name] = newCategory.id;
+      console.log(`Created category: ${newCategory.name} (ID: ${newCategory.id})`);
+    }
+
+    // Step 4: Import transactions with proper category IDs
+    const values = csvData.map(transaction => {
+      // Flip the amount sign - CSV has negative for income, positive for expenses
+      // We want positive for income, negative for expenses in our system
+      const originalAmount = parseFloat(transaction.amount) || 0;
+      const correctedAmount = -originalAmount; // Flip the sign
+      
+      // Determine transaction type based on corrected amount
+      const transactionType = correctedAmount > 0 ? 'income' : 'regular';
+      
+      return [
+        convertExcelDate(transaction.date),
+        transaction.name || '',
+        Math.abs(correctedAmount), // Store as positive value, type determines income vs expense
+        transaction.status || 'posted',
+        categoryNameToId[transaction.category] || null, // Use category ID instead of name
+        transaction.category || '', // Keep category name for reference
+        transaction['parent category'] || '',
+        transaction.excluded === 'true' || transaction.excluded === true,
+        transaction.tags || '',
+        transactionType, // Use calculated type based on corrected amount
+        transaction.account || '',
+        transaction['account mask'] || '',
+        transaction.note || '',
+        transaction.recurring === 'true' || transaction.recurring === true,
+        Date.now() + Math.random().toString(), // Generate unique ID
+      ];
+    });
+
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'Transactions!A:O', // Extended to O to include category ID
+      valueInputOption: 'USER_ENTERED',
+      insertDataOption: 'INSERT_ROWS',
+      resource: { values },
+    });
+
+    return {
+      imported: values.length,
+      categoriesCreated: categoriesToCreate.length
+    };
+  } catch (error) {
+    console.error('Error importing transactions:', error);
+    throw error;
+  }
+}
+
+// Convert Excel date serial number to proper date string
+function convertExcelDate(dateValue) {
+  if (!dateValue) return '';
+  
+  // Check if it's already a proper date string (YYYY-MM-DD format)
+  if (typeof dateValue === 'string' && dateValue.match(/^\d{4}-\d{2}-\d{2}$/)) {
+    return dateValue;
+  }
+  
+  // Check if it's an Excel serial number (5-digit number)
+  const serialNumber = parseFloat(dateValue);
+  if (!isNaN(serialNumber) && serialNumber > 1 && serialNumber < 100000) {
+    // Excel date serial: days since January 1, 1900 (with Excel's leap year bug)
+    // Excel incorrectly treats 1900 as a leap year, so we need to adjust
+    const excelEpoch = new Date(1899, 11, 30); // December 30, 1899
+    const date = new Date(excelEpoch.getTime() + serialNumber * 24 * 60 * 60 * 1000);
+    
+    // Format as YYYY-MM-DD
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    
+    return `${year}-${month}-${day}`;
+  }
+  
+  // Try to parse as any other date format
+  const parsedDate = new Date(dateValue);
+  if (!isNaN(parsedDate.getTime())) {
+    const year = parsedDate.getFullYear();
+    const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
+    const day = String(parsedDate.getDate()).padStart(2, '0');
+    
+    return `${year}-${month}-${day}`;
+  }
+  
+  console.warn(`Could not parse date: ${dateValue}`);
+  return dateValue; // Return as-is if we can't parse it
+}
+
+// Delete all data (transactions and categories) - TEMPORARY FUNCTION FOR TESTING
+async function deleteAllData(sheets) {
+  try {
+    // Delete all transactions (keep header row)
+    await sheets.spreadsheets.values.clear({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'Transactions!A2:O', // Clear all data rows but keep headers
+    });
+
+    // Delete all categories (keep header row)
+    await sheets.spreadsheets.values.clear({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'Categories!A2:E', // Clear all data rows but keep headers
+    });
+
+    return {
+      success: true,
+      message: 'All transactions and categories deleted successfully'
+    };
+  } catch (error) {
+    console.error('Error deleting all data:', error);
+    throw error;
+  }
+}
+
 // Initialize sheets if they don't exist
 async function initializeSheets(sheets) {
   try {
@@ -359,10 +572,10 @@ async function initializeSheets(sheets) {
       // Add headers
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
-        range: 'Transactions!A1:H1',
+        range: 'Transactions!A1:O1',
         valueInputOption: 'USER_ENTERED',
         resource: {
-          values: [['Date', 'Type', 'Amount', 'Description', 'Category ID', 'Category', 'Created At', 'ID']],
+          values: [['Date', 'Description', 'Amount', 'Status', 'Category ID', 'Category', 'Parent Category', 'Excluded', 'Tags', 'Type', 'Account', 'Account Mask', 'Note', 'Recurring', 'ID']],
         },
       });
     }
@@ -384,19 +597,19 @@ async function initializeSheets(sheets) {
 
       // Add headers and default categories
       const defaultCategories = [
-        ['ID', 'Name', 'Type', 'Color'],
-        [1, 'Food & Dining', 'expense', '#ef4444'],
-        [2, 'Transportation', 'expense', '#f97316'],
-        [3, 'Shopping', 'expense', '#eab308'],
-        [4, 'Entertainment', 'expense', '#84cc16'],
-        [5, 'Bills & Utilities', 'expense', '#06b6d4'],
-        [6, 'Salary', 'income', '#10b981'],
-        [7, 'Freelance', 'income', '#8b5cf6'],
+        ['ID', 'Name', 'Type', 'Color', 'Parent Category'],
+        [1, 'Food & Dining', 'expense', '#ef4444', ''],
+        [2, 'Transportation', 'expense', '#f97316', ''],
+        [3, 'Shopping', 'expense', '#eab308', ''],
+        [4, 'Entertainment', 'expense', '#84cc16', ''],
+        [5, 'Bills & Utilities', 'expense', '#06b6d4', ''],
+        [6, 'Salary', 'income', '#10b981', ''],
+        [7, 'Freelance', 'income', '#8b5cf6', ''],
       ];
 
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
-        range: 'Categories!A1:D8',
+        range: 'Categories!A1:E8',
         valueInputOption: 'USER_ENTERED',
         resource: { values: defaultCategories },
       });
@@ -478,6 +691,16 @@ exports.handler = async (event, context) => {
         };
       }
 
+      if (body.action === 'importCSV') {
+        const importedCount = await importTransactions(sheets, body.data);
+        
+        return {
+          statusCode: 200,
+          headers,
+          body: JSON.stringify({ imported: importedCount }),
+        };
+      }
+
       return {
         statusCode: 400,
         headers,
@@ -535,6 +758,16 @@ exports.handler = async (event, context) => {
           statusCode: 200,
           headers,
           body: JSON.stringify({ success: true }),
+        };
+      }
+
+      if (body.action === 'deleteAllData') {
+        const result = await deleteAllData(sheets);
+        
+        return {
+          statusCode: 200,
+          headers,
+          body: JSON.stringify(result),
         };
       }
 

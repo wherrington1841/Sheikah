@@ -24,19 +24,19 @@ function Dashboard({ transactions, categories }) {
 
     const currentIncome = currentMonthTransactions
       .filter(t => t.type === 'income')
-      .reduce((sum, t) => sum + t.amount, 0)
+      .reduce((sum, t) => sum + (t.amount || 0), 0)
 
     const currentExpenses = currentMonthTransactions
-      .filter(t => t.type === 'expense')
-      .reduce((sum, t) => sum + t.amount, 0)
+      .filter(t => t.type === 'regular' || t.type === 'expense')
+      .reduce((sum, t) => sum + (t.amount || 0), 0)
 
     const lastIncome = lastMonthTransactions
       .filter(t => t.type === 'income')
-      .reduce((sum, t) => sum + t.amount, 0)
+      .reduce((sum, t) => sum + (t.amount || 0), 0)
 
     const lastExpenses = lastMonthTransactions
-      .filter(t => t.type === 'expense')
-      .reduce((sum, t) => sum + t.amount, 0)
+      .filter(t => t.type === 'regular' || t.type === 'expense')
+      .reduce((sum, t) => sum + (t.amount || 0), 0)
 
     const currentNet = currentIncome - currentExpenses
     const lastNet = lastIncome - lastExpenses
@@ -57,14 +57,18 @@ function Dashboard({ transactions, categories }) {
 
     const currentMonthExpenses = transactions.filter(t => {
       const date = new Date(t.date)
-      return date >= currentMonthStart && date <= currentMonthEnd && t.type === 'expense'
+      return date >= currentMonthStart && date <= currentMonthEnd && 
+             (t.type === 'regular' || t.type === 'expense')
     })
 
     const breakdown = categories
       .filter(c => c.type === 'expense')
       .map(category => {
-        const categoryTransactions = currentMonthExpenses.filter(t => t.categoryId === category.id)
-        const total = categoryTransactions.reduce((sum, t) => sum + t.amount, 0)
+        const categoryTransactions = currentMonthExpenses.filter(t => {
+          // Handle both old (categoryId) and new (category) data structures
+          return t.categoryId === category.id || t.category === category.name
+        })
+        const total = categoryTransactions.reduce((sum, t) => sum + (t.amount || 0), 0)
         const percentage = stats.currentExpenses > 0 ? (total / stats.currentExpenses) * 100 : 0
 
         return {
@@ -183,8 +187,8 @@ function Dashboard({ transactions, categories }) {
             </div>
           ) : (
             <div className="space-y-4">
-              {categoryBreakdown.map((category) => (
-                <div key={category.id} className="flex items-center justify-between">
+              {categoryBreakdown.map((category, index) => (
+                <div key={`category-${category.id || category.name}-${index}`} className="flex items-center justify-between">
                   <div className="flex items-center">
                     <div
                       className="w-4 h-4 rounded-full mr-3"
@@ -218,10 +222,12 @@ function Dashboard({ transactions, categories }) {
             </div>
           ) : (
             <div className="space-y-3">
-              {transactions.slice(0, 5).map((transaction) => {
-                const category = categories.find(c => c.id === transaction.categoryId)
+              {transactions.slice(0, 5).map((transaction, index) => {
+                const category = categories.find(c => 
+                  c.id === transaction.categoryId || c.name === transaction.category
+                )
                 return (
-                  <div key={transaction.id} className="flex items-center justify-between py-2">
+                  <div key={`transaction-${transaction.id || transaction.description}-${index}`} className="flex items-center justify-between py-2">
                     <div className="flex items-center">
                       <div
                         className="w-3 h-3 rounded-full mr-3"
@@ -235,7 +241,7 @@ function Dashboard({ transactions, categories }) {
                       </div>
                     </div>
                     <p className={`font-semibold ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
-                      {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount)}
+                      {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount || 0)}
                     </p>
                   </div>
                 )

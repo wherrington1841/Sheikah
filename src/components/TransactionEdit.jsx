@@ -5,21 +5,37 @@ import { ArrowLeft, Save, Trash2 } from 'lucide-react'
 function TransactionEdit({ transaction, categories, onUpdateTransaction, onDeleteTransaction, onCancel, loading }) {
   const [formData, setFormData] = useState({
     date: '',
-    type: 'expense',
+    type: 'regular',
     amount: '',
     description: '',
-    categoryId: '',
+    category: '',
+    parentCategory: '',
+    status: 'posted',
+    tags: '',
+    excluded: false,
+    recurring: false,
+    account: '',
+    accountMask: '',
+    note: '',
   })
 
   // Initialize form with transaction data
   useEffect(() => {
     if (transaction) {
       setFormData({
-        date: transaction.date,
-        type: transaction.type,
-        amount: transaction.amount.toString(),
-        description: transaction.description,
-        categoryId: transaction.categoryId.toString(),
+        date: transaction.date || '',
+        type: transaction.type || 'regular',
+        amount: transaction.amount ? transaction.amount.toString() : '',
+        description: transaction.description || '',
+        category: transaction.category || '',
+        parentCategory: transaction.parentCategory || '',
+        status: transaction.status || 'posted',
+        tags: transaction.tags || '',
+        excluded: transaction.excluded || false,
+        recurring: transaction.recurring || false,
+        account: transaction.account || '',
+        accountMask: transaction.accountMask || '',
+        note: transaction.note || '',
       })
     }
   }, [transaction])
@@ -27,8 +43,8 @@ function TransactionEdit({ transaction, categories, onUpdateTransaction, onDelet
   const handleSubmit = async (e) => {
     e.preventDefault()
     
-    if (!formData.date || !formData.amount || !formData.description || !formData.categoryId) {
-      alert('Please fill in all fields')
+    if (!formData.date || !formData.amount || !formData.description) {
+      alert('Please fill in all required fields')
       return
     }
 
@@ -38,7 +54,15 @@ function TransactionEdit({ transaction, categories, onUpdateTransaction, onDelet
       type: formData.type,
       amount: parseFloat(formData.amount),
       description: formData.description,
-      categoryId: parseInt(formData.categoryId),
+      category: formData.category,
+      parentCategory: formData.parentCategory,
+      status: formData.status,
+      tags: formData.tags,
+      excluded: formData.excluded,
+      recurring: formData.recurring,
+      account: formData.account,
+      accountMask: formData.accountMask,
+      note: formData.note,
     }
 
     await onUpdateTransaction(updatedTransaction)
@@ -50,7 +74,16 @@ function TransactionEdit({ transaction, categories, onUpdateTransaction, onDelet
     }
   }
 
-  const filteredCategories = categories.filter(cat => cat.type === formData.type)
+  // Create a simple handler for the change events
+  const handleChange = (e) => {
+    const { name, value, type, checked } = e.target
+    setFormData(prev => ({
+      ...prev,
+      [name]: type === 'checkbox' ? checked : value
+    }))
+  }
+
+  const filteredCategories = categories || []
 
   return (
     <div className="space-y-6">
@@ -91,42 +124,17 @@ function TransactionEdit({ transaction, categories, onUpdateTransaction, onDelet
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Transaction Type
             </label>
-            <div className="flex space-x-4">
-              <label className="flex items-center">
-                <input
-                  type="radio"
-                  value="expense"
-                  checked={formData.type === 'expense'}
-                  onChange={(e) => {
-                    setFormData(prev => ({ 
-                      ...prev, 
-                      type: e.target.value,
-                      categoryId: '' // Reset category when type changes
-                    }))
-                  }}
-                  disabled={loading}
-                  className="mr-2 text-primary-600 focus:ring-primary-500"
-                />
-                <span className="text-sm text-gray-700">Expense</span>
-              </label>
-              <label className="flex items-center">
-                <input
-                  type="radio"
-                  value="income"
-                  checked={formData.type === 'income'}
-                  onChange={(e) => {
-                    setFormData(prev => ({ 
-                      ...prev, 
-                      type: e.target.value,
-                      categoryId: '' // Reset category when type changes
-                    }))
-                  }}
-                  disabled={loading}
-                  className="mr-2 text-primary-600 focus:ring-primary-500"
-                />
-                <span className="text-sm text-gray-700">Income</span>
-              </label>
-            </div>
+            <select
+              name="type"
+              value={formData.type}
+              onChange={handleChange}
+              disabled={loading}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+            >
+              <option value="regular">Regular</option>
+              <option value="income">Income</option>
+              <option value="internal transfer">Internal Transfer</option>
+            </select>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -138,8 +146,9 @@ function TransactionEdit({ transaction, categories, onUpdateTransaction, onDelet
               <input
                 type="date"
                 id="date"
+                name="date"
                 value={formData.date}
-                onChange={(e) => setFormData(prev => ({ ...prev, date: e.target.value }))}
+                onChange={handleChange}
                 disabled={loading}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
                 required
@@ -154,10 +163,10 @@ function TransactionEdit({ transaction, categories, onUpdateTransaction, onDelet
               <input
                 type="number"
                 id="amount"
+                name="amount"
                 step="0.01"
-                min="0"
                 value={formData.amount}
-                onChange={(e) => setFormData(prev => ({ ...prev, amount: e.target.value }))}
+                onChange={handleChange}
                 disabled={loading}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
                 placeholder="0.00"
@@ -174,8 +183,9 @@ function TransactionEdit({ transaction, categories, onUpdateTransaction, onDelet
             <input
               type="text"
               id="description"
+              name="description"
               value={formData.description}
-              onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+              onChange={handleChange}
               disabled={loading}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
               placeholder="Enter transaction description"
@@ -190,15 +200,15 @@ function TransactionEdit({ transaction, categories, onUpdateTransaction, onDelet
             </label>
             <select
               id="category"
-              value={formData.categoryId}
-              onChange={(e) => setFormData(prev => ({ ...prev, categoryId: e.target.value }))}
+              name="category"
+              value={formData.category}
+              onChange={handleChange}
               disabled={loading}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
-              required
             >
               <option value="">Select a category</option>
               {filteredCategories.map((category) => (
-                <option key={category.id} value={category.id}>
+                <option key={category.id || category.name} value={category.name}>
                   {category.name}
                 </option>
               ))}
