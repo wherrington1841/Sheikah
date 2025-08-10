@@ -146,7 +146,8 @@ const PlaidIntegration = ({ onTransactionsImported }) => {
         note: '',
         recurring: false,
         tags: '',
-        excluded: false
+        excluded: false,
+        reviewed: false // Plaid imports default to reviewed = false
       }));
 
       // Import to our system

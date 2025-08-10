@@ -23,7 +23,7 @@ async function getTransactions(sheets) {
   try {
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Transactions!A2:O', // Extended to include category ID column
+      range: 'Transactions!A2:O', // Extended to include reviewed column
     });
 
     const rows = response.data.values || [];
@@ -43,6 +43,7 @@ async function getTransactions(sheets) {
       accountMask: row[10] || '',
       note: row[11] || '',
       recurring: row[12] === 'true' || row[12] === 'TRUE' || row[12] === true,
+      reviewed: row[14] === 'true' || row[14] === 'TRUE' || row[14] === true, // Reviewed field
       rowIndex: index + 2, // Store the actual row number for deletion
     }));
   } catch (error) {
@@ -101,11 +102,12 @@ async function addTransaction(sheets, transaction) {
       transaction.note || '',
       transaction.recurring || false,
       transaction.id || `txn_${Date.now()}_${Math.floor(Math.random() * 1000)}`, // Store the transaction ID
+      transaction.reviewed !== undefined ? transaction.reviewed : true, // Default to true for manual additions
     ]];
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Transactions!A:N',
+      range: 'Transactions!A:O',
       valueInputOption: 'USER_ENTERED',
       insertDataOption: 'INSERT_ROWS',
       resource: { values },
@@ -134,7 +136,7 @@ async function updateTransaction(sheets, transaction) {
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'Transactions!A:N',
+      range: 'Transactions!A:O',
     });
 
     const rows = response.data.values || [];
@@ -153,7 +155,7 @@ async function updateTransaction(sheets, transaction) {
     console.log(`Update transaction ID ${transaction.id}: rowIndex found = ${rowIndex}`);
     
     if (rowIndex > 0) { // Don't update header row
-      const range = `Transactions!A${rowIndex + 1}:N${rowIndex + 1}`;
+      const range = `Transactions!A${rowIndex + 1}:O${rowIndex + 1}`;
       console.log(`Updating transaction at range: ${range}`);
       
       await sheets.spreadsheets.values.update({
@@ -176,6 +178,7 @@ async function updateTransaction(sheets, transaction) {
             transaction.note || '',
             transaction.recurring || false,
             transaction.id,
+            transaction.reviewed !== undefined ? transaction.reviewed : true, // Preserve reviewed status
           ]],
         },
       });
@@ -462,6 +465,7 @@ async function importTransactions(sheets, csvData) {
         transaction.note || '',
         transaction.recurring === 'true' || transaction.recurring === 'TRUE' || transaction.recurring === true,
         uniqueId, // Truly unique ID
+        transaction.reviewed !== undefined ? transaction.reviewed : true, // Use provided reviewed value or default to true for CSV imports
       ];
     });
 
@@ -608,10 +612,10 @@ async function initializeSheets(sheets) {
       // Add headers
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
-        range: 'Transactions!A1:N1',
+        range: 'Transactions!A1:O1',
         valueInputOption: 'USER_ENTERED',
         resource: {
-          values: [['Date', 'Description', 'Amount', 'Status', 'Category ID', 'Category', 'Excluded', 'Tags', 'Type', 'Account', 'Account Mask', 'Note', 'Recurring', 'ID']],
+          values: [['Date', 'Description', 'Amount', 'Status', 'Category ID', 'Category', 'Excluded', 'Tags', 'Type', 'Account', 'Account Mask', 'Note', 'Recurring', 'ID', 'Reviewed']],
         },
       });
     }

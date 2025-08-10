@@ -70,7 +70,7 @@ function App() {
     }
   }
 
-  const updateTransaction = async (transaction) => {
+  const updateTransaction = async (transaction, shouldReloadData = true) => {
     setLoading(true)
     try {
       const response = await fetch('/.netlify/functions/sheets-api', {
@@ -82,14 +82,52 @@ function App() {
       })
 
       if (response.ok) {
-        // Reload all data to ensure everything is in sync
-        await loadData()
-        setEditingTransaction(null)
+        // Only reload data if explicitly requested (default behavior)
+        if (shouldReloadData) {
+          await loadData()
+          setEditingTransaction(null)
+        }
       }
     } catch (error) {
       console.error('Error updating transaction:', error)
     } finally {
       setLoading(false)
+    }
+  }
+
+  // Optimistic update function that only updates local state without API call
+  const optimisticUpdateTransaction = (transaction) => {
+    setTransactions(prevTransactions => 
+      prevTransactions.map(tx => 
+        tx.id === transaction.id ? transaction : tx
+      )
+    )
+  }
+
+  // Optimistic update with background API call (no data reload)
+  const updateTransactionOptimistically = async (transaction) => {
+    // Immediately update local state
+    optimisticUpdateTransaction(transaction)
+    
+    // Make API call in background without reloading data
+    try {
+      const response = await fetch('/.netlify/functions/sheets-api', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
+      })
+
+      if (!response.ok) {
+        // If API call fails, revert the optimistic update
+        console.error('Failed to update transaction, reverting optimistic update')
+        // We could add a toast notification here to inform the user
+        // For now, we'll just log the error
+      }
+    } catch (error) {
+      console.error('Error updating transaction:', error)
+      // Could add error handling/revert logic here
     }
   }
 
@@ -257,7 +295,7 @@ function App() {
   ]
 
   return (
-    <div className="bg-sheikah-bg sheikah-pattern">
+    <div className="bg-sheikah-bg sheikah-pattern min-h-screen">
       {/* Navigation */}
       <nav className="bg-sheikah-card/95 backdrop-blur-sm border-b border-sheikah-border shadow-sheikah">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -335,7 +373,12 @@ function App() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 relative">
 
         {activeTab === 'dashboard' && (
-          <Dashboard transactions={transactions} categories={categories} />
+          <Dashboard 
+            transactions={transactions} 
+            categories={categories} 
+            onEditTransaction={handleEditTransaction}
+            onUpdateTransactionOptimistically={updateTransactionOptimistically}
+          />
         )}
         {activeTab === 'transactions' && (
           <TransactionList
@@ -343,6 +386,7 @@ function App() {
             categories={categories}
             onEditTransaction={handleEditTransaction}
             onAddTransaction={addTransaction}
+            onUpdateTransactionOptimistically={updateTransactionOptimistically}
             loading={loading}
           />
         )}
@@ -378,6 +422,7 @@ function App() {
           transaction={editingTransaction}
           categories={categories}
           onUpdateTransaction={updateTransaction}
+          onUpdateTransactionOptimistically={updateTransactionOptimistically}
           onDeleteTransaction={deleteTransaction}
           onClose={handleCloseEditModal}
           loading={loading}

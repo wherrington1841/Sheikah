@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react'
 import { format } from 'date-fns'
-import { X, Save, Trash2, Search, DollarSign, Calendar, FileText, Tag, Hash, ToggleLeft, Repeat, CreditCard, Building2, Plus, Edit2 } from 'lucide-react'
+import { X, Save, Trash2, Search, DollarSign, Calendar, FileText, Tag, Hash, ToggleLeft, Repeat, CreditCard, Building2, Plus, Edit2, Check } from 'lucide-react'
 import CategorySelector from './CategorySelector'
+import QuestIcon from './QuestIcon'
 
 function TransactionModal({ 
   transaction = null, // null for create mode, object for edit mode
   categories, 
   onAddTransaction, 
   onUpdateTransaction, 
+  onUpdateTransactionOptimistically,
   onDeleteTransaction, 
   onClose = null, // null for full page mode, function for modal mode
   loading 
@@ -28,6 +30,7 @@ function TransactionModal({
     account: '',
     accountMask: '',
     note: '',
+    reviewed: true, // Default to true for manual additions
   })
 
   const [showCategoryPicker, setShowCategoryPicker] = useState(false)
@@ -48,12 +51,16 @@ function TransactionModal({
         category: transaction.category || '',
         status: transaction.status || 'posted',
         tags: transaction.tags || '',
-        excluded: transaction.excluded || false,
+        excluded: transaction.type === 'internal transfer' || transaction.type === 'income' ? true : (transaction.excluded || false),
         recurring: transaction.recurring || false,
         account: transaction.account || '',
         accountMask: transaction.accountMask || '',
         note: transaction.note || '',
+        reviewed: transaction.reviewed !== undefined ? transaction.reviewed : true,
       }
+      
+
+      
       setFormData(initialData)
       setOriginalData(initialData)
       setHasChanges(false)
@@ -72,6 +79,7 @@ function TransactionModal({
         account: '',
         accountMask: '',
         note: '',
+        reviewed: true, // Default to true for manual additions
       }
       setFormData(defaultData)
       setOriginalData(defaultData)
@@ -84,7 +92,15 @@ function TransactionModal({
     const newValue = type === 'checkbox' ? checked : value
     
     setFormData(prev => {
-      const updated = { ...prev, [name]: newValue }
+      let updated = { ...prev, [name]: newValue }
+      
+      // Auto-set excluded to true for internal transfer and income transactions
+      if (name === 'type') {
+        if (newValue === 'internal transfer' || newValue === 'income') {
+          updated = { ...updated, excluded: true }
+        }
+      }
+      
       // Check if data has changed from original
       setHasChanges(JSON.stringify(updated) !== JSON.stringify(originalData))
       return updated
@@ -102,7 +118,15 @@ function TransactionModal({
   // Helper to update individual field and track changes (without closing edit mode)
   const updateFieldValue = (fieldName, value) => {
     setFormData(prev => {
-      const updated = { ...prev, [fieldName]: value }
+      let updated = { ...prev, [fieldName]: value }
+      
+      // Auto-set excluded to true for internal transfer and income transactions
+      if (fieldName === 'type') {
+        if (value === 'internal transfer' || value === 'income') {
+          updated = { ...updated, excluded: true }
+        }
+      }
+      
       // Check if data has changed from original
       setHasChanges(JSON.stringify(updated) !== JSON.stringify(originalData))
       return updated
@@ -163,18 +187,23 @@ function TransactionModal({
           categoryId: selectedCategory?.id || null,
           status: formData.status,
           tags: formData.tags,
-          excluded: formData.type === 'regular' ? formData.excluded : false,
+          excluded: formData.excluded, // Always use form's excluded value
           recurring: formData.recurring,
           account: formData.account,
           accountMask: formData.accountMask,
           note: formData.note,
+          reviewed: formData.reviewed, // Preserve reviewed status
         }
 
-        await onUpdateTransaction(updatedTransaction)
+        if (onUpdateTransactionOptimistically) {
+          onUpdateTransactionOptimistically(updatedTransaction)
+        } else {
+          await onUpdateTransaction(updatedTransaction)
+        }
         
         // Close modal after successful update
         if (onClose) {
-          onClose()
+          handleModalClose()
         }
       } else {
         // Find the category ID for the selected category (only for regular transactions)
@@ -186,8 +215,9 @@ function TransactionModal({
           ...formData,
           categoryId: selectedCategory?.id || null,
           category: formData.type === 'regular' ? formData.category : '',
-          excluded: formData.type === 'regular' ? formData.excluded : false,
+          excluded: formData.excluded, // Always use form's excluded value
           amount: parseFloat(formData.amount),
+          reviewed: formData.reviewed, // Include reviewed status
           createdAt: new Date().toISOString(),
         }
 
@@ -195,7 +225,7 @@ function TransactionModal({
 
         // Reset form after successful add (for modal mode, close instead)
         if (isModalMode && onClose) {
-          onClose()
+          handleModalClose()
         } else {
           setFormData({
             type: 'regular',
@@ -210,6 +240,7 @@ function TransactionModal({
             account: '',
             accountMask: '',
             note: '',
+            reviewed: true, // Reset to true for new transactions
           })
           setErrors({})
           setHasChanges(false)
@@ -229,6 +260,53 @@ function TransactionModal({
     }
   }
 
+  // Save changes when modal is closed
+  const saveChangesOnClose = async () => {
+    if (!isEditMode || !transaction || !hasChanges) return
+    
+    try {
+      // Find the category ID for the selected category (only for regular transactions)
+      const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
+      
+      // Update existing transaction
+      const updatedTransaction = {
+        ...transaction,
+        date: formData.date,
+        type: formData.type,
+        amount: parseFloat(formData.amount) || 0,
+        description: formData.description,
+        category: formData.type === 'regular' ? formData.category : '',
+        categoryId: selectedCategory?.id || null,
+        status: formData.status,
+        tags: formData.tags,
+        excluded: formData.excluded, // Always use form's excluded value
+        recurring: formData.recurring,
+        account: formData.account,
+        accountMask: formData.accountMask,
+        note: formData.note,
+        reviewed: formData.reviewed, // Preserve reviewed status
+      }
+
+      if (onUpdateTransactionOptimistically) {
+        onUpdateTransactionOptimistically(updatedTransaction)
+      } else {
+        await onUpdateTransaction(updatedTransaction)
+      }
+    } catch (error) {
+      console.error('Error saving transaction changes:', error)
+    }
+  }
+
+  // Handle modal close with save
+  const handleModalClose = () => {
+    if (isEditMode && hasChanges) {
+      // Fire off save in background - don't wait for it
+      saveChangesOnClose()
+    }
+    if (onClose) {
+      onClose()
+    }
+  }
 
 
   const getCategoryColor = (categoryName) => {
@@ -411,24 +489,63 @@ function TransactionModal({
 
         {/* Action Buttons */}
         <div className="flex items-center justify-center gap-3 pt-6">
-          {isModalMode && (
+          {!isEditMode && (
             <button
-              type="button"
-              onClick={onClose}
+              onClick={handleSubmit}
               disabled={isLoading}
-              className="px-3 py-2 text-sm text-sheikah-text/70 hover:text-sheikah-text transition-colors disabled:opacity-50"
+              className="flex items-center px-4 py-2 bg-sheikah-accent/80 hover:bg-sheikah-accent text-white rounded-md transition-all disabled:opacity-50 glow-button shadow-sheikah text-sm font-medium"
             >
-              Cancel
+              <Plus className="w-3 h-3 mr-1" />
+              {isLoading ? 'Creating...' : 'Create'}
             </button>
           )}
-          <button
-            onClick={handleSubmit}
-            disabled={isLoading || (isEditMode && !hasChanges)}
-            className="flex items-center px-4 py-2 bg-sheikah-accent/80 hover:bg-sheikah-accent text-white rounded-md transition-all disabled:opacity-50 glow-button shadow-sheikah text-sm font-medium"
-          >
-            {isEditMode ? <Save className="w-3 h-3 mr-1" /> : <Plus className="w-3 h-3 mr-1" />}
-            {isLoading ? 'Saving...' : isEditMode ? 'Update' : 'Add'}
-          </button>
+          {isEditMode && !transaction.reviewed && (
+            <button
+              onClick={() => {
+                if (!validate()) return
+                
+                // Find the category ID for the selected category (only for regular transactions)
+                const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
+                
+                // Update existing transaction with reviewed = true
+                const updatedTransaction = {
+                  ...transaction,
+                  date: formData.date,
+                  type: formData.type,
+                  amount: parseFloat(formData.amount),
+                  description: formData.description,
+                  category: formData.type === 'regular' ? formData.category : '',
+                  categoryId: selectedCategory?.id || null,
+                  status: formData.status,
+                  tags: formData.tags,
+                  excluded: formData.excluded, // Always use form's excluded value
+                  recurring: formData.recurring,
+                  account: formData.account,
+                  accountMask: formData.accountMask,
+                  note: formData.note,
+                  reviewed: true, // Mark as reviewed
+                }
+
+
+
+                // Fire off save in background and close immediately
+                if (onUpdateTransactionOptimistically) {
+                  onUpdateTransactionOptimistically(updatedTransaction)
+                } else {
+                  onUpdateTransaction(updatedTransaction)
+                }
+                
+                // Close modal immediately
+                if (onClose) {
+                  onClose()
+                }
+              }}
+              className="flex items-center px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-md transition-all text-sm font-medium border border-slate-600"
+            >
+              <QuestIcon className="w-4 h-4 mr-2" />
+              Review
+            </button>
+          )}
         </div>
       </div>
     </>
@@ -440,7 +557,7 @@ function TransactionModal({
       <>
         <div 
           className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"
-          onClick={onClose}
+          onClick={handleModalClose}
         >
           <div 
             className="bg-sheikah-card/95 backdrop-blur-sm border border-sheikah-border/50 rounded-lg shadow-sheikah-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto scrollbar-hide"

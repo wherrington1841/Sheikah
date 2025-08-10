@@ -5,7 +5,7 @@ import TransactionModal from './TransactionModal'
 import FilterModal from './FilterModal'
 import { CategoryIcon } from '../utils/categoryIcons'
 
-function TransactionList({ transactions, categories, onEditTransaction, onAddTransaction, loading }) {
+function TransactionList({ transactions, categories, onEditTransaction, onAddTransaction, onUpdateTransactionOptimistically, loading }) {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('')
   const [selectedType, setSelectedType] = useState('')
@@ -329,13 +329,11 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
                     <div
                       key={`${transaction.id}-${date}-${index}`}
                       onClick={() => onEditTransaction(transaction)}
-                      className={`flex items-center justify-between p-4 hover:bg-sheikah-accent/10 cursor-pointer border-b border-sheikah-border/50 last:border-b-0 transition-all duration-300 ${
-                        isGreyedOut ? 'opacity-50' : ''
-                      }`}
+                      className="transaction-row flex items-center justify-between p-4 hover:bg-sheikah-accent/10 cursor-pointer border-b border-sheikah-border/50 last:border-b-0 transition-all duration-300"
                     >
                       <div className="flex items-center space-x-3 flex-1 min-w-0">
                         {/* Category Icon */}
-                        <div className="flex-shrink-0">
+                        <div className={`flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
                           <CategoryIcon 
                             categoryName={transaction.category || 'Other'}
                             color={categoryColor}
@@ -345,7 +343,7 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
                         </div>
                         
                         {/* Transaction Details */}
-                        <div className="flex-1 min-w-0">
+                        <div className={`flex-1 min-w-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
                           <p className="text-sm font-medium text-sheikah-text truncate">
                             {transaction.description}
                           </p>
@@ -384,7 +382,7 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
                       </div>
                         
                       {/* Amount */}
-                      <div className="flex-shrink-0 text-right ml-4">
+                      <div className={`flex-shrink-0 text-right ml-4 ${isGreyedOut ? 'opacity-50' : ''}`}>
                         <p className={`text-sm font-semibold ${
                           isGreyedOut 
                             ? 'text-sheikah-text/40' 
@@ -395,6 +393,60 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
                           {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount || 0)}
                         </p>
                       </div>
+                      
+                      {/* Reviewed indicator - moved outside amount div to avoid opacity inheritance */}
+                      {transaction.reviewed === false && (
+                        <div className="unreviewed-icon w-5 h-5 flex items-center justify-center ml-2">
+                          <svg 
+                            viewBox="0 0 118 106" 
+                            className="unreviewed-icon-svg w-full h-full transition-all duration-300"
+                            style={{ 
+                              transform: 'translateZ(0)',
+                              willChange: 'transform',
+                              animation: 'questPulse 2s ease-in-out infinite'
+                            }}
+                          >
+                            <defs>
+                              {/* Mobile-optimized SVG filter for smooth animations */}
+                              <filter id="quest-glow" x="-150%" y="-150%" width="400%" height="400%" filterUnits="userSpaceOnUse">
+                                <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+                                <feGaussianBlur stdDeviation="8" result="coloredBlur2"/>
+                                <feGaussianBlur stdDeviation="2" result="coloredBlur3"/>
+                                <feColorMatrix in="coloredBlur2" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.7 0" result="softenedBlur2"/>
+                                <feColorMatrix in="coloredBlur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.8 0" result="softenedBlur"/>
+                                <feMerge> 
+                                  <feMergeNode in="softenedBlur2"/>
+                                  <feMergeNode in="softenedBlur"/>
+                                  <feMergeNode in="SourceGraphic"/>
+                                </feMerge>
+                              </filter>
+                            </defs>
+                            
+                            {/* Background shadow layer - colored */}
+                            <path
+                              d="M 50.84,49.40 C 50.84,57.21 61.99,56.58 62.15,49.40 61.68,41.60 50.84,41.60 50.84,49.40 Z M 56.58,20.24 C 75.38,20.24 87.49,35.86 87.17,48.61 87.17,60.24 77.29,77.93 56.74,78.41 37.29,78.73 28.69,63.27 28.21,49.24 28.21,35.06 41.75,20.40 56.58,20.24 Z"
+                              fill="none"
+                              stroke="#fbbf24"
+                              strokeWidth="11"
+                              opacity="0.9"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              filter="url(#quest-glow)"
+                            />
+                            
+                            {/* Foreground bright layer - almost white */}
+                            <path
+                              d="M 50.84,49.40 C 50.84,57.21 61.99,56.58 62.15,49.40 61.68,41.60 50.84,41.60 50.84,49.40 Z M 56.58,20.24 C 75.38,20.24 87.49,35.86 87.17,48.61 87.17,60.24 77.29,77.93 56.74,78.41 37.29,78.73 28.69,63.27 28.21,49.24 28.21,35.06 41.75,20.40 56.58,20.24 Z"
+                              fill="none"
+                              stroke="rgb(254, 243, 199)"
+                              strokeWidth="4"
+                              opacity="0.95"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        </div>
+                      )}
                     </div>
                   )
                 })}
@@ -431,6 +483,7 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
           }}
           onClose={() => setShowAddModal(false)}
           loading={loading}
+          onUpdateTransactionOptimistically={onUpdateTransactionOptimistically}
         />
       )}
 
