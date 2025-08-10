@@ -7,6 +7,7 @@ A modern, responsive web application for personal budgeting built with React, Ta
 - 📊 **Dashboard Overview**: Visual summary of income, expenses, and net income with month-over-month comparisons
 - 💰 **Transaction Management**: Add, view, and delete income and expense transactions
 - 🏷️ **Category Management**: Create and manage custom categories for better organization
+- 🏦 **Bank Integration**: Connect to your bank accounts via Plaid for automatic transaction import
 - 📱 **Responsive Design**: Works seamlessly on desktop and mobile devices
 - ☁️ **Cloud Storage**: Uses Google Sheets as a database for easy access and backup
 - 🚀 **Serverless**: Deployed on Netlify with serverless functions for API integration
@@ -78,6 +79,34 @@ npm install
    ```
 
    **Note**: For the private key, copy it exactly from the JSON file, including the `\n` characters.
+
+### 4. Plaid Bank Integration Setup
+
+#### Step 1: Create a Plaid Account
+
+1. Go to [Plaid Dashboard](https://dashboard.plaid.com/)
+2. Sign up for a free account
+3. Navigate to "Team Settings" > "Keys" to get your API credentials
+
+#### Step 2: Configure Plaid Environment
+
+1. For development, use the **Sandbox** environment
+2. Copy your `Client ID` and `Secret` from the dashboard
+3. Add them to your `.env` file:
+   ```
+   PLAID_CLIENT_ID=your_plaid_client_id_here
+   PLAID_SECRET=your_plaid_secret_key_here
+   PLAID_ENV=sandbox
+   ```
+
+#### Step 3: Test Bank Connection
+
+1. In sandbox mode, you can use these test credentials:
+   - **Username**: `user_good`
+   - **Password**: `pass_good`
+   - **Bank**: Any bank from the list
+
+**Note**: The sandbox environment provides test data. For production, you'll need to go through Plaid's review process.
 
 ### 4. Development
 

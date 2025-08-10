@@ -249,6 +249,7 @@ function Dashboard({ transactions, categories }) {
           )}
         </div>
       </div>
+
     </div>
   )
 }

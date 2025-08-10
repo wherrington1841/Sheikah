@@ -4,7 +4,8 @@ import TransactionModal from './components/TransactionModal'
 import TransactionList from './components/TransactionList'
 import CategoryManager from './components/CategoryManager'
 import CSVImport from './components/CSVImport'
-import { PlusCircle, BarChart3, List, Settings, Upload } from 'lucide-react'
+import PlaidIntegration from './components/PlaidIntegration'
+import { PlusCircle, BarChart3, List, Settings, Upload, Building2 } from 'lucide-react'
 
 function App() {
   const [activeTab, setActiveTab] = useState('dashboard')
@@ -251,6 +252,7 @@ function App() {
     { id: 'transactions', name: 'Transactions', icon: List },
     { id: 'categories', name: 'Categories', icon: Settings },
     { id: 'import', name: 'Import CSV', icon: Upload },
+    { id: 'plaid', name: 'Bank Connect', icon: Building2 },
   ]
 
   return (
@@ -358,6 +360,13 @@ function App() {
             onImport={importCSV}
             onDeleteAllData={deleteAllData}
             loading={loading}
+          />
+        )}
+        {activeTab === 'plaid' && (
+          <PlaidIntegration
+            onTransactionsImported={() => {
+              loadData(); // Refresh data after import
+            }}
           />
         )}
       </main>
