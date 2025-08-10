@@ -142,7 +142,7 @@ const PlaidIntegration = ({ onTransactionsImported }) => {
         // category: ,
         account: tx.account_id,
         accountMask: accounts.find(acc => acc.account_id === tx.account_id)?.mask || '',
-        type: tx.amount < 0 ? 'income' : 'regular',
+        type: 'regular', // Default to regular since Plaid doesn't provide transaction types
         note: '',
         recurring: false,
         tags: '',

@@ -21,6 +21,7 @@ function App() {
   ])
   const [loading, setLoading] = useState(false)
   const [editingTransaction, setEditingTransaction] = useState(null)
+  const [initialFilters, setInitialFilters] = useState({ categoryId: '', type: '' })
 
   // Load data from Google Sheets on component mount
   useEffect(() => {
@@ -286,6 +287,16 @@ function App() {
     }
   }
 
+  const handleNavigateToTransactions = (filters = {}) => {
+    setInitialFilters(filters)
+    setActiveTab('transactions')
+    setEditingTransaction(null)
+  }
+
+  const clearInitialFilters = () => {
+    setInitialFilters({ categoryId: '', type: '' })
+  }
+
   const tabs = [
     { id: 'dashboard', name: 'Dashboard', icon: BarChart3 },
     { id: 'transactions', name: 'Transactions', icon: List },
@@ -378,6 +389,7 @@ function App() {
             categories={categories} 
             onEditTransaction={handleEditTransaction}
             onUpdateTransactionOptimistically={updateTransactionOptimistically}
+            onNavigateToTransactions={handleNavigateToTransactions}
           />
         )}
         {activeTab === 'transactions' && (
@@ -388,6 +400,7 @@ function App() {
             onAddTransaction={addTransaction}
             onUpdateTransactionOptimistically={updateTransactionOptimistically}
             loading={loading}
+            initialFilters={initialFilters}
           />
         )}
 
@@ -398,6 +411,8 @@ function App() {
             onUpdateCategory={updateCategory}
             onDeleteCategory={deleteCategory}
             loading={loading}
+            transactions={transactions}
+            onEditTransaction={handleEditTransaction}
           />
         )}
         {activeTab === 'import' && (

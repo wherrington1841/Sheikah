@@ -5,10 +5,10 @@ import TransactionModal from './TransactionModal'
 import FilterModal from './FilterModal'
 import { CategoryIcon } from '../utils/categoryIcons'
 
-function TransactionList({ transactions, categories, onEditTransaction, onAddTransaction, onUpdateTransactionOptimistically, loading }) {
+function TransactionList({ transactions, categories, onEditTransaction, onAddTransaction, onUpdateTransactionOptimistically, loading, initialFilters }) {
   const [searchTerm, setSearchTerm] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState('')
-  const [selectedType, setSelectedType] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState(initialFilters?.categoryId || '')
+  const [selectedType, setSelectedType] = useState(initialFilters?.type || '')
   const [sortBy, setSortBy] = useState('date')
   const [sortOrder, setSortOrder] = useState('desc')
   const [loadedDays, setLoadedDays] = useState(7) // Start with 7 days loaded
@@ -17,6 +17,31 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
   const [showFilterModal, setShowFilterModal] = useState(false)
   const observerRef = useRef()
   const lastDateElementRef = useRef()
+
+  // Set initial filters only once when component mounts or initialFilters are first provided
+  useEffect(() => {
+    if (initialFilters && (initialFilters.categoryId || initialFilters.type)) {
+      setSelectedCategory(initialFilters.categoryId || '')
+      setSelectedType(initialFilters.type || '')
+      // Reset loaded days when filters change
+      setLoadedDays(7)
+    }
+  }, []) // Empty dependency array - only run once
+
+  const handleCategoryChange = (categoryId) => {
+    setSelectedCategory(categoryId)
+    resetLoadedDays()
+  }
+
+  const handleTypeChange = (type) => {
+    setSelectedType(type)
+    resetLoadedDays()
+  }
+
+  const handleSearchChange = (term) => {
+    setSearchTerm(term)
+    resetLoadedDays()
+  }
 
   const filteredAndSortedTransactions = useMemo(() => {
     let filtered = transactions.filter(transaction => {
@@ -61,7 +86,7 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
     })
 
     return filtered
-  }, [transactions, searchTerm, selectedCategory, selectedType, sortBy, sortOrder, categories])
+  }, [transactions, searchTerm, selectedCategory, selectedType, sortBy, sortOrder])
 
   // Group transactions by date
   const groupedTransactions = useMemo(() => {
@@ -192,15 +217,6 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
 
 
 
-  const handleSort = (field) => {
-    if (sortBy === field) {
-      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')
-    } else {
-      setSortBy(field)
-      setSortOrder('asc')
-    }
-  }
-
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -219,10 +235,7 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
           type="text"
           placeholder="Search"
           value={searchTerm}
-          onChange={(e) => {
-            setSearchTerm(e.target.value)
-            resetLoadedDays()
-          }}
+          onChange={(e) => handleSearchChange(e.target.value)}
           className="w-full pl-12 pr-12 py-3 bg-sheikah-card/50 border border-sheikah-border rounded-lg focus:bg-sheikah-card focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
         />
         <div className="absolute inset-y-0 right-0 pr-4 flex items-center">
@@ -266,10 +279,7 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
               <span className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
                 {categories.find(c => c.id === parseInt(selectedCategory))?.name || 'Unknown Category'}
                 <button
-                  onClick={() => {
-                    setSelectedCategory('')
-                    resetLoadedDays()
-                  }}
+                  onClick={() => handleCategoryChange('')}
                   className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
                 >
                   ×
@@ -280,10 +290,7 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
               <span className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
                 {selectedType.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
                 <button
-                  onClick={() => {
-                    setSelectedType('')
-                    resetLoadedDays()
-                  }}
+                  onClick={() => handleTypeChange('')}
                   className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
                 >
                   ×
@@ -386,11 +393,11 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
                         <p className={`text-sm font-semibold ${
                           isGreyedOut 
                             ? 'text-sheikah-text/40' 
-                            : transaction.type === 'income' 
+                            : transaction.amount >= 0 
                               ? 'text-green-400' 
                               : 'text-sheikah-text'
                         }`}>
-                          {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount || 0)}
+                          {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
                         </p>
                       </div>
                       
@@ -495,9 +502,8 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
           selectedCategory={selectedCategory}
           selectedType={selectedType}
           onApplyFilters={(category, type) => {
-            setSelectedCategory(category)
-            setSelectedType(type)
-            resetLoadedDays()
+            handleCategoryChange(category)
+            handleTypeChange(type)
             setShowFilterModal(false)
           }}
           onClose={() => setShowFilterModal(false)}

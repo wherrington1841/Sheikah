@@ -61,12 +61,12 @@ function formatTransaction(transaction) {
   return {
     date: transaction.date || '',
     description: transaction.name || '',
-    amount: -parseFloat(transaction.amount) || 0,
+    amount: -parseFloat(transaction.amount) || 0, // Keep sign flipping for preview
     status: transaction.status || 'posted',
     category: transaction.category || '',
     excluded: transaction.excluded === 'true' || transaction.excluded === true,
     tags: transaction.tags || '',
-    type: transaction.type || 'regular',
+    type: transaction.type || 'regular', // Use CSV type field only
     account: transaction.account || '',
     accountMask: transaction['account mask'] || '',
     note: transaction.note || '',

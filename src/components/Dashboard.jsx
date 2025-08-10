@@ -1,8 +1,12 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
 import { CheckCircle, Clock } from 'lucide-react'
 
-function Dashboard({ transactions, categories, onEditTransaction, onUpdateTransactionOptimistically }) {
+function Dashboard({ transactions, categories, onEditTransaction, onUpdateTransactionOptimistically, onNavigateToTransactions }) {
+
+
+
+
   // Group unreviewed transactions by date
   const reviewTransactionsByDate = useMemo(() => {
     // Filter to only unreviewed transactions
@@ -33,6 +37,8 @@ function Dashboard({ transactions, categories, onEditTransaction, onUpdateTransa
       onEditTransaction(transaction)
     }
   }
+
+
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-US', {
@@ -227,7 +233,7 @@ function Dashboard({ transactions, categories, onEditTransaction, onUpdateTransa
                                         ? 'text-green-400' 
                                         : 'text-sheikah-text'
                                   }`}>
-                                    {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount || 0)}
+                                    {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
                                   </p>
                                 </div>
                                 
@@ -302,6 +308,8 @@ function Dashboard({ transactions, categories, onEditTransaction, onUpdateTransa
           )}
         </div>
       </div>
+
+
     </div>
   )
 }

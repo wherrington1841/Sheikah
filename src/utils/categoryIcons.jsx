@@ -51,11 +51,28 @@ const CategoryIcon = ({ categoryName, color, iconId, size = 'w-8 h-8' }) => {
 
   const neonStrokeColor = brightenColor(color)
 
+  // Extract numeric size from Tailwind classes for proper scaling
+  const getSizeValue = (sizeClass) => {
+    if (sizeClass.includes('w-')) {
+      const match = sizeClass.match(/w-(\d+)/)
+      if (match) {
+        const sizeNum = parseInt(match[1])
+        // Convert Tailwind size to pixels (w-8 = 32px, w-12 = 48px, etc.)
+        return sizeNum * 4
+      }
+    }
+    return 32 // Default fallback
+  }
+
+  const iconSize = getSizeValue(size)
+
   return (
     <div className={`${size} flex items-center justify-center`}>
       <svg 
         viewBox="-10 -10 72 70" 
-        className="w-full h-full transition-all duration-300"
+        width={iconSize}
+        height={iconSize}
+        className="transition-all duration-300"
         style={{ 
           transform: 'translateZ(0)',
           willChange: 'transform'

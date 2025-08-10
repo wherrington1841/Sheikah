@@ -1,0 +1,142 @@
+import { Trash2 } from 'lucide-react'
+import { CategoryIcon, iconVariants } from '../utils/categoryIcons'
+
+function EditCategoryModal({ 
+  isOpen, 
+  onClose, 
+  formData, 
+  onFormDataChange, 
+  onSubmit, 
+  onDelete, 
+  loading, 
+  predefinedColors,
+  originalData,
+  hasChanges,
+  onSaveChanges
+}) {
+  if (!isOpen) return null
+
+  // Save changes when modal is closed
+  const handleModalClose = () => {
+    if (hasChanges && onSaveChanges) {
+      // Fire off save in background - don't wait for it
+      onSaveChanges()
+    }
+    if (onClose) {
+      onClose()
+    }
+  }
+
+  return (
+    <div 
+      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-300"
+      onClick={handleModalClose}
+    >
+      <div 
+        className="bg-sheikah-card/95 backdrop-blur-md rounded-lg border border-sheikah-accent/50 p-6 w-full max-w-md relative animate-in slide-in-from-bottom-4 zoom-in-95 duration-300"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          transform: 'translateZ(0)',
+          willChange: 'box-shadow',
+          animation: 'modalGlow 3s ease-in-out infinite',
+          boxShadow: '0 0 20px rgba(6, 182, 212, 0.4)'
+        }}
+      >
+
+
+        <h3 className="text-lg font-semibold text-sheikah-text text-glow mb-4">
+          Edit Category
+        </h3>
+        
+        <div className="space-y-4">
+          {/* Name */}
+          <div>
+            <label htmlFor="edit-name" className="block text-sm font-medium text-sheikah-text mb-2">
+              Category Name
+            </label>
+            <input
+              type="text"
+              id="edit-name"
+              value={formData.name}
+              onChange={(e) => onFormDataChange(prev => ({ ...prev, name: e.target.value }))}
+              className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
+              placeholder="Enter category name"
+              required
+            />
+          </div>
+
+          {/* Color */}
+          <div>
+            <label htmlFor="edit-color" className="block text-sm font-medium text-sheikah-text mb-2">
+              Color
+            </label>
+            <div className="flex gap-2">
+              {predefinedColors.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  onClick={() => onFormDataChange(prev => ({ ...prev, color }))}
+                  className={`w-8 h-8 rounded-full border-2 transition-all duration-300 ${
+                    formData.color === color 
+                      ? 'border-sheikah-accent scale-110 shadow-lg' 
+                      : 'border-sheikah-border hover:border-sheikah-accent/50 hover:scale-105'
+                  }`}
+                  style={{ backgroundColor: color }}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Icon Selection */}
+          <div>
+            <label className="block text-sm font-medium text-sheikah-text mb-2">
+              Icon
+            </label>
+            <div className="grid grid-cols-6 gap-2">
+              {iconVariants.map((icon, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => onFormDataChange(prev => ({ ...prev, iconId: index }))}
+                  className={`p-2 rounded-lg border-2 transition-all duration-300 ${
+                    formData.iconId === index 
+                      ? 'border-sheikah-accent bg-sheikah-accent/10' 
+                      : 'border-sheikah-border hover:border-sheikah-accent/50'
+                  }`}
+                >
+                  <CategoryIcon 
+                    categoryName=""
+                    color={formData.color}
+                    iconId={index}
+                    size="w-6 h-6"
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Budget */}
+          <div>
+            <label htmlFor="edit-budget" className="block text-sm font-medium text-sheikah-text mb-2">
+              Monthly Budget
+            </label>
+            <input
+              type="number"
+              id="edit-budget"
+              min="0"
+              step="0.01"
+              value={formData.budget}
+              onChange={(e) => onFormDataChange(prev => ({ ...prev, budget: e.target.value }))}
+              className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
+              placeholder="0.00"
+            />
+          </div>
+
+
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default EditCategoryModal
