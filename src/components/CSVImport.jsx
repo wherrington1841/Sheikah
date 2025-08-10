@@ -108,8 +108,8 @@ function CSVImport({ onImport, onDeleteAllData, loading }) {
       
       if (result && typeof result === 'object' && !Array.isArray(result)) {
         const safeResult = {
-          imported: Number(result.imported) || 0,
-          categoriesCreated: Number(result.categoriesCreated) || 0
+          imported: Number(result.imported.imported) || 0,
+          categoriesCreated: Number(result.imported.categoriesCreated) || 0
         }
         console.log('Setting import result:', safeResult)
         
@@ -247,7 +247,7 @@ function CSVImport({ onImport, onDeleteAllData, loading }) {
                 Drop your CSV file here, or click to browse
               </div>
               <p className="text-gray-500 mb-4">
-                Expected columns: date, name, amount, status, category, parent category, excluded, tags, type, account, account mask, note, recurring
+                Expected columns: date, name, amount, status, category, excluded, tags, type, account, account mask, note, recurring
               </p>
               <p className="text-sm text-gray-400 mb-4">
                 Import will begin automatically after file selection

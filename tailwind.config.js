@@ -52,6 +52,7 @@ export default {
         'tower-drip': 'towerDrip 2s ease-in-out infinite',
         'energy-flow': 'energyFlow 3s ease-in-out infinite',
         'category-flash': 'categoryFlash 1.5s ease-in-out infinite',
+        'modal-glow': 'modalGlow 3s ease-in-out infinite',
       },
       keyframes: {
         glow: {
@@ -110,6 +111,14 @@ export default {
             backgroundColor: 'rgba(6, 182, 212, 0.15)',
             borderColor: 'rgba(34, 211, 238, 0.7)',
             boxShadow: '0 0 25px rgba(6, 182, 212, 0.5)',
+          },
+        },
+        modalGlow: {
+          '0%, 100%': { 
+            boxShadow: '0 0 20px rgba(6, 182, 212, 0.4)',
+          },
+          '50%': { 
+            boxShadow: '0 0 30px rgba(34, 211, 238, 0.6)',
           },
         }
       }

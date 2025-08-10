@@ -10,7 +10,6 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
   const [formData, setFormData] = useState({
     name: '',
     color: '#3b82f6',
-    parentCategory: '',
     iconId: 0
   })
 
@@ -53,7 +52,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     setFormData({
       name: '',
       color: '#3b82f6',
-      parentCategory: ''
+      iconId: 0
     })
   }
 
@@ -61,7 +60,6 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     setFormData({
       name: category.name,
       color: category.color,
-      parentCategory: category.parentCategory || '',
       iconId: category.iconId !== undefined ? category.iconId : 0
     })
     setEditingId(category.id)
@@ -87,7 +85,6 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     setFormData({
       name: '',
       color: '#3b82f6',
-      parentCategory: '',
       iconId: 0
     })
   }
@@ -127,68 +124,51 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                 />
               </div>
 
-              {/* Parent Category */}
+              {/* Color */}
               <div>
-                <label htmlFor="parentCategory" className="block text-sm font-medium text-sheikah-text mb-2">
-                  Parent Category
+                <label htmlFor="color" className="block text-sm font-medium text-sheikah-text mb-2">
+                  Color
                 </label>
-                <input
-                  type="text"
-                  id="parentCategory"
-                  value={formData.parentCategory}
-                  onChange={(e) => setFormData(prev => ({ ...prev, parentCategory: e.target.value }))}
-                  className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
-                  placeholder="Enter parent category (optional)"
-                />
+                <div className="flex gap-2">
+                  {predefinedColors.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, color }))}
+                      className={`w-8 h-8 rounded-full border-2 transition-all duration-300 ${
+                        formData.color === color 
+                          ? 'border-sheikah-accent scale-110 shadow-lg' 
+                          : 'border-sheikah-border hover:border-sheikah-accent/50 hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
 
-            {/* Color */}
-            <div>
-              <label className="block text-sm font-medium text-sheikah-text mb-2">
-                Color
-              </label>
-              <div className="flex items-center space-x-2">
-                {predefinedColors.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    onClick={() => setFormData(prev => ({ ...prev, color }))}
-                    className={`w-8 h-8 rounded-full border-2 transition-all duration-300 hover:scale-110 ${
-                      formData.color === color ? 'border-sheikah-accent ring-2 ring-sheikah-accent/50 shadow-glow' : 'border-sheikah-border'
-                    }`}
-                    style={{ backgroundColor: color }}
-                  />
-                ))}
-                <input
-                  type="color"
-                  value={formData.color}
-                  onChange={(e) => setFormData(prev => ({ ...prev, color: e.target.value }))}
-                  className="w-8 h-8 rounded border border-sheikah-border cursor-pointer bg-sheikah-card/50"
-                />
-              </div>
-            </div>
-
-            {/* Icon */}
+            {/* Icon Selection */}
             <div>
               <label className="block text-sm font-medium text-sheikah-text mb-2">
                 Icon
               </label>
               <div className="grid grid-cols-6 gap-2">
-                {iconVariants.map((variant, index) => (
+                {iconVariants.map((icon, index) => (
                   <button
                     key={index}
                     type="button"
                     onClick={() => setFormData(prev => ({ ...prev, iconId: index }))}
-                    className={`w-10 h-10 rounded-lg border-2 transition-all duration-300 hover:scale-110 flex items-center justify-center ${
-                      formData.iconId === index ? 'border-sheikah-accent ring-2 ring-sheikah-accent/50 shadow-glow bg-sheikah-accent/10' : 'border-sheikah-border bg-sheikah-card/30'
+                    className={`p-2 rounded-lg border-2 transition-all duration-300 ${
+                      formData.iconId === index 
+                        ? 'border-sheikah-accent bg-sheikah-accent/10' 
+                        : 'border-sheikah-border hover:border-sheikah-accent/50'
                     }`}
                   >
                     <CategoryIcon 
-                      categoryName="Preview" 
-                      color={formData.color} 
+                      categoryName=""
+                      color={formData.color}
                       iconId={index}
-                      size="w-7 h-7"
+                      size="w-6 h-6"
                     />
                   </button>
                 ))}
@@ -245,11 +225,6 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                   </div>
                   <div>
                     <span className="font-medium text-sheikah-text">{category.name}</span>
-                    {category.parentCategory && (
-                      <div className="text-xs text-sheikah-text/60">
-                        Parent: {category.parentCategory}
-                      </div>
-                    )}
                   </div>
                 </div>
                 <div className="text-sheikah-accent/60">
@@ -322,67 +297,50 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                 />
               </div>
 
-              {/* Parent Category */}
-              <div>
-                <label htmlFor="edit-parent" className="block text-sm font-medium text-sheikah-text mb-2">
-                  Parent Category
-                </label>
-                <input
-                  type="text"
-                  id="edit-parent"
-                  value={formData.parentCategory}
-                  onChange={(e) => setFormData(prev => ({ ...prev, parentCategory: e.target.value }))}
-                  className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
-                  placeholder="Enter parent category (optional)"
-                />
-              </div>
-
               {/* Color */}
               <div>
-                <label className="block text-sm font-medium text-sheikah-text mb-2">
+                <label htmlFor="edit-color" className="block text-sm font-medium text-sheikah-text mb-2">
                   Color
                 </label>
-                <div className="flex items-center space-x-2">
+                <div className="flex gap-2">
                   {predefinedColors.map((color) => (
                     <button
                       key={color}
                       type="button"
                       onClick={() => setFormData(prev => ({ ...prev, color }))}
-                      className={`w-8 h-8 rounded-full border-2 transition-all duration-300 hover:scale-110 ${
-                        formData.color === color ? 'border-sheikah-accent ring-2 ring-sheikah-accent/50 shadow-glow' : 'border-sheikah-border'
+                      className={`w-8 h-8 rounded-full border-2 transition-all duration-300 ${
+                        formData.color === color 
+                          ? 'border-sheikah-accent scale-110 shadow-lg' 
+                          : 'border-sheikah-border hover:border-sheikah-accent/50 hover:scale-105'
                       }`}
                       style={{ backgroundColor: color }}
                     />
                   ))}
-                  <input
-                    type="color"
-                    value={formData.color}
-                    onChange={(e) => setFormData(prev => ({ ...prev, color: e.target.value }))}
-                    className="w-8 h-8 rounded border border-sheikah-border cursor-pointer bg-sheikah-card/50"
-                  />
                 </div>
               </div>
 
-              {/* Icon */}
+              {/* Icon Selection */}
               <div>
                 <label className="block text-sm font-medium text-sheikah-text mb-2">
                   Icon
                 </label>
                 <div className="grid grid-cols-6 gap-2">
-                  {iconVariants.map((variant, index) => (
+                  {iconVariants.map((icon, index) => (
                     <button
                       key={index}
                       type="button"
                       onClick={() => setFormData(prev => ({ ...prev, iconId: index }))}
-                      className={`w-10 h-10 rounded-lg border-2 transition-all duration-300 hover:scale-110 flex items-center justify-center ${
-                        formData.iconId === index ? 'border-sheikah-accent ring-2 ring-sheikah-accent/50 shadow-glow bg-sheikah-accent/10' : 'border-sheikah-border bg-sheikah-card/30'
+                      className={`p-2 rounded-lg border-2 transition-all duration-300 ${
+                        formData.iconId === index 
+                          ? 'border-sheikah-accent bg-sheikah-accent/10' 
+                          : 'border-sheikah-border hover:border-sheikah-accent/50'
                       }`}
                     >
                       <CategoryIcon 
-                        categoryName="Preview" 
-                        color={formData.color} 
+                        categoryName=""
+                        color={formData.color}
                         iconId={index}
-                        size="w-7 h-7"
+                        size="w-6 h-6"
                       />
                     </button>
                   ))}

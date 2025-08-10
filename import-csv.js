@@ -64,7 +64,6 @@ function formatTransaction(transaction) {
     amount: -parseFloat(transaction.amount) || 0,
     status: transaction.status || 'posted',
     category: transaction.category || '',
-    parentCategory: transaction['parent category'] || '',
     excluded: transaction.excluded === 'true' || transaction.excluded === true,
     tags: transaction.tags || '',
     type: transaction.type || 'regular',
@@ -79,7 +78,6 @@ function analyzeData(transactions) {
   const analysis = {
     totalTransactions: transactions.length,
     categories: new Set(),
-    parentCategories: new Set(),
     accounts: new Set(),
     types: new Set(),
     statuses: new Set(),
@@ -91,7 +89,6 @@ function analyzeData(transactions) {
 
   transactions.forEach(transaction => {
     if (transaction.category) analysis.categories.add(transaction.category);
-    if (transaction.parentCategory) analysis.parentCategories.add(transaction.parentCategory);
     if (transaction.account) analysis.accounts.add(transaction.account);
     if (transaction.type) analysis.types.add(transaction.type);
     if (transaction.status) analysis.statuses.add(transaction.status);
@@ -148,7 +145,6 @@ function main() {
     console.log('========================');
     console.log(`Total Transactions: ${analysis.totalTransactions}`);
     console.log(`Categories: ${analysis.categories.size} unique`);
-    console.log(`Parent Categories: ${analysis.parentCategories.size} unique`);
     console.log(`Accounts: ${analysis.accounts.size} unique`);
     console.log(`Transaction Types: ${Array.from(analysis.types).join(', ')}`);
     console.log(`Statuses: ${Array.from(analysis.statuses).join(', ')}`);
@@ -167,13 +163,6 @@ function main() {
     Array.from(analysis.categories).sort().forEach(cat => {
       console.log(`  - ${cat}`);
     });
-    
-    if (analysis.parentCategories.size > 0) {
-      console.log('\n📂 Parent Categories:');
-      Array.from(analysis.parentCategories).sort().forEach(cat => {
-        console.log(`  - ${cat}`);
-      });
-    }
     
     console.log('\n🏦 Accounts:');
     Array.from(analysis.accounts).sort().forEach(account => {

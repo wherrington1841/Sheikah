@@ -233,8 +233,9 @@ function App() {
 
       if (response.ok) {
         const result = await response.json()
-        // Reload all data to ensure everything is in sync
-        await loadData()
+        // Clear local state since sheets have been deleted
+        setTransactions([])
+        setCategories([])
         return result
       }
       throw new Error('Delete all data failed')

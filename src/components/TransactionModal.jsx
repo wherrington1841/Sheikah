@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { format } from 'date-fns'
 import { X, Save, Trash2, Search, DollarSign, Calendar, FileText, Tag, Hash, ToggleLeft, Repeat, CreditCard, Building2, Plus, Edit2 } from 'lucide-react'
+import CategorySelector from './CategorySelector'
 
 function TransactionModal({ 
   transaction = null, // null for create mode, object for edit mode
@@ -20,7 +21,6 @@ function TransactionModal({
     amount: '',
     description: '',
     category: '',
-    parentCategory: '',
     status: 'posted',
     tags: '',
     excluded: false,
@@ -30,7 +30,6 @@ function TransactionModal({
     note: '',
   })
 
-  const [categorySearch, setCategorySearch] = useState('')
   const [showCategoryPicker, setShowCategoryPicker] = useState(false)
   const [errors, setErrors] = useState({})
   const [editingField, setEditingField] = useState(null)
@@ -47,7 +46,6 @@ function TransactionModal({
         amount: transaction.amount ? transaction.amount.toString() : '',
         description: transaction.description || '',
         category: transaction.category || '',
-        parentCategory: transaction.parentCategory || '',
         status: transaction.status || 'posted',
         tags: transaction.tags || '',
         excluded: transaction.excluded || false,
@@ -67,7 +65,6 @@ function TransactionModal({
         amount: '',
         description: '',
         category: '',
-        parentCategory: '',
         status: 'posted',
         tags: '',
         excluded: false,
@@ -164,7 +161,6 @@ function TransactionModal({
           description: formData.description,
           category: formData.type === 'regular' ? formData.category : '',
           categoryId: selectedCategory?.id || null,
-          parentCategory: formData.type === 'regular' ? formData.parentCategory : '',
           status: formData.status,
           tags: formData.tags,
           excluded: formData.type === 'regular' ? formData.excluded : false,
@@ -190,7 +186,6 @@ function TransactionModal({
           ...formData,
           categoryId: selectedCategory?.id || null,
           category: formData.type === 'regular' ? formData.category : '',
-          parentCategory: formData.type === 'regular' ? formData.parentCategory : '',
           excluded: formData.type === 'regular' ? formData.excluded : false,
           amount: parseFloat(formData.amount),
           createdAt: new Date().toISOString(),
@@ -207,7 +202,6 @@ function TransactionModal({
             amount: '',
             description: '',
             category: '',
-            parentCategory: '',
             date: format(new Date(), 'yyyy-MM-dd'),
             status: 'posted',
             tags: '',
@@ -235,9 +229,7 @@ function TransactionModal({
     }
   }
 
-  const filteredCategories = categories.filter(cat =>
-    cat.name.toLowerCase().includes(categorySearch.toLowerCase())
-  )
+
 
   const getCategoryColor = (categoryName) => {
     const category = categories.find(cat => cat.name === categoryName)
@@ -415,45 +407,7 @@ function TransactionModal({
           )}
         </div>
 
-        {/* Category Picker Modal */}
-        {showCategoryPicker && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-            <div className="bg-sheikah-card/95 backdrop-blur-sm border border-sheikah-border/50 rounded-lg shadow-sheikah-lg max-w-md w-full max-h-96 flex flex-col">
-              <div className="p-4 border-b border-sheikah-border/30">
-                <h3 className="text-lg font-semibold text-sheikah-text">Select Category</h3>
-              </div>
-              
-              <div className="p-4 flex-1 overflow-hidden">
-                <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto scrollbar-hide">
-                  {categories.map((category) => (
-                    <button
-                      key={category.id || category.name}
-                      type="button"
-                      onClick={() => {
-                        updateFieldValue('category', category.name)
-                        setShowCategoryPicker(false)
-                      }}
-                      className="inline-flex items-center px-3 py-2 rounded-full text-sm font-medium text-white transition-all hover:scale-105 shadow-sm"
-                      style={{ backgroundColor: getCategoryColor(category.name) }}
-                    >
-                      {category.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
-              <div className="flex justify-end p-4 border-t border-sheikah-border/30">
-                <button
-                  type="button"
-                  onClick={() => setShowCategoryPicker(false)}
-                  className="px-4 py-2 text-sheikah-text/70 hover:text-sheikah-text transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Action Buttons */}
         <div className="flex items-center justify-center gap-3 pt-6">
@@ -483,23 +437,38 @@ function TransactionModal({
   // Render as modal or full page
   if (isModalMode) {
     return (
-      <div 
-        className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"
-        onClick={onClose}
-      >
+      <>
         <div 
-          className="bg-sheikah-card/95 backdrop-blur-sm border border-sheikah-border/50 rounded-lg shadow-sheikah-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto scrollbar-hide"
-          style={{
-            transform: 'translateZ(0)',
-            willChange: 'box-shadow',
-            animation: 'modalGlow 3s ease-in-out infinite',
-            boxShadow: '0 0 20px rgba(6, 182, 212, 0.4)'
-          }}
-          onClick={(e) => e.stopPropagation()}
+          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"
+          onClick={onClose}
         >
-          {content}
+          <div 
+            className="bg-sheikah-card/95 backdrop-blur-sm border border-sheikah-border/50 rounded-lg shadow-sheikah-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto scrollbar-hide"
+            style={{
+              transform: 'translateZ(0)',
+              willChange: 'box-shadow',
+              animation: 'modalGlow 3s ease-in-out infinite',
+              boxShadow: '0 0 20px rgba(6, 182, 212, 0.4)'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {content}
+          </div>
         </div>
-      </div>
+
+        {/* Category Selector Modal - Rendered outside main modal to avoid layout conflicts */}
+        {showCategoryPicker && (
+          <CategorySelector
+            categories={categories}
+            selectedCategory={formData.category}
+            onSelectCategory={(category) => {
+              updateFieldValue('category', category)
+              setShowCategoryPicker(false)
+            }}
+            onClose={() => setShowCategoryPicker(false)}
+          />
+        )}
+      </>
     )
   }
 

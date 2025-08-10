@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { format, isToday, isYesterday, parseISO } from 'date-fns'
 import { Search, Filter, ArrowUpDown, Loader2, Plus } from 'lucide-react'
 import TransactionModal from './TransactionModal'
+import FilterModal from './FilterModal'
 import { CategoryIcon } from '../utils/categoryIcons'
 
 function TransactionList({ transactions, categories, onEditTransaction, onAddTransaction, loading }) {
@@ -13,6 +14,7 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
   const [loadedDays, setLoadedDays] = useState(7) // Start with 7 days loaded
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
+  const [showFilterModal, setShowFilterModal] = useState(false)
   const observerRef = useRef()
   const lastDateElementRef = useRef()
 
@@ -20,16 +22,10 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
     let filtered = transactions.filter(transaction => {
       const matchesSearch = transaction.description?.toLowerCase().includes(searchTerm.toLowerCase())
       
-      // Check both category name and categoryId for backwards compatibility
+      // Check category filter - selectedCategory is now always a category ID
       let matchesCategory = selectedCategory === '';
       if (!matchesCategory) {
-        if (selectedCategory === parseInt(selectedCategory)) {
-          // Selected value is a number (category ID)
-          matchesCategory = transaction.categoryId === parseInt(selectedCategory);
-        } else {
-          // Selected value is a string (category name)
-          matchesCategory = transaction.category === selectedCategory;
-        }
+        matchesCategory = transaction.categoryId === parseInt(selectedCategory);
       }
       
       const matchesType = selectedType === '' || transaction.type === selectedType
@@ -126,9 +122,19 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
     lastDateElementRef.current = lastDateElementCallback
   }, [lastDateElementCallback])
 
+
+
+  // Get unique transaction types from transactions
+  const transactionTypes = useMemo(() => {
+    const types = [...new Set(transactions.map(t => t.type).filter(Boolean))]
+    return types.sort()
+  }, [transactions])
+
   // Helper functions
   const formatDateHeader = (dateString) => {
     try {
+      const currentYear = new Date().getFullYear()
+      
       // Handle Excel serial numbers that might have slipped through
       if (/^\d{5}$/.test(dateString)) {
         // Convert Excel serial number to date
@@ -138,7 +144,10 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
         
         if (isToday(date)) return 'TODAY'
         if (isYesterday(date)) return 'YESTERDAY'
-        return format(date, 'EEE, MMMM d').toUpperCase()
+        
+        const year = date.getFullYear()
+        const formatString = year === currentYear ? 'EEE, MMMM d' : 'EEE, MMMM d, yyyy'
+        return format(date, formatString).toUpperCase()
       }
       
       // Normal date parsing
@@ -150,7 +159,10 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
       
       if (isToday(date)) return 'TODAY'
       if (isYesterday(date)) return 'YESTERDAY'
-      return format(date, 'EEE, MMMM d').toUpperCase()
+      
+      const year = date.getFullYear()
+      const formatString = year === currentYear ? 'EEE, MMMM d' : 'EEE, MMMM d, yyyy'
+      return format(date, formatString).toUpperCase()
     } catch (error) {
       console.error(`Error formatting date "${dateString}":`, error)
       return dateString.toUpperCase() // Fallback to original string
@@ -158,7 +170,7 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
   }
 
   const getCategoryColor = (categoryName, categoryId) => {
-    // First try to find by category ID for accuracy
+    // Prioritize category ID lookup for better performance
     if (categoryId) {
       const category = categories.find(cat => cat.id === categoryId)
       if (category && category.color) {
@@ -166,10 +178,12 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
       }
     }
     
-    // Fallback to finding by name
-    const category = categories.find(cat => cat.name === categoryName)
-    if (category && category.color) {
-      return category.color
+    // Fallback to finding by name for backwards compatibility
+    if (categoryName) {
+      const category = categories.find(cat => cat.name === categoryName)
+      if (category && category.color) {
+        return category.color
+      }
     }
     
     // Default fallback color
@@ -212,9 +226,26 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
           className="w-full pl-12 pr-12 py-3 bg-sheikah-card/50 border border-sheikah-border rounded-lg focus:bg-sheikah-card focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
         />
         <div className="absolute inset-y-0 right-0 pr-4 flex items-center">
-          <Filter className="h-5 w-5 text-sheikah-accent" />
+                  <button
+          onClick={() => setShowFilterModal(true)}
+          className={`p-1 rounded-md transition-all duration-200 relative ${
+            (selectedCategory || selectedType)
+              ? 'bg-sheikah-accent/20 text-sheikah-accent' 
+              : 'text-sheikah-accent hover:bg-sheikah-accent/10'
+          }`}
+          title="Open filters"
+        >
+          <Filter className="h-5 w-5" />
+          {(selectedCategory || selectedType) && (
+            <div className="absolute -top-1 -right-1 w-2 h-2 bg-sheikah-glow rounded-full animate-pulse"></div>
+          )}
+        </button>
         </div>
       </div>
+
+
+
+  
 
       {/* Add Transaction Button */}
       <div className="flex justify-center">
@@ -229,35 +260,40 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
 
       {/* Quick Filters */}
       {(selectedCategory || selectedType) && (
-        <div className="flex items-center space-x-2">
-          {selectedCategory && (
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
-              {selectedCategory}
-              <button
-                onClick={() => {
-                  setSelectedCategory('')
-                  resetLoadedDays()
-                }}
-                className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
-              >
-                ×
-              </button>
-            </span>
-          )}
-          {selectedType && (
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
-              {selectedType}
-              <button
-                onClick={() => {
-                  setSelectedType('')
-                  resetLoadedDays()
-                }}
-                className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
-              >
-                ×
-              </button>
-            </span>
-          )}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            {selectedCategory && (
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
+                {categories.find(c => c.id === parseInt(selectedCategory))?.name || 'Unknown Category'}
+                <button
+                  onClick={() => {
+                    setSelectedCategory('')
+                    resetLoadedDays()
+                  }}
+                  className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
+                >
+                  ×
+                </button>
+              </span>
+            )}
+            {selectedType && (
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
+                {selectedType.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
+                <button
+                  onClick={() => {
+                    setSelectedType('')
+                    resetLoadedDays()
+                  }}
+                  className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
+                >
+                  ×
+                </button>
+              </span>
+            )}
+          </div>
+          <div className="text-sm text-sheikah-text/60">
+            {filteredAndSortedTransactions.length} of {transactions.length} transactions
+          </div>
         </div>
       )}
 
@@ -327,10 +363,10 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
                             )}
                             {transaction.category && (
                               <span 
-                                className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium text-white flex-shrink-0"
+                                className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium text-white flex-shrink-0"
                                 style={{ backgroundColor: getCategoryColor(transaction.category, transaction.categoryId) }}
                               >
-                                {transaction.category}
+                                {category?.name || transaction.category}
                               </span>
                             )}
                             {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
@@ -395,6 +431,23 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
           }}
           onClose={() => setShowAddModal(false)}
           loading={loading}
+        />
+      )}
+
+      {/* Filter Modal */}
+      {showFilterModal && (
+        <FilterModal
+          categories={categories}
+          transactionTypes={transactionTypes}
+          selectedCategory={selectedCategory}
+          selectedType={selectedType}
+          onApplyFilters={(category, type) => {
+            setSelectedCategory(category)
+            setSelectedType(type)
+            resetLoadedDays()
+            setShowFilterModal(false)
+          }}
+          onClose={() => setShowFilterModal(false)}
         />
       )}
     </div>
