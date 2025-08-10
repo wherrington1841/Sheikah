@@ -1,8 +1,4 @@
 const { Configuration, PlaidApi, PlaidEnvironments } = require('plaid');
-const path = require('path');
-
-// Load environment variables from .env file
-require('dotenv').config({ path: path.join(__dirname, '../../.env') });
 
 // Initialize Plaid client
 const configuration = new Configuration({
