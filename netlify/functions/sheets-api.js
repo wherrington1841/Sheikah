@@ -587,6 +587,45 @@ async function deleteAllData(sheets) {
   }
 }
 
+// Delete all transactions only (preserves categories)
+async function deleteAllTransactions(sheets) {
+  try {
+    console.log('Starting deleteAllTransactions function...');
+    console.log('SPREADSHEET_ID:', SPREADSHEET_ID);
+    
+    // Clear all transactions data only
+    console.log('Clearing Transactions sheet data...');
+    await sheets.spreadsheets.values.clear({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'Transactions!A:O', // Clear entire sheet including headers
+    });
+    
+    // Set up fresh column headers for Transactions
+    console.log('Setting up fresh Transactions headers...');
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'Transactions!A1:N1',
+      valueInputOption: 'USER_ENTERED',
+      resource: { values: [['Date', 'Description', 'Amount', 'Status', 'Category ID', 'Category', 'Excluded', 'Tags', 'Type', 'Account', 'Account Mask', 'Note', 'Recurring', 'ID']] },
+    });
+    
+    console.log('deleteAllTransactions completed successfully');
+    return {
+      success: true,
+      message: 'All transactions cleared successfully. Categories preserved.'
+    };
+  } catch (error) {
+    console.error('Error deleting all transactions:', error);
+    console.error('Error details:', {
+      message: error.message,
+      code: error.code,
+      status: error.status,
+      details: error.details
+    });
+    throw error;
+  }
+}
+
 // Initialize sheets if they don't exist
 async function initializeSheets(sheets) {
   try {
@@ -806,6 +845,16 @@ exports.handler = async (event, context) => {
 
       if (body.action === 'deleteAllData') {
         const result = await deleteAllData(sheets);
+        
+        return {
+          statusCode: 200,
+          headers,
+          body: JSON.stringify(result),
+        };
+      }
+
+      if (body.action === 'deleteAllTransactions') {
+        const result = await deleteAllTransactions(sheets);
         
         return {
           statusCode: 200,

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Upload, FileText, AlertTriangle, CheckCircle } from 'lucide-react'
 
-function CSVImport({ onImport, onDeleteAllData, loading }) {
+function CSVImport({ onImport, onDeleteAllTransactions, loading }) {
   const [dragActive, setDragActive] = useState(false)
   const [csvData, setCsvData] = useState(null)
   const [importing, setImporting] = useState(false)
@@ -204,18 +204,12 @@ function CSVImport({ onImport, onDeleteAllData, loading }) {
         <div className="border-t border-gray-200 bg-red-50">
           <div className="p-6">
             <div className="flex items-start">
-              <div className="flex-1">
-                <h3 className="text-lg font-medium text-red-900">Danger Zone</h3>
-                <p className="text-sm text-red-700 mt-1">
-                  Temporary testing functions. Use with extreme caution.
-                </p>
-              </div>
               <button
-                onClick={onDeleteAllData}
+                onClick={onDeleteAllTransactions}
                 disabled={loading || importing}
                 className="ml-4 px-4 py-2 bg-red-600 text-white text-sm rounded-md hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium"
               >
-                🗑️ Delete All Data
+                🗑️ Delete All Transactions
               </button>
             </div>
           </div>

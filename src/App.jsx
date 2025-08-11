@@ -255,6 +255,7 @@ function App() {
     }
   }
 
+  // Keep this as a backup option for deleting everything
   const deleteAllData = async () => {
     if (!window.confirm('⚠️ DANGER: This will permanently delete ALL transactions and categories. Are you absolutely sure?')) {
       return
@@ -281,6 +282,37 @@ function App() {
     } catch (error) {
       console.error('Error deleting all data:', error)
       alert('❌ Failed to delete all data')
+      throw error
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const deleteAllTransactions = async () => {
+    if (!window.confirm('⚠️ DANGER: This will permanently delete ALL transactions. Categories will be preserved. Are you absolutely sure?')) {
+      return
+    }
+
+    setLoading(true)
+    try {
+      const response = await fetch('/.netlify/functions/sheets-api', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ action: 'deleteAllTransactions' }),
+      })
+
+      if (response.ok) {
+        const result = await response.json()
+        // Clear only transactions from local state, preserve categories
+        setTransactions([])
+        return result
+      }
+      throw new Error('Delete all transactions failed')
+    } catch (error) {
+      console.error('Error deleting all transactions:', error)
+      alert('❌ Failed to delete all transactions')
       throw error
     } finally {
       setLoading(false)
@@ -418,7 +450,7 @@ function App() {
         {activeTab === 'import' && (
           <CSVImport
             onImport={importCSV}
-            onDeleteAllData={deleteAllData}
+            onDeleteAllTransactions={deleteAllTransactions}
             loading={loading}
           />
         )}
