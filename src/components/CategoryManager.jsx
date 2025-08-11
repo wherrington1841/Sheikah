@@ -515,9 +515,10 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
                     <div className="w-full bg-sheikah-border/30 rounded h-2.5 overflow-hidden relative">
                       {/* Target line indicator */}
                       <div
-                        className="absolute top-0 bottom-0 w-0.5 bg-sheikah-accent/80 z-10"
+                        className="absolute top-0 bottom-0 w-0.5 bg-white shadow-sm z-10"
                         style={{ 
-                          left: `${Math.min((getTargetSpending(category.budget) / category.budget) * 100, 100)}%` 
+                          left: `${Math.min((getTargetSpending(category.budget) / category.budget) * 100, 100)}%`,
+                          boxShadow: '0 0 4px rgba(255, 255, 255, 0.8)'
                         }}
                       ></div>
                       

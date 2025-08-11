@@ -4,6 +4,7 @@ import { Search, Filter, ArrowUpDown, Loader2, Plus } from 'lucide-react'
 import TransactionModal from './TransactionModal'
 import FilterModal from './FilterModal'
 import { CategoryIcon } from '../utils/categoryIcons'
+import { parseLocalDate } from '../utils/dateUtils'
 
 function TransactionList({ transactions, categories, onEditTransaction, onAddTransaction, onUpdateTransactionOptimistically, loading, initialFilters }) {
   const [searchTerm, setSearchTerm] = useState('')
@@ -76,8 +77,8 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
           bValue = (b.category || '').toLowerCase()
           break
         default: // date
-          aValue = new Date(a.date)
-          bValue = new Date(b.date)
+          aValue = parseLocalDate(a.date)
+          bValue = parseLocalDate(b.date)
       }
 
       if (aValue < bValue) return sortOrder === 'asc' ? -1 : 1
@@ -102,7 +103,7 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
   }, [filteredAndSortedTransactions])
 
   // Infinite scroll logic - load dates progressively
-  const dates = Object.keys(groupedTransactions).sort((a, b) => new Date(b) - new Date(a))
+  const dates = Object.keys(groupedTransactions).sort((a, b) => parseLocalDate(b) - parseLocalDate(a))
   const visibleDates = dates.slice(0, loadedDays)
   const hasMoreDates = dates.length > loadedDays
 

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
 import { CheckCircle, Clock } from 'lucide-react'
+import { parseLocalDate, isDateToday, isDateYesterday } from '../utils/dateUtils'
 
 function Dashboard({ transactions, categories, onEditTransaction, onUpdateTransactionOptimistically, onNavigateToTransactions }) {
 
@@ -69,10 +70,12 @@ function Dashboard({ transactions, categories, onEditTransaction, onUpdateTransa
   }
 
   const formatDate = (dateString) => {
-    const date = new Date(dateString)
-    if (isToday(date)) return 'Today'
-    if (isYesterday(date)) return 'Yesterday'
-    return format(date, 'EEEE, MMMM d, yyyy')
+    // Parse the date string as local time to avoid timezone issues
+    const localDate = parseLocalDate(dateString)
+    
+    if (isDateToday(dateString)) return 'Today'
+    if (isDateYesterday(dateString)) return 'Yesterday'
+    return format(localDate, 'EEEE, MMMM d, yyyy')
   }
 
   const handleMarkCurrentDayReviewed = () => {

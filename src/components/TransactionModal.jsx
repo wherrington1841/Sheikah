@@ -3,6 +3,7 @@ import { format } from 'date-fns'
 import { X, Save, Trash2, Search, DollarSign, Calendar, FileText, Tag, Hash, ToggleLeft, Repeat, CreditCard, Building2, Plus, Edit2, Check } from 'lucide-react'
 import CategorySelector from './CategorySelector'
 import QuestIcon from './QuestIcon'
+import { parseLocalDate } from '../utils/dateUtils'
 
 function TransactionModal({ 
   transaction = null, // null for create mode, object for edit mode
@@ -339,7 +340,9 @@ function TransactionModal({
   }
 
   const formatDate = (dateString) => {
-    return format(new Date(dateString), 'MMM d, yyyy')
+    // Parse the date string as local time to avoid timezone issues
+    const localDate = parseLocalDate(dateString)
+    return format(localDate, 'MMM d, yyyy')
   }
 
   const content = (

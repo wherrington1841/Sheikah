@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
 import { CategoryIcon } from '../utils/categoryIcons'
+import { parseLocalDate, getMonthYear } from '../utils/dateUtils'
 
 function BudgetModal({ 
   isOpen, 
@@ -39,8 +40,8 @@ function BudgetModal({
       const year = now.getFullYear()
       
       return categoryTransactions.reduce((total, tx) => {
-        const txDate = new Date(tx.date)
-        if (txDate.getMonth() === month && txDate.getFullYear() === year) {
+        const { month: txMonth, year: txYear } = getMonthYear(tx.date)
+        if (txMonth === month && txYear === year) {
           return total + (tx.amount || 0)
         }
         return total
@@ -51,8 +52,8 @@ function BudgetModal({
     const [year, month] = selectedMonth.split('-').map(Number)
     
     return categoryTransactions.reduce((total, tx) => {
-      const txDate = new Date(tx.date)
-      if (txDate.getMonth() === month && txDate.getFullYear() === year) {
+      const { month: txMonth, year: txYear } = getMonthYear(tx.date)
+      if (txMonth === month && txYear === year) {
         return total + (tx.amount || 0)
       }
       return total
@@ -76,15 +77,15 @@ function BudgetModal({
     
     // Sort transactions by date (newest first)
     const sorted = [...categoryTransactions].sort((a, b) => {
-      const aValue = new Date(a.date)
-      const bValue = new Date(b.date)
+      const aValue = parseLocalDate(a.date)
+      const bValue = parseLocalDate(b.date)
       return bValue - aValue
     })
     
     // Group by month and year
     const monthGroups = {}
     sorted.forEach(transaction => {
-      const date = new Date(transaction.date)
+      const date = parseLocalDate(transaction.date)
       const monthKey = `${date.getFullYear()}-${date.getMonth()}`
       const monthName = format(date, 'MMMM yyyy')
       
@@ -242,6 +243,36 @@ function BudgetModal({
 
 
 
+  // Calculate target spending for selected month progress
+  const getTargetSpending = (budget) => {
+    if (!selectedMonth) {
+      // Default to current month if no month is selected
+      const now = new Date()
+      const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+      const dayOfMonth = now.getDate()
+      return (budget / daysInMonth) * dayOfMonth
+    }
+    
+    // Calculate for selected month
+    const [year, month] = selectedMonth.split('-').map(Number)
+    const daysInMonth = new Date(year, month + 1, 0).getDate()
+    const now = new Date()
+    const isCurrentMonth = now.getMonth() === month && now.getFullYear() === year
+    const dayOfMonth = isCurrentMonth ? now.getDate() : daysInMonth
+    return (budget / daysInMonth) * dayOfMonth
+  }
+
+  // Get progress bar color based on spending vs target
+  const getProgressColor = (spent, budget, targetSpending) => {
+    if (spent > budget) {
+      return '#ef4444' // Red - over budget
+    } else if (spent > targetSpending) {
+      return '#f97316' // Orange - above target line
+    } else {
+      return '#10b981' // Green - below target line
+    }
+  }
+
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -250,24 +281,28 @@ function BudgetModal({
   }
 
   const formatDateHeader = (dateString) => {
-    const date = new Date(dateString)
-    if (isToday(date)) return 'Today'
-    if (isYesterday(date)) return 'Yesterday'
-    return format(date, 'EEEE, MMMM d, yyyy')
+    // Parse the date string as local time to avoid timezone issues
+    const localDate = parseLocalDate(dateString)
+    
+    if (isToday(localDate)) return 'Today'
+    if (isYesterday(localDate)) return 'Yesterday'
+    return format(localDate, 'EEEE, MMMM d, yyyy')
   }
 
   const formatCompactDate = (dateString) => {
-    const date = new Date(dateString)
+    // Parse the date string as local time to avoid timezone issues
+    const localDate = parseLocalDate(dateString)
     const now = new Date()
-    if (isToday(date)) return 'Today'
-    if (isYesterday(date)) return 'Yesterday'
+    
+    if (isToday(localDate)) return 'Today'
+    if (isYesterday(localDate)) return 'Yesterday'
     
     // Include year if it's not the current year
-    if (date.getFullYear() !== now.getFullYear()) {
-      return format(date, "MMM d ''yy")
+    if (localDate.getFullYear() !== now.getFullYear()) {
+      return format(localDate, "MMM d ''yy")
     }
     
-    return format(date, 'MMM d')
+    return format(localDate, 'MMM d')
   }
 
   const getCategoryColor = (categoryName, categoryId) => {
@@ -352,15 +387,25 @@ function BudgetModal({
             <div className="mt-3">
               <div className="flex justify-between text-xs text-sheikah-text/70 mb-1.5">
                 <span>0%</span>
-                <span>{Math.round((monthlySpending / category.budget) * 100)}%</span>
+                <span>{Math.round((Math.abs(monthlySpending) / category.budget) * 100)}%</span>
                 <span>100%</span>
               </div>
-              <div className="w-full bg-sheikah-border/30 rounded-full h-2 overflow-hidden">
+              <div className="w-full bg-sheikah-border/30 rounded-full h-2 overflow-hidden relative">
+                {/* Target line indicator */}
                 <div
-                  className="h-2 rounded-full transition-all duration-300"
+                  className="absolute top-0 bottom-0 w-0.5 bg-white shadow-sm z-10"
                   style={{ 
-                    width: `${Math.min((monthlySpending / category.budget) * 100, 100)}%`, 
-                    backgroundColor: monthlySpending > category.budget ? '#ef4444' : category.color || '#3b82f6'
+                    left: `${Math.min((getTargetSpending(category.budget) / category.budget) * 100, 100)}%`,
+                    boxShadow: '0 0 4px rgba(255, 255, 255, 0.8)'
+                  }}
+                ></div>
+                
+                {/* Progress bar */}
+                <div
+                  className="h-2 rounded-full transition-all duration-300 relative z-0"
+                  style={{ 
+                    width: `${Math.min((Math.abs(monthlySpending) / category.budget) * 100, 100)}%`, 
+                    backgroundColor: getProgressColor(Math.abs(monthlySpending), category.budget, getTargetSpending(category.budget))
                   }}
                 ></div>
               </div>
