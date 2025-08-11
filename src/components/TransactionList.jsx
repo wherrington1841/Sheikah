@@ -345,7 +345,11 @@ function TransactionList({ transactions, categories, onEditTransaction, onAddTra
                           <CategoryIcon 
                             categoryName={transaction.category || 'Other'}
                             color={categoryColor}
-                            iconId={category?.iconId}
+                            iconId={
+                              transaction.type === 'internal transfer' || transaction.type === 'income' 
+                                ? 24 // CircleEllipsis icon for internal transfer and income
+                                : category?.iconId
+                            }
                             size="w-9 h-9"
                           />
                         </div>

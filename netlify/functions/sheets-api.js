@@ -426,7 +426,7 @@ async function importTransactions(sheets, csvData) {
         categoriesToCreate.push({
           name: category,
           color: generateRandomColor(), // Random color instead of hardcoded
-          iconId: Math.floor(Math.random() * 6) // Random icon ID from 0-5
+          iconId: Math.floor(Math.random() * 25) // Random icon ID from 0-24 (25 icons total)
         });
         existingCategoryNames.add(category);
       }

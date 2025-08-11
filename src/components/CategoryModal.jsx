@@ -1,5 +1,7 @@
-import { Trash2 } from 'lucide-react'
-import { CategoryIcon, iconVariants } from '../utils/categoryIcons'
+import { Palette } from 'lucide-react'
+import { CategoryIcon, iconMap } from '../utils/categoryIcons'
+// Remove the old import since we're not using it anymore
+// import { CategoryIcon, iconVariants } from '../utils/categoryIcons'
 
 function EditCategoryModal({ 
   isOpen, 
@@ -70,7 +72,7 @@ function EditCategoryModal({
             <label htmlFor="edit-color" className="block text-sm font-medium text-sheikah-text mb-2">
               Color
             </label>
-            <div className="flex gap-2">
+            <div className="flex gap-2 items-center">
               {predefinedColors.map((color) => (
                 <button
                   key={color}
@@ -84,6 +86,25 @@ function EditCategoryModal({
                   style={{ backgroundColor: color }}
                 />
               ))}
+              {/* Custom Color Picker */}
+              <button
+                type="button"
+                onClick={() => {
+                  const input = document.createElement('input')
+                  input.type = 'color'
+                  input.value = formData.color
+                  input.onchange = (e) => onFormDataChange(prev => ({ ...prev, color: e.target.value }))
+                  input.click()
+                }}
+                className={`w-8 h-8 rounded-full transition-all duration-300 flex items-center justify-center ${
+                  !predefinedColors.includes(formData.color)
+                    ? 'scale-110 shadow-lg' 
+                    : 'hover:scale-105'
+                }`}
+                title="Choose custom color"
+              >
+                <Palette className="w-4 h-4 text-sheikah-text" />
+              </button>
             </div>
           </div>
 
@@ -93,7 +114,7 @@ function EditCategoryModal({
               Icon
             </label>
             <div className="grid grid-cols-6 gap-2">
-              {iconVariants.map((icon, index) => (
+              {iconMap.map((IconComponent, index) => (
                 <button
                   key={index}
                   type="button"
@@ -104,11 +125,9 @@ function EditCategoryModal({
                       : 'border-sheikah-border hover:border-sheikah-accent/50'
                   }`}
                 >
-                  <CategoryIcon 
-                    categoryName=""
-                    color={formData.color}
-                    iconId={index}
-                    size="w-6 h-6"
+                  <IconComponent 
+                    className="w-6 h-6"
+                    style={{ color: formData.color }}
                   />
                 </button>
               ))}
