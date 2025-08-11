@@ -37,6 +37,32 @@
   display: none;  /* Safari and Chrome */
 }
 
+/* Horizontal scroll navigation */
+.horizontal-scroll {
+  scrollbar-width: none;  /* Firefox */
+  -ms-overflow-style: none;  /* Internet Explorer 10+ */
+  -webkit-overflow-scrolling: touch;  /* iOS smooth scrolling */
+}
+
+.horizontal-scroll::-webkit-scrollbar {
+  display: none;  /* Safari and Chrome */
+}
+
+/* Smooth scroll snap points */
+.scroll-snap-x {
+  scroll-snap-type: x mandatory;
+}
+
+.scroll-snap-start {
+  scroll-snap-align: start;
+}
+
+/* Focus styles for keyboard navigation */
+.scroll-focus:focus {
+  outline: 2px solid #06b6d4;
+  outline-offset: 2px;
+}
+
 /* Sheikah Tech Patterns */
 .sheikah-pattern {
   background-image: 
