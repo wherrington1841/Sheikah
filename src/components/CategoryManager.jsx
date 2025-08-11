@@ -3,6 +3,7 @@ import { Plus, Edit2, Tag, ChevronLeft, ChevronRight } from 'lucide-react'
 import { CategoryIcon } from '../utils/categoryIcons'
 import BudgetModal from './BudgetModal'
 import CategoryModal from './CategoryModal'
+import { getMonthYear } from '../utils/dateUtils'
 
 function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDeleteCategory, loading, transactions = [], onEditTransaction }) {
   const [isAdding, setIsAdding] = useState(false)
@@ -117,8 +118,8 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     const spent = transactions.reduce((total, tx) => {
       if (!tx || !tx.date || tx.excluded || tx.type === 'internal transfer' || tx.type === 'income') return total
       if (tx.categoryId === cat.id) {
-        const txDate = new Date(tx.date)
-        if (txDate.getMonth() === selectedMonth.month && txDate.getFullYear() === selectedMonth.year) {
+        const { month: txMonth, year: txYear } = getMonthYear(tx.date)
+        if (txMonth === selectedMonth.month && txYear === selectedMonth.year) {
           // Only count negative amounts (expenses) for spending calculation
           // Positive amounts (income) are ignored
           if (tx.amount < 0) {
@@ -160,8 +161,8 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     const spent = transactions.reduce((total, tx) => {
       if (!tx || !tx.date || tx.excluded) return total
       if (tx.categoryId === cat.id) {
-        const txDate = new Date(tx.date)
-        if (txDate.getMonth() === selectedMonth.month && txDate.getFullYear() === selectedMonth.year) {
+        const { month: txMonth, year: txYear } = getMonthYear(tx.date)
+        if (txMonth === selectedMonth.month && txYear === selectedMonth.year) {
           return total + tx.amount;
         }
       }
