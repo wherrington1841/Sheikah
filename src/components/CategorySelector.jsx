@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Search, X } from 'lucide-react'
+import { setModalOpenState } from '../App'
 
 function CategorySelector({ 
   categories, 
@@ -9,9 +10,16 @@ function CategorySelector({
   title = "Select Category",
   showSearch = true,
   multiSelect = false,
-  selectedCategories = []
+  selectedCategories = [],
+  isNested = false
 }) {
   const [searchTerm, setSearchTerm] = useState('')
+
+  // Track modal open state for global scroll control
+  useEffect(() => {
+    setModalOpenState(true)
+    return () => setModalOpenState(false)
+  }, [])
 
   const filteredCategories = categories.filter(category =>
     category.name.toLowerCase().includes(searchTerm.toLowerCase())
@@ -47,9 +55,9 @@ function CategorySelector({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div className={isNested ? '' : 'modal-backdrop'}>
       <div 
-        className="bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-w-lg max-h-[80vh] overflow-y-auto"
+        className={`modal-content max-w-lg bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-h-[80vh] overflow-y-auto ${isNested ? 'nested' : ''}`}
         style={{
           transform: 'translateZ(0)',
           willChange: 'box-shadow',

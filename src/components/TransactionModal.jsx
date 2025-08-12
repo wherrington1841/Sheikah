@@ -4,6 +4,7 @@ import { X, Save, Trash2, Search, DollarSign, Calendar, FileText, Tag, Hash, Tog
 import CategorySelector from './CategorySelector'
 import QuestIcon from './QuestIcon'
 import { parseLocalDate } from '../utils/dateUtils'
+import { setModalOpenState } from '../App'
 
 function TransactionModal({ 
   transaction = null, // null for create mode, object for edit mode
@@ -87,6 +88,14 @@ function TransactionModal({
       setHasChanges(!isEditMode) // New transactions always have changes
     }
   }, [transaction, isEditMode])
+
+  // Track modal open state for global scroll control
+  useEffect(() => {
+    if (isModalMode) {
+      setModalOpenState(true)
+      return () => setModalOpenState(false)
+    }
+  }, [isModalMode])
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
@@ -559,11 +568,11 @@ function TransactionModal({
     return (
       <>
         <div 
-          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"
+          className="modal-backdrop"
           onClick={handleModalClose}
         >
           <div 
-            className="bg-sheikah-card/95 backdrop-blur-sm border border-sheikah-border/50 rounded-lg shadow-sheikah-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto scrollbar-hide"
+            className="modal-content max-w-2xl bg-sheikah-card/95 backdrop-blur-sm border border-sheikah-border/50 rounded-lg shadow-sheikah-lg w-full max-h-[90vh] overflow-y-auto scrollbar-hide"
             style={{
               transform: 'translateZ(0)',
               willChange: 'box-shadow',
@@ -578,15 +587,18 @@ function TransactionModal({
 
         {/* Category Selector Modal - Rendered outside main modal to avoid layout conflicts */}
         {showCategoryPicker && (
-          <CategorySelector
-            categories={categories}
-            selectedCategory={formData.category}
-            onSelectCategory={(category) => {
-              updateFieldValue('category', category)
-              setShowCategoryPicker(false)
-            }}
-            onClose={() => setShowCategoryPicker(false)}
-          />
+          <div className="modal-backdrop nested">
+            <CategorySelector
+              categories={categories}
+              selectedCategory={formData.category}
+              onSelectCategory={(category) => {
+                updateFieldValue('category', category)
+                setShowCategoryPicker(false)
+              }}
+              onClose={() => setShowCategoryPicker(false)}
+              isNested={true}
+            />
+          </div>
         )}
       </>
     )

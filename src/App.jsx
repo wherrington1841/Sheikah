@@ -5,7 +5,16 @@ import TransactionList from './components/TransactionList'
 import CategoryManager from './components/CategoryManager'
 import CSVImport from './components/CSVImport'
 import PlaidIntegration from './components/PlaidIntegration'
-import { PlusCircle, BarChart3, List, Settings, Upload, Building2, ChevronLeft, ChevronRight } from 'lucide-react'
+import PageNavigation from './components/PageNavigation'
+import { BarChart3, List, Settings, Upload, Building2 } from 'lucide-react'
+
+// Global state for tracking modal open status
+let isAnyModalOpen = false
+
+// Function to update modal state globally
+export const setModalOpenState = (isOpen) => {
+  isAnyModalOpen = isOpen
+}
 
 function App() {
   // Initialize activeTab from localStorage or default to 'dashboard'
@@ -33,6 +42,16 @@ function App() {
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(true)
 
+  // Tab content refs and dynamic height state
+  const dashboardRef = useRef(null)
+  const transactionsRef = useRef(null)
+  const categoriesRef = useRef(null)
+  const importRef = useRef(null)
+  const plaidRef = useRef(null)
+  const resizeObserverRef = useRef(null)
+  const [containerHeight, setContainerHeight] = useState('auto')
+  const pointerActiveRef = useRef(false)
+
   // Load data from Google Sheets on component mount
   useEffect(() => {
     loadData()
@@ -42,6 +61,70 @@ function App() {
   useEffect(() => {
     localStorage.setItem('budget-active-tab', activeTab)
   }, [activeTab])
+
+  // Utility to get the DOM element for current tab
+  const getActiveTabElement = () => {
+    switch (activeTab) {
+      case 'dashboard':
+        return dashboardRef.current
+      case 'transactions':
+        return transactionsRef.current
+      case 'categories':
+        return categoriesRef.current
+      case 'import':
+        return importRef.current
+      case 'plaid':
+        return plaidRef.current
+      default:
+        return null
+    }
+  }
+
+  // Measure and set the container height to match only the active tab
+  const updateContainerHeight = () => {
+    const mainEl = scrollContainerRef.current
+    const activeEl = getActiveTabElement()
+    if (!mainEl || !activeEl) return
+
+    // Account for main's vertical padding
+    const styles = window.getComputedStyle(mainEl)
+    const paddingTop = parseFloat(styles.paddingTop) || 0
+    const paddingBottom = parseFloat(styles.paddingBottom) || 0
+    const desired = Math.ceil(activeEl.offsetHeight + paddingTop + paddingBottom)
+    setContainerHeight(`${desired}px`)
+  }
+
+  // Observe size changes of the active tab and window resizes
+  useEffect(() => {
+    const mainEl = scrollContainerRef.current
+    const activeEl = getActiveTabElement()
+
+    if (!mainEl || !activeEl) return
+
+    // Initial measurement after paint
+    const raf = requestAnimationFrame(updateContainerHeight)
+
+    // Swap observer to the active tab
+    if (resizeObserverRef.current) {
+      resizeObserverRef.current.disconnect()
+      resizeObserverRef.current = null
+    }
+    resizeObserverRef.current = new ResizeObserver(() => updateContainerHeight())
+    resizeObserverRef.current.observe(activeEl)
+
+    const onWindowResize = () => updateContainerHeight()
+    window.addEventListener('resize', onWindowResize)
+
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', onWindowResize)
+      if (resizeObserverRef.current) {
+        resizeObserverRef.current.disconnect()
+        resizeObserverRef.current = null
+      }
+    }
+  // Re-run when tab changes or data that could affect heights changes
+  }, [activeTab, transactions, categories, loading])
 
   // Scroll to active tab when component mounts or activeTab changes
   useEffect(() => {
@@ -53,6 +136,8 @@ function App() {
       return () => clearTimeout(timer)
     }
   }, [activeTab])
+
+
 
   // Check scroll position and update scroll indicators
   useEffect(() => {
@@ -71,6 +156,9 @@ function App() {
 
   // Handle scroll events to update active tab
   const handleScroll = () => {
+    // Disable scroll handling when any modal is open
+    if (isAnyModalOpen) return
+    
     if (scrollContainerRef.current) {
       const { scrollLeft, clientWidth } = scrollContainerRef.current
       // Calculate which section is most visible
@@ -87,6 +175,9 @@ function App() {
 
   // Scroll to specific tab
   const scrollToTab = (tabId) => {
+    // Disable scrolling when any modal is open
+    if (isAnyModalOpen) return
+    
     const tabIndex = tabs.findIndex(tab => tab.id === tabId)
     if (tabIndex !== -1 && scrollContainerRef.current) {
       const scrollPosition = tabIndex * scrollContainerRef.current.clientWidth
@@ -99,13 +190,21 @@ function App() {
 
   // Scroll left/right by one tab
   const scrollByTab = (direction) => {
+    // Disable scrolling when any modal is open
+    if (isAnyModalOpen) return
+    
     if (scrollContainerRef.current) {
-      const currentIndex = tabs.findIndex(tab => tab.id === activeTab)
-      const newIndex = Math.max(0, Math.min(tabs.length - 1, currentIndex + direction))
-      const newTab = tabs[newIndex]
+      const { scrollLeft, clientWidth } = scrollContainerRef.current
+      const sectionWidth = clientWidth
+      const currentSection = Math.round(scrollLeft / sectionWidth)
+      const targetSection = currentSection + direction
       
-      if (newTab) {
-        scrollToTab(newTab.id)
+      if (targetSection >= 0 && targetSection < tabs.length) {
+        const scrollPosition = targetSection * sectionWidth
+        scrollContainerRef.current.scrollTo({
+          left: scrollPosition,
+          behavior: 'smooth'
+        })
       }
     }
   }
@@ -115,17 +214,33 @@ function App() {
   const [touchEnd, setTouchEnd] = useState(null)
 
   const handleTouchStart = (e) => {
-    setTouchStart(e.targetTouches[0].clientX)
+    // Disable touch handling when any modal is open
+    if (isAnyModalOpen) return
+    if (pointerActiveRef.current) return
+    if (e.touches && e.touches.length > 0) {
+      setTouchStart(e.touches[0].clientX)
+    }
   }
 
   const handleTouchMove = (e) => {
-    setTouchEnd(e.targetTouches[0].clientX)
+    // Disable touch handling when any modal is open
+    if (isAnyModalOpen) return
+    if (pointerActiveRef.current) return
+    if (e.touches && e.touches.length > 0) {
+      setTouchEnd(e.touches[0].clientX)
+    }
   }
 
-  const handleTouchEnd = () => {
-    if (!touchStart || !touchEnd) return
+  const handleTouchEnd = (e) => {
+    // Disable touch handling when any modal is open
+    if (isAnyModalOpen) return
+    if (pointerActiveRef.current) return
+    const endX = (e && e.changedTouches && e.changedTouches.length > 0)
+      ? e.changedTouches[0].clientX
+      : touchEnd
+    if (touchStart === null || endX === null || endX === undefined) return
     
-    const distance = touchStart - touchEnd
+    const distance = touchStart - endX
     const isLeftSwipe = distance > 50
     const isRightSwipe = distance < -50
     
@@ -135,6 +250,42 @@ function App() {
       scrollByTab(-1) // Previous tab
     }
     
+    setTouchStart(null)
+    setTouchEnd(null)
+  }
+
+  // Pointer Events (preferred for touch swipe anywhere in the container)
+  const handlePointerDown = (e) => {
+    if (isAnyModalOpen) return
+    if (e.pointerType !== 'touch') return
+    pointerActiveRef.current = true
+    try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch {}
+    setTouchStart(e.clientX)
+    setTouchEnd(e.clientX)
+  }
+
+  const handlePointerMove = (e) => {
+    if (!pointerActiveRef.current) return
+    if (e.pointerType !== 'touch') return
+    setTouchEnd(e.clientX)
+  }
+
+  const handlePointerUp = (e) => {
+    if (!pointerActiveRef.current) return
+    if (e.pointerType !== 'touch') return
+    const endX = e.clientX
+    if (touchStart !== null && endX !== null && endX !== undefined) {
+      const distance = touchStart - endX
+      const isLeftSwipe = distance > 50
+      const isRightSwipe = distance < -50
+      if (isLeftSwipe) {
+        scrollByTab(1)
+      } else if (isRightSwipe) {
+        scrollByTab(-1)
+      }
+    }
+    try { e.currentTarget.releasePointerCapture?.(e.pointerId) } catch {}
+    pointerActiveRef.current = false
     setTouchStart(null)
     setTouchEnd(null)
   }
@@ -441,103 +592,29 @@ function App() {
   }
 
   const tabs = [
-    { id: 'dashboard', name: 'Dashboard', icon: BarChart3 },
-    { id: 'transactions', name: 'Transactions', icon: List },
-    { id: 'categories', name: 'Categories', icon: Settings },
-    { id: 'import', name: 'Import CSV', icon: Upload },
-    { id: 'plaid', name: 'Bank Connect', icon: Building2 },
+    { id: 'dashboard', name: 'Dashboard', icon: BarChart3, empty: false },
+    { id: 'transactions', name: 'Transactions', icon: List, empty: false },
+    { id: 'categories', name: 'Categories', icon: Settings, empty: false },
+    { id: 'import', name: 'Import CSV', icon: Upload, empty: false },
+    { id: 'plaid', name: 'Bank Connect', icon: Building2, empty: false },
   ]
+
+  
 
   return (
     <div className="bg-sheikah-bg sheikah-pattern min-h-screen">
-      {/* Navigation */}
-      <nav className="relative py-4">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Desktop Navigation */}
-          <div className="hidden sm:flex sm:justify-center sm:items-center">
-            <div className="flex items-center space-x-4">
-              {/* Left scroll button */}
-              <button
-                onClick={() => scrollByTab(-1)}
-                disabled={!canScrollLeft}
-                className={`p-2 rounded-full transition-all duration-200 backdrop-blur-sm ${
-                  canScrollLeft 
-                    ? 'text-sheikah-accent hover:bg-sheikah-accent/20 hover:text-sheikah-text shadow-glow' 
-                    : 'text-sheikah-text/30 cursor-not-allowed'
-                }`}
-                title="Previous tab (←)"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              
-              {/* Tab indicators */}
-              <div className="flex space-x-2 ml-auto mr-auto">
-                {tabs.map((tab) => {
-                  const Icon = tab.icon
-                  return (
-                    <div
-                      key={tab.id}
-                      className={`flex items-center px-4 py-2 text-sm font-medium rounded-full transition-all duration-300 backdrop-blur-sm ${
-                        activeTab === tab.id
-                          ? 'bg-gradient-to-r from-sheikah-accent/20 to-sheikah-glow/20 text-sheikah-accent text-glow shadow-glow border border-sheikah-accent/30'
-                          : 'bg-sheikah-card/30 text-sheikah-text/70 border border-transparent'
-                      }`}
-                    >
-                      <Icon className={`w-4 h-4 mr-2 ${activeTab === tab.id ? 'animate-pulse-cyan' : ''}`} />
-                      {tab.name}
-                    </div>
-                  )
-                })}
-              </div>
-              
-              {/* Right scroll button */}
-              <button
-                onClick={() => scrollByTab(1)}
-                disabled={!canScrollRight}
-                className={`p-2 rounded-full transition-all duration-200 backdrop-blur-sm ${
-                  canScrollRight 
-                    ? 'text-sheikah-accent hover:bg-sheikah-accent/20 hover:text-sheikah-text shadow-glow' 
-                    : 'text-sheikah-text/30 cursor-not-allowed'
-                }`}
-                title="Next tab (→)"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </div>
-            
-            {/* Syncing Indicator */}
-            {loading && (
-              <div className="absolute right-4 top-4 flex items-center text-sm text-sheikah-accent py-2 px-4 rounded-full bg-sheikah-accent/10 backdrop-blur-sm border border-sheikah-accent/30 text-glow shadow-glow">
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-sheikah-accent mr-2"></div>
-                Syncing...
-              </div>
-            )}
-          </div>
-          
-          {/* Mobile Navigation */}
-          <div className="flex sm:hidden overflow-x-auto scrollbar-hide">
-            <div className="flex space-x-2 min-w-max px-2">
-              {tabs.map((tab) => {
-                const Icon = tab.icon
-                return (
-                  <div
-                    key={tab.id}
-                    className={`flex flex-col items-center px-3 py-2 text-xs font-medium rounded-full transition-all duration-300 backdrop ${
-                      activeTab === tab.id
-                        ? 'from-sheikah-accent/20 to-sheikah-glow/20 text-sheikah-accent text-glow'
-                        : 'text-sheikah-text/70'
-                    }`}
-                  >
-                    <Icon className={`w-5 h-5 mb-1 ${activeTab === tab.id ? 'animate-pulse-cyan' : ''}`}
-                    />
-                    <span className="text-xs leading-none">{tab.name}</span>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-      </nav>
+      {/* Page Navigation - Fixed Header */}
+      <div className="sticky top-0 z-40 bg-sheikah-bg/80 backdrop-blur-md">
+        <PageNavigation
+          tabs={tabs}
+          activeTab={activeTab}
+          onTabChange={scrollToTab}
+          canScrollLeft={canScrollLeft}
+          canScrollRight={canScrollRight}
+          onScrollLeft={() => scrollByTab(-1)}
+          onScrollRight={() => scrollByTab(1)}
+        />
+      </div>
 
       {/* Main Content */}
       <main 
@@ -546,8 +623,15 @@ function App() {
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 relative overflow-x-auto horizontal-scroll scroll-snap-x"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 relative overflow-x-auto horizontal-scroll scroll-snap-x overflow-y-hidden"
+        style={{ height: containerHeight, transition: 'height 200ms ease', touchAction: 'pan-x', overscrollBehaviorX: 'contain' }}
         onKeyDown={(e) => {
+          // Disable keyboard navigation when any modal is open
+          if (isAnyModalOpen) return
+          
           if (e.key === 'ArrowLeft') {
             e.preventDefault()
             scrollByTab(-1)
@@ -560,7 +644,7 @@ function App() {
       >
         <div className="flex w-max">
           {/* Dashboard Tab */}
-          <div className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8">
+          <div ref={dashboardRef} className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8 self-start">
             <Dashboard 
               transactions={transactions} 
               categories={categories} 
@@ -571,8 +655,9 @@ function App() {
           </div>
           
           {/* Transactions Tab */}
-          <div className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8">
+          <div ref={transactionsRef} className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8 self-start">
             <TransactionList
+              key={`transactions-${activeTab === 'transactions' ? 'active' : 'inactive'}`}
               transactions={transactions}
               categories={categories}
               onEditTransaction={handleEditTransaction}
@@ -584,7 +669,7 @@ function App() {
           </div>
           
           {/* Categories Tab */}
-          <div className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8">
+          <div ref={categoriesRef} className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8 self-start">
             <CategoryManager
               categories={categories}
               onAddCategory={addCategory}
@@ -597,7 +682,7 @@ function App() {
           </div>
           
           {/* Import Tab */}
-          <div className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8">
+          <div ref={importRef} className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8 self-start">
             <CSVImport
               onImport={importCSV}
               onDeleteAllTransactions={deleteAllTransactions}
@@ -606,7 +691,7 @@ function App() {
           </div>
           
           {/* Plaid Tab */}
-          <div className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8">
+          <div ref={plaidRef} className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8 self-start">
             <PlaidIntegration
               onTransactionsImported={() => {
                 loadData(); // Refresh data after import

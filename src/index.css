@@ -28,6 +28,131 @@
   }
 }
 
+/* Modal-specific styles */
+@layer components {
+  .modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(4px);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+  
+  .modal-content {
+    background: rgba(30, 41, 59, 0.95);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(51, 65, 85, 0.8);
+    border-radius: 8px;
+    box-shadow: 0 0 30px rgba(6, 182, 212, 0.4);
+    max-width: calc(100vw - 2rem);
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+    position: relative;
+    z-index: 51;
+    margin: 0;
+    width: 100%;
+  }
+  
+  /* Nested modal styles for proper layering */
+  .modal-backdrop.nested {
+    z-index: 60;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+  }
+  
+  .modal-backdrop.nested .modal-content {
+    z-index: 61;
+  }
+  
+  /* Ensure nested modal content has proper positioning */
+  .modal-content.nested {
+    position: relative;
+    z-index: 61;
+  }
+  
+  /* Ensure modals with specific width constraints still get proper spacing */
+  .modal-content.max-w-md {
+    max-width: min(28rem, calc(100vw - 2rem));
+  }
+  
+  .modal-content.max-w-lg {
+    max-width: min(32rem, calc(100vw - 2rem));
+  }
+  
+  .modal-content.max-w-2xl {
+    max-width: min(42rem, calc(100vw - 2rem));
+  }
+  
+  .modal-content.max-w-4xl {
+    max-width: min(56rem, calc(100vw - 2rem));
+  }
+  
+  /* Responsive modal spacing */
+  @media (min-width: 640px) {
+    .modal-backdrop {
+      padding: 1.5rem;
+    }
+    
+    .modal-content {
+      max-width: calc(100vw - 3rem);
+      max-height: calc(100vh - 3rem);
+    }
+    
+    .modal-content.max-w-md {
+      max-width: min(28rem, calc(100vw - 3rem));
+    }
+    
+    .modal-content.max-w-lg {
+      max-width: min(32rem, calc(100vw - 3rem));
+    }
+    
+    .modal-content.max-w-2xl {
+      max-width: min(42rem, calc(100vw - 3rem));
+    }
+    
+    .modal-content.max-w-4xl {
+      max-width: min(56rem, calc(100vw - 3rem));
+    }
+  }
+  
+  @media (min-width: 1024px) {
+    .modal-backdrop {
+      padding: 2rem;
+    }
+    
+    .modal-content {
+      max-width: calc(100vw - 4rem);
+      max-height: calc(100vh - 4rem);
+    }
+    
+    .modal-content.max-w-md {
+      max-width: min(28rem, calc(100vw - 4rem));
+    }
+    
+    .modal-content.max-w-lg {
+      max-width: min(32rem, calc(100vw - 4rem));
+    }
+    
+    .modal-content.max-w-2xl {
+      max-width: min(42rem, calc(100vw - 4rem));
+    }
+    
+    .modal-content.max-w-4xl {
+      max-width: min(56rem, calc(100vw - 4rem));
+    }
+  }
+}
+
 /* Hide scrollbar but allow scrolling */
 .scrollbar-hide {
   -ms-overflow-style: none;  /* Internet Explorer 10+ */
@@ -46,6 +171,22 @@
 
 .horizontal-scroll::-webkit-scrollbar {
   display: none;  /* Safari and Chrome */
+}
+
+/* Force horizontal scroll tabs to maintain individual heights */
+.horizontal-scroll .flex.w-max > div {
+  height: fit-content !important;
+  min-height: fit-content !important;
+  max-height: fit-content !important;
+  align-self: flex-start !important;
+}
+
+/* Ensure the tab navigation flex container doesn't expand vertically */
+.horizontal-scroll .flex.w-max {
+  height: fit-content !important;
+  min-height: fit-content !important;
+  max-height: fit-content !important;
+  align-items: flex-start !important;
 }
 
 /* Smooth scroll snap points */

@@ -1,7 +1,18 @@
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import { Upload, FileText, AlertTriangle, CheckCircle } from 'lucide-react'
 
-function CSVImport({ onImport, onDeleteAllTransactions, loading }) {
+function CSVImport({ 
+  onImport, 
+  onDeleteAllTransactions, 
+  loading,
+  tabs,
+  activeTab,
+  onTabChange,
+  canScrollLeft,
+  canScrollRight,
+  onScrollLeft,
+  onScrollRight
+}) {
   const [dragActive, setDragActive] = useState(false)
   const [csvData, setCsvData] = useState(null)
   const [importing, setImporting] = useState(false)
@@ -188,17 +199,18 @@ function CSVImport({ onImport, onDeleteAllTransactions, loading }) {
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <div className="bg-white rounded-lg shadow">
-        <div className="p-6 border-b border-gray-200">
-          <div className="flex items-center">
-            <Upload className="w-5 h-5 text-gray-600 mr-2" />
-            <h2 className="text-xl font-semibold text-gray-900">Import CSV Data</h2>
+    <div className="space-y-6">
+      <div className="max-w-4xl mx-auto">
+        <div className="bg-white rounded-lg shadow">
+          <div className="p-6 border-b border-gray-200">
+            <div className="flex items-center">
+              <Upload className="w-5 h-5 text-gray-600 mr-2" />
+              <h2 className="text-xl font-semibold text-gray-900">Import CSV Data</h2>
+            </div>
+            <p className="text-gray-600 mt-1">
+              Upload your transaction CSV file to import all data at once
+            </p>
           </div>
-          <p className="text-gray-600 mt-1">
-            Upload your transaction CSV file to import all data at once
-          </p>
-        </div>
 
         {/* Danger Zone */}
         <div className="border-t border-gray-200 bg-red-50">
@@ -269,6 +281,7 @@ function CSVImport({ onImport, onDeleteAllTransactions, loading }) {
           )}
         </div>
       </div>
+    </div>
     </div>
   )
 }

@@ -5,7 +5,22 @@ import BudgetModal from './BudgetModal'
 import CategoryModal from './CategoryModal'
 import { getMonthYear } from '../utils/dateUtils'
 
-function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDeleteCategory, loading, transactions = [], onEditTransaction }) {
+function CategoryManager({ 
+  categories, 
+  onAddCategory, 
+  onUpdateCategory, 
+  onDeleteCategory, 
+  loading, 
+  transactions = [], 
+  onEditTransaction,
+  tabs,
+  activeTab,
+  onTabChange,
+  canScrollLeft,
+  canScrollRight,
+  onScrollLeft,
+  onScrollRight
+}) {
   const [isAdding, setIsAdding] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [editingIndex, setEditingIndex] = useState(null)
@@ -318,21 +333,21 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
     <div className="space-y-6">
       {/* Month Picker */}
       <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between min-h-[40px] month-selector">
           <button
             onClick={goToPreviousMonth}
-            className="p-2 rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent/50 border border-transparent transition-all duration-300 text-sheikah-text hover:text-sheikah-accent"
+            className="p-2 rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent/50 border border-transparent transition-all duration-300 text-sheikah-text hover:text-sheikah-accent flex items-center justify-center"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
           
-          <div className="flex items-center space-x-3">
-            <h2 className="text-xl font-semibold text-sheikah-text text-glow">
+          <div className="flex items-center justify-center space-x-3">
+            <h2 className="text-xl font-semibold text-sheikah-text text-glow leading-none flex items-center">
               {getMonthName(selectedMonth.month)} {selectedMonth.year}
             </h2>
             <button
               onClick={goToCurrentMonth}
-              className="px-3 py-1 text-xs bg-sheikah-accent/20 text-sheikah-accent rounded-md hover:bg-sheikah-accent/30 transition-all duration-300 border border-sheikah-accent/30"
+              className="px-3 py-1 text-xs bg-sheikah-accent/20 text-sheikah-accent rounded-md hover:bg-sheikah-accent/30 transition-all duration-300 border border-sheikah-accent/30 flex items-center"
             >
               Today
             </button>
@@ -340,7 +355,7 @@ function CategoryManager({ categories, onAddCategory, onUpdateCategory, onDelete
           
           <button
             onClick={goToNextMonth}
-            className="p-2 rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent/50 border border-transparent transition-all duration-300 text-sheikah-text hover:text-sheikah-accent"
+            className="p-2 rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent/50 border border-transparent transition-all duration-300 text-sheikah-text hover:text-sheikah-accent flex items-center justify-center"
           >
             <ChevronRight className="w-5 h-5" />
           </button>

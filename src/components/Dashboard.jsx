@@ -3,7 +3,13 @@ import { format, isToday, isYesterday } from 'date-fns'
 import { CheckCircle, Clock } from 'lucide-react'
 import { parseLocalDate, isDateToday, isDateYesterday } from '../utils/dateUtils'
 
-function Dashboard({ transactions, categories, onEditTransaction, onUpdateTransactionOptimistically, onNavigateToTransactions }) {
+function Dashboard({ 
+  transactions, 
+  categories, 
+  onEditTransaction, 
+  onUpdateTransactionOptimistically, 
+  onNavigateToTransactions
+}) {
 
 
 

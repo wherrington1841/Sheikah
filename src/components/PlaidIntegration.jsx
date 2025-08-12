@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
-import { Building2, CreditCard, Download, AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
+import { Building2, CreditCard, Loader2, AlertCircle, CheckCircle, Download, Trash2 } from 'lucide-react';
 
-const PlaidIntegration = ({ onTransactionsImported }) => {
+const PlaidIntegration = ({ 
+  onTransactionsImported
+}) => {
   const [linkToken, setLinkToken] = useState(null);
   const [accessToken, setAccessToken] = useState(null);
   const [accounts, setAccounts] = useState([]);
@@ -195,11 +197,12 @@ const PlaidIntegration = ({ onTransactionsImported }) => {
   };
 
   return (
-    <div className="bg-white rounded-lg shadow-md p-6">
-      <div className="flex items-center gap-3 mb-6">
-        <Building2 className="h-6 w-6 text-blue-600" />
-        <h2 className="text-xl font-semibold text-gray-900">Bank Account Connection</h2>
-      </div>
+    <div className="space-y-6">
+      <div className="bg-white rounded-lg shadow-md p-6">
+        <div className="flex items-center gap-3 mb-6">
+          <Building2 className="h-6 w-6 text-blue-600" />
+          <h2 className="text-xl font-semibold text-gray-900">Bank Account Connection</h2>
+        </div>
 
       {error && (
         <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-md">
@@ -311,6 +314,7 @@ const PlaidIntegration = ({ onTransactionsImported }) => {
           )}
         </div>
       )}
+      </div>
 
       <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-md">
         <h4 className="font-medium text-blue-900 mb-2">How it works:</h4>

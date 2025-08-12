@@ -84,7 +84,7 @@ const CategoryIcon = ({ categoryName, color, iconId, size = 'w-8 h-8' }) => {
           color: color,
           filter: `drop-shadow(0 0 8px ${color}) drop-shadow(0 0 4px ${color})`,
           opacity: 0.8,
-          transform: 'scale(0.6)'
+          transform: 'scale(0.75)'
         }}
         className="absolute transition-all duration-300"
       />
@@ -96,7 +96,7 @@ const CategoryIcon = ({ categoryName, color, iconId, size = 'w-8 h-8' }) => {
           color: neonStrokeColor,
           filter: `drop-shadow(0 0 2px ${neonStrokeColor})`,
           opacity: 0.95,
-          transform: 'scale(0.6)'
+          transform: 'scale(0.75)'
         }}
         className="relative transition-all duration-300"
       />

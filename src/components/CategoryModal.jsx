@@ -1,5 +1,7 @@
+import React, { useState, useEffect } from 'react'
 import { Palette } from 'lucide-react'
 import { CategoryIcon, iconMap } from '../utils/categoryIcons'
+import { setModalOpenState } from '../App'
 // Remove the old import since we're not using it anymore
 // import { CategoryIcon, iconVariants } from '../utils/categoryIcons'
 
@@ -18,6 +20,29 @@ function EditCategoryModal({
 }) {
   if (!isOpen) return null
 
+  // Track modal open state for global scroll control
+  useEffect(() => {
+    if (isOpen) {
+      setModalOpenState(true)
+      return () => setModalOpenState(false)
+    }
+  }, [isOpen])
+
+  // Close icon picker when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (formData.showIconPicker) {
+        const iconPicker = event.target.closest('.icon-picker-container')
+        if (!iconPicker) {
+          onFormDataChange(prev => ({ ...prev, showIconPicker: false }))
+        }
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [formData.showIconPicker, onFormDataChange])
+
   // Save changes when modal is closed
   const handleModalClose = () => {
     if (hasChanges && onSaveChanges) {
@@ -31,11 +56,11 @@ function EditCategoryModal({
 
   return (
     <div 
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-300"
+      className="modal-backdrop"
       onClick={handleModalClose}
     >
       <div 
-        className="bg-sheikah-card/95 backdrop-blur-md rounded-lg border border-sheikah-accent/50 p-6 w-full max-w-md relative animate-in slide-in-from-bottom-4 zoom-in-95 duration-300"
+        className="modal-content max-w-md bg-sheikah-card/95 backdrop-blur-md rounded-lg border border-sheikah-accent/50 p-6 w-full relative animate-in slide-in-from-bottom-4 zoom-in-95 duration-300"
         onClick={(e) => e.stopPropagation()}
         style={{
           transform: 'translateZ(0)',
@@ -113,24 +138,50 @@ function EditCategoryModal({
             <label className="block text-sm font-medium text-sheikah-text mb-2">
               Icon
             </label>
-            <div className="grid grid-cols-6 gap-2">
-              {iconMap.map((IconComponent, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  onClick={() => onFormDataChange(prev => ({ ...prev, iconId: index }))}
-                  className={`p-2 rounded-lg border-2 transition-all duration-300 ${
-                    formData.iconId === index 
-                      ? 'border-sheikah-accent bg-sheikah-accent/10' 
-                      : 'border-sheikah-border hover:border-sheikah-accent/50'
-                  }`}
-                >
-                  <IconComponent 
-                    className="w-6 h-6"
-                    style={{ color: formData.color }}
-                  />
-                </button>
-              ))}
+            <div className="relative icon-picker-container">
+              <button
+                type="button"
+                onClick={() => onFormDataChange(prev => ({ ...prev, showIconPicker: !prev.showIconPicker }))}
+                className="flex items-center gap-3 w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md hover:border-sheikah-accent/50 transition-all duration-300 text-sheikah-text"
+              >
+                <div className="flex-shrink-0">
+                  {iconMap[formData.iconId] && React.createElement(iconMap[formData.iconId], {
+                    className: "w-5 h-5",
+                    style: { color: formData.color }
+                  })}
+                </div>
+                <span className="flex-1 text-left">Select Icon</span>
+                <div className={`w-4 h-4 transition-transform duration-300 ${formData.showIconPicker ? 'rotate-180' : ''}`}>
+                  ▼
+                </div>
+              </button>
+              
+              {/* Icon Picker Dropdown */}
+              {formData.showIconPicker && (
+                <div className="absolute top-full left-0 right-0 mt-1 bg-sheikah-card/95 backdrop-blur-md border border-sheikah-border rounded-lg shadow-lg z-10 max-h-48 overflow-y-auto">
+                  <div className="grid grid-cols-8 gap-1.5 p-3">
+                    {iconMap.map((IconComponent, index) => (
+                      <button
+                        key={index}
+                        type="button"
+                        onClick={() => {
+                          onFormDataChange(prev => ({ ...prev, iconId: index, showIconPicker: false }))
+                        }}
+                        className={`p-1.5 rounded-lg border-2 transition-all duration-300 flex items-center justify-center ${
+                          formData.iconId === index 
+                            ? 'border-sheikah-accent bg-sheikah-accent/10' 
+                            : 'border-sheikah-border hover:border-sheikah-accent/50'
+                        }`}
+                      >
+                        <IconComponent 
+                          className="w-5 h-5"
+                          style={{ color: formData.color }}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

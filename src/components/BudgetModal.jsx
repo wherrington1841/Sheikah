@@ -2,6 +2,7 @@ import { useState, useMemo, useRef, useEffect } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
 import { CategoryIcon } from '../utils/categoryIcons'
 import { parseLocalDate, getMonthYear } from '../utils/dateUtils'
+import { setModalOpenState } from '../App'
 
 function BudgetModal({ 
   isOpen, 
@@ -241,6 +242,13 @@ function BudgetModal({
     }
   }, [isOpen, selectedMonth, sortedAndGroupedTransactions])
 
+  // Track modal open state for global scroll control
+  useEffect(() => {
+    if (isOpen) {
+      setModalOpenState(true)
+      return () => setModalOpenState(false)
+    }
+  }, [isOpen])
 
 
   // Calculate target spending for selected month progress
@@ -315,9 +323,9 @@ function BudgetModal({
   if (!isOpen || !category) return null
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="modal-backdrop" onClick={onClose}>
       <div 
-        className="bg-sheikah-card border border-sheikah-border rounded-lg shadow-sheikah max-w-4xl w-full max-h-[90vh] overflow-hidden"
+        className="modal-content max-w-4xl bg-sheikah-card border border-sheikah-border rounded-lg shadow-sheikah w-full max-h-[90vh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
         style={{
           transform: 'translateZ(0)',
@@ -328,7 +336,7 @@ function BudgetModal({
       >
 
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-sheikah-border/30">
+        <div className="flex items-center justify-between p-2 sm:p-4 border-b border-sheikah-border/30">
           <div 
             className="flex items-center space-x-4 cursor-pointer hover:bg-sheikah-accent/10 rounded-lg p-2 transition-all duration-200"
             onClick={() => onTitleClick && onTitleClick(category)}
@@ -337,10 +345,10 @@ function BudgetModal({
               categoryName={category.name}
               color={category.color}
               iconId={category.iconId}
-              size="w-10 h-10"
+              size="w-8 h-8 sm:w-10 sm:h-10"
             />
             <div>
-              <h2 className="text-xl font-bold text-sheikah-text text-glow">
+              <h2 className="text-lg sm:text-xl font-bold text-sheikah-text text-glow">
                 {category.name}
               </h2>
             </div>
@@ -349,43 +357,43 @@ function BudgetModal({
 
         {/* Monthly Spending Summary */}
         <div 
-          className="p-4 border-b border-sheikah-border/30 bg-gradient-to-r from-sheikah-accent/5 to-transparent cursor-pointer hover:bg-sheikah-accent/10 transition-all duration-200"
+          className="p-2 sm:p-4 border-b border-sheikah-border/30 bg-gradient-to-r from-sheikah-accent/5 to-transparent cursor-pointer hover:bg-sheikah-accent/10 transition-all duration-200"
           onClick={() => onTitleClick && onTitleClick(category)}
         >
           <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-semibold text-sheikah-text mb-1.5">
-                {selectedMonthName} Spending
-              </h3>
-              <div className="flex items-center space-x-3">
-                <div className="text-2xl font-bold text-sheikah-accent text-glow overflow-hidden min-w-0">
-                  {formatCurrency(-monthlySpending)}
-                </div>
-                {/* Only show budget info if budget exists and is greater than 0 */}
-                {category.budget && category.budget > 0 ? (
-                  <div className="text-xs text-sheikah-text/70">
-                    / {formatCurrency(category.budget)}
+                          <div>
+                <h3 className="text-sm sm:text-base font-semibold text-sheikah-text mb-1 sm:mb-1.5">
+                  {selectedMonthName} Spending
+                </h3>
+                <div className="flex items-center space-x-2 sm:space-x-3">
+                  <div className="text-xl sm:text-2xl font-bold text-sheikah-accent text-glow overflow-hidden min-w-0">
+                    {formatCurrency(-monthlySpending)}
                   </div>
-                ) : null}
-              </div>
-            </div>
-            {/* Only show remaining amount if budget exists and is greater than 0 */}
-            {category.budget && category.budget > 0 ? (
-              <div className="text-right">
-                <div className="text-xs text-sheikah-text/70 mb-1">Remaining</div>
-                <div className={`text-lg font-bold ${
-                  -monthlySpending > Number(category.budget) ? 'text-red-400' : 'text-green-400'
-                }`}>
-                  {formatCurrency(Math.max(Number(category.budget) + monthlySpending, 0))}
+                  {/* Only show budget info if budget exists and is greater than 0 */}
+                  {category.budget && category.budget > 0 ? (
+                    <div className="text-xs text-sheikah-text/70">
+                      / {formatCurrency(category.budget)}
+                    </div>
+                  ) : null}
                 </div>
               </div>
-            ) : null}
+                          {/* Only show remaining amount if budget exists and is greater than 0 */}
+              {category.budget && category.budget > 0 ? (
+                <div className="text-right">
+                  <div className="text-xs text-sheikah-text/70 mb-0.5 sm:mb-1">Remaining</div>
+                  <div className={`text-base sm:text-lg font-bold ${
+                    -monthlySpending > Number(category.budget) ? 'text-red-400' : 'text-green-400'
+                  }`}>
+                    {formatCurrency(Number(category.budget) + monthlySpending)}
+                  </div>
+                </div>
+              ) : null}
           </div>
           
           {/* Progress Bar - Only show if budget exists and is greater than 0 */}
           {category.budget && category.budget > 0 ? (
-            <div className="mt-3">
-              <div className="flex justify-between text-xs text-sheikah-text/70 mb-1.5">
+            <div className="mt-2 sm:mt-3">
+              <div className="flex justify-between text-xs text-sheikah-text/70 mb-1 sm:mb-1.5">
                 <span>0%</span>
                 <span>{Math.round((Math.abs(monthlySpending) / category.budget) * 100)}%</span>
                 <span>100%</span>
@@ -414,14 +422,14 @@ function BudgetModal({
         </div>
 
         {/* Transactions List */}
-        <div className="flex-1 px-4 pt-4 pb-4">
+        <div className="flex-1 px-2 sm:px-4 pt-2 sm:pt-4 pb-2 sm:pb-4">
           <div 
-            className="h-80 overflow-y-auto overflow-x-hidden scroll-smooth" 
+            className="h-48 sm:h-64 md:h-80 overflow-y-auto overflow-x-hidden scroll-smooth" 
             ref={scrollContainerRef}
             style={{ scrollBehavior: 'smooth' }}
           >
             {sortedAndGroupedTransactions.length === 0 ? (
-              <div className="text-center py-12">
+              <div className="text-center py-6 sm:py-12">
                 <p className="text-sheikah-text/70">
                   No transactions in this category yet
                 </p>
@@ -435,16 +443,16 @@ function BudgetModal({
                     className="month-section max-w-full"
                   >
                     {/* Month Header */}
-                    <div className="text-center sticky top-0 bg-sheikah-card/95 backdrop-blur-sm py-1 -mx-2 px-2 z-10">
+                    <div className="text-center sticky top-0 bg-sheikah-card/95 backdrop-blur-sm py-0.5 sm:py-1 -mx-1 sm:-mx-2 px-1 sm:px-2 z-10">
                       <h4 className="text-sm font-semibold uppercase tracking-wide text-sheikah-accent/80">
                         {monthName}
                       </h4>
                     </div>
                     
                     {/* Transactions for this month */}
-                    <div className="space-y-0.5 px-2 pt-2">
+                    <div className="space-y-0 sm:space-y-0.5 px-1 sm:px-2 pt-1 sm:pt-2">
                       {transactions.length === 0 ? (
-                        <div className="text-center py-8">
+                        <div className="text-center py-4 sm:py-8">
                           <p className="text-sheikah-text/50 text-sm">
                             No transactions this month
                           </p>
@@ -454,7 +462,7 @@ function BudgetModal({
                           <div
                             key={`${transaction.id}-${index}`}
                             onClick={() => onEditTransaction(transaction)}
-                            className="transaction-row flex items-center justify-between py-1.5 px-3 hover:bg-sheikah-accent/10 cursor-pointer rounded-lg transition-all duration-300 max-w-full"
+                            className="transaction-row flex items-center justify-between py-1 sm:py-1.5 px-2 sm:px-3 hover:bg-sheikah-accent/10 cursor-pointer rounded-lg transition-all duration-300 max-w-full"
                           >
                             <div className="flex items-center space-x-3 flex-1 min-w-0 max-w-full">
                               {/* Date - Fixed width for alignment */}

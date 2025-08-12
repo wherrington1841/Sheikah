@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { X, ChevronDown } from 'lucide-react'
 import CategorySelector from './CategorySelector'
+import { setModalOpenState } from '../App'
 
 function FilterModal({ 
   categories, 
@@ -21,12 +22,17 @@ function FilterModal({
     setLocalType(selectedType)
   }, [selectedCategory, selectedType])
 
+  // Track modal open state for global scroll control
+  useEffect(() => {
+    setModalOpenState(true)
+    return () => setModalOpenState(false)
+  }, [])
 
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={onClose}>
+    <div className="modal-backdrop" onClick={onClose}>
       <div 
-        className="bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-w-md max-h-[90vh] overflow-y-auto"
+        className="modal-content max-w-md bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
         style={{
           transform: 'translateZ(0)',
@@ -87,28 +93,31 @@ function FilterModal({
 
       {/* Category Selector Modal */}
       {showCategorySelector && (
-        <CategorySelector
-          categories={categories}
-          selectedCategory={localCategory ? categories.find(cat => cat.id === localCategory)?.name : ''}
-          onSelectCategory={(categoryName) => {
-            const category = categories.find(cat => cat.name === categoryName)
-            const newCategory = category?.id || ''
-            setLocalCategory(newCategory)
-            setLocalType('') // Clear type filter
-            setShowCategorySelector(false)
-            // Apply filter immediately
-            onApplyFilters(newCategory, '')
-          }}
-          onClose={() => setShowCategorySelector(false)}
-          title="Filter by Category"
-        />
+        <div className="modal-backdrop nested">
+          <CategorySelector
+            categories={categories}
+            selectedCategory={localCategory ? categories.find(cat => cat.id === localCategory)?.name : ''}
+            onSelectCategory={(categoryName) => {
+              const category = categories.find(cat => cat.name === categoryName)
+              const newCategory = category?.id || ''
+              setLocalCategory(newCategory)
+              setLocalType('') // Clear type filter
+              setShowCategorySelector(false)
+              // Apply filter immediately
+              onApplyFilters(newCategory, '')
+            }}
+            onClose={() => setShowCategorySelector(false)}
+            title="Filter by Category"
+            isNested={true}
+          />
+        </div>
       )}
 
       {/* Type Selector Modal */}
       {showTypeSelector && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div className="modal-backdrop nested">
           <div 
-            className="bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-w-md max-h-[90vh] overflow-y-auto"
+            className="modal-content max-w-md bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-h-[90vh] overflow-y-auto"
             style={{
               transform: 'translateZ(0)',
               willChange: 'box-shadow',
