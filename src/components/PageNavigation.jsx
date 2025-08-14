@@ -20,7 +20,6 @@ function PageNavigation({
     const checkMobile = () => {
       const mobile = window.innerWidth < 640; // sm breakpoint
       setIsMobileDevice(mobile);
-      console.log('Mobile detection:', mobile, 'Window width:', window.innerWidth);
     };
     
     checkMobile();
@@ -31,10 +30,8 @@ function PageNavigation({
   // Scroll active tab to center on mobile
   useEffect(() => {
     const shouldScroll = isMobile || isMobileDevice;
-    console.log('Scroll effect triggered:', { activeTab, isMobile, isMobileDevice, shouldScroll });
     
     if (activeTabRef.current && navContainerRef.current && shouldScroll) {
-      console.log('Attempting to scroll to center...');
       
       // Small delay to ensure DOM is ready
       setTimeout(() => {
@@ -42,7 +39,6 @@ function PageNavigation({
         const activeButton = activeTabRef.current;
         
         if (!container || !activeButton) {
-          console.log('Refs not available after delay');
           return;
         }
         
@@ -60,14 +56,6 @@ function PageNavigation({
         // Calculate the scroll position needed to center the button
         const scrollLeft = container.scrollLeft + buttonOffsetFromContainer - (containerWidth / 2) + (buttonWidth / 2);
         
-        console.log('Scroll calculations:', {
-          containerWidth,
-          buttonWidth,
-          buttonOffsetFromContainer,
-          currentScrollLeft: container.scrollLeft,
-          calculatedScrollLeft: scrollLeft
-        });
-        
         // Ensure we don't scroll beyond available content
         const maxScrollLeft = container.scrollWidth - containerWidth;
         let finalScrollLeft = Math.max(0, Math.min(scrollLeft, maxScrollLeft));
@@ -76,14 +64,11 @@ function PageNavigation({
         if (scrollLeft > maxScrollLeft) {
           // For rightmost tabs, scroll to show as much of the right side as possible
           finalScrollLeft = maxScrollLeft;
-          console.log('Tab too far right, scrolling to maximum position');
         } else if (scrollLeft < 0) {
           // For leftmost tabs, scroll to show as much of the left side as possible
           finalScrollLeft = 0;
-          console.log('Tab too far left, scrolling to beginning');
         }
         
-        console.log('Final scroll position:', finalScrollLeft, 'Max scroll:', maxScrollLeft);
         
         container.scrollTo({
           left: finalScrollLeft,
@@ -92,7 +77,6 @@ function PageNavigation({
         
         // Verify scroll happened
         setTimeout(() => {
-          console.log('Final scroll position:', container.scrollLeft);
         }, 300);
       }, 100);
     }

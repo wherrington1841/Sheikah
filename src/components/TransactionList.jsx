@@ -373,9 +373,9 @@ function TransactionList({
                             </div>
                           ) : (
                             <CategoryIcon 
-                              categoryName={transaction.category || 'Other'}
+                              categoryName={transaction.category || 'Uncategorized'}
                               color={categoryColor}
-                              iconId={category?.iconId}
+                              iconId={category?.iconId || (transaction.category ? undefined : 24)}
                               size="w-7 h-7"
                             />
                           )}

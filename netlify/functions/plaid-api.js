@@ -40,7 +40,7 @@ async function createLinkToken(userId) {
   }
 }
 
-// Exchange public token for access token
+// Exchange public token for access token and get item info
 async function exchangePublicToken(publicToken) {
   try {
     const request = {
@@ -48,7 +48,19 @@ async function exchangePublicToken(publicToken) {
     };
 
     const response = await plaidClient.itemPublicTokenExchange(request);
-    return response.data.access_token;
+    const accessToken = response.data.access_token;
+    const itemId = response.data.item_id;
+    
+    // Get item information to get institution details
+    const itemInfo = await getItem(accessToken);
+    const institutionInfo = await getInstitution(itemInfo.institution_id);
+    
+    return {
+      access_token: accessToken,
+      item_id: itemId,
+      institution_name: institutionInfo.name,
+      institution_id: itemInfo.institution_id
+    };
   } catch (error) {
     console.error('Error exchanging public token:', error);
     throw error;
@@ -84,7 +96,6 @@ async function getTransactions(accessToken, startDate, endDate, accountIds = nul
     };
 
     const response = await plaidClient.transactionsGet(request);
-    console.log(response);
     return response.data.transactions;
   } catch (error) {
     console.error('Error getting transactions:', error);
@@ -138,6 +149,27 @@ async function refreshAccessToken(accessToken) {
   }
 }
 
+// Check if access token is still valid
+async function checkAccessTokenValidity(accessToken) {
+  try {
+    const request = {
+      access_token: accessToken
+    };
+
+    // Try to get item info - if this fails, the token is invalid
+    await plaidClient.itemGet(request);
+    return { valid: true };
+  } catch (error) {
+    if (error.error_code === 'ITEM_LOGIN_REQUIRED') {
+      return { valid: false, reason: 'login_required' };
+    } else if (error.error_code === 'INVALID_ACCESS_TOKEN') {
+      return { valid: false, reason: 'invalid_token' };
+    } else {
+      return { valid: false, reason: 'unknown_error' };
+    }
+  }
+}
+
 exports.handler = async (event, context) => {
   // Set CORS headers
   const headers = {
@@ -181,12 +213,12 @@ exports.handler = async (event, context) => {
       }
 
       if (body.action === 'exchangePublicToken') {
-        const accessToken = await exchangePublicToken(body.publicToken);
+        const tokenData = await exchangePublicToken(body.publicToken);
         
         return {
           statusCode: 200,
           headers,
-          body: JSON.stringify({ access_token: accessToken }),
+          body: JSON.stringify(tokenData),
         };
       }
 
@@ -242,6 +274,16 @@ exports.handler = async (event, context) => {
           statusCode: 200,
           headers,
           body: JSON.stringify({ new_access_token: newAccessToken }),
+        };
+      }
+
+      if (body.action === 'checkTokenValidity') {
+        const validity = await checkAccessTokenValidity(body.accessToken);
+        
+        return {
+          statusCode: 200,
+          headers,
+          body: JSON.stringify(validity),
         };
       }
 

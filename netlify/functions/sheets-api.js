@@ -148,16 +148,11 @@ async function updateTransaction(sheets, transaction) {
       const searchId = String(transaction.id || '').trim();
       const fallbackId = `txn_${index + 1}`;
       
-      console.log(`Comparing row ${index + 1}: storedId="${storedId}", searchId="${searchId}", fallbackId="${fallbackId}"`);
-      
       return storedId === searchId || fallbackId === searchId;
     });
     
-    console.log(`Update transaction ID ${transaction.id}: rowIndex found = ${rowIndex}`);
-    
     if (rowIndex > 0) { // Don't update header row
       const range = `Transactions!A${rowIndex + 1}:O${rowIndex + 1}`;
-      console.log(`Updating transaction at range: ${range}`);
       
       await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
@@ -184,7 +179,6 @@ async function updateTransaction(sheets, transaction) {
         },
       });
       
-      console.log(`Successfully updated transaction ${transaction.id}`);
     } else {
       console.error(`Transaction with ID ${transaction.id} not found for update. Available rows:`, rows.map((row, i) => ({ index: i, id: row[14] })));
       throw new Error(`Transaction with ID ${transaction.id} not found for update`);
@@ -398,50 +392,26 @@ function generateRandomColor() {
 // Import multiple transactions from CSV data
 async function importTransactions(sheets, csvData) {
   try {
-    // Step 1: Extract unique categories from CSV data
-    const categorySet = new Set();
+    // Step 1: Get existing transactions to check for duplicates
+    const existingTransactions = await getTransactions(sheets);
+    const existingIds = new Set(existingTransactions.map(tx => tx.id));
     
-    csvData.forEach(transaction => {
-      if (transaction.category && transaction.category.trim()) {
-        categorySet.add(transaction.category.trim());
-      }
+    // Step 2: Filter out transactions that already exist
+    const newTransactions = csvData.filter(transaction => {
+      // Skip if transaction already exists (has same ID)
+      return !existingIds.has(transaction.id);
     });
-
-    // Step 2: Get existing categories
-    const existingCategories = await getCategories(sheets);
-    const existingCategoryNames = new Set(existingCategories.map(cat => cat.name));
-    const categoryNameToId = {};
     
-    // Map existing categories
-    existingCategories.forEach(cat => {
-      categoryNameToId[cat.name] = cat.id;
-    });
-
-    // Step 3: Create missing categories
-    const categoriesToCreate = [];
+    if (newTransactions.length === 0) {
+      return {
+        imported: 0,
+        categoriesCreated: 0,
+        skipped: csvData.length
+      };
+    }
     
-    // Add categories
-    for (const category of categorySet) {
-      if (!existingCategoryNames.has(category)) {
-        categoriesToCreate.push({
-          name: category,
-          color: generateRandomColor(), // Random color instead of hardcoded
-          iconId: Math.floor(Math.random() * 25) // Random icon ID from 0-24 (25 icons total)
-        });
-        existingCategoryNames.add(category);
-      }
-    }
-
-    // Create missing categories
-    for (const categoryData of categoriesToCreate) {
-      const newCategory = await addCategory(sheets, categoryData);
-      categoryNameToId[newCategory.name] = newCategory.id;
-      console.log(`Created category: ${newCategory.name} (ID: ${newCategory.id})`);
-    }
-
-    // Step 4: Import transactions with proper category IDs
-    const baseTimestamp = Date.now();
-    const values = csvData.map((transaction, index) => {
+    // Step 3: No category matching needed - just import transactions
+    const values = newTransactions.map((transaction) => {
       // Flip the amount sign - CSV has negative for income, positive for expenses
       // We want positive for income, negative for expenses in our system
       const originalAmount = parseFloat(transaction.amount) || 0;
@@ -450,24 +420,27 @@ async function importTransactions(sheets, csvData) {
       // Use ONLY the type from CSV, no automatic determination
       const transactionType = transaction.type || 'regular';
       
-      // Generate truly unique ID using timestamp + index + random
-      const uniqueId = `txn_${baseTimestamp}_${String(index).padStart(4, '0')}_${Math.floor(Math.random() * 10000)}`;
+      // Use the consistent ID that was passed in (no timestamp generation)
+      const transactionId = transaction.id || `txn_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      
+      // Default category to null
+      const matchedCategoryId = null;
       
       return [
         convertExcelDate(transaction.date),
         transaction.name || '',
         correctedAmount, // Store the actual signed value (positive for income, negative for expenses)
         transaction.status || 'posted',
-        categoryNameToId[transaction.category] || null, // Use category ID instead of name
-        transaction.category || '', // Keep category name for reference
+        null, // No category assigned
+        '', // No category name stored
         transaction.excluded === 'true' || transaction.excluded === 'TRUE' || transaction.excluded === true,
         transaction.tags || '',
         transactionType, // Use ONLY the CSV type field
         transaction.account || '',
-        transaction['account mask'] || '',
+        transaction.accountMask || '',
         transaction.note || '',
         transaction.recurring === 'true' || transaction.recurring === 'TRUE' || transaction.recurring === true,
-        uniqueId, // Truly unique ID
+        transactionId, // Use the consistent ID
         transaction.reviewed !== undefined ? transaction.reviewed : true, // Use provided reviewed value or default to true for CSV imports
       ];
     });
@@ -482,7 +455,8 @@ async function importTransactions(sheets, csvData) {
 
     return {
       imported: values.length,
-      categoriesCreated: categoriesToCreate.length
+      categoriesCreated: 0, // Never create new categories
+      skipped: csvData.length - newTransactions.length
     };
   } catch (error) {
     console.error('Error importing transactions:', error);
@@ -626,6 +600,173 @@ async function deleteAllTransactions(sheets) {
   }
 }
 
+// Get all Plaid connections from Google Sheets
+async function getPlaidConnections(sheets) {
+  try {
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'PlaidConnections!A2:H',
+    });
+
+    const rows = response.data.values || [];
+    
+    return rows.map((row, index) => ({
+      id: row[0] || `conn_${index + 2}`,
+      institutionName: row[1] || '',
+      accessToken: row[2] || '',
+      itemId: row[3] || '',
+      lastSync: row[4] || '',
+      status: row[5] || 'active',
+      accountIds: row[6] ? row[6].split(',').map(id => id.trim()) : [],
+      createdDate: row[7] || new Date().toISOString(),
+    }));
+  } catch (error) {
+    console.error('Error getting Plaid connections:', error);
+    return [];
+  }
+}
+
+// Add a new Plaid connection to Google Sheets
+async function addPlaidConnection(sheets, connection) {
+  try {
+    // Get the next available ID
+    const connections = await getPlaidConnections(sheets);
+    const maxId = connections.length > 0 ? Math.max(...connections.map(c => parseInt(c.id.replace('conn_', '')) || 0)) : 0;
+    const newId = maxId + 1;
+
+    const values = [[
+      newId,
+      connection.institutionName || '',
+      connection.accessToken || '',
+      connection.itemId || '',
+      connection.lastSync || new Date().toISOString(),
+      connection.status || 'active',
+      connection.accountIds ? connection.accountIds.join(',') : '',
+      connection.createdDate || new Date().toISOString(),
+    ]];
+
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'PlaidConnections!A:H',
+      valueInputOption: 'USER_ENTERED',
+      insertDataOption: 'INSERT_ROWS',
+      resource: { values },
+    });
+
+    return { ...connection, id: newId };
+  } catch (error) {
+    console.error('Error adding Plaid connection:', error);
+    throw error;
+  }
+}
+
+// Update a Plaid connection in Google Sheets
+async function updatePlaidConnection(sheets, connection) {
+  try {
+    // Get current data to find the row
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'PlaidConnections!A:H',
+    });
+
+    const rows = response.data.values || [];
+    
+    // Find the row by ID (stored in column A, index 0)
+    const rowIndex = rows.findIndex((row, index) => {
+      if (index === 0) return false; // Skip header row
+      const rowId = parseInt(row[0]);
+      const connectionId = parseInt(connection.id);
+      return rowId === connectionId;
+    });
+    
+    if (rowIndex > 0) { // Don't update header row
+      const range = `PlaidConnections!A${rowIndex + 1}:H${rowIndex + 1}`;
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ID,
+        range: range,
+        valueInputOption: 'USER_ENTERED',
+        resource: {
+          values: [[
+            connection.id,
+            connection.institutionName || '',
+            connection.accessToken || '',
+            connection.itemId || '',
+            connection.lastSync || new Date().toISOString(),
+            connection.status || 'active',
+            connection.accountIds ? connection.accountIds.join(',') : '',
+            connection.createdDate || new Date().toISOString(),
+          ]],
+        },
+      });
+    } else {
+      throw new Error(`Plaid connection with ID ${connection.id} not found for update`);
+    }
+
+    return connection;
+  } catch (error) {
+    console.error('Error updating Plaid connection:', error);
+    throw error;
+  }
+}
+
+// Delete a Plaid connection from Google Sheets
+async function deletePlaidConnection(sheets, id) {
+  try {
+    // Get spreadsheet metadata to find the PlaidConnections sheet ID
+    const spreadsheetInfo = await sheets.spreadsheets.get({
+      spreadsheetId: SPREADSHEET_ID,
+    });
+
+    const plaidConnectionsSheet = spreadsheetInfo.data.sheets.find(
+      sheet => sheet.properties.title === 'PlaidConnections'
+    );
+
+    if (!plaidConnectionsSheet) {
+      throw new Error('PlaidConnections sheet not found');
+    }
+
+    const sheetId = plaidConnectionsSheet.properties.sheetId;
+
+    // Get current data to find the row
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'PlaidConnections!A:H',
+    });
+
+    const rows = response.data.values || [];
+    // Find the row by ID (stored in column A, index 0)
+    const rowIndex = rows.findIndex((row, index) => {
+      if (index === 0) return false; // Skip header row
+      const rowId = parseInt(row[0]);
+      const deleteId = parseInt(id);
+      return rowId === deleteId;
+    });
+    
+    if (rowIndex > 0) { // Don't delete header row
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: SPREADSHEET_ID,
+        resource: {
+          requests: [{
+            deleteDimension: {
+              range: {
+                sheetId: sheetId,
+                dimension: 'ROWS',
+                startIndex: rowIndex,
+                endIndex: rowIndex + 1,
+              },
+            },
+          }],
+        },
+      });
+    } else {
+      console.log(`Plaid connection with ID ${id} not found for deletion`);
+    }
+  } catch (error) {
+    console.error('Error deleting Plaid connection:', error);
+    throw error;
+  }
+}
+
 // Initialize sheets if they don't exist
 async function initializeSheets(sheets) {
   try {
@@ -696,6 +837,32 @@ async function initializeSheets(sheets) {
         resource: { values: defaultCategories },
       });
     }
+
+    // Create PlaidConnections sheet if it doesn't exist
+    if (!sheetNames.includes('PlaidConnections')) {
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: SPREADSHEET_ID,
+        resource: {
+          requests: [{
+            addSheet: {
+              properties: {
+                title: 'PlaidConnections',
+              },
+            },
+          }],
+        },
+      });
+
+      // Add headers for Plaid connections
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ID,
+        range: 'PlaidConnections!A1:H1',
+        valueInputOption: 'USER_ENTERED',
+        resource: {
+          values: [['ID', 'Institution Name', 'Access Token', 'Item ID', 'Last Sync', 'Status', 'Account IDs', 'Created Date']],
+        },
+      });
+    }
   } catch (error) {
     console.error('Error initializing sheets:', error);
     throw error;
@@ -738,15 +905,16 @@ exports.handler = async (event, context) => {
 
     if (event.httpMethod === 'GET') {
       // Get all data
-      const [transactions, categories] = await Promise.all([
+      const [transactions, categories, plaidConnections] = await Promise.all([
         getTransactions(sheets),
         getCategories(sheets),
+        getPlaidConnections(sheets),
       ]);
 
       return {
         statusCode: 200,
         headers,
-        body: JSON.stringify({ transactions, categories }),
+        body: JSON.stringify({ transactions, categories, plaidConnections }),
       };
     }
 
@@ -783,6 +951,16 @@ exports.handler = async (event, context) => {
         };
       }
 
+      if (body.action === 'addPlaidConnection') {
+        const newConnection = await addPlaidConnection(sheets, body.data);
+        
+        return {
+          statusCode: 200,
+          headers,
+          body: JSON.stringify(newConnection),
+        };
+      }
+
       return {
         statusCode: 400,
         headers,
@@ -813,6 +991,16 @@ exports.handler = async (event, context) => {
         };
       }
 
+      if (body.action === 'updatePlaidConnection') {
+        const updatedConnection = await updatePlaidConnection(sheets, body.data);
+        
+        return {
+          statusCode: 200,
+          headers,
+          body: JSON.stringify(updatedConnection),
+        };
+      }
+
       return {
         statusCode: 400,
         headers,
@@ -835,6 +1023,16 @@ exports.handler = async (event, context) => {
 
       if (body.action === 'deleteCategory') {
         await deleteCategory(sheets, body.id);
+        
+        return {
+          statusCode: 200,
+          headers,
+          body: JSON.stringify({ success: true }),
+        };
+      }
+
+      if (body.action === 'deletePlaidConnection') {
+        await deletePlaidConnection(sheets, body.id);
         
         return {
           statusCode: 200,
