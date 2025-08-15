@@ -256,7 +256,7 @@ function TransactionList({
   }
 
   return (
-    <div className="space-y-6 min-h-0">
+    <div className="space-y-6 min-h-0 overflow-y-auto h-full">
       {/* Search Bar */}
       <div className="relative">
         <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none">
