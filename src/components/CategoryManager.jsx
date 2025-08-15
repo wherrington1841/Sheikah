@@ -330,258 +330,261 @@ function CategoryManager({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Month Picker */}
-      <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-4">
-        <div className="flex items-center justify-between min-h-[40px] month-selector">
-          <button
-            onClick={goToPreviousMonth}
-            className="p-2 rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent/50 border border-transparent transition-all duration-300 text-sheikah-text hover:text-sheikah-accent flex items-center justify-center"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          
-          <div className="flex items-center justify-center space-x-3">
-            <h2 className="text-xl font-semibold text-sheikah-text text-glow leading-none flex items-center">
-              {getMonthName(selectedMonth.month)} {selectedMonth.year}
-            </h2>
+    <div className="h-full flex flex-col">
+      {/* Header Section */}
+      <div className="flex-shrink-0 space-y-6">
+        {/* Month Picker */}
+        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-4">
+          <div className="flex items-center justify-between min-h-[40px] month-selector">
             <button
-              onClick={goToCurrentMonth}
-              className="px-3 py-1 text-xs bg-sheikah-accent/20 text-sheikah-accent rounded-md hover:bg-sheikah-accent/30 transition-all duration-300 border border-sheikah-accent/30 flex items-center"
+              onClick={goToPreviousMonth}
+              className="p-2 rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent/50 border border-transparent transition-all duration-300 text-sheikah-text hover:text-sheikah-accent flex items-center justify-center"
             >
-              Today
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            
+            <div className="flex items-center justify-center space-x-3">
+              <h2 className="text-xl font-semibold text-sheikah-text text-glow leading-none flex items-center">
+                {getMonthName(selectedMonth.month)} {selectedMonth.year}
+              </h2>
+              <button
+                onClick={goToCurrentMonth}
+                className="px-3 py-1 text-xs bg-sheikah-accent/20 text-sheikah-accent rounded-md hover:bg-sheikah-accent/30 transition-all duration-300 border border-sheikah-accent/30 flex items-center"
+              >
+                Today
+              </button>
+            </div>
+            
+            <button
+              onClick={goToNextMonth}
+              className="p-2 rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent/50 border border-transparent transition-all duration-300 text-sheikah-text hover:text-sheikah-accent flex items-center justify-center"
+            >
+              <ChevronRight className="w-5 h-5" />
             </button>
           </div>
-          
-          <button
-            onClick={goToNextMonth}
-            className="p-2 rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent/50 border border-transparent transition-all duration-300 text-sheikah-text hover:text-sheikah-accent flex items-center justify-center"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
         </div>
-      </div>
 
-      {/* Add Form */}
-      {isAdding && (
-        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-6">
-          <h3 className="text-lg font-semibold text-sheikah-text text-glow mb-4">
-            Add New Category
-          </h3>
-          
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Name */}
-              <div>
-                <label htmlFor="name" className="block text-sm font-medium text-sheikah-text mb-2">
-                  Category Name
-                </label>
-                <input
-                  type="text"
-                  id="name"
-                  value={formData.name}
-                  onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                  className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
-                  placeholder="Enter category name"
-                  required
-                />
+        {/* Add Form */}
+        {isAdding && (
+          <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-6">
+            <h3 className="text-lg font-semibold text-sheikah-text text-glow mb-4">
+              Add New Category
+            </h3>
+            
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Name */}
+                <div>
+                  <label htmlFor="name" className="block text-sm font-medium text-sheikah-text mb-2">
+                    Category Name
+                  </label>
+                  <input
+                    type="text"
+                    id="name"
+                    value={formData.name}
+                    onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                    className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
+                    placeholder="Enter category name"
+                    required
+                  />
+                </div>
+
+                {/* Color */}
+                <div>
+                  <label htmlFor="color" className="block text-sm font-medium text-sheikah-text mb-2">
+                    Color
+                  </label>
+                  <div className="flex gap-2">
+                    {predefinedColors.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        onClick={() => setFormData(prev => ({ ...prev, color }))}
+                        className={`w-8 h-8 rounded-full border-2 transition-all duration-300 ${
+                          formData.color === color 
+                            ? 'border-sheikah-accent scale-110 shadow-lg' 
+                            : 'border-sheikah-border hover:border-sheikah-accent/50 hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: color }}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
 
-              {/* Color */}
+              {/* Icon Selection */}
               <div>
-                <label htmlFor="color" className="block text-sm font-medium text-sheikah-text mb-2">
-                  Color
+                <label className="block text-sm font-medium text-sheikah-text mb-2">
+                  Icon
                 </label>
-                <div className="flex gap-2">
-                  {predefinedColors.map((color) => (
+                <div className="grid grid-cols-6 gap-2">
+                  {Array.from({ length: 24 }, (_, index) => (
                     <button
-                      key={color}
+                      key={index}
                       type="button"
-                      onClick={() => setFormData(prev => ({ ...prev, color }))}
-                      className={`w-8 h-8 rounded-full border-2 transition-all duration-300 ${
-                        formData.color === color 
-                          ? 'border-sheikah-accent scale-110 shadow-lg' 
-                          : 'border-sheikah-border hover:border-sheikah-accent/50 hover:scale-105'
+                      onClick={() => setFormData(prev => ({ ...prev, iconId: index }))}
+                      className={`p-2 rounded-lg border-2 transition-all duration-300 ${
+                        formData.iconId === index 
+                          ? 'border-sheikah-accent bg-sheikah-accent/10' 
+                          : 'border-sheikah-border hover:border-sheikah-accent/50'
                       }`}
-                      style={{ backgroundColor: color }}
-                    />
+                    >
+                      <CategoryIcon 
+                        categoryName=""
+                        color={formData.color}
+                        iconId={index}
+                        size="w-6 h-6"
+                      />
+                    </button>
                   ))}
                 </div>
               </div>
-            </div>
 
-            {/* Icon Selection */}
-            <div>
-              <label className="block text-sm font-medium text-sheikah-text mb-2">
-                Icon
-              </label>
-              <div className="grid grid-cols-6 gap-2">
-                {Array.from({ length: 24 }, (_, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    onClick={() => setFormData(prev => ({ ...prev, iconId: index }))}
-                    className={`p-2 rounded-lg border-2 transition-all duration-300 ${
-                      formData.iconId === index 
-                        ? 'border-sheikah-accent bg-sheikah-accent/10' 
-                        : 'border-sheikah-border hover:border-sheikah-accent/50'
-                    }`}
-                  >
-                    <CategoryIcon 
-                      categoryName=""
-                      color={formData.color}
-                      iconId={index}
-                      size="w-6 h-6"
-                    />
-                  </button>
-                ))}
+              {/* Budget */}
+              <div>
+                <label htmlFor="budget" className="block text-sm font-medium text-sheikah-text mb-2">
+                  Monthly Budget
+                </label>
+                <input
+                  type="number"
+                  id="budget"
+                  min="0"
+                  step="0.01"
+                  value={formData.budget}
+                  onChange={(e) => setFormData(prev => ({ ...prev, budget: e.target.value }))}
+                  className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
+                  placeholder="0.00"
+                />
               </div>
-            </div>
 
-            {/* Budget */}
-            <div>
-              <label htmlFor="budget" className="block text-sm font-medium text-sheikah-text mb-2">
-                Monthly Budget
-              </label>
-              <input
-                type="number"
-                id="budget"
-                min="0"
-                step="0.01"
-                value={formData.budget}
-                onChange={(e) => setFormData(prev => ({ ...prev, budget: e.target.value }))}
-                className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
-                placeholder="0.00"
-              />
-            </div>
-
-            {/* Buttons */}
-            <div className="flex items-center space-x-3">
-              <button
-                type="submit"
-                disabled={loading}
-                className="px-4 py-2 bg-sheikah-accent text-sheikah-bg rounded-md hover:bg-sheikah-glow transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed glow-button shadow-sheikah font-medium"
-              >
-                Add Category
-              </button>
-              <button
-                type="button"
-                onClick={handleCancel}
-                disabled={loading}
-                className="px-4 py-2 bg-sheikah-card/50 border border-sheikah-border text-sheikah-text rounded-md hover:bg-sheikah-card hover:border-sheikah-accent/50 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Categories List */}
-      {allCategories.length === 0 ? (
-        <div className="text-center py-12">
-          <p className="text-sheikah-text/70 mb-4">No categories yet</p>
-        </div>
-      ) : (
-        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-6">
-          {/* Header row */}
-          <div className="grid grid-cols-12 gap-3 mb-2 pb-1">
-            <div className="col-span-1"></div> {/* Icon spacing */}
-            <div className="col-span-4"></div> {/* Category name spacing */}
-            <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Spent</div>
-            <div className="col-span-3"></div> {/* Progress bar spacing */}
-            <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Budget</div>
-          </div>
-          
-          {/* Categories rows */}
-          <div className="space-y-1">
-            {allCategories.map((category, index) => (
-                <div 
-                  key={category.id}
-                  className="grid grid-cols-12 gap-3 items-center py-1 px-1 rounded-lg hover:bg-sheikah-accent/5 hover:border-sheikah-accent/20 border border-transparent transition-all duration-200 cursor-pointer group"
-                  onClick={() => handleCategoryClick(category)}
+              {/* Buttons */}
+              <div className="flex items-center space-x-3">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-4 py-2 bg-sheikah-accent text-sheikah-bg rounded-md hover:bg-sheikah-glow transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed glow-button shadow-sheikah font-medium"
                 >
-                  {/* Category Icon */}
-                  <div className="col-span-1 flex justify-center items-center">
-                    <CategoryIcon 
-                      categoryName={category.name} 
-                      color={category.color} 
-                      iconId={category.iconId}
-                      size="w-9 h-9"
-                    />
-                  </div>
-                  
-                  {/* Category Name */}
-                  <div className="col-span-4 flex items-center">
-                    <span className="text-sm text-sheikah-text font-medium group-hover:text-sheikah-accent transition-colors">
-                      {category.name}
-                    </span>
-                  </div>
-                  
-                  {/* Amount Spent */}
-                  <div className="col-span-2 text-right">
-                    <span className="text-sm text-sheikah-text font-medium">
-                      {category.spent === 0 ? formatCurrency(0) : category.spent >= 0 ? `-${formatCurrency(category.spent)}` : formatCurrency(Math.abs(category.spent))}
-                    </span>
-                  </div>
-                  
-                  {/* Progress Bar */}
-                  <div className="col-span-3">
-                    {category.budget > 0 ? (
-                      <div className="w-full bg-sheikah-border/30 rounded h-2.5 overflow-hidden relative">
-                        {/* Target line indicator */}
-                        <div
-                          className="absolute top-0 bottom-0 w-0.5 bg-white shadow-sm z-10"
-                          style={{ 
-                            left: `${Math.min((getTargetSpending(category.budget) / category.budget) * 100, 100)}%`,
-                            boxShadow: '0 0 4px rgba(255, 255, 255, 0.8)'
-                        }}
-                        ></div>
-                        
-                        {/* Progress bar */}
-                        <div
-                          className="h-2.5 transition-all duration-300 relative z-0"
-                          style={{ 
-                            width: `${Math.min((Math.abs(category.spent) / category.budget) * 100, 100)}%`, 
-                            backgroundColor: getProgressColor(Math.abs(category.spent), category.budget, getTargetSpending(category.budget))
-                          }}
-                        ></div>
-                      </div>
-                    ) : (
-                      <div className="w-full bg-sheikah-border/30 rounded h-2.5">
-                        <div className="h-2.5 rounded bg-sheikah-text/20"></div>
-                      </div>
-                    )}
-                  </div>
-                  
-                  {/* Budget Amount */}
-                  <div className="col-span-2 text-right">
-                    {category.budget > 0 ? (
-                      <span className="text-sm text-sheikah-text/70">
-                        {formatCurrency(category.budget)}
-                      </span>
-                    ) : (
-                      <span className="text-sm text-sheikah-text/70">
-                        {formatCurrency(0)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+                  Add Category
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  disabled={loading}
+                  className="px-4 py-2 bg-sheikah-card/50 border border-sheikah-border text-sheikah-text rounded-md hover:bg-sheikah-card hover:border-sheikah-accent/50 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
           </div>
         )}
 
-        {/* Add Category Button at Bottom */}
-        <div className="flex justify-center pt-6 pb-4">
-          <button
-            onClick={() => setIsAdding(true)}
-            disabled={loading}
-            className="flex items-center px-6 py-3 bg-sheikah-card/50 border border-sheikah-accent/50 text-sheikah-accent rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium shadow-glow"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            ADD A CATEGORY
-          </button>
+        {/* Categories List */}
+        {allCategories.length === 0 ? (
+          <div className="text-center py-12">
+            <p className="text-sheikah-text/70 mb-4">No categories yet</p>
+          </div>
+        ) : (
+          <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-6">
+            {/* Header row */}
+            <div className="grid grid-cols-12 gap-3 mb-2 pb-1">
+              <div className="col-span-1"></div> {/* Icon spacing */}
+              <div className="col-span-4"></div> {/* Category name spacing */}
+              <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Spent</div>
+              <div className="col-span-3"></div> {/* Progress bar spacing */}
+              <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Budget</div>
+            </div>
+            
+            {/* Categories rows */}
+            <div className="space-y-1">
+              {allCategories.map((category, index) => (
+                  <div 
+                    key={category.id}
+                    className="grid grid-cols-12 gap-3 items-center py-1 px-1 rounded-lg hover:bg-sheikah-accent/5 hover:border-sheikah-accent/20 border border-transparent transition-all duration-200 cursor-pointer group"
+                    onClick={() => handleCategoryClick(category)}
+                  >
+                    {/* Category Icon */}
+                    <div className="col-span-1 flex justify-center items-center">
+                      <CategoryIcon 
+                        categoryName={category.name} 
+                        color={category.color} 
+                        iconId={category.iconId}
+                        size="w-9 h-9"
+                      />
+                    </div>
+                    
+                    {/* Category Name */}
+                    <div className="col-span-4 flex items-center">
+                      <span className="text-sm text-sheikah-text font-medium group-hover:text-sheikah-accent transition-colors">
+                        {category.name}
+                      </span>
+                    </div>
+                    
+                    {/* Amount Spent */}
+                    <div className="col-span-2 text-right">
+                      <span className="text-sm text-sheikah-text font-medium">
+                        {category.spent === 0 ? formatCurrency(0) : category.spent >= 0 ? `-${formatCurrency(category.spent)}` : formatCurrency(Math.abs(category.spent))}
+                      </span>
+                    </div>
+                    
+                    {/* Progress Bar */}
+                    <div className="col-span-3">
+                      {category.budget > 0 ? (
+                        <div className="w-full bg-sheikah-border/30 rounded h-2.5 overflow-hidden relative">
+                          {/* Target line indicator */}
+                          <div
+                            className="absolute top-0 bottom-0 w-0.5 bg-white shadow-sm z-10"
+                            style={{ 
+                              left: `${Math.min((getTargetSpending(category.budget) / category.budget) * 100, 100)}%`,
+                              boxShadow: '0 0 4px rgba(255, 255, 255, 0.8)'
+                          }}
+                          ></div>
+                          
+                          {/* Progress bar */}
+                          <div
+                            className="h-2.5 transition-all duration-300 relative z-0"
+                            style={{ 
+                              width: `${Math.min((Math.abs(category.spent) / category.budget) * 100, 100)}%`, 
+                              backgroundColor: getProgressColor(Math.abs(category.spent), category.budget, getTargetSpending(category.budget))
+                            }}
+                          ></div>
+                        </div>
+                      ) : (
+                        <div className="w-full bg-sheikah-border/30 rounded h-2.5">
+                          <div className="h-2.5 rounded bg-sheikah-text/20"></div>
+                        </div>
+                      )}
+                    </div>
+                    
+                    {/* Budget Amount */}
+                    <div className="col-span-2 text-right">
+                      {category.budget > 0 ? (
+                        <span className="text-sm text-sheikah-text/70">
+                          {formatCurrency(category.budget)}
+                        </span>
+                      ) : (
+                        <span className="text-sm text-sheikah-text/70">
+                          {formatCurrency(0)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Add Category Button at Bottom */}
+          <div className="flex justify-center pt-6 pb-4">
+            <button
+              onClick={() => setIsAdding(true)}
+              disabled={loading}
+              className="flex items-center px-6 py-3 bg-sheikah-card/50 border border-sheikah-accent/50 text-sheikah-accent rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium shadow-glow"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              ADD A CATEGORY
+            </button>
+          </div>
         </div>
 
       {/* Budget Modal */}

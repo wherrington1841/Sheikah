@@ -175,19 +175,24 @@
 
 /* Allow each tab to have its own height and vertical scrolling */
 .horizontal-scroll .flex.w-max > div {
-  height: auto !important;
-  min-height: auto !important;
-  max-height: none !important;
+  height: 100vh !important;
+  min-height: 100vh !important;
+  max-height: 100vh !important;
   align-self: flex-start !important;
-  overflow: visible;
-  display: block;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  /* Ensure proper mobile scrolling */
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
 }
 
 /* Ensure the tab navigation flex container doesn't expand vertically */
 .horizontal-scroll .flex.w-max {
-  height: auto !important;
-  min-height: auto !important;
-  max-height: none !important;
+  height: 100vh !important;
+  min-height: 100vh !important;
+  max-height: 100vh !important;
   align-items: flex-start !important;
 }
 

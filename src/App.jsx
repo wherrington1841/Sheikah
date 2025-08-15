@@ -585,7 +585,7 @@ function App() {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 relative overflow-x-auto horizontal-scroll scroll-snap-x"
-        style={{ touchAction: 'pan-x', overscrollBehaviorX: 'contain' }}
+        style={{ height: '100vh', touchAction: 'pan-x', overscrollBehaviorX: 'contain' }}
         onKeyDown={(e) => {
           // Disable keyboard navigation when any modal is open
           if (isAnyModalOpen) return
