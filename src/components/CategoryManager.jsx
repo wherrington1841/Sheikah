@@ -330,11 +330,9 @@ function CategoryManager({
   }
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Header Section */}
-      <div className="flex-shrink-0 space-y-6">
-        {/* Month Picker */}
-        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-4">
+    <div className="space-y-6">
+      {/* Month Picker */}
+      <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-4">
           <div className="flex items-center justify-between min-h-[40px] month-selector">
             <button
               onClick={goToPreviousMonth}
@@ -585,7 +583,6 @@ function CategoryManager({
               ADD A CATEGORY
             </button>
           </div>
-        </div>
 
       {/* Budget Modal */}
       <BudgetModal

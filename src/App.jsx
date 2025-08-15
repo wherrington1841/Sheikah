@@ -42,19 +42,72 @@ function App() {
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(true)
 
-  // Tab content refs
+  // Tab content refs and dynamic height state
   const dashboardRef = useRef(null)
   const transactionsRef = useRef(null)
   const categoriesRef = useRef(null)
   const importRef = useRef(null)
   const plaidRef = useRef(null)
   const resizeObserverRef = useRef(null)
+  const [containerHeight, setContainerHeight] = useState('auto')
   const pointerActiveRef = useRef(false)
+
+  // Measure and set the container height to match the active tab with better height handling
+  const updateContainerHeight = () => {
+    const mainEl = scrollContainerRef.current
+    const activeEl = getActiveTabElement()
+    if (!mainEl || !activeEl) return
+
+    // Get the header height to account for it
+    const headerEl = document.querySelector('.sticky')
+    const headerHeight = headerEl ? headerEl.offsetHeight : 0
+    
+    // Calculate available height (viewport height minus header)
+    const availableHeight = window.innerHeight - headerHeight
+    
+    // Set a minimum height and let content expand naturally
+    const contentHeight = Math.max(activeEl.scrollHeight, availableHeight)
+    const finalHeight = Math.min(contentHeight, availableHeight)
+    
+    setContainerHeight(`${finalHeight}px`)
+  }
 
   // Load data from Google Sheets on component mount
   useEffect(() => {
     loadData()
   }, [])
+
+  // Observe size changes of the active tab and window resizes
+  useEffect(() => {
+    const mainEl = scrollContainerRef.current
+    const activeEl = getActiveTabElement()
+
+    if (!mainEl || !activeEl) return
+
+    // Initial measurement after paint
+    const raf = requestAnimationFrame(updateContainerHeight)
+
+    // Swap observer to the active tab
+    if (resizeObserverRef.current) {
+      resizeObserverRef.current.disconnect()
+      resizeObserverRef.current = null
+    }
+    resizeObserverRef.current = new ResizeObserver(() => updateContainerHeight())
+    resizeObserverRef.current.observe(activeEl)
+
+    const onWindowResize = () => updateContainerHeight()
+    window.addEventListener('resize', onWindowResize)
+
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', onWindowResize)
+      if (resizeObserverRef.current) {
+        resizeObserverRef.current.disconnect()
+        resizeObserverRef.current = null
+      }
+    }
+  // Re-run when tab changes or data that could affect heights changes
+  }, [activeTab, transactions, categories, loading])
 
   // Save activeTab to localStorage whenever it changes
   useEffect(() => {
@@ -78,11 +131,6 @@ function App() {
         return null
     }
   }
-
-  // Load data from Google Sheets on component mount
-  useEffect(() => {
-    loadData()
-  }, [])
 
   // Scroll to active tab when component mounts or activeTab changes
   useEffect(() => {
@@ -557,7 +605,8 @@ function App() {
     { id: 'plaid', name: 'Bank Connect', icon: Building2, empty: false },
   ]
 
-  
+  // Calculate the height of the main content area
+  // const containerHeight = `calc(100vh - ${document.querySelector('.sticky').offsetHeight}px)`
 
   return (
     <div className="bg-sheikah-bg sheikah-pattern min-h-screen">
@@ -584,8 +633,8 @@ function App() {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 relative overflow-x-auto horizontal-scroll scroll-snap-x"
-        style={{ height: '100vh', touchAction: 'pan-x', overscrollBehaviorX: 'contain' }}
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 relative overflow-x-auto horizontal-scroll scroll-snap-x overflow-y-hidden"
+        style={{ height: containerHeight, transition: 'height 200ms ease', touchAction: 'pan-x', overscrollBehaviorX: 'contain' }}
         onKeyDown={(e) => {
           // Disable keyboard navigation when any modal is open
           if (isAnyModalOpen) return
