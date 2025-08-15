@@ -482,7 +482,7 @@ function CategoryManager({
       </div>
 
       {/* Scrollable Categories List */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto min-h-0">
         {allCategories.length === 0 ? (
           <div className="text-center py-12">
             <p className="text-sheikah-text/70 mb-4">No categories yet</p>
@@ -578,7 +578,7 @@ function CategoryManager({
         )}
 
         {/* Add Category Button at Bottom */}
-        <div className="flex justify-center pt-4">
+        <div className="flex justify-center pt-6 pb-4">
           <button
             onClick={() => setIsAdding(true)}
             disabled={loading}

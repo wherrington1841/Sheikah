@@ -341,7 +341,7 @@ function TransactionList({
         )}
 
         {/* Scrollable Transactions List */}
-        <div className="flex-1 overflow-y-auto space-y-3">
+        <div className="flex-1 overflow-y-auto min-h-0 space-y-3">
         {visibleDates.length === 0 ? (
           <div className="bg-sheikah-card/50 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-12 text-center">
             <p className="text-sheikah-text/70">
