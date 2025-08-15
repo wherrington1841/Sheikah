@@ -42,14 +42,12 @@ function App() {
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(true)
 
-  // Tab content refs and dynamic height state
+  // Tab content refs
   const dashboardRef = useRef(null)
   const transactionsRef = useRef(null)
   const categoriesRef = useRef(null)
   const importRef = useRef(null)
   const plaidRef = useRef(null)
-  const resizeObserverRef = useRef(null)
-  const [containerHeight, setContainerHeight] = useState('auto')
   const pointerActiveRef = useRef(false)
 
   // Load data from Google Sheets on component mount
@@ -79,52 +77,6 @@ function App() {
         return null
     }
   }
-
-  // Measure and set the container height to match only the active tab
-  const updateContainerHeight = () => {
-    const mainEl = scrollContainerRef.current
-    const activeEl = getActiveTabElement()
-    if (!mainEl || !activeEl) return
-
-    // Account for main's vertical padding
-    const styles = window.getComputedStyle(mainEl)
-    const paddingTop = parseFloat(styles.paddingTop) || 0
-    const paddingBottom = parseFloat(styles.paddingBottom) || 0
-    const desired = Math.ceil(activeEl.offsetHeight + paddingTop + paddingBottom)
-    setContainerHeight(`${desired}px`)
-  }
-
-  // Observe size changes of the active tab and window resizes
-  useEffect(() => {
-    const mainEl = scrollContainerRef.current
-    const activeEl = getActiveTabElement()
-
-    if (!mainEl || !activeEl) return
-
-    // Initial measurement after paint
-    const raf = requestAnimationFrame(updateContainerHeight)
-
-    // Swap observer to the active tab
-    if (resizeObserverRef.current) {
-      resizeObserverRef.current.disconnect()
-      resizeObserverRef.current = null
-    }
-    resizeObserverRef.current = new ResizeObserver(() => updateContainerHeight())
-    resizeObserverRef.current.observe(activeEl)
-
-    const onWindowResize = () => updateContainerHeight()
-    window.addEventListener('resize', onWindowResize)
-
-    return () => {
-      cancelAnimationFrame(raf)
-      window.removeEventListener('resize', onWindowResize)
-      if (resizeObserverRef.current) {
-        resizeObserverRef.current.disconnect()
-        resizeObserverRef.current = null
-      }
-    }
-  // Re-run when tab changes or data that could affect heights changes
-  }, [activeTab, transactions, categories, loading])
 
   // Scroll to active tab when component mounts or activeTab changes
   useEffect(() => {
@@ -626,8 +578,8 @@ function App() {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 relative overflow-x-auto horizontal-scroll scroll-snap-x overflow-y-hidden"
-        style={{ height: containerHeight, transition: 'height 200ms ease', touchAction: 'pan-x', overscrollBehaviorX: 'contain' }}
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 relative overflow-x-auto horizontal-scroll scroll-snap-x overflow-y-auto"
+        style={{ touchAction: 'pan-x', overscrollBehaviorX: 'contain' }}
         onKeyDown={(e) => {
           // Disable keyboard navigation when any modal is open
           if (isAnyModalOpen) return
@@ -655,7 +607,7 @@ function App() {
           </div>
           
           {/* Transactions Tab */}
-          <div ref={transactionsRef} className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8 self-start">
+          <div ref={transactionsRef} className="w-screen max-w-7xl flex-shrink-0 scroll-snap-start px-4 sm:px-6 lg:px-8 h-fit">
             <TransactionList
               key={`transactions-${activeTab === 'transactions' ? 'active' : 'inactive'}`}
               transactions={transactions}

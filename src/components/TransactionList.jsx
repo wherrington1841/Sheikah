@@ -131,6 +131,8 @@ function TransactionList({
   const dates = Object.keys(groupedTransactions).sort((a, b) => parseLocalDate(b) - parseLocalDate(a))
   const visibleDates = dates.slice(0, loadedDays)
   const hasMoreDates = dates.length > loadedDays
+  
+
 
   // Reset loaded days when filters change
   const resetLoadedDays = () => {
@@ -162,16 +164,19 @@ function TransactionList({
         loadMoreDates()
       }
     }, {
-      rootMargin: '100px' // Trigger loading 100px before reaching the bottom
+      rootMargin: '100px', // Trigger loading 100px before reaching the bottom
+      threshold: 0.1
     })
     
-    if (node) observerRef.current.observe(node)
+    if (node) {
+      observerRef.current.observe(node)
+    }
   }, [isLoadingMore, hasMoreDates, loadMoreDates])
 
   // Update the ref when visible dates change
   useEffect(() => {
-    lastDateElementRef.current = lastDateElementCallback
-  }, [lastDateElementCallback])
+    // This effect is no longer needed since we're using the callback ref directly
+  }, [])
 
 
 
@@ -251,7 +256,7 @@ function TransactionList({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-h-0">
       {/* Search Bar */}
       <div className="relative">
         <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none">
