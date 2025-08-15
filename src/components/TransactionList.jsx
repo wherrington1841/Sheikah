@@ -251,83 +251,97 @@ function TransactionList({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Search Bar */}
-      <div className="relative">
-        <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none">
-          <Search className="h-5 w-5 text-sheikah-accent" />
-        </div>
-        <input
-          type="text"
-          placeholder="Search"
-          value={searchTerm}
-          onChange={(e) => handleSearchChange(e.target.value)}
-          className="w-full pl-12 pr-12 py-3 bg-sheikah-card/50 border border-sheikah-border rounded-lg focus:bg-sheikah-card focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
-        />
-        <div className="absolute right-4 top-1/2 -translate-y-1/2">
+    <div className="h-full flex flex-col">
+      {/* Header Section */}
+      <div className="flex-shrink-0 mb-6">
+        <div className="flex items-center justify-between mb-4">
+          <h1 className="text-3xl font-bold text-sheikah-blue text-glow">
+            Transaction List
+          </h1>
           <button
-            onClick={() => setShowFilterModal(true)}
-            className={`p-1.5 rounded-md transition-all duration-200 relative flex items-center justify-center ${
-              (selectedCategory || selectedType)
-                ? 'bg-sheikah-accent/20 text-sheikah-accent' 
-                : 'text-sheikah-accent hover:bg-sheikah-accent/10'
-            }`}
-            title="Open filters"
+            onClick={() => setShowAddModal(true)}
+            className="bg-sheikah-blue hover:bg-sheikah-blue-dark text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-all duration-200 glow-button"
           >
-            <Filter className="h-5 w-5" />
-            {(selectedCategory || selectedType) && (
-              <div className="absolute -top-1 -right-1 w-2 h-2 bg-sheikah-glow rounded-full animate-pulse"></div>
-            )}
+            <Plus className="w-5 h-5" />
+            Add Transaction
           </button>
         </div>
-      </div>
-
-      {/* Add Transaction Button */}
-      <div className="flex justify-center">
-        <button
-          onClick={() => setShowAddModal(true)}
-          disabled={loading}
-          className="w-full max-w-md px-6 py-4 bg-sheikah-card/50 border-2 border-dashed border-sheikah-accent/50 hover:border-sheikah-accent hover:bg-sheikah-card/70 text-sheikah-accent rounded-lg transition-all duration-300 disabled:opacity-50 glow-input font-medium uppercase tracking-wide text-xs"
-        >
-          Add a New Transaction
-        </button>
-      </div>
-
-      {/* Quick Filters */}
-      {(selectedCategory || selectedType) && (
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            {selectedCategory && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
-                {categories.find(c => c.id === parseInt(selectedCategory))?.name || 'Unknown Category'}
-                <button
-                  onClick={() => handleCategoryChange('')}
-                  className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
-                >
-                  ×
-                </button>
-              </span>
-            )}
-            {selectedType && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
-                {selectedType.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
-                <button
-                  onClick={() => handleTypeChange('')}
-                  className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
-                >
-                  ×
-                </button>
-              </span>
-            )}
+        {/* Search Bar */}
+        <div className="relative mb-4">
+          <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none">
+            <Search className="h-5 w-5 text-sheikah-accent" />
           </div>
-          <div className="text-sm text-sheikah-text/60">
-            {filteredAndSortedTransactions.length} of {transactions.length} transactions
+          <input
+            type="text"
+            placeholder="Search"
+            value={searchTerm}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            className="w-full pl-12 pr-12 py-3 bg-sheikah-card/50 border border-sheikah-border rounded-lg focus:bg-sheikah-card focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
+          />
+          <div className="absolute right-4 top-1/2 -translate-y-1/2">
+            <button
+              onClick={() => setShowFilterModal(true)}
+              className={`p-1.5 rounded-md transition-all duration-200 relative flex items-center justify-center ${
+                (selectedCategory || selectedType)
+                  ? 'bg-sheikah-accent/20 text-sheikah-accent' 
+                  : 'text-sheikah-accent hover:bg-sheikah-accent/10'
+              }`}
+              title="Open filters"
+            >
+              <Filter className="h-5 w-5" />
+              {(selectedCategory || selectedType) && (
+                <div className="absolute -top-1 -right-1 w-2 h-2 bg-sheikah-glow rounded-full animate-pulse"></div>
+              )}
+            </button>
           </div>
         </div>
-      )}
 
-      {/* Transactions List */}
-      <div className="space-y-3">
+        {/* Add Transaction Button */}
+        <div className="flex justify-center mb-4">
+          <button
+            onClick={() => setShowAddModal(true)}
+            disabled={loading}
+            className="w-full max-w-md px-6 py-4 bg-sheikah-card/50 border-2 border-dashed border-sheikah-accent/50 hover:border-sheikah-accent hover:bg-sheikah-card/70 text-sheikah-accent rounded-lg transition-all duration-300 disabled:opacity-50 glow-input font-medium uppercase tracking-wide text-xs"
+          >
+            Add a New Transaction
+          </button>
+        </div>
+
+        {/* Quick Filters */}
+        {(selectedCategory || selectedType) && (
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center space-x-2">
+              {selectedCategory && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
+                  {categories.find(c => c.id === parseInt(selectedCategory))?.name || 'Unknown Category'}
+                  <button
+                    onClick={() => handleCategoryChange('')}
+                    className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
+                  >
+                    ×
+                  </button>
+                </span>
+              )}
+              {selectedType && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
+                  {selectedType.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
+                  <button
+                    onClick={() => handleTypeChange('')}
+                    className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
+                  >
+                    ×
+                  </button>
+                </span>
+              )}
+            </div>
+            <div className="text-sm text-sheikah-text/60">
+              {filteredAndSortedTransactions.length} of {transactions.length} transactions
+            </div>
+          </div>
+        )}
+
+        {/* Scrollable Transactions List */}
+        <div className="flex-1 overflow-y-auto space-y-3">
         {visibleDates.length === 0 ? (
           <div className="bg-sheikah-card/50 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-12 text-center">
             <p className="text-sheikah-text/70">
@@ -479,22 +493,23 @@ function TransactionList({
         )}
       </div>
 
-      {/* Loading Indicator */}
-      {isLoadingMore && (
-        <div className="flex items-center justify-center py-8">
-          <Loader2 className="w-6 h-6 animate-spin text-sheikah-accent mr-3 shadow-glow" />
-          <span className="text-sheikah-text/70">Loading more transactions...</span>
-        </div>
-      )}
+        {/* Loading Indicator */}
+        {isLoadingMore && (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="w-6 h-6 animate-spin text-sheikah-accent mr-3 shadow-glow" />
+            <span className="text-sheikah-text/70">Loading more transactions...</span>
+          </div>
+        )}
 
-      {/* End of Results */}
-      {!hasMoreDates && visibleDates.length > 0 && (
-        <div className="text-center py-8">
-          <p className="text-sheikah-text/60 text-sm">
-            You've reached the end! All {filteredAndSortedTransactions.length} transactions are now loaded.
-          </p>
-        </div>
-      )}
+        {/* End of Results */}
+        {!hasMoreDates && visibleDates.length > 0 && (
+          <div className="text-center py-8">
+            <p className="text-sheikah-text/60 text-sm">
+              You've reached the end! All {filteredAndSortedTransactions.length} transactions are now loaded.
+            </p>
+          </div>
+        )}
+      </div>
 
       {/* Add Transaction Modal */}
       {showAddModal && (

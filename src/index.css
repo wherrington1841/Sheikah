@@ -173,19 +173,23 @@
   display: none;  /* Safari and Chrome */
 }
 
-/* Force horizontal scroll tabs to maintain individual heights */
+/* Allow each tab to have its own height and vertical scrolling */
 .horizontal-scroll .flex.w-max > div {
-  height: fit-content !important;
-  min-height: fit-content !important;
-  max-height: fit-content !important;
+  height: 100vh !important;
+  min-height: 100vh !important;
+  max-height: none !important;
   align-self: flex-start !important;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 /* Ensure the tab navigation flex container doesn't expand vertically */
 .horizontal-scroll .flex.w-max {
-  height: fit-content !important;
-  min-height: fit-content !important;
-  max-height: fit-content !important;
+  height: 100vh !important;
+  min-height: 100vh !important;
+  max-height: none !important;
   align-items: flex-start !important;
 }
 

@@ -330,7 +330,9 @@ function CategoryManager({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="h-full flex flex-col">
+      {/* Header Section */}
+      <div className="flex-shrink-0 space-y-6">
       {/* Month Picker */}
       <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-4">
         <div className="flex items-center justify-between min-h-[40px] month-selector">
@@ -477,111 +479,115 @@ function CategoryManager({
         </div>
       )}
 
-      {/* Categories List */}
-      {allCategories.length === 0 ? (
-        <div className="text-center py-12">
-          <p className="text-sheikah-text/70 mb-4">No categories yet</p>
-        </div>
-      ) : (
-        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-6">
-          {/* Header row */}
-          <div className="grid grid-cols-12 gap-3 mb-2 pb-1">
-            <div className="col-span-1"></div> {/* Icon spacing */}
-            <div className="col-span-4"></div> {/* Category name spacing */}
-            <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Spent</div>
-            <div className="col-span-3"></div> {/* Progress bar spacing */}
-            <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Budget</div>
-          </div>
-          
-          {/* Categories rows */}
-          <div className="space-y-1">
-            {allCategories.map((category, index) => (
-              <div 
-                key={category.id}
-                className="grid grid-cols-12 gap-3 items-center py-1 px-1 rounded-lg hover:bg-sheikah-accent/5 hover:border-sheikah-accent/20 border border-transparent transition-all duration-200 cursor-pointer group"
-                onClick={() => handleCategoryClick(category)}
-              >
-                {/* Category Icon */}
-                <div className="col-span-1 flex justify-center items-center">
-                  <CategoryIcon 
-                    categoryName={category.name} 
-                    color={category.color} 
-                    iconId={category.iconId}
-                    size="w-9 h-9"
-                  />
-                </div>
-                
-                {/* Category Name */}
-                <div className="col-span-4 flex items-center">
-                  <span className="text-sm text-sheikah-text font-medium group-hover:text-sheikah-accent transition-colors">
-                    {category.name}
-                  </span>
-                </div>
-                
-                {/* Amount Spent */}
-                <div className="col-span-2 text-right">
-                  <span className="text-sm text-sheikah-text font-medium">
-                    {category.spent === 0 ? formatCurrency(0) : category.spent >= 0 ? `-${formatCurrency(category.spent)}` : formatCurrency(Math.abs(category.spent))}
-                  </span>
-                </div>
-                
-                {/* Progress Bar */}
-                <div className="col-span-3">
-                  {category.budget > 0 ? (
-                    <div className="w-full bg-sheikah-border/30 rounded h-2.5 overflow-hidden relative">
-                      {/* Target line indicator */}
-                      <div
-                        className="absolute top-0 bottom-0 w-0.5 bg-white shadow-sm z-10"
-                        style={{ 
-                          left: `${Math.min((getTargetSpending(category.budget) / category.budget) * 100, 100)}%`,
-                          boxShadow: '0 0 4px rgba(255, 255, 255, 0.8)'
-                        }}
-                      ></div>
-                      
-                      {/* Progress bar */}
-                      <div
-                        className="h-2.5 transition-all duration-300 relative z-0"
-                        style={{ 
-                          width: `${Math.min((Math.abs(category.spent) / category.budget) * 100, 100)}%`, 
-                          backgroundColor: getProgressColor(Math.abs(category.spent), category.budget, getTargetSpending(category.budget))
-                        }}
-                      ></div>
-                    </div>
-                  ) : (
-                    <div className="w-full bg-sheikah-border/30 rounded h-2.5">
-                      <div className="h-2.5 rounded bg-sheikah-text/20"></div>
-                    </div>
-                  )}
-                </div>
-                
-                {/* Budget Amount */}
-                <div className="col-span-2 text-right">
-                  {category.budget > 0 ? (
-                    <span className="text-sm text-sheikah-text/70">
-                      {formatCurrency(category.budget)}
-                    </span>
-                  ) : (
-                    <span className="text-sm text-sheikah-text/70">
-                      {formatCurrency(0)}
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      </div>
 
-      {/* Add Category Button at Bottom */}
-      <div className="flex justify-center pt-4">
-        <button
-          onClick={() => setIsAdding(true)}
-          disabled={loading}
-          className="flex items-center px-6 py-3 bg-sheikah-card/50 border border-sheikah-accent/50 text-sheikah-accent rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium shadow-glow"
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          ADD A CATEGORY
-        </button>
+      {/* Scrollable Categories List */}
+      <div className="flex-1 overflow-y-auto">
+        {allCategories.length === 0 ? (
+          <div className="text-center py-12">
+            <p className="text-sheikah-text/70 mb-4">No categories yet</p>
+          </div>
+        ) : (
+          <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-6">
+            {/* Header row */}
+            <div className="grid grid-cols-12 gap-3 mb-2 pb-1">
+              <div className="col-span-1"></div> {/* Icon spacing */}
+              <div className="col-span-4"></div> {/* Category name spacing */}
+              <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Spent</div>
+              <div className="col-span-3"></div> {/* Progress bar spacing */}
+              <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Budget</div>
+            </div>
+            
+            {/* Categories rows */}
+            <div className="space-y-1">
+              {allCategories.map((category, index) => (
+                <div 
+                  key={category.id}
+                  className="grid grid-cols-12 gap-3 items-center py-1 px-1 rounded-lg hover:bg-sheikah-accent/5 hover:border-sheikah-accent/20 border border-transparent transition-all duration-200 cursor-pointer group"
+                  onClick={() => handleCategoryClick(category)}
+                >
+                  {/* Category Icon */}
+                  <div className="col-span-1 flex justify-center items-center">
+                    <CategoryIcon 
+                      categoryName={category.name} 
+                      color={category.color} 
+                      iconId={category.iconId}
+                      size="w-9 h-9"
+                    />
+                  </div>
+                  
+                  {/* Category Name */}
+                  <div className="col-span-4 flex items-center">
+                    <span className="text-sm text-sheikah-text font-medium group-hover:text-sheikah-accent transition-colors">
+                      {category.name}
+                    </span>
+                  </div>
+                  
+                  {/* Amount Spent */}
+                  <div className="col-span-2 text-right">
+                    <span className="text-sm text-sheikah-text font-medium">
+                      {category.spent === 0 ? formatCurrency(0) : category.spent >= 0 ? `-${formatCurrency(category.spent)}` : formatCurrency(Math.abs(category.spent))}
+                    </span>
+                  </div>
+                  
+                  {/* Progress Bar */}
+                  <div className="col-span-3">
+                    {category.budget > 0 ? (
+                      <div className="w-full bg-sheikah-border/30 rounded h-2.5 overflow-hidden relative">
+                        {/* Target line indicator */}
+                        <div
+                          className="absolute top-0 bottom-0 w-0.5 bg-white shadow-sm z-10"
+                          style={{ 
+                            left: `${Math.min((getTargetSpending(category.budget) / category.budget) * 100, 100)}%`,
+                            boxShadow: '0 0 4px rgba(255, 255, 255, 0.8)'
+                        }}
+                        ></div>
+                        
+                        {/* Progress bar */}
+                        <div
+                          className="h-2.5 transition-all duration-300 relative z-0"
+                          style={{ 
+                            width: `${Math.min((Math.abs(category.spent) / category.budget) * 100, 100)}%`, 
+                            backgroundColor: getProgressColor(Math.abs(category.spent), category.budget, getTargetSpending(category.budget))
+                          }}
+                        ></div>
+                      </div>
+                    ) : (
+                      <div className="w-full bg-sheikah-border/30 rounded h-2.5">
+                        <div className="h-2.5 rounded bg-sheikah-text/20"></div>
+                      </div>
+                    )}
+                  </div>
+                  
+                  {/* Budget Amount */}
+                  <div className="col-span-2 text-right">
+                    {category.budget > 0 ? (
+                      <span className="text-sm text-sheikah-text/70">
+                        {formatCurrency(category.budget)}
+                      </span>
+                    ) : (
+                      <span className="text-sm text-sheikah-text/70">
+                        {formatCurrency(0)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Add Category Button at Bottom */}
+        <div className="flex justify-center pt-4">
+          <button
+            onClick={() => setIsAdding(true)}
+            disabled={loading}
+            className="flex items-center px-6 py-3 bg-sheikah-card/50 border border-sheikah-accent/50 text-sheikah-accent rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium shadow-glow"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            ADD A CATEGORY
+          </button>
+        </div>
       </div>
 
       {/* Budget Modal */}
