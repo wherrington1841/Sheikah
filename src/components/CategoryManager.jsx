@@ -330,9 +330,7 @@ function CategoryManager({
   }
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Header Section */}
-      <div className="flex-shrink-0 space-y-6">
+    <div className="space-y-6">
       {/* Month Picker */}
       <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-4">
         <div className="flex items-center justify-between min-h-[40px] month-selector">
@@ -479,28 +477,25 @@ function CategoryManager({
         </div>
       )}
 
-      </div>
-
-      {/* Scrollable Categories List */}
-      <div className="flex-1 overflow-y-auto min-h-0">
-        {allCategories.length === 0 ? (
-          <div className="text-center py-12">
-            <p className="text-sheikah-text/70 mb-4">No categories yet</p>
+      {/* Categories List */}
+      {allCategories.length === 0 ? (
+        <div className="text-center py-12">
+          <p className="text-sheikah-text/70 mb-4">No categories yet</p>
+        </div>
+      ) : (
+        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-6">
+          {/* Header row */}
+          <div className="grid grid-cols-12 gap-3 mb-2 pb-1">
+            <div className="col-span-1"></div> {/* Icon spacing */}
+            <div className="col-span-4"></div> {/* Category name spacing */}
+            <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Spent</div>
+            <div className="col-span-3"></div> {/* Progress bar spacing */}
+            <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Budget</div>
           </div>
-        ) : (
-          <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-6">
-            {/* Header row */}
-            <div className="grid grid-cols-12 gap-3 mb-2 pb-1">
-              <div className="col-span-1"></div> {/* Icon spacing */}
-              <div className="col-span-4"></div> {/* Category name spacing */}
-              <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Spent</div>
-              <div className="col-span-3"></div> {/* Progress bar spacing */}
-              <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Budget</div>
-            </div>
-            
-            {/* Categories rows */}
-            <div className="space-y-1">
-              {allCategories.map((category, index) => (
+          
+          {/* Categories rows */}
+          <div className="space-y-1">
+            {allCategories.map((category, index) => (
                 <div 
                   key={category.id}
                   className="grid grid-cols-12 gap-3 items-center py-1 px-1 rounded-lg hover:bg-sheikah-accent/5 hover:border-sheikah-accent/20 border border-transparent transition-all duration-200 cursor-pointer group"
@@ -588,7 +583,6 @@ function CategoryManager({
             ADD A CATEGORY
           </button>
         </div>
-      </div>
 
       {/* Budget Modal */}
       <BudgetModal

@@ -251,21 +251,20 @@ function TransactionList({
   }
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="space-y-6">
       {/* Header Section */}
-      <div className="flex-shrink-0 mb-6">
-        <div className="flex items-center justify-between mb-4">
-          <h1 className="text-3xl font-bold text-sheikah-blue text-glow">
-            Transaction List
-          </h1>
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="bg-sheikah-blue hover:bg-sheikah-blue-dark text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-all duration-200 glow-button"
-          >
-            <Plus className="w-5 h-5" />
-            Add Transaction
-          </button>
-        </div>
+      <div className="flex items-center justify-between mb-4">
+        <h1 className="text-3xl font-bold text-sheikah-blue text-glow">
+          Transaction List
+        </h1>
+        <button
+          onClick={() => setShowAddModal(true)}
+          className="bg-sheikah-blue hover:bg-sheikah-blue-dark text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-all duration-200 glow-button"
+        >
+          <Plus className="w-5 h-5" />
+          Add Transaction
+        </button>
+      </div>
         {/* Search Bar */}
         <div className="relative mb-4">
           <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none">
@@ -340,8 +339,8 @@ function TransactionList({
           </div>
         )}
 
-        {/* Scrollable Transactions List */}
-        <div className="flex-1 overflow-y-auto min-h-0 space-y-3">
+        {/* Transactions List */}
+        <div className="space-y-3">
         {visibleDates.length === 0 ? (
           <div className="bg-sheikah-card/50 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-12 text-center">
             <p className="text-sheikah-text/70">
@@ -509,7 +508,6 @@ function TransactionList({
             </p>
           </div>
         )}
-      </div>
 
       {/* Add Transaction Modal */}
       {showAddModal && (
