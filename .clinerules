@@ -1,0 +1,8 @@
+# Workspace Rules and Instructions
+
+## Verification and Testing
+- **No Manual UI Verification**: Never use UI-based manual verification tools, browser subagents, or browser automation to verify changes. All verification must be done via code inspection, server logs, or manual instruction confirmation.
+
+## Development Guidelines
+- Maintain clean, modular React and Node.js code.
+- Always preserve existing comments and documentation that are unrelated to current changes.
