@@ -20,6 +20,12 @@ function PortalPage() {
           >
             Research Page
           </Link>
+          <Link
+            to="/calendar"
+            className="w-full py-4 bg-sheikah-accent/20 border border-sheikah-accent/50 text-sheikah-accent font-medium rounded-lg hover:bg-sheikah-accent/35 hover:text-white transition-all duration-300 text-center text-lg glow-button"
+          >
+            Calendar App
+          </Link>
         </div>
       </div>
     </div>

@@ -2,6 +2,8 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import PortalPage from './pages/PortalPage'
 import BudgetApp from './pages/BudgetApp'
 import ResearchApp from './pages/ResearchApp'
+import CalendarApp from './pages/CalendarApp'
+import ManageCalendars from './pages/ManageCalendars'
 
 // Global state for tracking modal open status to block outer navigation scrolls
 let isAnyModalOpen = false
@@ -23,6 +25,8 @@ function App() {
         <Route path="/" element={<PortalPage />} />
         <Route path="/budget" element={<BudgetApp />} />
         <Route path="/research" element={<ResearchApp />} />
+        <Route path="/calendar" element={<CalendarApp />} />
+        <Route path="/calendar/manage" element={<ManageCalendars />} />
       </Routes>
     </BrowserRouter>
   )

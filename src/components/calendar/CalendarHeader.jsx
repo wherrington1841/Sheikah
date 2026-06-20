@@ -1,0 +1,103 @@
+import React from 'react'
+import { Link } from 'react-router-dom'
+import { Calendar as CalendarIcon, Settings, RefreshCw, Plus, AlertCircle } from 'lucide-react'
+
+/**
+ * Top application header: branding, sync status, and action buttons.
+ *
+ * Mobile: sticky header with ← | Calendar | ⚙
+ * Desktop (md+): full horizontal layout with Sync / Add Event buttons.
+ */
+export default function CalendarHeader({ error, loading, calendars, onSync, onAddEvent, onOpenSettings }) {
+  return (
+    <>
+      {/* ── Mobile sticky header ─────────────────────────────────────────────── */}
+      <header className="md:hidden sticky top-0 bg-slate-50 z-20 flex flex-row items-center justify-between safe-top pb-4 -mt-3 border-b border-slate-200 flex-shrink-0 px-3 relative">
+        {/* Left: Back to Portal */}
+        <div className="flex items-center">
+          <Link
+            to="/"
+            className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
+          >
+            &larr;
+          </Link>
+        </div>
+
+        {/* Center: Title */}
+        <div className="flex items-center space-x-2 absolute left-1/2 transform -translate-x-1/2">
+          <CalendarIcon className="w-5 h-5 text-blue-600 flex-shrink-0" />
+          <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap">Calendar</h1>
+        </div>
+
+        {/* Right: Settings icon */}
+        <div className="flex items-center space-x-2 z-10">
+          {error && (
+            <div className="flex items-center gap-1 text-xs text-red-600" title="Sync Error">
+              <AlertCircle className="w-4 h-4" />
+            </div>
+          )}
+          <Link
+            to="/calendar/manage"
+            className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+            title="Manage Calendars"
+          >
+            <Settings className="w-4 h-4" />
+          </Link>
+        </div>
+      </header>
+
+
+      {/* ── Desktop header (md+) ─────────────────────────────────────────────── */}
+      <header className="hidden md:flex w-full flex-row justify-between items-center mb-3 pb-3 border-b border-slate-200 gap-4 flex-none">
+        <div className="flex items-center gap-3">
+          <Link
+            to="/"
+            className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
+          >
+            &larr; Portal
+          </Link>
+          <div className="flex items-center gap-2">
+            <CalendarIcon className="w-5 h-5 text-blue-600 flex-shrink-0" />
+            <h1 className="text-lg font-bold text-slate-800 tracking-tight">Calendar Test</h1>
+          </div>
+        </div>
+
+        {/* Sync Info & Action Buttons */}
+        <div className="flex items-center gap-2">
+          {error && (
+            <div className="flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
+              <AlertCircle className="w-4 h-4 text-red-500" />
+              <span>Sync Error</span>
+            </div>
+          )}
+
+          <Link
+            to="/calendar/manage"
+            className="flex items-center justify-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm text-xs font-semibold"
+          >
+            <Settings className="w-4 h-4" />
+            <span>Manage Calendars</span>
+          </Link>
+
+          <button
+            onClick={onSync}
+            disabled={loading || calendars.length === 0}
+            className="flex items-center justify-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm text-xs font-semibold disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span>Sync</span>
+          </button>
+
+          <button
+            onClick={() => onAddEvent(new Date())}
+            disabled={calendars.length === 0}
+            className="flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white text-xs font-semibold rounded-lg shadow-sm disabled:opacity-50 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Event</span>
+          </button>
+        </div>
+      </header>
+    </>
+  )
+}

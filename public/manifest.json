@@ -3,10 +3,10 @@
   "short_name": "Sheikah Budget",
   "description": "A budgeting application with a Zelda theme",
   "start_url": "/",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#1a1a1a",
   "theme_color": "#4a90e2",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "scope": "/",
   "icons": [
     {

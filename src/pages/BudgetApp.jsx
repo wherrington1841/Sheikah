@@ -596,7 +596,7 @@ function BudgetApp() {
     <div className="bg-sheikah-bg sheikah-pattern min-h-screen">
 
       {/* Page Navigation - Fixed Header */}
-      <div className="sticky top-0 z-45 bg-sheikah-bg/80 backdrop-blur-md">
+      <div className="sticky top-0 z-45 bg-sheikah-bg/80 backdrop-blur-md safe-top">
         <PageNavigation
           tabs={tabs}
           activeTab={activeTab}
