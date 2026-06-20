@@ -287,7 +287,7 @@ function BudgetApp() {
     setLoading(true)
     try {
       // This will call our Netlify function to fetch data from Google Sheets
-      const response = await fetch('/.netlify/functions/sheets-api', {
+      const response = await fetch('/sheets-api', {
         method: 'GET',
       })
 
@@ -307,7 +307,7 @@ function BudgetApp() {
     setLoading(true)
     try {
       // Add to Google Sheets via Netlify function
-      const response = await fetch('/.netlify/functions/sheets-api', {
+      const response = await fetch('/sheets-api', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -329,7 +329,7 @@ function BudgetApp() {
   const updateTransaction = async (transaction, shouldReloadData = true) => {
     setLoading(true)
     try {
-      const response = await fetch('/.netlify/functions/sheets-api', {
+      const response = await fetch('/sheets-api', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -367,7 +367,7 @@ function BudgetApp() {
 
     // Make API call in background without reloading data
     try {
-      const response = await fetch('/.netlify/functions/sheets-api', {
+      const response = await fetch('/sheets-api', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -390,7 +390,7 @@ function BudgetApp() {
   const deleteTransaction = async (id) => {
     setLoading(true)
     try {
-      const response = await fetch('/.netlify/functions/sheets-api', {
+      const response = await fetch('/sheets-api', {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
@@ -413,7 +413,7 @@ function BudgetApp() {
   const addCategory = async (category) => {
     setLoading(true)
     try {
-      const response = await fetch('/.netlify/functions/sheets-api', {
+      const response = await fetch('/sheets-api', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -435,7 +435,7 @@ function BudgetApp() {
   const updateCategory = async (category) => {
     setLoading(true)
     try {
-      const response = await fetch('/.netlify/functions/sheets-api', {
+      const response = await fetch('/sheets-api', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -457,7 +457,7 @@ function BudgetApp() {
   const deleteCategory = async (id) => {
     setLoading(true)
     try {
-      const response = await fetch('/.netlify/functions/sheets-api', {
+      const response = await fetch('/sheets-api', {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
@@ -487,7 +487,7 @@ function BudgetApp() {
   const importCSV = async (csvData) => {
     setLoading(true)
     try {
-      const response = await fetch('/.netlify/functions/sheets-api', {
+      const response = await fetch('/sheets-api', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -518,7 +518,7 @@ function BudgetApp() {
 
     setLoading(true)
     try {
-      const response = await fetch('/.netlify/functions/sheets-api', {
+      const response = await fetch('/sheets-api', {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
@@ -550,7 +550,7 @@ function BudgetApp() {
 
     setLoading(true)
     try {
-      const response = await fetch('/.netlify/functions/sheets-api', {
+      const response = await fetch('/sheets-api', {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',

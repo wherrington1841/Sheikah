@@ -7,7 +7,7 @@
  */
 async function callApi(action, data = {}) {
   try {
-    const response = await fetch('/.netlify/functions/research-api', {
+    const response = await fetch('/research-api', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

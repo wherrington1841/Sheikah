@@ -1,4 +1,4 @@
-module.exports = function getGenerateQuizPrompt(subtopicTitle, formattedOutline, count = 5) {
+export default function getGenerateQuizPrompt(subtopicTitle, formattedOutline, count = 5) {
   return `Generate exactly ${count} short-answer questions testing the user's comprehension of the subtopic "${subtopicTitle}".
 The subtopic has the following modules and core concepts:
 ${formattedOutline}
@@ -14,4 +14,4 @@ JSON Schema:
     ...
   ]
 }`;
-};
+}

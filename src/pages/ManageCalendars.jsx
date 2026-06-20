@@ -18,7 +18,7 @@ import {
 // Fetch wrapper for calendar-api
 const calendarApiCall = async (method, body = null, params = {}) => {
   const urlParams = new URLSearchParams(params).toString()
-  const url = `/.netlify/functions/calendar-api${urlParams ? '?' + urlParams : ''}`
+  const url = `/calendar-api${urlParams ? '?' + urlParams : ''}`
   
   const options = {
     method,

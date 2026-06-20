@@ -1,19 +1,24 @@
-const { Pool } = require('pg');
-const getChatRefinePrompt = require('./prompts/chat-refine');
-const generateCurriculumPrompt = require('./prompts/generate-curriculum');
-const upgradeCurriculumPrompt = require('./prompts/upgrade-curriculum');
-const getChatLearnPrompt = require('./prompts/chat-learn');
-const getGenerateQuizPrompt = require('./prompts/generate-quiz');
-const getGradeQuizPrompt = require('./prompts/grade-quiz');
+import { Pool } from '@neondatabase/serverless';
+import getChatRefinePrompt from './prompts/chat-refine.js';
+import generateCurriculumPrompt from './prompts/generate-curriculum.js';
+import upgradeCurriculumPrompt from './prompts/upgrade-curriculum.js';
+import getChatLearnPrompt from './prompts/chat-learn.js';
+import getGenerateQuizPrompt from './prompts/generate-quiz.js';
+import getGradeQuizPrompt from './prompts/grade-quiz.js';
 
-const pgPool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.DATABASE_URL?.includes('localhost') ? false : { rejectUnauthorized: false }
-});
+let pgPool;
+function getPool(env) {
+  if (!pgPool) {
+    pgPool = new Pool({
+      connectionString: env.DATABASE_URL,
+    });
+  }
+  return pgPool;
+}
 
 // Check if tables exist, if not create them
-async function initializeDatabase() {
-  const client = await pgPool.connect();
+async function initializeDatabase(pool) {
+  const client = await pool.connect();
   try {
     // 1. Create research_projects table
     await client.query(`
@@ -54,8 +59,8 @@ async function initializeDatabase() {
 }
 
 // Fetch all research projects
-async function getProjects() {
-  const client = await pgPool.connect();
+async function getProjects(pool) {
+  const client = await pool.connect();
   try {
     // Get all projects
     const projectsResult = await client.query('SELECT * FROM research_projects ORDER BY last_active_date DESC');
@@ -105,7 +110,7 @@ async function getProjects() {
 }
 
 // Save or update research project
-async function saveProject(project) {
+async function saveProject(pool, project) {
   // Prune scoping messages if curriculum is already generated to save space
   if (project.status !== 'defining' && project.messages) {
     project.messages = [];
@@ -124,7 +129,7 @@ async function saveProject(project) {
     });
   }
 
-  const client = await pgPool.connect();
+  const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
@@ -188,8 +193,8 @@ async function saveProject(project) {
 }
 
 // Delete research project
-async function deleteProject(id) {
-  const client = await pgPool.connect();
+async function deleteProject(pool, id) {
+  const client = await pool.connect();
   try {
     const result = await client.query('DELETE FROM research_projects WHERE id = $1', [id]);
     return result.rowCount > 0;
@@ -200,7 +205,6 @@ async function deleteProject(id) {
     client.release();
   }
 }
-
 
 // Clean model JSON outputs if wrapped in markdown formatting
 function cleanJsonResponse(text) {
@@ -260,95 +264,86 @@ async function callGemini(apiKey, systemInstruction, contents, expectJson = fals
   return responseText;
 }
 
-// Main Netlify Handler
-exports.handler = async (event, context) => {
+// Main Cloudflare Pages Request Handler
+export async function onRequest(context) {
+  const { request, env } = context;
+
   const headers = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Content-Type': 'application/json',
   };
 
-  if (event.httpMethod === 'OPTIONS') {
-    return { statusCode: 200, headers, body: '' };
+  if (request.method === 'OPTIONS') {
+    return new Response('', { status: 200, headers });
   }
 
-  if (event.httpMethod !== 'POST') {
-    return {
-      statusCode: 405,
+  if (request.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed. Use POST.' }), {
+      status: 405,
       headers,
-      body: JSON.stringify({ error: 'Method not allowed. Use POST.' }),
-    };
+    });
   }
 
   try {
-    const body = JSON.parse(event.body);
+    const bodyText = await request.text();
+    const body = JSON.parse(bodyText);
     const { action, data } = body;
 
-    // 1. Resolve API Key (from environment variable only)
-    const geminiApiKey = process.env.GEMINI_API_KEY;
+    // 1. Resolve API Key (from Cloudflare environment bindings)
+    const geminiApiKey = env.GEMINI_API_KEY;
 
     // Check if key is available for actions that require Gemini
     const needsGemini = ['chat-refine', 'generate-curriculum', 'upgrade-curriculum', 'chat-learn', 'generate-quiz', 'grade-quiz'].includes(action);
     if (needsGemini && !geminiApiKey) {
-      return {
-        statusCode: 401,
+      return new Response(JSON.stringify({
+        error: 'Missing Gemini API Key',
+        message: 'Gemini API Key is not set. Please add GEMINI_API_KEY to environment variables.'
+      }), {
+        status: 401,
         headers,
-        body: JSON.stringify({
-          error: 'Missing Gemini API Key',
-          message: 'Gemini API Key is not set. Please add GEMINI_API_KEY to environment variables.'
-        }),
-      };
+      });
     }
 
+    let pool;
     // Initialize Postgres Connection (if configured)
     if (['get-projects', 'save-project', 'delete-project'].includes(action)) {
-      if (!process.env.DATABASE_URL) {
-        return {
-          statusCode: 500,
+      if (!env.DATABASE_URL) {
+        return new Response(JSON.stringify({
+          error: 'Database not configured',
+          message: 'DATABASE_URL environment variable is missing on the server. Project data cannot be persisted.',
+        }), {
+          status: 500,
           headers,
-          body: JSON.stringify({
-            error: 'Database not configured',
-            message: 'DATABASE_URL environment variable is missing on the server. Project data cannot be persisted.',
-          }),
-        };
+        });
       }
-      await initializeDatabase();
+      pool = getPool(env);
+      await initializeDatabase(pool);
     }
 
     // 2. Route actions
     switch (action) {
       // ================= DATA ACTIONS =================
       case 'get-projects': {
-        const projects = await getProjects();
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ projects }),
-        };
+        const projects = await getProjects(pool);
+        return new Response(JSON.stringify({ projects }), { status: 200, headers });
       }
 
       case 'save-project': {
         if (!data?.project) {
-          return { statusCode: 400, headers, body: JSON.stringify({ error: 'Missing project data' }) };
+          return new Response(JSON.stringify({ error: 'Missing project data' }), { status: 400, headers });
         }
-        const project = await saveProject(data.project);
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ project }),
-        };
+        const project = await saveProject(pool, data.project);
+        return new Response(JSON.stringify({ project }), { status: 200, headers });
       }
 
       case 'delete-project': {
         if (!data?.id) {
-          return { statusCode: 400, headers, body: JSON.stringify({ error: 'Missing project ID' }) };
+          return new Response(JSON.stringify({ error: 'Missing project ID' }), { status: 400, headers });
         }
-        const success = await deleteProject(data.id);
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ success }),
-        };
+        const success = await deleteProject(pool, data.id);
+        return new Response(JSON.stringify({ success }), { status: 200, headers });
       }
 
       // ================= AI ACTIONS =================
@@ -362,11 +357,7 @@ exports.handler = async (event, context) => {
         }));
 
         const reply = await callGemini(geminiApiKey, systemInstruction, contents);
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ reply }),
-        };
+        return new Response(JSON.stringify({ reply }), { status: 200, headers });
       }
 
       case 'generate-curriculum': {
@@ -382,11 +373,7 @@ exports.handler = async (event, context) => {
         ];
 
         const curriculumResponse = await callGemini(geminiApiKey, systemInstruction, contents, true);
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ curriculum: curriculumResponse.curriculum }),
-        };
+        return new Response(JSON.stringify({ curriculum: curriculumResponse.curriculum }), { status: 200, headers });
       }
 
       case 'upgrade-curriculum': {
@@ -401,11 +388,7 @@ exports.handler = async (event, context) => {
         ];
 
         const upgradedResponse = await callGemini(geminiApiKey, systemInstruction, contents, true);
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ curriculum: upgradedResponse.curriculum }),
-        };
+        return new Response(JSON.stringify({ curriculum: upgradedResponse.curriculum }), { status: 200, headers });
       }
 
       case 'chat-learn': {
@@ -428,14 +411,10 @@ exports.handler = async (event, context) => {
         }));
 
         const chatResponse = await callGemini(geminiApiKey, systemInstruction, contents, true);
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({
-            reply: chatResponse.reply,
-            completedModules: chatResponse.completedModules || []
-          }),
-        };
+        return new Response(JSON.stringify({
+          reply: chatResponse.reply,
+          completedModules: chatResponse.completedModules || []
+        }), { status: 200, headers });
       }
 
       case 'generate-quiz': {
@@ -458,11 +437,7 @@ exports.handler = async (event, context) => {
         ];
 
         const quizResponse = await callGemini(geminiApiKey, systemInstruction, contents, true);
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ questions: quizResponse.questions }),
-        };
+        return new Response(JSON.stringify({ questions: quizResponse.questions }), { status: 200, headers });
       }
 
       case 'grade-quiz': {
@@ -506,29 +481,20 @@ Evaluate and return the graded JSON response.
           gradeReport.passed = correctCount >= Math.ceil(totalQuestions * 0.6);
         }
 
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ gradeReport }),
-        };
+        return new Response(JSON.stringify({ gradeReport }), { status: 200, headers });
       }
 
       default:
-        return {
-          statusCode: 400,
-          headers,
-          body: JSON.stringify({ error: `Unknown action: ${action}` }),
-        };
+        return new Response(JSON.stringify({ error: `Unknown action: ${action}` }), { status: 400, headers });
     }
   } catch (error) {
     console.error('API execution failed:', error);
-    return {
-      statusCode: 500,
+    return new Response(JSON.stringify({
+      error: 'Server error',
+      message: error.message,
+    }), {
+      status: 500,
       headers,
-      body: JSON.stringify({
-        error: 'Server error',
-        message: error.message,
-      }),
-    };
+    });
   }
-};
+}

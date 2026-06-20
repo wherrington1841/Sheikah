@@ -1,4 +1,4 @@
-module.exports = `You are an educational curriculum assistant.
+export default `You are an educational curriculum assistant.
 You are given a legacy curriculum structure where the outline of each chapter is a list of plain text module names.
 Your task is to upgrade this curriculum. For each chapter, convert the "outline" array of strings into an array of objects.
 Each object in the upgraded "outline" must have:

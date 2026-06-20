@@ -1,28 +1,82 @@
-const { google } = require('googleapis');
-
-const SPREADSHEET_ID = process.env.GOOGLE_SHEETS_ID;
-const PRIVATE_KEY = process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, '\n');
-const CLIENT_EMAIL = process.env.GOOGLE_CLIENT_EMAIL;
+import { getGoogleAccessToken } from './google-auth.js';
 
 // Initialize Google Sheets API
-async function getSheets() {
-  const auth = new google.auth.GoogleAuth({
-    credentials: {
-      private_key: PRIVATE_KEY,
-      client_email: CLIENT_EMAIL,
-    },
-    scopes: ['https://www.googleapis.com/auth/spreadsheets'],
-  });
+async function getSheets(privateKey, clientEmail) {
+  const accessToken = await getGoogleAccessToken(privateKey, clientEmail, ['https://www.googleapis.com/auth/spreadsheets']);
 
-  const sheets = google.sheets({ version: 'v4', auth });
-  return sheets;
+  return {
+    spreadsheets: {
+      values: {
+        get: async ({ spreadsheetId, range }) => {
+          const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}`, {
+            headers: { Authorization: `Bearer ${accessToken}` }
+          });
+          if (!res.ok) throw new Error(`Google Sheets API error: ${res.statusText} (${await res.text()})`);
+          return { data: await res.json() };
+        },
+        update: async ({ spreadsheetId, range, valueInputOption, resource }) => {
+          const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=${valueInputOption}`, {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(resource)
+          });
+          if (!res.ok) throw new Error(`Google Sheets API error: ${res.statusText} (${await res.text()})`);
+          return { data: await res.json() };
+        },
+        append: async ({ spreadsheetId, range, valueInputOption, insertDataOption, resource }) => {
+          const query = new URLSearchParams({ valueInputOption });
+          if (insertDataOption) query.set('insertDataOption', insertDataOption);
+          const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}:append?${query.toString()}`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(resource)
+          });
+          if (!res.ok) throw new Error(`Google Sheets API error: ${res.statusText} (${await res.text()})`);
+          return { data: await res.json() };
+        },
+        clear: async ({ spreadsheetId, range }) => {
+          const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}:clear`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${accessToken}` }
+          });
+          if (!res.ok) throw new Error(`Google Sheets API error: ${res.statusText} (${await res.text()})`);
+          return { data: await res.json() };
+        }
+      },
+      get: async ({ spreadsheetId }) => {
+        const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}`, {
+          headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        if (!res.ok) throw new Error(`Google Sheets API error: ${res.statusText} (${await res.text()})`);
+        return { data: await res.json() };
+      },
+      batchUpdate: async ({ spreadsheetId, resource }) => {
+        const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(resource)
+        });
+        if (!res.ok) throw new Error(`Google Sheets API error: ${res.statusText} (${await res.text()})`);
+        return { data: await res.json() };
+      }
+    }
+  };
 }
 
 // Get all transactions from Google Sheets
-async function getTransactions(sheets) {
+async function getTransactions(sheets, spreadsheetId) {
   try {
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Transactions!A2:O', // Extended to include reviewed column
     });
 
@@ -53,10 +107,10 @@ async function getTransactions(sheets) {
 }
 
 // Get all categories from Google Sheets
-async function getCategories(sheets) {
+async function getCategories(sheets, spreadsheetId) {
   try {
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Categories!A2:E', // ID, Name, Color, Icon ID, Budget
     });
 
@@ -76,14 +130,14 @@ async function getCategories(sheets) {
 }
 
 // Add a new transaction to Google Sheets
-async function addTransaction(sheets, transaction) {
+async function addTransaction(sheets, spreadsheetId, transaction) {
   try {
     // Get category ID from category name if not provided
     let categoryId = transaction.categoryId || null;
     let categoryName = transaction.category || '';
     
     if (!categoryId && categoryName) {
-      const categories = await getCategories(sheets);
+      const categories = await getCategories(sheets, spreadsheetId);
       const category = categories.find(cat => cat.name === categoryName);
       categoryId = category ? category.id : null;
     }
@@ -107,7 +161,7 @@ async function addTransaction(sheets, transaction) {
     ]];
 
     await sheets.spreadsheets.values.append({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Transactions!A:O',
       valueInputOption: 'USER_ENTERED',
       insertDataOption: 'INSERT_ROWS',
@@ -122,21 +176,21 @@ async function addTransaction(sheets, transaction) {
 }
 
 // Update a transaction in Google Sheets
-async function updateTransaction(sheets, transaction) {
+async function updateTransaction(sheets, spreadsheetId, transaction) {
   try {
     // Get category ID from category name if not provided
     let categoryId = transaction.categoryId || null;
     let categoryName = transaction.category || '';
     
     if (!categoryId && categoryName) {
-      const categories = await getCategories(sheets);
+      const categories = await getCategories(sheets, spreadsheetId);
       const category = categories.find(cat => cat.name === categoryName);
       categoryId = category ? category.id : null;
     }
 
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Transactions!A:O',
     });
 
@@ -155,7 +209,7 @@ async function updateTransaction(sheets, transaction) {
       const range = `Transactions!A${rowIndex + 1}:O${rowIndex + 1}`;
       
       await sheets.spreadsheets.values.update({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         range: range,
         valueInputOption: 'USER_ENTERED',
         resource: {
@@ -192,11 +246,11 @@ async function updateTransaction(sheets, transaction) {
 }
 
 // Delete a transaction from Google Sheets
-async function deleteTransaction(sheets, id) {
+async function deleteTransaction(sheets, spreadsheetId, id) {
   try {
     // Get spreadsheet metadata to find the Transactions sheet ID
     const spreadsheetInfo = await sheets.spreadsheets.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
     });
 
     const transactionsSheet = spreadsheetInfo.data.sheets.find(
@@ -211,7 +265,7 @@ async function deleteTransaction(sheets, id) {
 
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Transactions!A:N',
     });
 
@@ -224,7 +278,7 @@ async function deleteTransaction(sheets, id) {
     
     if (rowIndex > 0) { // Don't delete header row
       await sheets.spreadsheets.batchUpdate({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         resource: {
           requests: [{
             deleteDimension: {
@@ -248,10 +302,10 @@ async function deleteTransaction(sheets, id) {
 }
 
 // Add a new category to Google Sheets
-async function addCategory(sheets, category) {
+async function addCategory(sheets, spreadsheetId, category) {
   try {
     // Get the next available ID
-    const categories = await getCategories(sheets);
+    const categories = await getCategories(sheets, spreadsheetId);
     const maxId = categories.length > 0 ? Math.max(...categories.map(c => c.id)) : 0;
     const newId = maxId + 1;
 
@@ -264,7 +318,7 @@ async function addCategory(sheets, category) {
     ]];
 
     await sheets.spreadsheets.values.append({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Categories!A:E',
       valueInputOption: 'USER_ENTERED',
       insertDataOption: 'INSERT_ROWS',
@@ -279,11 +333,11 @@ async function addCategory(sheets, category) {
 }
 
 // Update a category in Google Sheets
-async function updateCategory(sheets, category) {
+async function updateCategory(sheets, spreadsheetId, category) {
   try {
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Categories!A:E',
     });
 
@@ -297,7 +351,7 @@ async function updateCategory(sheets, category) {
     if (rowIndex > 0) { // Don't update header row
       const range = `Categories!A${rowIndex + 1}:E${rowIndex + 1}`;
       await sheets.spreadsheets.values.update({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         range: range,
         valueInputOption: 'USER_ENTERED',
         resource: {
@@ -322,11 +376,11 @@ async function updateCategory(sheets, category) {
 }
 
 // Delete a category from Google Sheets
-async function deleteCategory(sheets, id) {
+async function deleteCategory(sheets, spreadsheetId, id) {
   try {
     // Get spreadsheet metadata to find the Categories sheet ID
     const spreadsheetInfo = await sheets.spreadsheets.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
     });
 
     const categoriesSheet = spreadsheetInfo.data.sheets.find(
@@ -341,7 +395,7 @@ async function deleteCategory(sheets, id) {
 
     // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Categories!A:D',
     });
 
@@ -354,7 +408,7 @@ async function deleteCategory(sheets, id) {
     
     if (rowIndex > 0) { // Don't delete header row
       await sheets.spreadsheets.batchUpdate({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         resource: {
           requests: [{
             deleteDimension: {
@@ -377,23 +431,11 @@ async function deleteCategory(sheets, id) {
   }
 }
 
-// Generate a random color for categories from a predefined set
-function generateRandomColor() {
-  // Predefined set of visually appealing hex colors
-  const predefinedColors = [
-    '#ef4444', '#f97316', '#eab308', '#84cc16', '#10b981',
-    '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e'
-  ];
-  
-  // Return a random color from the predefined set
-  return predefinedColors[Math.floor(Math.random() * predefinedColors.length)];
-}
-
 // Import multiple transactions from CSV data
-async function importTransactions(sheets, csvData) {
+async function importTransactions(sheets, spreadsheetId, csvData) {
   try {
     // Step 1: Get existing transactions to check for duplicates
-    const existingTransactions = await getTransactions(sheets);
+    const existingTransactions = await getTransactions(sheets, spreadsheetId);
     const existingIds = new Set(existingTransactions.map(tx => tx.id));
     
     // Step 2: Filter out transactions that already exist
@@ -412,41 +454,32 @@ async function importTransactions(sheets, csvData) {
     
     // Step 3: No category matching needed - just import transactions
     const values = newTransactions.map((transaction) => {
-      // Flip the amount sign - CSV has negative for income, positive for expenses
-      // We want positive for income, negative for expenses in our system
       const originalAmount = parseFloat(transaction.amount) || 0;
       const correctedAmount = -originalAmount; // Flip the sign
-      
-      // Use ONLY the type from CSV, no automatic determination
       const transactionType = transaction.type || 'regular';
-      
-      // Use the consistent ID that was passed in (no timestamp generation)
       const transactionId = transaction.id || `txn_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      
-      // Default category to null
-      const matchedCategoryId = null;
       
       return [
         convertExcelDate(transaction.date),
         transaction.name || '',
-        correctedAmount, // Store the actual signed value (positive for income, negative for expenses)
+        correctedAmount,
         transaction.status || 'posted',
-        null, // No category assigned
-        '', // No category name stored
+        null,
+        '',
         transaction.excluded === 'true' || transaction.excluded === 'TRUE' || transaction.excluded === true,
         transaction.tags || '',
-        transactionType, // Use ONLY the CSV type field
+        transactionType,
         transaction.account || '',
         transaction.accountMask || '',
         transaction.note || '',
         transaction.recurring === 'true' || transaction.recurring === 'TRUE' || transaction.recurring === true,
-        transactionId, // Use the consistent ID
-        transaction.reviewed !== undefined ? transaction.reviewed : true, // Use provided reviewed value or default to true for CSV imports
+        transactionId,
+        transaction.reviewed !== undefined ? transaction.reviewed : true,
       ];
     });
 
     await sheets.spreadsheets.values.append({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Transactions!A:O', // Extended to O to include category ID
       valueInputOption: 'USER_ENTERED',
       insertDataOption: 'INSERT_ROWS',
@@ -455,7 +488,7 @@ async function importTransactions(sheets, csvData) {
 
     return {
       imported: values.length,
-      categoriesCreated: 0, // Never create new categories
+      categoriesCreated: 0,
       skipped: csvData.length - newTransactions.length
     };
   } catch (error) {
@@ -468,20 +501,15 @@ async function importTransactions(sheets, csvData) {
 function convertExcelDate(dateValue) {
   if (!dateValue) return '';
   
-  // Check if it's already a proper date string (YYYY-MM-DD format)
   if (typeof dateValue === 'string' && dateValue.match(/^\d{4}-\d{2}-\d{2}$/)) {
     return dateValue;
   }
   
-  // Check if it's an Excel serial number (5-digit number)
   const serialNumber = parseFloat(dateValue);
   if (!isNaN(serialNumber) && serialNumber > 1 && serialNumber < 100000) {
-    // Excel date serial: days since January 1, 1900 (with Excel's leap year bug)
-    // Excel incorrectly treats 1900 as a leap year, so we need to adjust
-    const excelEpoch = new Date(1899, 11, 30); // December 30, 1899
+    const excelEpoch = new Date(1899, 11, 30);
     const date = new Date(excelEpoch.getTime() + serialNumber * 24 * 60 * 60 * 1000);
     
-    // Format as YYYY-MM-DD
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
@@ -489,7 +517,6 @@ function convertExcelDate(dateValue) {
     return `${year}-${month}-${day}`;
   }
   
-  // Try to parse as any other date format
   const parsedDate = new Date(dateValue);
   if (!isNaN(parsedDate.getTime())) {
     const year = parsedDate.getFullYear();
@@ -500,111 +527,76 @@ function convertExcelDate(dateValue) {
   }
   
   console.warn(`Could not parse date: ${dateValue}`);
-  return dateValue; // Return as-is if we can't parse it
+  return dateValue;
 }
 
-// Delete all data (transactions and categories) - TEMPORARY FUNCTION FOR TESTING
-async function deleteAllData(sheets) {
+// Delete all data (transactions and categories)
+async function deleteAllData(sheets, spreadsheetId) {
   try {
-    console.log('Starting deleteAllData function...');
-    console.log('SPREADSHEET_ID:', SPREADSHEET_ID);
-    
-    // Instead of deleting sheets, let's clear all data and reset to initial state
-    // This is safer and more likely to work
-    
-    // Clear all transactions data
-    console.log('Clearing Transactions sheet data...');
     await sheets.spreadsheets.values.clear({
-      spreadsheetId: SPREADSHEET_ID,
-      range: 'Transactions!A:O', // Clear entire sheet including headers
+      spreadsheetId,
+      range: 'Transactions!A:O',
     });
     
-    // Set up fresh column headers for Transactions
-    console.log('Setting up fresh Transactions headers...');
     await sheets.spreadsheets.values.update({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Transactions!A1:N1',
       valueInputOption: 'USER_ENTERED',
       resource: { values: [['Date', 'Description', 'Amount', 'Status', 'Category ID', 'Category', 'Excluded', 'Tags', 'Type', 'Account', 'Account Mask', 'Note', 'Recurring', 'ID']] },
     });
     
-    // Clear all categories data
-    console.log('Clearing Categories sheet data...');
     await sheets.spreadsheets.values.clear({
-      spreadsheetId: SPREADSHEET_ID,
-      range: 'Categories!A:E', // Clear entire sheet including headers
+      spreadsheetId,
+      range: 'Categories!A:E',
     });
     
-    // Set up fresh column headers for Categories
-    console.log('Setting up fresh Categories headers...');
     await sheets.spreadsheets.values.update({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Categories!A1:E1',
       valueInputOption: 'USER_ENTERED',
       resource: { values: [['ID', 'Name', 'Color', 'Icon ID', 'Budget']] },
     });
     
-    console.log('deleteAllData completed successfully');
     return {
       success: true,
       message: 'All data cleared successfully. Sheets reset to initial state.'
     };
   } catch (error) {
     console.error('Error deleting all data:', error);
-    console.error('Error details:', {
-      message: error.message,
-      code: error.code,
-      status: error.status,
-      details: error.details
-    });
     throw error;
   }
 }
 
 // Delete all transactions only (preserves categories)
-async function deleteAllTransactions(sheets) {
+async function deleteAllTransactions(sheets, spreadsheetId) {
   try {
-    console.log('Starting deleteAllTransactions function...');
-    console.log('SPREADSHEET_ID:', SPREADSHEET_ID);
-    
-    // Clear all transactions data only
-    console.log('Clearing Transactions sheet data...');
     await sheets.spreadsheets.values.clear({
-      spreadsheetId: SPREADSHEET_ID,
-      range: 'Transactions!A:O', // Clear entire sheet including headers
+      spreadsheetId,
+      range: 'Transactions!A:O',
     });
     
-    // Set up fresh column headers for Transactions
-    console.log('Setting up fresh Transactions headers...');
     await sheets.spreadsheets.values.update({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'Transactions!A1:N1',
       valueInputOption: 'USER_ENTERED',
       resource: { values: [['Date', 'Description', 'Amount', 'Status', 'Category ID', 'Category', 'Excluded', 'Tags', 'Type', 'Account', 'Account Mask', 'Note', 'Recurring', 'ID']] },
     });
     
-    console.log('deleteAllTransactions completed successfully');
     return {
       success: true,
       message: 'All transactions cleared successfully. Categories preserved.'
     };
   } catch (error) {
     console.error('Error deleting all transactions:', error);
-    console.error('Error details:', {
-      message: error.message,
-      code: error.code,
-      status: error.status,
-      details: error.details
-    });
     throw error;
   }
 }
 
 // Get all Plaid connections from Google Sheets
-async function getPlaidConnections(sheets) {
+async function getPlaidConnections(sheets, spreadsheetId) {
   try {
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'PlaidConnections!A2:H',
     });
 
@@ -627,10 +619,9 @@ async function getPlaidConnections(sheets) {
 }
 
 // Add a new Plaid connection to Google Sheets
-async function addPlaidConnection(sheets, connection) {
+async function addPlaidConnection(sheets, spreadsheetId, connection) {
   try {
-    // Get the next available ID
-    const connections = await getPlaidConnections(sheets);
+    const connections = await getPlaidConnections(sheets, spreadsheetId);
     const maxId = connections.length > 0 ? Math.max(...connections.map(c => parseInt(c.id.replace('conn_', '')) || 0)) : 0;
     const newId = maxId + 1;
 
@@ -646,7 +637,7 @@ async function addPlaidConnection(sheets, connection) {
     ]];
 
     await sheets.spreadsheets.values.append({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'PlaidConnections!A:H',
       valueInputOption: 'USER_ENTERED',
       insertDataOption: 'INSERT_ROWS',
@@ -661,28 +652,26 @@ async function addPlaidConnection(sheets, connection) {
 }
 
 // Update a Plaid connection in Google Sheets
-async function updatePlaidConnection(sheets, connection) {
+async function updatePlaidConnection(sheets, spreadsheetId, connection) {
   try {
-    // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'PlaidConnections!A:H',
     });
 
     const rows = response.data.values || [];
     
-    // Find the row by ID (stored in column A, index 0)
     const rowIndex = rows.findIndex((row, index) => {
-      if (index === 0) return false; // Skip header row
+      if (index === 0) return false;
       const rowId = parseInt(row[0]);
       const connectionId = parseInt(connection.id);
       return rowId === connectionId;
     });
     
-    if (rowIndex > 0) { // Don't update header row
+    if (rowIndex > 0) {
       const range = `PlaidConnections!A${rowIndex + 1}:H${rowIndex + 1}`;
       await sheets.spreadsheets.values.update({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         range: range,
         valueInputOption: 'USER_ENTERED',
         resource: {
@@ -710,11 +699,10 @@ async function updatePlaidConnection(sheets, connection) {
 }
 
 // Delete a Plaid connection from Google Sheets
-async function deletePlaidConnection(sheets, id) {
+async function deletePlaidConnection(sheets, spreadsheetId, id) {
   try {
-    // Get spreadsheet metadata to find the PlaidConnections sheet ID
     const spreadsheetInfo = await sheets.spreadsheets.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
     });
 
     const plaidConnectionsSheet = spreadsheetInfo.data.sheets.find(
@@ -727,24 +715,22 @@ async function deletePlaidConnection(sheets, id) {
 
     const sheetId = plaidConnectionsSheet.properties.sheetId;
 
-    // Get current data to find the row
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: 'PlaidConnections!A:H',
     });
 
     const rows = response.data.values || [];
-    // Find the row by ID (stored in column A, index 0)
     const rowIndex = rows.findIndex((row, index) => {
-      if (index === 0) return false; // Skip header row
+      if (index === 0) return false;
       const rowId = parseInt(row[0]);
       const deleteId = parseInt(id);
       return rowId === deleteId;
     });
     
-    if (rowIndex > 0) { // Don't delete header row
+    if (rowIndex > 0) {
       await sheets.spreadsheets.batchUpdate({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         resource: {
           requests: [{
             deleteDimension: {
@@ -768,19 +754,17 @@ async function deletePlaidConnection(sheets, id) {
 }
 
 // Initialize sheets if they don't exist
-async function initializeSheets(sheets) {
+async function initializeSheets(sheets, spreadsheetId) {
   try {
-    // Check if the spreadsheet exists and has the required sheets
     const response = await sheets.spreadsheets.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
     });
 
     const sheetNames = response.data.sheets.map(sheet => sheet.properties.title);
 
-    // Create Transactions sheet if it doesn't exist
     if (!sheetNames.includes('Transactions')) {
       await sheets.spreadsheets.batchUpdate({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         resource: {
           requests: [{
             addSheet: {
@@ -792,9 +776,8 @@ async function initializeSheets(sheets) {
         },
       });
 
-      // Add headers
       await sheets.spreadsheets.values.update({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         range: 'Transactions!A1:O1',
         valueInputOption: 'USER_ENTERED',
         resource: {
@@ -803,10 +786,9 @@ async function initializeSheets(sheets) {
       });
     }
 
-    // Create Categories sheet if it doesn't exist
     if (!sheetNames.includes('Categories')) {
       await sheets.spreadsheets.batchUpdate({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         resource: {
           requests: [{
             addSheet: {
@@ -818,7 +800,6 @@ async function initializeSheets(sheets) {
         },
       });
 
-      // Add headers and default categories
       const defaultCategories = [
         ['ID', 'Name', 'Color', 'Icon ID', 'Budget'],
         [1, 'Food & Dining', '#ef4444', 0, 0],
@@ -831,17 +812,16 @@ async function initializeSheets(sheets) {
       ];
 
       await sheets.spreadsheets.values.update({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         range: 'Categories!A1:E8',
         valueInputOption: 'USER_ENTERED',
         resource: { values: defaultCategories },
       });
     }
 
-    // Create PlaidConnections sheet if it doesn't exist
     if (!sheetNames.includes('PlaidConnections')) {
       await sheets.spreadsheets.batchUpdate({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         resource: {
           requests: [{
             addSheet: {
@@ -853,9 +833,8 @@ async function initializeSheets(sheets) {
         },
       });
 
-      // Add headers for Plaid connections
       await sheets.spreadsheets.values.update({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         range: 'PlaidConnections!A1:H1',
         valueInputOption: 'USER_ENTERED',
         resource: {
@@ -869,220 +848,137 @@ async function initializeSheets(sheets) {
   }
 }
 
-exports.handler = async (event, context) => {
-  // Set CORS headers
+export async function onRequest(context) {
+  const { request, env } = context;
+
   const headers = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Content-Type': 'application/json',
   };
 
-  // Handle preflight OPTIONS request
-  if (event.httpMethod === 'OPTIONS') {
-    return {
-      statusCode: 200,
-      headers,
-      body: '',
-    };
+  if (request.method === 'OPTIONS') {
+    return new Response('', { status: 200, headers });
   }
 
-  // Check if required environment variables are set
-  if (!SPREADSHEET_ID || !PRIVATE_KEY || !CLIENT_EMAIL) {
-    return {
-      statusCode: 500,
+  const spreadsheetId = env.GOOGLE_SHEETS_ID;
+  const privateKey = env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+  const clientEmail = env.GOOGLE_CLIENT_EMAIL;
+
+  if (!spreadsheetId || !privateKey || !clientEmail) {
+    return new Response(JSON.stringify({
+      error: 'Missing required environment variables. Please check GOOGLE_SHEETS_ID, GOOGLE_PRIVATE_KEY, and GOOGLE_CLIENT_EMAIL.',
+    }), {
+      status: 500,
       headers,
-      body: JSON.stringify({
-        error: 'Missing required environment variables. Please check GOOGLE_SHEETS_ID, GOOGLE_PRIVATE_KEY, and GOOGLE_CLIENT_EMAIL.',
-      }),
-    };
+    });
   }
 
   try {
-    const sheets = await getSheets();
+    const sheets = await getSheets(privateKey, clientEmail);
+    await initializeSheets(sheets, spreadsheetId);
 
-    // Initialize sheets if needed
-    await initializeSheets(sheets);
-
-    if (event.httpMethod === 'GET') {
-      // Get all data
+    if (request.method === 'GET') {
       const [transactions, categories, plaidConnections] = await Promise.all([
-        getTransactions(sheets),
-        getCategories(sheets),
-        getPlaidConnections(sheets),
+        getTransactions(sheets, spreadsheetId),
+        getCategories(sheets, spreadsheetId),
+        getPlaidConnections(sheets, spreadsheetId),
       ]);
 
-      return {
-        statusCode: 200,
-        headers,
-        body: JSON.stringify({ transactions, categories, plaidConnections }),
-      };
+      return new Response(JSON.stringify({ transactions, categories, plaidConnections }), { status: 200, headers });
     }
 
-    if (event.httpMethod === 'POST') {
-      const body = JSON.parse(event.body);
+    if (request.method === 'POST') {
+      const bodyText = await request.text();
+      const body = JSON.parse(bodyText);
       
       if (body.action === 'addTransaction') {
-        const newTransaction = await addTransaction(sheets, body.data);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify(newTransaction),
-        };
+        const newTransaction = await addTransaction(sheets, spreadsheetId, body.data);
+        return new Response(JSON.stringify(newTransaction), { status: 200, headers });
       }
 
       if (body.action === 'addCategory') {
-        const newCategory = await addCategory(sheets, body.data);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify(newCategory),
-        };
+        const newCategory = await addCategory(sheets, spreadsheetId, body.data);
+        return new Response(JSON.stringify(newCategory), { status: 200, headers });
       }
 
       if (body.action === 'importCSV') {
-        const importedCount = await importTransactions(sheets, body.data);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ imported: importedCount }),
-        };
+        const importedCount = await importTransactions(sheets, spreadsheetId, body.data);
+        return new Response(JSON.stringify({ imported: importedCount }), { status: 200, headers });
       }
 
       if (body.action === 'addPlaidConnection') {
-        const newConnection = await addPlaidConnection(sheets, body.data);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify(newConnection),
-        };
+        const newConnection = await addPlaidConnection(sheets, spreadsheetId, body.data);
+        return new Response(JSON.stringify(newConnection), { status: 200, headers });
       }
 
-      return {
-        statusCode: 400,
-        headers,
-        body: JSON.stringify({ error: 'Invalid action' }),
-      };
+      return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });
     }
 
-    if (event.httpMethod === 'PUT') {
-      const body = JSON.parse(event.body);
+    if (request.method === 'PUT') {
+      const bodyText = await request.text();
+      const body = JSON.parse(bodyText);
       
       if (body.action === 'updateTransaction') {
-        const updatedTransaction = await updateTransaction(sheets, body.data);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify(updatedTransaction),
-        };
+        const updatedTransaction = await updateTransaction(sheets, spreadsheetId, body.data);
+        return new Response(JSON.stringify(updatedTransaction), { status: 200, headers });
       }
 
       if (body.action === 'updateCategory') {
-        const updatedCategory = await updateCategory(sheets, body.data);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify(updatedCategory),
-        };
+        const updatedCategory = await updateCategory(sheets, spreadsheetId, body.data);
+        return new Response(JSON.stringify(updatedCategory), { status: 200, headers });
       }
 
       if (body.action === 'updatePlaidConnection') {
-        const updatedConnection = await updatePlaidConnection(sheets, body.data);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify(updatedConnection),
-        };
+        const updatedConnection = await updatePlaidConnection(sheets, spreadsheetId, body.data);
+        return new Response(JSON.stringify(updatedConnection), { status: 200, headers });
       }
 
-      return {
-        statusCode: 400,
-        headers,
-        body: JSON.stringify({ error: 'Invalid action' }),
-      };
+      return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });
     }
 
-    if (event.httpMethod === 'DELETE') {
-      const body = JSON.parse(event.body);
+    if (request.method === 'DELETE') {
+      const bodyText = await request.text();
+      const body = JSON.parse(bodyText);
       
       if (body.action === 'deleteTransaction') {
-        await deleteTransaction(sheets, body.id);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ success: true }),
-        };
+        await deleteTransaction(sheets, spreadsheetId, body.id);
+        return new Response(JSON.stringify({ success: true }), { status: 200, headers });
       }
 
       if (body.action === 'deleteCategory') {
-        await deleteCategory(sheets, body.id);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ success: true }),
-        };
+        await deleteCategory(sheets, spreadsheetId, body.id);
+        return new Response(JSON.stringify({ success: true }), { status: 200, headers });
       }
 
       if (body.action === 'deletePlaidConnection') {
-        await deletePlaidConnection(sheets, body.id);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ success: true }),
-        };
+        await deletePlaidConnection(sheets, spreadsheetId, body.id);
+        return new Response(JSON.stringify({ success: true }), { status: 200, headers });
       }
 
       if (body.action === 'deleteAllData') {
-        const result = await deleteAllData(sheets);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify(result),
-        };
+        const result = await deleteAllData(sheets, spreadsheetId);
+        return new Response(JSON.stringify(result), { status: 200, headers });
       }
 
       if (body.action === 'deleteAllTransactions') {
-        const result = await deleteAllTransactions(sheets);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify(result),
-        };
+        const result = await deleteAllTransactions(sheets, spreadsheetId);
+        return new Response(JSON.stringify(result), { status: 200, headers });
       }
 
-      return {
-        statusCode: 400,
-        headers,
-        body: JSON.stringify({ error: 'Invalid action' }),
-      };
+      return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });
     }
 
-    return {
-      statusCode: 405,
-      headers,
-      body: JSON.stringify({ error: 'Method not allowed' }),
-    };
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers });
   } catch (error) {
     console.error('Function error:', error);
-    
-    return {
-      statusCode: 500,
+    return new Response(JSON.stringify({ 
+      error: 'Internal server error',
+      message: error.message,
+    }), {
+      status: 500,
       headers,
-      body: JSON.stringify({ 
-        error: 'Internal server error',
-        message: error.message,
-      }),
-    };
+    });
   }
-};
+}

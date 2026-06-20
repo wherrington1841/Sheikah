@@ -1,8 +1,0 @@
-{
-  "type": "commonjs",
-  "dependencies": {
-    "dotenv": "^17.2.1",
-    "pg": "^8.22.0",
-    "plaid": "^18.0.0"
-  }
-}
