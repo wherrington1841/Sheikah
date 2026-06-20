@@ -1,4 +1,4 @@
-module.exports = function getGradeQuizPrompt(subtopicTitle, formattedOutline) {
+export default function getGradeQuizPrompt(subtopicTitle, formattedOutline) {
   return `You are a strict but constructive evaluator. Grade the user's answers to the quiz questions for the subtopic "${subtopicTitle}".
 Compare each answer with the core concepts that should have been explained.
 
@@ -8,7 +8,7 @@ ${formattedOutline}
 Output a JSON object. No markdown wrappers.
 JSON Output Format:
 {
-  "score": 4, // Integer score out of 5
+  "score": 4, // Clean score out of 5
   "passed": true, // Boolean (true if score >= 3, false otherwise)
   "feedback": [
     {
@@ -21,4 +21,4 @@ JSON Output Format:
   ],
   "generalComments": "General summary and advice"
 }`;
-};
+}

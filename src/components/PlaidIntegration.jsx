@@ -25,7 +25,7 @@ const PlaidIntegration = ({
         setError(null);
         
         // Exchange public token for access token
-        const response = await fetch('/.netlify/functions/plaid-api', {
+        const response = await fetch('/plaid-api', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -39,7 +39,7 @@ const PlaidIntegration = ({
         const data = await response.json();
         
         // Save the connection to our database
-        const connectionResponse = await fetch('/.netlify/functions/sheets-api', {
+        const connectionResponse = await fetch('/sheets-api', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -97,7 +97,7 @@ const PlaidIntegration = ({
         try {
           for (const connection of connections) {
             try {
-              const validityResponse = await fetch('/.netlify/functions/plaid-api', {
+              const validityResponse = await fetch('/plaid-api', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -115,7 +115,7 @@ const PlaidIntegration = ({
                     status: validity.reason === 'login_required' ? 'needs_reauth' : 'expired'
                   };
                   
-                  await fetch('/.netlify/functions/sheets-api', {
+                  await fetch('/sheets-api', {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -151,7 +151,7 @@ const PlaidIntegration = ({
 
   const createLinkToken = async () => {
     try {
-      const response = await fetch('/.netlify/functions/plaid-api', {
+      const response = await fetch('/plaid-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -171,7 +171,7 @@ const PlaidIntegration = ({
 
   const loadConnections = async () => {
     try {
-      const response = await fetch('/.netlify/functions/sheets-api');
+      const response = await fetch('/sheets-api');
       if (!response.ok) throw new Error('Failed to load connections');
       
       const data = await response.json();
@@ -185,7 +185,7 @@ const PlaidIntegration = ({
     if (!connection) return;
     
     try {
-      const response = await fetch('/.netlify/functions/plaid-api', {
+      const response = await fetch('/plaid-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -219,7 +219,7 @@ const PlaidIntegration = ({
       setError(null);
       
       // Check if the access token is still valid
-      const validityResponse = await fetch('/.netlify/functions/plaid-api', {
+      const validityResponse = await fetch('/plaid-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -251,7 +251,7 @@ const PlaidIntegration = ({
         lastSync: new Date().toISOString()
       };
       
-      await fetch('/.netlify/functions/sheets-api', {
+      await fetch('/sheets-api', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -273,7 +273,7 @@ const PlaidIntegration = ({
 
   const disconnectConnection = async (connection) => {
     try {
-      await fetch('/.netlify/functions/sheets-api', {
+      await fetch('/sheets-api', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -317,7 +317,7 @@ const PlaidIntegration = ({
       // Use the later of the two dates as the start date
       const startDate = ninetyDaysAgo > hardCutoffDate ? ninetyDaysAgo : hardCutoffDate;
 
-      const response = await fetch('/.netlify/functions/plaid-api', {
+      const response = await fetch('/plaid-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -394,7 +394,7 @@ const PlaidIntegration = ({
       console.log(`Total transactions to import: ${transformedTransactions.length}`);
 
       // Import to our system
-      const importResponse = await fetch('/.netlify/functions/sheets-api', {
+      const importResponse = await fetch('/sheets-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -417,7 +417,7 @@ const PlaidIntegration = ({
         lastSync: new Date().toISOString()
       };
       
-      await fetch('/.netlify/functions/sheets-api', {
+      await fetch('/sheets-api', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -465,7 +465,7 @@ const PlaidIntegration = ({
                 try {
                   for (const connection of connections) {
                     try {
-                      const validityResponse = await fetch('/.netlify/functions/plaid-api', {
+                      const validityResponse = await fetch('/plaid-api', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -482,7 +482,7 @@ const PlaidIntegration = ({
                             status: validity.reason === 'login_required' ? 'needs_reauth' : 'expired'
                           };
                           
-                          await fetch('/.netlify/functions/sheets-api', {
+                          await fetch('/sheets-api', {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({

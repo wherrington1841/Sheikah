@@ -1,6 +1,7 @@
 # Personal Budget Tracker
 
-A modern, responsive web application for personal budgeting built with React, Tailwind CSS, and Google Sheets as a database backend. The app is designed to be deployed on Netlify with serverless functions.
+
+A modern, responsive web application for personal budgeting built with React, Tailwind CSS, Google Sheets as a database backend, and Cloudflare Pages.
 
 ## Features
 
@@ -10,15 +11,15 @@ A modern, responsive web application for personal budgeting built with React, Ta
 - 🏦 **Bank Integration**: Connect to your bank accounts via Plaid for automatic transaction import
 - 📱 **Responsive Design**: Works seamlessly on desktop and mobile devices
 - ☁️ **Cloud Storage**: Uses Google Sheets as a database for easy access and backup
-- 🚀 **Serverless**: Deployed on Netlify with serverless functions for API integration
+- 🚀 **Serverless**: Deployed on Cloudflare Pages with Pages Functions for API integration
 
 ## Tech Stack
 
 - **Frontend**: React 19, Tailwind CSS, Lucide Icons
-- **Backend**: Netlify Functions (Node.js)
+- **Backend**: Cloudflare Pages Functions
 - **Database**: Google Sheets API
 - **Build Tool**: Vite
-- **Deployment**: Netlify
+- **Deployment**: Cloudflare Pages
 
 ## Setup Instructions
 
@@ -116,33 +117,28 @@ Start the development server:
 npm run dev
 ```
 
-To test with Netlify Functions locally (requires Netlify CLI):
+To test with Cloudflare Pages Functions locally:
 
 ```bash
-npm install -g netlify-cli
-npm run netlify-dev
+npx wrangler pages dev dist
 ```
 
-### 5. Deployment on Netlify
+### 5. Deployment on Cloudflare Pages
 
-#### Option 1: Deploy from Git (Recommended)
+#### Option 1: Git-based Deployment (Recommended)
 
-1. Push your code to GitHub, GitLab, or Bitbucket
-2. Connect your repository to Netlify
-3. Set the build settings:
-   - Build command: `npm run build`
-   - Publish directory: `dist`
-   - Functions directory: `netlify/functions`
-4. Add environment variables in Netlify dashboard:
-   - `GOOGLE_SHEETS_ID`
-   - `GOOGLE_CLIENT_EMAIL`
-   - `GOOGLE_PRIVATE_KEY`
+1. Connect your repository to the Cloudflare Pages dashboard.
+2. Set the following build configurations:
+   - **Build command**: `npm run build`
+   - **Build output directory**: `dist`
+3. Configure your environment variables in the Cloudflare dashboard.
 
-#### Option 2: Manual Deploy
+#### Option 2: Manual Deploy from CLI
 
+Make sure you build the latest production assets and run Wrangler to deploy:
 ```bash
 npm run build
-netlify deploy --prod --dir=dist --functions=netlify/functions
+npx wrangler pages deploy dist
 ```
 
 ## Project Structure
@@ -158,10 +154,11 @@ budget/
 │   ├── App.jsx                     # Main app component with navigation
 │   ├── main.jsx                    # React entry point
 │   └── index.css                   # Tailwind CSS styles
-├── netlify/
-│   └── functions/
-│       └── sheets-api.js           # Serverless function for Google Sheets API
-├── netlify.toml                    # Netlify configuration
+├── functions/                      # Cloudflare Pages Functions (API)
+│   ├── sheets-api.js
+│   ├── plaid-api.js
+│   └── ...
+├── wrangler.toml                   # Wrangler configuration
 └── package.json
 ```
 
@@ -220,11 +217,10 @@ The app automatically creates two sheets in your Google Sheet:
    - Verify the service account has "Editor" permissions
 
 3. **Functions not working locally**
-   - Install Netlify CLI: `npm install -g netlify-cli`
-   - Use `npm run netlify-dev` instead of `npm run dev`
+   - Run the application using Wrangler Pages: `npx wrangler pages dev dist`
 
 4. **Deployment issues**
-   - Ensure environment variables are set in Netlify dashboard
+   - Ensure environment variables are set in the Cloudflare Pages dashboard
    - Check that the build command and publish directory are correct
 
 ## Contributing

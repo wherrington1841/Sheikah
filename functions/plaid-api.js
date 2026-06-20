@@ -1,20 +1,24 @@
-const { Configuration, PlaidApi, PlaidEnvironments } = require('plaid');
+import { Configuration, PlaidApi, PlaidEnvironments } from 'plaid';
 
-// Initialize Plaid client
-const configuration = new Configuration({
-  basePath: PlaidEnvironments[process.env.PLAID_ENV || 'sandbox'],
-  baseOptions: {
-    headers: {
-      'PLAID-CLIENT-ID': process.env.PLAID_CLIENT_ID,
-      'PLAID-SECRET': process.env.PLAID_SECRET,
-    },
-  },
-});
-
-const plaidClient = new PlaidApi(configuration);
+let plaidClient;
+function getPlaidClient(env) {
+  if (!plaidClient) {
+    const configuration = new Configuration({
+      basePath: PlaidEnvironments[env.PLAID_ENV || 'sandbox'],
+      baseOptions: {
+        headers: {
+          'PLAID-CLIENT-ID': env.PLAID_CLIENT_ID,
+          'PLAID-SECRET': env.PLAID_SECRET,
+        },
+      },
+    });
+    plaidClient = new PlaidApi(configuration);
+  }
+  return plaidClient;
+}
 
 // Create a link token for initializing Plaid Link
-async function createLinkToken(userId) {
+async function createLinkToken(client, userId) {
   try {
     const request = {
       user: { client_user_id: userId },
@@ -32,7 +36,7 @@ async function createLinkToken(userId) {
       }
     };
 
-    const response = await plaidClient.linkTokenCreate(request);
+    const response = await client.linkTokenCreate(request);
     return response.data.link_token;
   } catch (error) {
     console.error('Error creating link token:', error);
@@ -41,19 +45,19 @@ async function createLinkToken(userId) {
 }
 
 // Exchange public token for access token and get item info
-async function exchangePublicToken(publicToken) {
+async function exchangePublicToken(client, publicToken) {
   try {
     const request = {
       public_token: publicToken
     };
 
-    const response = await plaidClient.itemPublicTokenExchange(request);
+    const response = await client.itemPublicTokenExchange(request);
     const accessToken = response.data.access_token;
     const itemId = response.data.item_id;
     
     // Get item information to get institution details
-    const itemInfo = await getItem(accessToken);
-    const institutionInfo = await getInstitution(itemInfo.institution_id);
+    const itemInfo = await getItem(client, accessToken);
+    const institutionInfo = await getInstitution(client, itemInfo.institution_id);
     
     return {
       access_token: accessToken,
@@ -68,13 +72,13 @@ async function exchangePublicToken(publicToken) {
 }
 
 // Get account information
-async function getAccounts(accessToken) {
+async function getAccounts(client, accessToken) {
   try {
     const request = {
       access_token: accessToken
     };
 
-    const response = await plaidClient.accountsGet(request);
+    const response = await client.accountsGet(request);
     return response.data.accounts;
   } catch (error) {
     console.error('Error getting accounts:', error);
@@ -83,7 +87,7 @@ async function getAccounts(accessToken) {
 }
 
 // Get transactions for a specific date range
-async function getTransactions(accessToken, startDate, endDate, accountIds = null) {
+async function getTransactions(client, accessToken, startDate, endDate, accountIds = null) {
   try {
     const request = {
       access_token: accessToken,
@@ -95,7 +99,7 @@ async function getTransactions(accessToken, startDate, endDate, accountIds = nul
       }
     };
 
-    const response = await plaidClient.transactionsGet(request);
+    const response = await client.transactionsGet(request);
     return response.data.transactions;
   } catch (error) {
     console.error('Error getting transactions:', error);
@@ -104,13 +108,13 @@ async function getTransactions(accessToken, startDate, endDate, accountIds = nul
 }
 
 // Get item information
-async function getItem(accessToken) {
+async function getItem(client, accessToken) {
   try {
     const request = {
       access_token: accessToken
     };
 
-    const response = await plaidClient.itemGet(request);
+    const response = await client.itemGet(request);
     return response.data.item;
   } catch (error) {
     console.error('Error getting item:', error);
@@ -119,14 +123,14 @@ async function getItem(accessToken) {
 }
 
 // Get institution information
-async function getInstitution(institutionId) {
+async function getInstitution(client, institutionId) {
   try {
     const request = {
       institution_id: institutionId,
       country_codes: ['US']
     };
 
-    const response = await plaidClient.institutionsGetById(request);
+    const response = await client.institutionsGetById(request);
     return response.data.institution;
   } catch (error) {
     console.error('Error getting institution:', error);
@@ -135,13 +139,13 @@ async function getInstitution(institutionId) {
 }
 
 // Refresh access token (if needed)
-async function refreshAccessToken(accessToken) {
+async function refreshAccessToken(client, accessToken) {
   try {
     const request = {
       access_token: accessToken
     };
 
-    const response = await plaidClient.itemAccessTokenInvalidate(request);
+    const response = await client.itemAccessTokenInvalidate(request);
     return response.data.new_access_token;
   } catch (error) {
     console.error('Error refreshing access token:', error);
@@ -150,14 +154,14 @@ async function refreshAccessToken(accessToken) {
 }
 
 // Check if access token is still valid
-async function checkAccessTokenValidity(accessToken) {
+async function checkAccessTokenValidity(client, accessToken) {
   try {
     const request = {
       access_token: accessToken
     };
 
     // Try to get item info - if this fails, the token is invalid
-    await plaidClient.itemGet(request);
+    await client.itemGet(request);
     return { valid: true };
   } catch (error) {
     if (error.error_code === 'ITEM_LOGIN_REQUIRED') {
@@ -170,145 +174,97 @@ async function checkAccessTokenValidity(accessToken) {
   }
 }
 
-exports.handler = async (event, context) => {
+export async function onRequest(context) {
+  const { request, env } = context;
+
   // Set CORS headers
   const headers = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Content-Type': 'application/json',
   };
 
   // Handle preflight OPTIONS request
-  if (event.httpMethod === 'OPTIONS') {
-    return {
-      statusCode: 200,
-      headers,
-      body: '',
-    };
+  if (request.method === 'OPTIONS') {
+    return new Response('', { status: 200, headers });
   }
 
   // Check if required environment variables are set
-  if (!process.env.PLAID_CLIENT_ID || !process.env.PLAID_SECRET) {
-    return {
-      statusCode: 500,
+  if (!env.PLAID_CLIENT_ID || !env.PLAID_SECRET) {
+    return new Response(JSON.stringify({
+      error: 'Missing required Plaid environment variables. Please check PLAID_CLIENT_ID and PLAID_SECRET.',
+    }), {
+      status: 500,
       headers,
-      body: JSON.stringify({
-        error: 'Missing required Plaid environment variables. Please check PLAID_CLIENT_ID and PLAID_SECRET.',
-      }),
-    };
+    });
   }
 
   try {
-    if (event.httpMethod === 'POST') {
-      const body = JSON.parse(event.body);
+    const client = getPlaidClient(env);
+
+    if (request.method === 'POST') {
+      const bodyText = await request.text();
+      const body = JSON.parse(bodyText);
       
       if (body.action === 'createLinkToken') {
-        const linkToken = await createLinkToken(body.userId || 'default_user');
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ link_token: linkToken }),
-        };
+        const linkToken = await createLinkToken(client, body.userId || 'default_user');
+        return new Response(JSON.stringify({ link_token: linkToken }), { status: 200, headers });
       }
 
       if (body.action === 'exchangePublicToken') {
-        const tokenData = await exchangePublicToken(body.publicToken);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify(tokenData),
-        };
+        const tokenData = await exchangePublicToken(client, body.publicToken);
+        return new Response(JSON.stringify(tokenData), { status: 200, headers });
       }
 
       if (body.action === 'getAccounts') {
-        const accounts = await getAccounts(body.accessToken);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ accounts }),
-        };
+        const accounts = await getAccounts(client, body.accessToken);
+        return new Response(JSON.stringify({ accounts }), { status: 200, headers });
       }
 
       if (body.action === 'getTransactions') {
         const transactions = await getTransactions(
+          client,
           body.accessToken,
           body.startDate,
           body.endDate,
           body.accountIds
         );
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ transactions }),
-        };
+        return new Response(JSON.stringify({ transactions }), { status: 200, headers });
       }
 
       if (body.action === 'getItem') {
-        const item = await getItem(body.accessToken);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ item }),
-        };
+        const item = await getItem(client, body.accessToken);
+        return new Response(JSON.stringify({ item }), { status: 200, headers });
       }
 
       if (body.action === 'getInstitution') {
-        const institution = await getInstitution(body.institutionId);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ institution }),
-        };
+        const institution = await getInstitution(client, body.institutionId);
+        return new Response(JSON.stringify({ institution }), { status: 200, headers });
       }
 
       if (body.action === 'refreshAccessToken') {
-        const newAccessToken = await refreshAccessToken(body.accessToken);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({ new_access_token: newAccessToken }),
-        };
+        const newAccessToken = await refreshAccessToken(client, body.accessToken);
+        return new Response(JSON.stringify({ new_access_token: newAccessToken }), { status: 200, headers });
       }
 
       if (body.action === 'checkTokenValidity') {
-        const validity = await checkAccessTokenValidity(body.accessToken);
-        
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify(validity),
-        };
+        const validity = await checkAccessTokenValidity(client, body.accessToken);
+        return new Response(JSON.stringify(validity), { status: 200, headers });
       }
 
-      return {
-        statusCode: 400,
-        headers,
-        body: JSON.stringify({ error: 'Invalid action' }),
-      };
+      return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });
     }
 
-    return {
-      statusCode: 405,
-      headers,
-      body: JSON.stringify({ error: 'Method not allowed' }),
-    };
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers });
   } catch (error) {
     console.error('Plaid API error:', error);
-    
-    return {
-      statusCode: 500,
+    return new Response(JSON.stringify({ 
+      error: 'Plaid API error',
+      message: error.message,
+    }), {
+      status: 500,
       headers,
-      body: JSON.stringify({ 
-        error: 'Plaid API error',
-        message: error.message,
-      }),
-    };
+    });
   }
-};
+}

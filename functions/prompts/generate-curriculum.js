@@ -1,4 +1,4 @@
-module.exports = `Based on the topic and the scoping conversation, generate a custom structured learning curriculum.
+export default `Based on the topic and the scoping conversation, generate a custom structured learning curriculum.
 Output a JSON object containing a "curriculum" array. Do not write any markdown wrappers or text outside the JSON.
 Each curriculum node must have:
 - "title": A concise chapter/subtopic name.
