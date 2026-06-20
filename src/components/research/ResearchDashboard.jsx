@@ -72,7 +72,7 @@ function ResearchDashboard({
   return (
     <div className="space-y-6">
       {/* Top Workspace Header (replaces global header on main dashboard page) */}
-      <div className="sticky top-0 bg-slate-50 z-20 flex flex-row items-center justify-between pt-4 md:pt-3 pb-4 -mt-4 md:-mt-3 border-b border-slate-200 flex-shrink-0">
+      <div className="sticky top-0 bg-slate-50 z-20 flex flex-row items-center justify-between safe-top md:pt-3 pb-4 -mt-4 md:-mt-3 border-b border-slate-200 flex-shrink-0">
         {/* Left: Portal Back Button */}
         <div className="flex items-center">
           <Link

@@ -189,6 +189,34 @@
   /* Safari and Chrome */
 }
 
+/* ── Safe-area inset utilities (Dynamic Island / notch / home indicator) ── */
+/* Apply to sticky/fixed headers so they clear the Dynamic Island on iPhone   */
+.safe-top {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
+/* Combine a custom top padding with the safe-area inset */
+.safe-top-sm {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+/* Apply to bottom navbars / toolbars so they clear the home indicator */
+.safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.safe-bottom-sm {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Useful on full-height containers to push content away from all edges */
+.safe-area-padding {
+  padding-top: env(safe-area-inset-top);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+}
+
 /* Horizontal scroll navigation */
 .horizontal-scroll {
   scrollbar-width: none;
