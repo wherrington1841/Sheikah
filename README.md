@@ -135,11 +135,18 @@ npx wrangler pages dev dist
 
 #### Option 2: Manual Deploy from CLI
 
-Make sure you build the latest production assets and run Wrangler to deploy:
+Run `npm run build` and Wrangler to deploy. 
+
+**For a preview deployment:**
 ```bash
-npm run build
-npx wrangler pages deploy dist
+npm run build && npx wrangler pages deploy dist
 ```
+
+**For a production deployment:**
+```bash
+npm run build && npx wrangler pages deploy dist --branch main
+```
+
 
 ## Project Structure
 

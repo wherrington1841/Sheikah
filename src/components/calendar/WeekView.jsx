@@ -1,6 +1,6 @@
 import React from 'react'
 import { Clock, MapPin } from 'lucide-react'
-import { dayNames, getWeekDays, getEventsForDate, getEventStyles, formatTime } from './calendarHelpers'
+import { dayNames, getWeekDays, getEventsForDate, getEventStyles, formatTime, getEventStartEnd } from './calendarHelpers'
 
 /**
  * 7-column week view where each column is a day card.
@@ -38,8 +38,7 @@ export default function WeekView({ currentDate, events, onAddEvent, onViewEvent 
               onClick={() => onAddEvent(day)}
             >
               {dayEvents.map((event, eIdx) => {
-                const eventStartStr = event.start?.dateTime ? event.start.dateTime.split('T')[0] : event.start?.date
-                const eventEndStr = event.end?.dateTime ? event.end.dateTime.split('T')[0] : event.end?.date
+                const { start: eventStartStr, end: eventEndStr } = getEventStartEnd(event)
                 const startsBeforeDay = eventStartStr < dayStr
                 const endsAfterDay = eventEndStr > dayStr
 

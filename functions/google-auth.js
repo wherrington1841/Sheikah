@@ -88,3 +88,46 @@ export async function getGoogleAccessToken(privateKeyPem, clientEmail, scopes) {
   const data = await response.json();
   return data.access_token;
 }
+
+export async function getUserAccessToken(env, pool) {
+  const clientId = env.GOOGLE_CLIENT_ID;
+  const clientSecret = env.GOOGLE_CLIENT_SECRET;
+
+  if (!clientId || !clientSecret) {
+    throw new Error('Missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET environment variables.');
+  }
+
+  const client = await pool.connect();
+  let refreshToken;
+  try {
+    const res = await client.query("SELECT refresh_token FROM google_oauth_tokens WHERE id = 'default'");
+    if (res.rows.length === 0) {
+      throw new Error('Google OAuth is not connected. Please connect your Google account.');
+    }
+    refreshToken = res.rows[0].refresh_token;
+  } finally {
+    client.release();
+  }
+
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type: 'refresh_token',
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Failed to refresh Google access token: ${response.statusText} - ${errorText}`);
+  }
+
+  const data = await response.json();
+  return data.access_token;
+}
+

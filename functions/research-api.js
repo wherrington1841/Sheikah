@@ -6,14 +6,10 @@ import getChatLearnPrompt from './prompts/chat-learn.js';
 import getGenerateQuizPrompt from './prompts/generate-quiz.js';
 import getGradeQuizPrompt from './prompts/grade-quiz.js';
 
-let pgPool;
 function getPool(env) {
-  if (!pgPool) {
-    pgPool = new Pool({
-      connectionString: env.DATABASE_URL,
-    });
-  }
-  return pgPool;
+  return new Pool({
+    connectionString: env.DATABASE_URL,
+  });
 }
 
 // Check if tables exist, if not create them
@@ -286,6 +282,7 @@ export async function onRequest(context) {
     });
   }
 
+  let pool;
   try {
     const bodyText = await request.text();
     const body = JSON.parse(bodyText);
@@ -306,7 +303,6 @@ export async function onRequest(context) {
       });
     }
 
-    let pool;
     // Initialize Postgres Connection (if configured)
     if (['get-projects', 'save-project', 'delete-project'].includes(action)) {
       if (!env.DATABASE_URL) {
@@ -496,5 +492,9 @@ Evaluate and return the graded JSON response.
       status: 500,
       headers,
     });
+  } finally {
+    if (pool) {
+      context.waitUntil(pool.end());
+    }
   }
 }

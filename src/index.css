@@ -7,6 +7,8 @@
   html {
     background: #0f172a;
     min-height: 100vh;
+    /* Prevent Chrome's horizontal swipe back/forward navigation */
+    overscroll-behavior-x: none;
   }
 
   body {
@@ -14,6 +16,8 @@
     background-size: 400% 400%;
     animation: gradient-shift 20s ease infinite;
     min-height: 100vh;
+    /* Prevent Chrome's horizontal swipe back/forward navigation */
+    overscroll-behavior-x: none;
   }
 
   #root {
@@ -331,5 +335,15 @@
 
   50% {
     filter: brightness(1) drop-shadow(0 0 6px rgba(251, 191, 36, 0.75)) drop-shadow(0 0 12px rgba(251, 191, 36, 0.6)) drop-shadow(0 0 18px rgba(251, 191, 36, 0.3));
+  }
+}
+
+/* Calendar Loading Bar keyframe */
+@keyframes loading-bar {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0%);
   }
 }

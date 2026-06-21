@@ -1,11 +1,11 @@
 import React from 'react'
-import { Plus, Clock, MapPin, AlignLeft, Calendar as CalendarIcon } from 'lucide-react'
+import { Clock, MapPin, AlignLeft, Calendar as CalendarIcon } from 'lucide-react'
 import { dayNames, getEventsForDate, getEventStyles, formatTime } from './calendarHelpers'
 
 /**
  * Single-day detail list view.
  */
-export default function DayView({ currentDate, events, onAddEvent, onViewEvent }) {
+export default function DayView({ currentDate, events, onViewEvent }) {
   const dayEvents = getEventsForDate(currentDate, events)
 
   return (
@@ -20,13 +20,6 @@ export default function DayView({ currentDate, events, onAddEvent, onViewEvent }
             {currentDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
           </span>
         </div>
-        <button
-          onClick={() => onAddEvent(currentDate)}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 transition-colors shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New Event</span>
-        </button>
       </div>
 
       {/* Event list */}

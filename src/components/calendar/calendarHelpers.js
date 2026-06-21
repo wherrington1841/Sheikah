@@ -96,15 +96,38 @@ export const getTwoWeeksDays = (currentDate) => {
 }
 
 /**
+ * Returns YYYY-MM-DD start and end date strings for an event.
+ * For all-day events, the end date in the Google API is exclusive, so
+ * we subtract 1 day to make it inclusive for calendar grid calculations.
+ */
+export const getEventStartEnd = (event) => {
+  const start = event?.start?.dateTime ? event.start.dateTime.split('T')[0] : event?.start?.date
+  let end = event?.end?.dateTime ? event.end.dateTime.split('T')[0] : event?.end?.date
+
+  const isAllDay = !event?.start?.dateTime && !!event?.start?.date
+  if (isAllDay && end) {
+    try {
+      const endDateObj = new Date(end + 'T00:00:00')
+      if (!isNaN(endDateObj.getTime())) {
+        endDateObj.setDate(endDateObj.getDate() - 1)
+        end = getLocalDateString(endDateObj)
+      }
+    } catch (e) {
+      console.error('Failed to parse all-day end date:', e)
+    }
+  }
+  return { start, end }
+}
+
+/**
  * Returns all events that overlap a given date string (YYYY-MM-DD).
  */
 export const getEventsForDate = (date, events) => {
   const dateString = getLocalDateString(date)
   return events.filter(event => {
-    const eventStart = event?.start?.dateTime ? event.start.dateTime.split('T')[0] : event?.start?.date
-    const eventEnd = event?.end?.dateTime ? event.end.dateTime.split('T')[0] : event?.end?.date
-    if (!eventStart || !eventEnd) return false
-    return dateString >= eventStart && dateString <= eventEnd
+    const { start, end } = getEventStartEnd(event)
+    if (!start || !end) return false
+    return dateString >= start && dateString <= end
   })
 }
 
@@ -150,4 +173,41 @@ export const formatTime = (timeInput) => {
   
   return String(timeInput)
 }
+
+/**
+ * Checks if an event is a birthday event.
+ */
+export const isBirthdayEvent = (event) => {
+  if (!event) return false
+  return (
+    event.calendarId === 'addressbook#contacts@group.v.calendar.google.com' ||
+    event.calendarName?.toLowerCase().includes('birthday') ||
+    event.calendarId?.toLowerCase().includes('birthday') ||
+    event.summary?.toLowerCase().includes('birthday')
+  )
+}
+
+/**
+ * Extracts first name and last name initial from a birthday event summary.
+ */
+export const getBirthdayDisplayName = (summary) => {
+  if (!summary) return ''
+  let name = summary
+  const birthdayOfMatch = name.match(/birthday of\s+(.+)/i)
+  if (birthdayOfMatch) {
+    name = birthdayOfMatch[1]
+  }
+  name = name.replace(/'s\s+birthday/i, '')
+  name = name.replace(/\s+birthday/i, '')
+  name = name.replace(/'s/i, '')
+  
+  const tokens = name.trim().split(/[\s,]+/)
+  if (tokens.length >= 2) {
+    const first = tokens[0]
+    const lastInitial = tokens[1][0]
+    return lastInitial ? `${first} ${lastInitial}.` : first
+  }
+  return tokens[0] || ''
+}
+
 

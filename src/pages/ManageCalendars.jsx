@@ -19,7 +19,7 @@ import {
 const calendarApiCall = async (method, body = null, params = {}) => {
   const urlParams = new URLSearchParams(params).toString()
   const url = `/calendar-api${urlParams ? '?' + urlParams : ''}`
-  
+
   const options = {
     method,
     headers: {
@@ -29,7 +29,7 @@ const calendarApiCall = async (method, body = null, params = {}) => {
   if (body) {
     options.body = JSON.stringify(body)
   }
-  
+
   const response = await fetch(url, options)
   const data = await response.json()
   if (!response.ok) {
@@ -42,7 +42,7 @@ function ManageCalendars() {
   const [calendars, setCalendars] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  
+
   // Navigation / Tabs
   const [activeTab, setActiveTab] = useState('list') // 'list' | 'add'
 
@@ -52,10 +52,66 @@ function ManageCalendars() {
   const [serviceAccountEmail, setServiceAccountEmail] = useState('')
   const [isCopied, setIsCopied] = useState(false)
 
+  // OAuth States
+  const [oauthConnected, setOauthConnected] = useState(false)
+  const [oauthLoading, setOauthLoading] = useState(false)
+
   useEffect(() => {
     fetchServiceAccount()
     fetchCalendars()
+    checkOAuthStatus()
   }, [])
+
+  // Check URL query parameters for OAuth status notifications
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('oauth') === 'success') {
+      alert('Google Account successfully connected via OAuth!')
+      window.history.replaceState({}, document.title, window.location.pathname)
+      checkOAuthStatus()
+    } else if (params.get('oauth') === 'error') {
+      const details = params.get('details') || ''
+      alert('Failed to connect Google Account: ' + details)
+      window.history.replaceState({}, document.title, window.location.pathname)
+    }
+  }, [])
+
+  const checkOAuthStatus = async () => {
+    try {
+      const data = await calendarApiCall('GET', null, { action: 'checkOAuthStatus' })
+      setOauthConnected(data.connected)
+    } catch (err) {
+      console.error('Failed to check OAuth status:', err)
+    }
+  }
+
+  const handleDisconnectOAuth = async () => {
+    if (!confirm('Are you sure you want to disconnect your Google Account?')) return
+    setOauthLoading(true)
+    try {
+      await calendarApiCall('POST', { action: 'disconnectOAuth' })
+      setOauthConnected(false)
+    } catch (err) {
+      alert('Failed to disconnect Google Account: ' + err.message)
+    } finally {
+      setOauthLoading(false)
+    }
+  }
+
+  const handleImportOAuthCalendars = async () => {
+    setLoading(true)
+    try {
+      const data = await calendarApiCall('POST', { action: 'importOAuthCalendars' })
+      if (data.success) {
+        alert(`Successfully imported/updated ${data.calendars.length} calendars!`)
+        fetchCalendars()
+      }
+    } catch (err) {
+      alert('Failed to import calendars: ' + err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   // Set theme on mount and clean up on unmount
   useEffect(() => {
@@ -127,7 +183,7 @@ function ManageCalendars() {
     try {
       const isNew = !calendars.some(c => c.id === calendarForm.id)
       const activeState = isNew ? true : (calendars.find(c => c.id === calendarForm.id)?.active ?? true)
-      
+
       const payload = {
         action: 'saveCalendar',
         id: calendarForm.id,
@@ -135,15 +191,15 @@ function ManageCalendars() {
         color: calendarForm.color,
         active: activeState
       }
-      
+
       await calendarApiCall('POST', payload)
-      
+
       if (isNew) {
         setCalendars(prev => [...prev, { id: calendarForm.id, name: calendarForm.name, color: calendarForm.color, active: activeState }])
       } else {
         setCalendars(prev => prev.map(c => c.id === calendarForm.id ? { ...c, name: calendarForm.name, color: calendarForm.color } : c))
       }
-      
+
       resetForm()
       setActiveTab('list') // Switch back to view list after saving
     } catch (err) {
@@ -163,51 +219,69 @@ function ManageCalendars() {
   }
 
   return (
-    <div className="bg-slate-50 min-h-screen text-slate-800 p-4 md:p-6 flex flex-col font-sans">
-      <header className="max-w-4xl w-full mx-auto flex justify-between items-center mb-6 pb-3 border-b border-slate-200">
+    <div className="bg-slate-50 min-h-screen text-slate-800 md:p-6 flex flex-col font-sans">
+      {/* ── Mobile sticky header ── */}
+      <header className="md:hidden sticky top-0 bg-slate-50 z-20 flex flex-row items-center justify-between safe-top pb-4 -mt-3 border-b border-slate-200 flex-shrink-0 px-3 relative">
+        {/* Left: Back */}
+        <div className="flex items-center">
+          <Link
+            to="/calendar"
+            className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
+          >
+            &larr;
+          </Link>
+        </div>
+
+        {/* Center: Title */}
+        <div className="flex items-center space-x-2 absolute left-1/2 transform -translate-x-1/2">
+          <Settings className="w-5 h-5 text-blue-600" />
+          <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap">Settings</h1>
+        </div>
+
+        {/* Right: placeholder to balance layout */}
+        <div className="w-[52px]" />
+      </header>
+
+      {/* ── Desktop header ── */}
+      <header className="hidden md:flex max-w-4xl w-full mx-auto justify-between items-center mb-6 pb-3 border-b border-slate-200">
         <div className="flex items-center gap-3">
           <Link
             to="/calendar"
             className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center gap-1.5"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Calendar</span>
           </Link>
           <div className="flex items-center gap-2">
             <Settings className="w-5 h-5 text-blue-600" />
-            <h1 className="text-lg font-bold tracking-tight text-slate-800">
-              Manage Calendars
-            </h1>
+            <h1 className="text-lg font-bold tracking-tight text-slate-800">Settings</h1>
           </div>
         </div>
       </header>
 
-      <main className="max-w-4xl w-full mx-auto flex flex-col md:flex-row gap-6 items-start flex-grow">
-        
+      <main className="max-w-4xl w-full mx-auto flex flex-col md:flex-row gap-6 items-start flex-grow p-4 md:p-0">
+
         {/* Sidebar / Left Column */}
         <div className="w-full md:w-64 flex flex-col gap-5 shrink-0">
-          
+
           {/* Navigation Options */}
           <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm flex flex-col gap-2">
             <button
               onClick={() => { setActiveTab('list'); resetForm(); }}
-              className={`flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all text-left ${
-                activeTab === 'list'
-                  ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
-                  : 'bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 border border-transparent'
-              }`}
+              className={`flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all text-left ${activeTab === 'list'
+                ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
+                : 'bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 border border-transparent'
+                }`}
             >
               <CalendarIcon className="w-4 h-4" />
               <span>My Calendars</span>
             </button>
-            
+
             <button
               onClick={() => { setActiveTab('add'); resetForm(); }}
-              className={`flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all text-left ${
-                activeTab === 'add' && !isEditingCalendar
-                  ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
-                  : 'bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 border border-transparent'
-              }`}
+              className={`flex items-center gap-2.5 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all text-left ${activeTab === 'add' && !isEditingCalendar
+                ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
+                : 'bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 border border-transparent'
+                }`}
             >
               <Plus className="w-4 h-4" />
               <span>Add Calendar</span>
@@ -222,8 +296,8 @@ function ManageCalendars() {
                   <Edit2 className="w-4 h-4 shrink-0" />
                   <span className="truncate">Editing: {calendarForm.name}</span>
                 </div>
-                <X 
-                  className="w-4 h-4 shrink-0 cursor-pointer hover:bg-amber-600 rounded-full p-0.5" 
+                <X
+                  className="w-4 h-4 shrink-0 cursor-pointer hover:bg-amber-600 rounded-full p-0.5"
                   onClick={(e) => {
                     e.stopPropagation();
                     resetForm();
@@ -266,11 +340,56 @@ function ManageCalendars() {
             </div>
           </div>
 
+          {/* Google OAuth (Personal Account) Details */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Google OAuth</label>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <span className={`w-2 h-2 rounded-full ${oauthConnected ? 'bg-green-500' : 'bg-slate-300'}`} />
+                <span className="text-xs font-semibold text-slate-700">
+                  {oauthConnected ? 'Connected' : 'Not Connected'}
+                </span>
+              </div>
+              {oauthConnected ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleImportOAuthCalendars}
+                    disabled={oauthLoading || loading}
+                    className="w-full py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm disabled:opacity-50"
+                  >
+                    {loading ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    )}
+                    <span>Import Google Calendars</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDisconnectOAuth}
+                    disabled={oauthLoading}
+                    className="w-full py-1.5 bg-white border border-red-200 hover:bg-red-50 hover:border-red-300 text-red-600 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm disabled:opacity-50"
+                  >
+                    Disconnect Account
+                  </button>
+                </>
+              ) : (
+                <a
+                  href="/google-oauth-auth"
+                  className="w-full py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm text-center"
+                >
+                  Connect Google Account
+                </a>
+              )}
+            </div>
+          </div>
+
         </div>
 
         {/* Main Content Area / Right Column */}
         <div className="flex-grow w-full space-y-6">
-          
+
           {/* TAB 1: MY CALENDARS LIST */}
           {activeTab === 'list' && (
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
@@ -282,10 +401,10 @@ function ManageCalendars() {
                 {loading && <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-400" />}
               </h3>
 
-              <div className="space-y-2 max-h-[450px] overflow-y-auto pr-1">
+              <div className="space-y-2 md:max-h-[450px] md:overflow-y-auto md:pr-1">
                 {calendars.map((cal) => (
-                  <div 
-                    key={cal.id} 
+                  <div
+                    key={cal.id}
                     className="flex items-center justify-between p-2 rounded hover:bg-slate-50 transition-colors border border-slate-100"
                   >
                     <label className="flex items-center gap-2.5 cursor-pointer select-none flex-grow min-w-0">
@@ -305,7 +424,7 @@ function ManageCalendars() {
                         </span>
                       </div>
                     </label>
-                    
+
                     <button
                       onClick={() => handleStartEditCalendar(cal)}
                       className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded transition-colors shrink-0"
@@ -315,7 +434,7 @@ function ManageCalendars() {
                     </button>
                   </div>
                 ))}
-                
+
                 {calendars.length === 0 && !loading && (
                   <div className="text-center py-10 space-y-3">
                     <p className="text-xs text-slate-400 italic">No calendars configured yet.</p>
@@ -334,7 +453,7 @@ function ManageCalendars() {
           {/* TAB 2: ADD / EDIT CALENDAR FORM */}
           {activeTab === 'add' && (
             <div className="space-y-6">
-              
+
               {/* Add / Edit Calendar Form Card */}
               <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
                 <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2 border-b border-slate-100 pb-2.5">
@@ -343,6 +462,29 @@ function ManageCalendars() {
                 </h3>
 
                 <form onSubmit={handleSaveCalendar} className="space-y-4 text-sm">
+                  {/* Google Contact Birthdays Preset Banner */}
+                  {oauthConnected && !isEditingCalendar && (
+                    <div className="p-3 bg-blue-50 border border-blue-100 rounded-lg flex items-center justify-between gap-3 text-xs">
+                      <div className="space-y-0.5">
+                        <span className="font-bold text-blue-800">Google Contact Birthdays</span>
+                        <p className="text-[10px] text-slate-500">Quickly configure and sync birthdays from your personal Google Contacts.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCalendarForm({
+                            id: 'addressbook#contacts@group.v.calendar.google.com',
+                            name: 'Google Contact Birthdays',
+                            color: '#ffc107',
+                          });
+                        }}
+                        className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-colors shrink-0 shadow-sm"
+                      >
+                        Use Preset
+                      </button>
+                    </div>
+                  )}
+
                   {/* Calendar ID field */}
                   <div className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Google Calendar ID</label>
@@ -376,15 +518,37 @@ function ManageCalendars() {
                   </div>
 
                   {/* Theme Color Selection */}
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Theme Color</label>
-                    <div className="flex gap-2.5 pt-1">
-                      {['#0d6efd', '#198754', '#dc3545', '#6f42c1', '#fd7e14', '#ffc107', '#0dcaf0'].map(col => (
+                    {/* Full color picker */}
+                    <div className="flex items-center gap-3">
+                      <div className="relative">
+                        <input
+                          type="color"
+                          value={calendarForm.color}
+                          onChange={(e) => setCalendarForm({ ...calendarForm, color: e.target.value })}
+                          className="sr-only"
+                          id="calendar-color-picker"
+                        />
+                        <label
+                          htmlFor="calendar-color-picker"
+                          className="w-10 h-10 rounded-xl border-2 border-slate-200 shadow-sm cursor-pointer block hover:scale-105 transition-transform"
+                          style={{ backgroundColor: calendarForm.color }}
+                          title="Click to pick a color"
+                        />
+                      </div>
+                      <span className="text-xs font-mono text-slate-500 bg-slate-100 px-2 py-1 rounded-lg border border-slate-200">
+                        {calendarForm.color.toUpperCase()}
+                      </span>
+                    </div>
+                    {/* Quick preset swatches */}
+                    <div className="flex gap-2 flex-wrap pt-0.5">
+                      {['#0d6efd', '#198754', '#dc3545', '#6f42c1', '#fd7e14', '#ffc107', '#0dcaf0', '#e91e8c', '#00bcd4', '#ff5722'].map(col => (
                         <button
                           key={col}
                           type="button"
                           onClick={() => setCalendarForm({ ...calendarForm, color: col })}
-                          className={`w-7 h-7 rounded-full border-2 transition-transform hover:scale-110 shrink-0 ${calendarForm.color === col ? 'border-slate-800 scale-110 shadow-sm' : 'border-transparent'}`}
+                          className={`w-6 h-6 rounded-full border-2 transition-transform hover:scale-110 shrink-0 ${calendarForm.color === col ? 'border-slate-800 scale-110 shadow-sm' : 'border-transparent'}`}
                           style={{ backgroundColor: col }}
                           title={col}
                         />
@@ -432,24 +596,27 @@ function ManageCalendars() {
                   <Info className="w-4 h-4 text-blue-500" />
                   <span>Google Sync Setup Instructions</span>
                 </h3>
-                
-                <ol className="list-decimal pl-4 text-xs space-y-2.5 text-slate-500">
-                  <li>
-                    Copy the system Google Service Account email from the sidebar.
-                  </li>
-                  <li>
-                    Open your personal <a href="https://calendar.google.com" target="_blank" rel="noreferrer" className="text-blue-600 underline hover:text-blue-700 font-semibold">Google Calendar</a> settings.
-                  </li>
-                  <li>
-                    Under <strong>"Share with specific people or groups"</strong>, add the Service Account email.
-                  </li>
-                  <li>
-                    Set permissions to <strong>"Make changes to events"</strong> so the app can sync and edit events.
-                  </li>
-                  <li>
-                    Enter your Calendar ID (usually your Gmail address) in the form above, choose a theme color, and save.
-                  </li>
-                </ol>
+
+                <div className="space-y-4 text-xs text-slate-500">
+                  <div className="space-y-1.5">
+                    <span className="font-bold text-slate-700 block">Option 1: Google Contacts & Birthdays (OAuth)</span>
+                    <ol className="list-decimal pl-4 space-y-1.5">
+                      <li>Click <strong>"Connect Google Account"</strong> in the sidebar.</li>
+                      <li>Authorize the app with your personal Google account.</li>
+                      <li>Go to <strong>"Add Calendar"</strong> tab above, click <strong>"Use Preset"</strong> for Google Contact Birthdays, and click Add.</li>
+                    </ol>
+                  </div>
+
+                  <div className="space-y-1.5 border-t border-slate-100 pt-3">
+                    <span className="font-bold text-slate-700 block">Option 2: Shared Google Calendars (Service Account)</span>
+                    <ol className="list-decimal pl-4 space-y-1.5">
+                      <li>Copy the Service Account email from the sidebar.</li>
+                      <li>Open your personal <a href="https://calendar.google.com" target="_blank" rel="noreferrer" className="text-blue-600 underline hover:text-blue-700 font-semibold">Google Calendar</a> settings.</li>
+                      <li>Under <strong>"Share with specific people or groups"</strong>, add the Service Account email with <strong>"Make changes to events"</strong> permission.</li>
+                      <li>Enter your Calendar ID (Gmail address) in the form above and click Add.</li>
+                    </ol>
+                  </div>
+                </div>
               </div>
 
             </div>

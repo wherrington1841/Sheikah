@@ -8,7 +8,7 @@ import { Calendar as CalendarIcon, Settings, RefreshCw, Plus, AlertCircle } from
  * Mobile: sticky header with ← | Calendar | ⚙
  * Desktop (md+): full horizontal layout with Sync / Add Event buttons.
  */
-export default function CalendarHeader({ error, loading, calendars, onSync, onAddEvent, onOpenSettings }) {
+export default function CalendarHeader({ error, loading, calendars, onSync, onAddEvent, selectedDate }) {
   return (
     <>
       {/* ── Mobile sticky header ─────────────────────────────────────────────── */}
@@ -25,8 +25,19 @@ export default function CalendarHeader({ error, loading, calendars, onSync, onAd
 
         {/* Center: Title */}
         <div className="flex items-center space-x-2 absolute left-1/2 transform -translate-x-1/2">
-          <CalendarIcon className="w-5 h-5 text-blue-600 flex-shrink-0" />
-          <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap">Calendar</h1>
+          <div className="relative flex items-center justify-center w-5 h-5">
+            {loading ? (
+              <RefreshCw className="w-5 h-5 text-blue-600 animate-spin absolute" />
+            ) : (
+              <CalendarIcon className="w-5 h-5 text-blue-600 flex-shrink-0" />
+            )}
+          </div>
+          <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap flex items-center gap-1.5">
+            Calendar
+            {loading && (
+              <span className="inline-block w-1.5 h-1.5 bg-blue-500 rounded-full animate-ping" />
+            )}
+          </h1>
         </div>
 
         {/* Right: Settings icon */}
@@ -39,7 +50,6 @@ export default function CalendarHeader({ error, loading, calendars, onSync, onAd
           <Link
             to="/calendar/manage"
             className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
-            title="Manage Calendars"
           >
             <Settings className="w-4 h-4" />
           </Link>
@@ -48,7 +58,7 @@ export default function CalendarHeader({ error, loading, calendars, onSync, onAd
 
 
       {/* ── Desktop header (md+) ─────────────────────────────────────────────── */}
-      <header className="hidden md:flex w-full flex-row justify-between items-center mb-3 pb-3 border-b border-slate-200 gap-4 flex-none">
+      <header className="hidden md:flex w-full flex-row justify-between items-center mb-3 pb-3 border-b border-slate-200 gap-4 flex-none relative">
         <div className="flex items-center gap-3">
           <Link
             to="/"
@@ -57,8 +67,19 @@ export default function CalendarHeader({ error, loading, calendars, onSync, onAd
             &larr; Portal
           </Link>
           <div className="flex items-center gap-2">
-            <CalendarIcon className="w-5 h-5 text-blue-600 flex-shrink-0" />
-            <h1 className="text-lg font-bold text-slate-800 tracking-tight">Calendar Test</h1>
+            <div className="relative flex items-center justify-center w-5 h-5">
+              {loading ? (
+                <RefreshCw className="w-5 h-5 text-blue-600 animate-spin absolute" />
+              ) : (
+                <CalendarIcon className="w-5 h-5 text-blue-600 flex-shrink-0" />
+              )}
+            </div>
+            <h1 className="text-lg font-bold text-slate-800 tracking-tight flex items-center gap-1.5">
+              Calendar
+              {loading && (
+                <span className="inline-block w-1.5 h-1.5 bg-blue-500 rounded-full animate-ping" />
+              )}
+            </h1>
           </div>
         </div>
 
@@ -73,10 +94,9 @@ export default function CalendarHeader({ error, loading, calendars, onSync, onAd
 
           <Link
             to="/calendar/manage"
-            className="flex items-center justify-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm text-xs font-semibold"
+            className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
           >
             <Settings className="w-4 h-4" />
-            <span>Manage Calendars</span>
           </Link>
 
           <button
@@ -89,7 +109,7 @@ export default function CalendarHeader({ error, loading, calendars, onSync, onAd
           </button>
 
           <button
-            onClick={() => onAddEvent(new Date())}
+            onClick={() => onAddEvent(selectedDate)}
             disabled={calendars.length === 0}
             className="flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white text-xs font-semibold rounded-lg shadow-sm disabled:opacity-50 transition-colors"
           >
