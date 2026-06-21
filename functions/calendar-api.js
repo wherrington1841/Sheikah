@@ -1,14 +1,10 @@
-import { getGoogleAccessToken } from './google-auth.js';
+import { getGoogleAccessToken, getUserAccessToken } from './google-auth.js';
 import { Pool } from '@neondatabase/serverless';
 
-let pgPool;
 function getPool(env) {
-  if (!pgPool) {
-    pgPool = new Pool({
-      connectionString: env.DATABASE_URL,
-    });
-  }
-  return pgPool;
+  return new Pool({
+    connectionString: env.DATABASE_URL,
+  });
 }
 
 // Check if tables exist, if not create them
@@ -23,9 +19,16 @@ async function initializeDatabase(pool) {
         active BOOLEAN NOT NULL DEFAULT TRUE
       );
     `);
-    console.log('google_calendars table initialized successfully.');
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS google_oauth_tokens (
+        id VARCHAR(50) PRIMARY KEY DEFAULT 'default',
+        refresh_token TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    console.log('Database tables initialized successfully.');
   } catch (error) {
-    console.error('Error initializing google_calendars database:', error);
+    console.error('Error initializing database:', error);
     throw error;
   } finally {
     client.release();
@@ -33,8 +36,7 @@ async function initializeDatabase(pool) {
 }
 
 // Initialize Google Calendar API
-async function getCalendar(privateKey, clientEmail) {
-  const accessToken = await getGoogleAccessToken(privateKey, clientEmail, ['https://www.googleapis.com/auth/calendar']);
+async function getCalendar(accessToken) {
 
   return {
     events: {
@@ -115,6 +117,7 @@ export async function onRequest(context) {
     });
   }
 
+  let pool;
   try {
     if (!env.DATABASE_URL) {
       return new Response(JSON.stringify({ error: 'Database connection string not configured' }), {
@@ -123,9 +126,16 @@ export async function onRequest(context) {
       });
     }
 
-    const pool = getPool(env);
+    pool = getPool(env);
     await initializeDatabase(pool);
-    const calendar = await getCalendar(privateKey, clientEmail);
+    
+    let token;
+    try {
+      token = await getUserAccessToken(env, pool);
+    } catch (e) {
+      token = await getGoogleAccessToken(privateKey, clientEmail, ['https://www.googleapis.com/auth/calendar']);
+    }
+    const calendar = await getCalendar(token);
 
     const url = new URL(request.url);
     const queryStringParameters = Object.fromEntries(url.searchParams);
@@ -136,6 +146,23 @@ export async function onRequest(context) {
 
       if (action === 'getServiceAccount') {
         return new Response(JSON.stringify({ clientEmail }), { status: 200, headers });
+      }
+
+      if (action === 'checkOAuthStatus') {
+        const client = await pool.connect();
+        try {
+          const result = await client.query("SELECT created_at FROM google_oauth_tokens WHERE id = 'default'");
+          const connected = result.rows.length > 0;
+          return new Response(JSON.stringify({ connected, createdAt: connected ? result.rows[0].created_at : null }), { status: 200, headers });
+        } catch (err) {
+          console.error('Error checking OAuth status:', err);
+          return new Response(JSON.stringify({ error: 'Failed to check OAuth status', details: err.message }), {
+            status: 500,
+            headers,
+          });
+        } finally {
+          client.release();
+        }
       }
 
       if (action === 'listCalendars') {
@@ -163,19 +190,29 @@ export async function onRequest(context) {
         }
 
         try {
-          const response = await calendar.events.list({
-            calendarId: calendarId,
-            timeMin: timeMin || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
-            timeMax: timeMax || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-            singleEvents: true,
-            orderBy: 'startTime',
-          });
+          const query = new URLSearchParams();
+          if (timeMin) query.set('timeMin', timeMin);
+          if (timeMax) query.set('timeMax', timeMax);
+          query.set('singleEvents', 'true');
+          query.set('orderBy', 'startTime');
 
-          return new Response(JSON.stringify({ events: response.data.items || [] }), { status: 200, headers });
+          const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${query.toString()}`, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (!res.ok) throw new Error(`Google Calendar API error: ${res.statusText} (${await res.text()})`);
+          const responseData = await res.json();
+          let events = responseData.items || [];
+
+          // Filter out duplicate contact birthdays from non-contacts calendars
+          if (calendarId !== 'addressbook#contacts@group.v.calendar.google.com') {
+            events = events.filter(evt => !evt.id?.startsWith('gcontacts_'));
+          }
+
+          return new Response(JSON.stringify({ events }), { status: 200, headers });
         } catch (err) {
           console.error('Error fetching calendar events:', err);
           return new Response(JSON.stringify({
-            error: 'Failed to fetch events from Google Calendar. Make sure you have shared your calendar with the service account and entered the correct Calendar ID.',
+            error: 'Failed to fetch events from Google Calendar. Make sure your Google Account is connected in the Settings page, or the calendar is shared with the service account and the ID is correct.',
             details: err.message,
           }), {
             status: 502,
@@ -192,6 +229,62 @@ export async function onRequest(context) {
       const bodyText = await request.text();
       const body = JSON.parse(bodyText);
       const { action, calendarId, event: eventData } = body;
+
+      if (action === 'importOAuthCalendars') {
+        const client = await pool.connect();
+        try {
+          const res = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (!res.ok) throw new Error(`Google Calendar API error: ${res.statusText} (${await res.text()})`);
+          const data = await res.json();
+          const googleCalendars = data.items || [];
+          
+          const imported = [];
+          for (const cal of googleCalendars) {
+            const color = cal.backgroundColor || '#0d6efd';
+            const name = cal.summary || 'Google Calendar';
+            
+            const result = await client.query(`
+              INSERT INTO google_calendars (id, name, color, active)
+              VALUES ($1, $2, $3, $4)
+              ON CONFLICT (id)
+              DO UPDATE SET
+                name = EXCLUDED.name,
+                color = EXCLUDED.color
+              RETURNING *
+            `, [cal.id, name, color, true]);
+            
+            imported.push(result.rows[0]);
+          }
+          
+          return new Response(JSON.stringify({ success: true, calendars: imported }), { status: 200, headers });
+        } catch (err) {
+          console.error('Error importing OAuth calendars:', err);
+          return new Response(JSON.stringify({ error: 'Failed to import OAuth calendars', details: err.message }), {
+            status: 500,
+            headers,
+          });
+        } finally {
+          client.release();
+        }
+      }
+
+      if (action === 'disconnectOAuth') {
+        const client = await pool.connect();
+        try {
+          await client.query("DELETE FROM google_oauth_tokens WHERE id = 'default'");
+          return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+        } catch (err) {
+          console.error('Error disconnecting OAuth:', err);
+          return new Response(JSON.stringify({ error: 'Failed to disconnect OAuth', details: err.message }), {
+            status: 500,
+            headers,
+          });
+        } finally {
+          client.release();
+        }
+      }
 
       if (action === 'saveCalendar') {
         const { id, name, color, active } = body;
@@ -327,5 +420,9 @@ export async function onRequest(context) {
       status: 500,
       headers,
     });
+  } finally {
+    if (pool) {
+      context.waitUntil(pool.end());
+    }
   }
 }

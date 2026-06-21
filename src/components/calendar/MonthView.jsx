@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React from 'react'
 import { Calendar, Plus, ChevronRight } from 'lucide-react'
 import { dayNames, getMonthDays, getEventsForDate, getLocalDateString, formatTime } from './calendarHelpers'
 import CalendarWeekRow from './CalendarWeekRow'
@@ -9,20 +9,7 @@ import CalendarWeekRow from './CalendarWeekRow'
  * Mobile: compact grid (upper portion) + sticky day-detail panel (lower portion).
  * Desktop: full-height grid with event bars (unchanged).
  */
-export default function MonthView({ currentDate, events, onAddEvent, onViewEvent, onDrillDown }) {
-  const [selectedDate, setSelectedDate] = useState(new Date())
-
-  // When the user navigates to a different month, reset the selection
-  useEffect(() => {
-    const today = new Date()
-    const sameMonth =
-      currentDate.getFullYear() === today.getFullYear() &&
-      currentDate.getMonth() === today.getMonth()
-    setSelectedDate(
-      sameMonth ? today : new Date(currentDate.getFullYear(), currentDate.getMonth(), 1)
-    )
-  }, [currentDate.getFullYear(), currentDate.getMonth()])
-
+export default function MonthView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown }) {
   const monthDays = getMonthDays(currentDate)
   const weeks = []
   for (let i = 0; i < monthDays.length; i += 7) {
@@ -83,7 +70,7 @@ export default function MonthView({ currentDate, events, onAddEvent, onViewEvent
               weekStartStr={weekStartStr}
               weekEndStr={weekEndStr}
               selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
+              onSelectDate={onSelectDate}
               onAddEvent={onAddEvent}
               onViewEvent={onViewEvent}
               onDrillDown={onDrillDown}
@@ -111,13 +98,6 @@ export default function MonthView({ currentDate, events, onAddEvent, onViewEvent
               className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 transition-colors flex items-center gap-0.5"
             >
               Full day <ChevronRight className="w-3 h-3" />
-            </button>
-            <button
-              onClick={() => onAddEvent(selectedDate)}
-              className="flex items-center gap-1 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 px-3 py-1.5 rounded-full transition-colors shadow-sm"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add
             </button>
           </div>
         </div>
@@ -156,10 +136,10 @@ export default function MonthView({ currentDate, events, onAddEvent, onViewEvent
                   style={{ borderLeftColor: event.color || '#0d6efd', borderLeftWidth: '3px' }}
                 >
                   {/* Time */}
-                  <div className="flex-shrink-0 w-11 text-center">
+                  <div className="flex-shrink-0 w-12 flex flex-col items-center justify-center text-center">
                     {isAllDay ? (
                       <span
-                        className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full"
+                        className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full whitespace-nowrap"
                         style={{ color: event.color, backgroundColor: `${event.color}18` }}
                       >
                         All day

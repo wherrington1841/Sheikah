@@ -1,5 +1,5 @@
 import React from 'react'
-import { dayNames, getTwoWeeksDays, getEventsForDate, getEventStyles, getLocalDateString, formatTime } from './calendarHelpers'
+import { dayNames, getTwoWeeksDays, getEventsForDate, getEventStyles, getLocalDateString, formatTime, isBirthdayEvent, getBirthdayDisplayName } from './calendarHelpers'
 import CalendarWeekRow from './CalendarWeekRow'
 
 /**
@@ -7,7 +7,24 @@ import CalendarWeekRow from './CalendarWeekRow'
  * Desktop (≥md): 2 rows × 7 columns (horizontal weeks).
  * Mobile (<md): 7 rows (Sun-Sat) × 2 columns (Week 1, Week 2) (flipped axes).
  */
-export default function TwoWeeksView({ currentDate, events, onAddEvent, onViewEvent, onDrillDown }) {
+export default function TwoWeeksView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown }) {
+  const containerRef = React.useRef(null)
+  const [cellHeight, setCellHeight] = React.useState(80)
+
+  React.useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+
+    const observer = new ResizeObserver((entries) => {
+      if (!entries || entries.length === 0) return
+      const height = entries[0].contentRect.height
+      setCellHeight(height / 7)
+    })
+
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
   const twoWeeksDays = getTwoWeeksDays(currentDate)
   const weeks = []
   for (let i = 0; i < twoWeeksDays.length; i += 7) {
@@ -54,9 +71,12 @@ export default function TwoWeeksView({ currentDate, events, onAddEvent, onViewEv
               weekStartStr={weekStartStr}
               weekEndStr={weekEndStr}
               showBars={true}
+              selectedDate={selectedDate}
+              onSelectDate={onSelectDate}
               onAddEvent={onAddEvent}
               onViewEvent={onViewEvent}
               onDrillDown={onDrillDown}
+              isFortnight={true}
             />
           )
         })}
@@ -84,7 +104,7 @@ export default function TwoWeeksView({ currentDate, events, onAddEvent, onViewEv
         </div>
 
         {/* 7 Days of the Week Rows */}
-        <div className="flex-grow flex flex-col min-h-0">
+        <div ref={containerRef} className="flex-grow flex flex-col min-h-0">
           {dayNames.map((dayName, dayIdx) => {
             const dayCells = [weeks[0]?.[dayIdx], weeks[1]?.[dayIdx]]
 
@@ -104,54 +124,114 @@ export default function TwoWeeksView({ currentDate, events, onAddEvent, onViewEv
                   if (!cell) return <div key={cellIdx} className="border-r border-slate-200 bg-slate-50/40" />
 
                   const isToday = new Date().toDateString() === cell.date.toDateString()
-                  const dayEvents = getEventsForDate(cell.date, events)
+                  const allDayEvents = getEventsForDate(cell.date, events)
+                  const dayBirthdays = allDayEvents.filter(evt => isBirthdayEvent(evt))
+                  const dayEvents = allDayEvents.filter(evt => !isBirthdayEvent(evt))
 
                   return (
                     <div
                       key={cellIdx}
                       onClick={() => onDrillDown(cell.date)}
-                      className={`flex flex-col items-start justify-start p-1.5 border-r border-slate-200 cursor-pointer overflow-hidden transition-colors ${
+                      className={`flex flex-col items-start justify-start p-1 border-r border-slate-200 cursor-pointer overflow-hidden transition-colors ${
                         cell.isCurrentMonth ? 'bg-white' : 'bg-slate-50/40'
                       } ${isToday ? 'bg-blue-50/20' : ''}`}
                     >
-                      {/* Day Number */}
-                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                        isToday
-                          ? 'bg-blue-600 text-white'
-                          : cell.isCurrentMonth
-                            ? 'text-slate-700'
-                            : 'text-slate-400'
-                      }`}>
-                        {cell.date.getDate()}
-                      </span>
+                      {/* Day Number + Birthday tag on same row */}
+                      <div className="flex items-center justify-between w-full min-w-0">
+                        <span className={`text-[9px] font-bold px-1 py-0 rounded-full flex-shrink-0 ${
+                          isToday
+                            ? 'bg-blue-600 text-white'
+                            : cell.isCurrentMonth
+                              ? 'text-slate-700'
+                              : 'text-slate-400'
+                        }`}>
+                          {cell.date.getDate()}
+                        </span>
+
+                        {dayBirthdays.length > 0 && (
+                          <div className="flex items-center gap-0.5 text-[8px] text-pink-600 font-semibold truncate ml-0.5 min-w-0">
+                            <span className="flex-shrink-0">🎂</span>
+                            <span className="truncate">
+                              {getBirthdayDisplayName(dayBirthdays[0].summary)}
+                            </span>
+                            {dayBirthdays.length > 1 && (
+                              <span className="text-[7px] text-pink-500 font-bold flex-shrink-0">+{dayBirthdays.length - 1}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
 
                       {/* Day Events */}
                       {dayEvents.length > 0 && (
-                        <div className="mt-1 space-y-0.5 w-full overflow-hidden">
-                          {dayEvents.slice(0, 3).map(event => {
-                            const isAllDay = !event.start?.dateTime
-                            const timeStr = isAllDay
-                              ? ''
-                              : formatTime(event.start.dateTime)
-                            const baseStyles = getEventStyles(event.color)
+                        <div className="mt-0.5 space-y-0.5 w-full overflow-hidden">
+                          {(() => {
+                            const MAX_OVERFLOW_DOTS = 5
+                            const maxSlots = Math.max(1, Math.floor((cellHeight - 24) / 16))
+                            const showMore = dayEvents.length > maxSlots
+                            const maxEvents = showMore ? maxSlots - 1 : maxSlots
+                            const renderedEvents = dayEvents.slice(0, maxEvents)
+                            const hiddenEvents = dayEvents.slice(maxEvents)
+                            const dotColors = hiddenEvents.map(e => e.color || '#0d6efd')
+                            const visibleDots = dotColors.slice(0, MAX_OVERFLOW_DOTS)
+                            const extraDotCount = dotColors.length - visibleDots.length
+
+                            const gradientBg = (() => {
+                              const totalSlots = visibleDots.length + (extraDotCount > 0 ? 1 : 0)
+                              if (totalSlots === 0) return undefined
+                              const allColors = [
+                                ...visibleDots.map(col => `${col}40`),
+                                ...(extraDotCount > 0 ? ['#94a3b830'] : []),
+                              ]
+                              return `linear-gradient(90deg, ${allColors.map((col, i) =>
+                                `${col} ${(i / totalSlots) * 100}%, ${col} ${((i + 1) / totalSlots) * 100}%`
+                              ).join(', ')})`
+                            })()
+
                             return (
-                              <div
-                                key={event.id}
-                                style={baseStyles}
-                                onClick={(e) => { e.stopPropagation(); onViewEvent(event) }}
-                                className="text-[9px] truncate px-1 py-0.5 rounded border border-slate-100 font-medium max-w-full leading-none flex items-center cursor-pointer hover:brightness-95 transition-all"
-                                title={event.summary || '(No Title)'}
-                              >
-                                {timeStr && <span className="font-bold mr-1 flex-shrink-0">{timeStr}</span>}
-                                <span className="truncate">{event.summary || '(No Title)'}</span>
-                              </div>
+                              <>
+                                {renderedEvents.map(event => {
+                                  const isAllDay = !event.start?.dateTime
+                                  const timeStr = isAllDay
+                                    ? ''
+                                    : formatTime(event.start.dateTime)
+                                  const baseStyles = getEventStyles(event.color)
+                                  return (
+                                    <div
+                                      key={event.id}
+                                      style={baseStyles}
+                                      onClick={(e) => { e.stopPropagation(); onViewEvent(event) }}
+                                      className="text-[9px] truncate px-1 py-0.5 rounded border border-slate-100 font-medium max-w-full leading-none flex items-center cursor-pointer hover:brightness-95 transition-all"
+                                      title={event.summary || '(No Title)'}
+                                    >
+                                      {timeStr && <span className="font-bold mr-1 flex-shrink-0">{timeStr}</span>}
+                                      <span className="truncate">{event.summary || '(No Title)'}</span>
+                                    </div>
+                                  )
+                                })}
+                                {showMore && (
+                                  <div
+                                    onClick={(e) => { e.stopPropagation(); onDrillDown(cell.date) }}
+                                    style={{ background: gradientBg }}
+                                    className="h-[14px] w-full flex items-center border border-slate-200 hover:brightness-95 transition-all rounded overflow-hidden cursor-pointer mt-0.5"
+                                  >
+                                    {visibleDots.map((color, i) => (
+                                      <span key={i} className="flex-1 h-full flex items-center justify-center">
+                                        <span
+                                          style={{ backgroundColor: color }}
+                                          className="w-[5px] h-[5px] rounded-full flex-shrink-0"
+                                        />
+                                      </span>
+                                    ))}
+                                    {extraDotCount > 0 && (
+                                      <span className="flex-1 h-full flex items-center justify-center text-[7px] text-slate-500 font-bold leading-none">
+                                        +{extraDotCount}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </>
                             )
-                          })}
-                          {dayEvents.length > 3 && (
-                            <div className="text-[8px] text-blue-600 font-bold pl-1 mt-0.5">
-                              +{dayEvents.length - 3} more
-                            </div>
-                          )}
+                          })()}
                         </div>
                       )}
                     </div>

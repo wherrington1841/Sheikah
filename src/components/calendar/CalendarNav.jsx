@@ -1,10 +1,13 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
   CalendarDays,
   CalendarRange,
   CalendarClock,
-  RefreshCw,
   Plus,
+  ChevronLeft,
+  ChevronRight,
+  ListFilter,
+  ChevronDown,
 } from 'lucide-react'
 import { monthNames } from './calendarHelpers'
 
@@ -12,14 +15,16 @@ import { monthNames } from './calendarHelpers'
  * Navigation bar inside the calendar card: prev/next/today buttons,
  * title display, and the month/two-weeks/day view switcher.
  */
-export default function CalendarNav({ currentDate, view, onPrev, onNext, onToday, onViewChange, onSync, onAddEvent, loading, calendars }) {
-  const title = (() => {
+export default function CalendarNav({ currentDate, titleSliderRef, view, onPrev, onNext, onToday, onViewChange, onAddEvent, calendars, selectedDate, onOpenCalendarModal }) {
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false)
+
+  const getTitleForDate = (date) => {
     if (view === 'day') {
-      return currentDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+      return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
     }
     if (view === 'two-weeks') {
-      const start = new Date(currentDate)
-      start.setDate(currentDate.getDate() - currentDate.getDay())
+      const start = new Date(date)
+      start.setDate(date.getDate() - date.getDay())
       const end = new Date(start)
       end.setDate(start.getDate() + 13)
       if (start.getMonth() === end.getMonth()) {
@@ -30,11 +35,57 @@ export default function CalendarNav({ currentDate, view, onPrev, onNext, onToday
       }
       return `${monthNames[start.getMonth()]} - ${monthNames[end.getMonth()]} ${start.getFullYear()}`
     }
-    return `${monthNames[currentDate.getMonth()]} ${currentDate.getFullYear()}`
+    return `${monthNames[date.getMonth()]} ${date.getFullYear()}`
+  }
+
+  const prevDate = (() => {
+    const d = new Date(currentDate)
+    if (view === 'month') d.setMonth(currentDate.getMonth() - 1)
+    else if (view === 'two-weeks') d.setDate(currentDate.getDate() - 7)
+    else d.setDate(currentDate.getDate() - 1)
+    return d
   })()
 
+  const nextDate = (() => {
+    const d = new Date(currentDate)
+    if (view === 'month') d.setMonth(currentDate.getMonth() + 1)
+    else if (view === 'two-weeks') d.setDate(currentDate.getDate() + 7)
+    else d.setDate(currentDate.getDate() + 1)
+    return d
+  })()
+
+  const prevTitle = getTitleForDate(prevDate)
+  const currentTitle = getTitleForDate(currentDate)
+  const nextTitle = getTitleForDate(nextDate)
+
+  const viewOptions = [
+    { id: 'month',     label: 'Month',     Icon: CalendarDays  },
+    { id: 'two-weeks', label: 'Fortnight', Icon: CalendarRange },
+    { id: 'day',       label: 'Day',       Icon: CalendarClock },
+  ]
+  const activeView = viewOptions.find(v => v.id === view) || viewOptions[0]
+
+  /** Dropdown item (mobile) */
   const viewBtn = (id, label, Icon) => (
     <button
+      key={id}
+      onClick={() => {
+        onViewChange(id)
+        setIsDropdownOpen(false)
+      }}
+      className={`flex items-center gap-2 px-3 py-2 text-sm w-full font-medium transition-all ${
+        view === id ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50'
+      }`}
+    >
+      <Icon className="w-4 h-4" />
+      {label}
+    </button>
+  )
+
+  /** Pill button (desktop) */
+  const desktopViewBtn = (id, label, Icon) => (
+    <button
+      key={id}
       onClick={() => onViewChange(id)}
       className={`flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
         view === id
@@ -48,48 +99,139 @@ export default function CalendarNav({ currentDate, view, onPrev, onNext, onToday
   )
 
   return (
-    <div className="p-3 border-b border-slate-200 flex flex-col sm:flex-row justify-between items-center gap-3 bg-slate-50/50 flex-none">
-      {/* Title / Today */}
-      <div className="flex items-center gap-2">
-        <h2 className="text-base font-bold text-slate-800 md:w-64 w-auto px-2 text-center">
-          {title}
-        </h2>
+    <div className="p-3 border-b border-slate-200 bg-slate-50/50 flex-none">
 
-        <button
-          onClick={onToday}
-          className="px-3 py-1.5 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm text-xs font-semibold"
-        >
-          Today
-        </button>
+      {/* ── Mobile: 3-section single row ── */}
+      <div className="flex md:hidden items-center">
 
-        {/* Icon-only Sync + Add Event — mobile only */}
-        <div className="flex items-center gap-1.5 md:hidden">
+        {/* Left: title (swipeable slider) */}
+        <div className="flex-1 min-w-0">
+          <div className="relative overflow-hidden w-24 sm:w-32 h-7 flex items-center select-none">
+            <div
+              ref={titleSliderRef}
+              className="flex-shrink-0 js-title-slider"
+              style={{
+                display: 'flex',
+                flexDirection: 'row',
+                width: '300%',
+                height: '100%',
+                transform: 'translateX(-33.33333%)',
+              }}
+            >
+              <div className="flex-shrink-0 flex items-center justify-start" style={{ width: '33.33333%' }}>
+                <h2 className="text-xs sm:text-sm font-bold text-slate-800 truncate px-1">{prevTitle}</h2>
+              </div>
+              <div className="flex-shrink-0 flex items-center justify-start" style={{ width: '33.33333%' }}>
+                <h2 className="text-xs sm:text-sm font-bold text-slate-800 truncate px-1">{currentTitle}</h2>
+              </div>
+              <div className="flex-shrink-0 flex items-center justify-start" style={{ width: '33.33333%' }}>
+                <h2 className="text-xs sm:text-sm font-bold text-slate-800 truncate px-1">{nextTitle}</h2>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Center: Today + New Event */}
+        <div className="flex items-center gap-1.5">
           <button
-            onClick={onSync}
-            disabled={loading || (calendars && calendars.length === 0)}
-            title="Sync"
-            className="p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm disabled:opacity-50"
+            onClick={onToday}
+            className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg text-slate-600 shadow-sm"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Today
           </button>
-
           <button
-            onClick={() => onAddEvent(new Date())}
+            onClick={() => onAddEvent(selectedDate)}
             disabled={calendars && calendars.length === 0}
             title="Add Event"
-            className="p-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-lg shadow-sm disabled:opacity-50 transition-colors"
+            className="p-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-lg shadow-sm disabled:opacity-50 transition-colors"
           >
             <Plus className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Right: view dropdown — fixed width so it never shifts */}
+        <div className="flex-1 flex justify-end">
+          <div className="relative">
+            <button
+              onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+              className="w-[6.5rem] flex items-center gap-1 pl-2 pr-1.5 py-1.5 border border-slate-200 rounded-lg bg-white text-slate-700 text-xs font-semibold shadow-sm"
+            >
+              <activeView.Icon className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
+              <span className="flex-1 text-center">{activeView.label}</span>
+              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {isDropdownOpen && (
+              <div className="absolute right-0 mt-1.5 w-36 bg-white border border-slate-200 rounded-lg shadow-lg z-50 overflow-hidden">
+                {viewOptions.map(({ id, label, Icon }) => viewBtn(id, label, Icon))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* View Switcher */}
-      <div className="flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm gap-1">
-        {viewBtn('month',     'Month',     CalendarDays)}
-        {viewBtn('two-weeks', 'Fortnight', CalendarRange)}
-        {viewBtn('day',       'Day',       CalendarClock)}
+      {/* ── Desktop: original flex layout ── */}
+      <div className="hidden md:flex justify-between items-center gap-2">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onPrev}
+            className="inline-flex items-center justify-center p-1.5 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div className="relative overflow-hidden w-56 h-7 flex items-center select-none">
+            <div
+              className="flex-shrink-0 js-title-slider"
+              style={{
+                display: 'flex',
+                flexDirection: 'row',
+                width: '300%',
+                height: '100%',
+                transform: 'translateX(-33.33333%)',
+              }}
+            >
+              <div className="flex-shrink-0 flex items-center justify-center" style={{ width: '33.33333%' }}>
+                <h2 className="text-base font-bold text-slate-800 text-center truncate px-1">{prevTitle}</h2>
+              </div>
+              <div className="flex-shrink-0 flex items-center justify-center" style={{ width: '33.33333%' }}>
+                <h2 className="text-base font-bold text-slate-800 text-center truncate px-1">{currentTitle}</h2>
+              </div>
+              <div className="flex-shrink-0 flex items-center justify-center" style={{ width: '33.33333%' }}>
+                <h2 className="text-base font-bold text-slate-800 text-center truncate px-1">{nextTitle}</h2>
+              </div>
+            </div>
+          </div>
+
+          <button
+            onClick={onNext}
+            className="inline-flex items-center justify-center p-1.5 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={onToday}
+            className="px-3 py-1.5 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm text-xs font-semibold"
+          >
+            Today
+          </button>
+
+          <button
+            onClick={onOpenCalendarModal}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm text-xs font-semibold"
+            title="Quick Toggle Calendars"
+          >
+            <ListFilter className="w-4 h-4" />
+            <span>Calendars</span>
+          </button>
+        </div>
+
+        <div className="flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm gap-1">
+          {desktopViewBtn('month',     'Month',     CalendarDays)}
+          {desktopViewBtn('two-weeks', 'Fortnight', CalendarRange)}
+        </div>
       </div>
+
     </div>
   )
 }
