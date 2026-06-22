@@ -11,7 +11,7 @@ export function useCalendarData() {
   const [error, setError] = useState(null)
   const [calendars, setCalendars] = useState([])
   const [selectedDate, setSelectedDate] = useState(new Date())
-  const [showDetailPanel, setShowDetailPanel] = useState(false)
+  const [showDetailPanel, setShowDetailPanel] = useState(true)
 
   // ── Modal state ─────────────────────────────────────────────────────────────
   const [isEventModalOpen, setIsEventModalOpen] = useState(false)
@@ -68,6 +68,38 @@ export function useCalendarData() {
       }
     }
   }, [currentDate, view, selectedDate])
+
+  // Automatically roll over selectedDate and currentDate to today at midnight or when app is opened/focused
+  useEffect(() => {
+    let lastDateStr = new Date().toDateString()
+
+    const checkDateChange = () => {
+      const today = new Date()
+      const todayStr = today.toDateString()
+      if (todayStr !== lastDateStr) {
+        lastDateStr = todayStr
+        setSelectedDate(today)
+        setCurrentDate(today)
+      }
+    }
+
+    // Check every 10 seconds to catch midnight rollovers quickly
+    const interval = setInterval(checkDateChange, 10000)
+
+    // Check when window is focused or document visibility changes (e.g. tablet screen turned on / tab focused)
+    const handleVisibilityOrFocus = () => {
+      checkDateChange()
+    }
+
+    window.addEventListener('visibilitychange', handleVisibilityOrFocus)
+    window.addEventListener('focus', handleVisibilityOrFocus)
+
+    return () => {
+      clearInterval(interval)
+      window.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+      window.removeEventListener('focus', handleVisibilityOrFocus)
+    }
+  }, [])
 
   // Redirect desktop viewport from day view to month view
   useEffect(() => {

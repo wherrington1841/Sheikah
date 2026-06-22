@@ -1,4 +1,5 @@
 import React from 'react'
+import { Cake } from 'lucide-react'
 import { getEventStyles, getEventsForDate, getLocalDateString, formatTime, getEventStartEnd, isBirthdayEvent, getBirthdayDisplayName } from './calendarHelpers'
 
 /**
@@ -33,6 +34,7 @@ export default function CalendarWeekRow({
   onDrillDown,
   showBars = false,
   isFortnight = false,
+  isLargeUI = false,
 }) {
   const rowRef = React.useRef(null)
   const [rowSize, setRowSize] = React.useState({ width: 1000, height: 200 })
@@ -126,24 +128,24 @@ export default function CalendarWeekRow({
 
   const getEventHeight = React.useCallback((event, startCol, endCol, colWidth) => {
     const spanCols = endCol - startCol + 1
-    const availableWidth = colWidth * spanCols - 24 // padding / borders
-    const hasTime = !!event.start?.dateTime
+    const availableWidth = colWidth * spanCols - (isLargeUI ? 28 : 24) // padding / borders
+    const hasTime = false
     const summary = event.summary || '(No Title)'
     
-    // Estimate characters per line (Outfit/Inter font at 11px is ~6.2px per char)
-    const charWidth = 6.2
+    // Estimate characters per line (Outfit/Inter font at 11px is ~6.2px per char, larger UI is ~7.5px)
+    const charWidth = isLargeUI ? 7.5 : 6.2
     const charsPerLine = Math.max(10, Math.floor(availableWidth / charWidth))
     const titleLines = Math.max(1, Math.ceil(summary.length / charsPerLine))
     
-    const timeLineHeight = 12
-    const titleLineHeight = 14
+    const timeLineHeight = isLargeUI ? 16 : 12
+    const titleLineHeight = isLargeUI ? 18 : 14
     
     const textHeight = hasTime
       ? (timeLineHeight + (titleLines * titleLineHeight))
       : (titleLines * titleLineHeight)
       
-    return textHeight + 8 + 2 // padding + border
-  }, [])
+    return textHeight + (isLargeUI ? 12 : 8) + 2 // padding + border
+  }, [isLargeUI])
 
   const maxSlots = React.useMemo(() => {
     if (!isFortnight) return propMaxSlots
@@ -394,13 +396,13 @@ export default function CalendarWeekRow({
                 className="flex items-center justify-between pl-2 pr-2 py-0.5 cursor-pointer rounded-lg transition-colors min-w-0 w-full"
               >
                 {dayBirthdays.length > 0 ? (
-                  <div className="flex items-center gap-0.5 text-[9px] text-pink-600 dark:text-pink-400 font-semibold truncate mr-1">
-                    <span>🎂</span>
-                    <span className="truncate max-w-[50px] md:max-w-[80px]">
+                  <div className="flex items-end gap-[1px] text-[9px] leading-none text-pink-600 dark:text-pink-400 font-normal truncate mr-0.5">
+                    <Cake className="w-3.5 h-3.5 text-pink-500 dark:text-pink-400 flex-shrink-0" />
+                    <div className="truncate max-w-[40px] md:max-w-[65px] leading-none">
                       {getBirthdayDisplayName(dayBirthdays[0].summary)}
-                    </span>
+                    </div>
                     {dayBirthdays.length > 1 && (
-                      <span className="text-[8px] text-pink-500 font-bold">+{dayBirthdays.length - 1}</span>
+                      <div className="text-[8px] text-pink-500 font-bold">+{dayBirthdays.length - 1}</div>
                     )}
                   </div>
                 ) : (
@@ -470,8 +472,10 @@ export default function CalendarWeekRow({
                                 ).join(', ')})`
                               })(),
                             }}
-                            onClick={(e) => { e.stopPropagation(); onSelectDate(week[c].date) }}
-                            className="h-full w-full flex items-center border border-slate-200 hover:brightness-95 transition-all rounded overflow-hidden pointer-events-auto cursor-pointer"
+                            {...(isFortnight ? { onClick: (e) => { e.stopPropagation(); onSelectDate(week[c].date) } } : {})}
+                            className={`h-full w-full flex items-center border border-slate-200 transition-all rounded overflow-hidden ${
+                              isFortnight ? 'pointer-events-auto cursor-pointer hover:brightness-95' : ''
+                            }`}
                           >
                             {visibleDots.map((color, i) => (
                               <span
@@ -502,7 +506,7 @@ export default function CalendarWeekRow({
                         const isFirstDayInWeek = c === week.findIndex((_, idx) => slots[slotIdx] && slots[slotIdx][idx]?.id === event.id)
                         const endsAfterCol = eventEndStr > dayStr
 
-                        const showTime = event.start?.dateTime && isFirstDayInWeek
+                        const showTime = false
                         const timeStr = showTime
                           ? formatTime(event.start.dateTime)
                           : ''
@@ -523,10 +527,12 @@ export default function CalendarWeekRow({
                         return (
                           <div
                             key={event.id}
-                            onClick={(e) => { e.stopPropagation(); onViewEvent(event) }}
+                            {...(isFortnight ? { onClick: (e) => { e.stopPropagation(); onViewEvent(event) } } : {})}
                             style={mergedStyle}
-                            className={`h-full ${textClass} rounded border hover:brightness-95 transition-all font-medium flex pointer-events-auto cursor-pointer`}
-                            title={`${event.summary || '(No Title)'} (${event.calendarName || ''})`}
+                            className={`h-full ${textClass} rounded border transition-all font-medium flex ${
+                              isFortnight ? 'pointer-events-auto cursor-pointer hover:brightness-95' : ''
+                            }`}
+                            title={isFortnight ? `${event.summary || '(No Title)'} (${event.calendarName || ''})` : undefined}
                           >
                             {startsBeforeCol && <span className="mr-1 text-[9px] opacity-75 shrink-0">←</span>}
                             <span className={`${titleTruncateClass} w-full ${isFortnight ? 'flex flex-col items-start' : ''}`}>
@@ -552,7 +558,7 @@ export default function CalendarWeekRow({
                       const endsAfterWeek = eventEndStr > weekEndStr
 
                       const isFirstDayOfRendering = startCol === 0 || eventStartStr === getLocalDateString(week[startCol].date)
-                      const showTime = event.start?.dateTime && isFirstDayOfRendering && !startsBeforeWeek
+                      const showTime = false
                       const timeStr = showTime
                         ? formatTime(event.start.dateTime)
                         : ''
@@ -573,10 +579,12 @@ export default function CalendarWeekRow({
                       return (
                         <div
                           key={event.id}
-                          onClick={(e) => { e.stopPropagation(); onViewEvent(event) }}
+                          {...(isFortnight ? { onClick: (e) => { e.stopPropagation(); onViewEvent(event) } } : {})}
                           style={mergedStyle}
-                          className={`h-full ${textClass} rounded border hover:brightness-95 transition-all font-medium flex pointer-events-auto cursor-pointer`}
-                          title={`${event.summary || '(No Title)'} (${event.calendarName || ''})`}
+                          className={`h-full ${textClass} rounded border transition-all font-medium flex ${
+                            isFortnight ? 'pointer-events-auto cursor-pointer hover:brightness-95' : ''
+                          }`}
+                          title={isFortnight ? `${event.summary || '(No Title)'} (${event.calendarName || ''})` : undefined}
                         >
                           {startsBeforeWeek && <span className="mr-1 text-[9px] opacity-75 shrink-0">←</span>}
                           <span className={`${titleTruncateClass} w-full ${isFortnight ? 'flex flex-col items-start' : ''}`}>
