@@ -1,4 +1,5 @@
 import React from 'react'
+import { Cake } from 'lucide-react'
 import { dayNames, getTwoWeeksDays, getEventsForDate, getEventStyles, getLocalDateString, formatTime, isBirthdayEvent, getBirthdayDisplayName } from './calendarHelpers'
 import CalendarWeekRow from './CalendarWeekRow'
 
@@ -7,7 +8,7 @@ import CalendarWeekRow from './CalendarWeekRow'
  * Desktop (≥md): 2 rows × 7 columns (horizontal weeks).
  * Mobile (<md): 7 rows (Sun-Sat) × 2 columns (Week 1, Week 2) (flipped axes).
  */
-export default function TwoWeeksView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown }) {
+export default function TwoWeeksView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown, isLargeUI }) {
   const containerRef = React.useRef(null)
   const [cellHeight, setCellHeight] = React.useState(80)
 
@@ -51,7 +52,7 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
           {dayNames.map((name, i) => (
             <div
               key={i}
-              className="text-center py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50 border-r border-b border-slate-200"
+              className="text-center py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 border-r border-b border-slate-200"
             >
               {name}
             </div>
@@ -77,6 +78,7 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
               onViewEvent={onViewEvent}
               onDrillDown={onDrillDown}
               isFortnight={true}
+              isLargeUI={isLargeUI}
             />
           )
         })}
@@ -90,15 +92,15 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
           style={{ gridTemplateColumns: '50px 1fr 1fr' }}
         >
           {/* Top-left empty corner */}
-          <div className="bg-slate-50 border-r border-b border-slate-200" />
+          <div className="bg-slate-100 border-r border-b border-slate-200" />
           
           {/* Week 1 Header */}
-          <div className="text-center py-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50 border-r border-b border-slate-200 truncate px-1">
+          <div className="text-center py-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 border-r border-b border-slate-200 truncate px-1">
             {getWeekHeader(weeks[0])}
           </div>
           
           {/* Week 2 Header */}
-          <div className="text-center py-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50 border-r border-b border-slate-200 truncate px-1">
+          <div className="text-center py-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 border-r border-b border-slate-200 truncate px-1">
             {getWeekHeader(weeks[1])}
           </div>
         </div>
@@ -115,7 +117,7 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
                 style={{ gridTemplateColumns: '50px 1fr 1fr' }}
               >
                 {/* Row Label (Day Name) */}
-                <div className="flex items-center justify-center bg-slate-50 border-r border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                <div className="flex items-center justify-center bg-slate-100 border-r border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                   {dayName}
                 </div>
 
@@ -149,13 +151,13 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
                         </span>
 
                         {dayBirthdays.length > 0 && (
-                          <div className="flex items-center gap-0.5 text-[8px] text-pink-600 font-semibold truncate ml-0.5 min-w-0">
-                            <span className="flex-shrink-0">🎂</span>
-                            <span className="truncate">
+                          <div className="flex items-end gap-[1px] text-[8px] leading-none text-pink-600 font-normal truncate ml-0 min-w-0">
+                            <Cake className="w-3.5 h-3.5 text-pink-500 flex-shrink-0" />
+                            <div className="truncate max-w-[35px] leading-none">
                               {getBirthdayDisplayName(dayBirthdays[0].summary)}
-                            </span>
+                            </div>
                             {dayBirthdays.length > 1 && (
-                              <span className="text-[7px] text-pink-500 font-bold flex-shrink-0">+{dayBirthdays.length - 1}</span>
+                              <div className="text-[7px] text-pink-500 font-bold flex-shrink-0">+{dayBirthdays.length - 1}</div>
                             )}
                           </div>
                         )}

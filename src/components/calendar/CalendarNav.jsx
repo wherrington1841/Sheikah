@@ -99,7 +99,7 @@ export default function CalendarNav({ currentDate, titleSliderRef, view, onPrev,
   )
 
   return (
-    <div className="p-3 border-b border-slate-200 bg-slate-50/50 flex-none">
+    <div className="p-3 border-b border-slate-200 bg-slate-50/50 flex-none md:hidden">
 
       {/* ── Mobile: 3-section single row ── */}
       <div className="flex md:hidden items-center">

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Plus, X, Calendar as CalendarIcon, ChevronRight } from 'lucide-react'
+import { X, Calendar as CalendarIcon, ChevronRight } from 'lucide-react'
 import { formatTime } from './calendarHelpers'
 
 function CalendarDetailPanel({
@@ -25,25 +25,18 @@ function CalendarDetailPanel({
   })
 
   return (
-    <div className="hidden md:flex flex-col w-80 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex-shrink-0 min-h-0">
+    <div className="hidden md:flex flex-col w-[300px] bg-white border-l border-slate-200 overflow-hidden flex-shrink-0 min-h-0">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 flex-shrink-0 border-b border-slate-100">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-blue-500">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-blue-500">
             {detailPanelDayLabel}
           </p>
-          <p className="text-sm font-bold text-slate-800 leading-tight">
+          <p className="text-base font-bold text-slate-800 leading-tight">
             {detailPanelDateLabel}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => handleOpenAddEvent(selectedDate)}
-            className="p-1.5 hover:bg-slate-100 rounded-full text-slate-500 hover:text-slate-700 transition-colors"
-            title="Add Event"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
           <button
             onClick={onClose}
             className="p-1.5 hover:bg-slate-100 rounded-full text-slate-500 hover:text-slate-700 transition-colors"
@@ -79,25 +72,25 @@ function CalendarDetailPanel({
               <button
                 key={event.id}
                 onClick={() => handleOpenViewEvent(event)}
-                className="w-full flex items-center gap-2.5 p-2 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100 active:scale-[0.98] cursor-pointer transition-all text-left"
+                className="w-full flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100 active:scale-[0.98] cursor-pointer transition-all text-left"
                 style={{ borderLeftColor: event.color || '#0d6efd', borderLeftWidth: '3.5px' }}
               >
                 {/* Time */}
                 <div className="flex-shrink-0 w-12 flex flex-col items-center justify-center text-center">
                   {isAllDay ? (
                     <span
-                      className="text-[8px] font-bold uppercase tracking-wider px-1 py-0.5 rounded-full whitespace-nowrap"
+                      className="text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded-full whitespace-nowrap"
                       style={{ color: event.color, backgroundColor: `${event.color}15` }}
                     >
                       All day
                     </span>
                   ) : (
                     <div>
-                      <p className="text-[10px] font-bold leading-none" style={{ color: event.color }}>
+                      <p className="text-[11px] font-bold leading-none" style={{ color: event.color }}>
                         {startTime}
                       </p>
                       {endTime && (
-                        <p className="text-[9px] text-slate-400 leading-none mt-0.5">{endTime}</p>
+                        <p className="text-[10px] text-slate-400 leading-none mt-0.5">{endTime}</p>
                       )}
                     </div>
                   )}
@@ -108,11 +101,11 @@ function CalendarDetailPanel({
 
                 {/* Title + calendar */}
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-slate-800 truncate leading-tight">
+                  <p className="text-sm font-semibold text-slate-800 leading-tight break-words">
                     {event.summary || '(No Title)'}
                   </p>
                   {event.calendarName && (
-                    <p className="text-[9px] text-slate-400 truncate mt-0.5">{event.calendarName}</p>
+                    <p className="text-[10px] text-slate-400 truncate mt-0.5">{event.calendarName}</p>
                   )}
                 </div>
 

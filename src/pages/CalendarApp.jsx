@@ -12,8 +12,22 @@ import QuickCalendarModal from '../components/calendar/QuickCalendarModal'
 import CalendarDetailPanel from '../components/calendar/CalendarDetailPanel'
 import { useCalendarData } from '../components/calendar/useCalendarData'
 import { useCalendarSwipe } from '../components/calendar/useCalendarSwipe'
+import { useWakeLock } from '../hooks/useWakeLock'
 
 function CalendarApp() {
+  const wakeLock = useWakeLock()
+  const [isLargeUI, setIsLargeUI] = React.useState(() => {
+    return localStorage.getItem('budget-calendar-large-ui') === 'true'
+  })
+
+  const handleToggleLargeUI = () => {
+    setIsLargeUI(prev => {
+      const next = !prev
+      localStorage.setItem('budget-calendar-large-ui', String(next))
+      return next
+    })
+  }
+
   const {
     currentDate,
     setCurrentDate,
@@ -69,13 +83,31 @@ function CalendarApp() {
     loading,
   })
 
+  const [viewportHeight, setViewportHeight] = React.useState(typeof window !== 'undefined' ? window.innerHeight : 800)
+
   useEffect(() => {
     document.documentElement.classList.add('theme-research')
-    return () => document.documentElement.classList.remove('theme-research')
+    
+    const handleResize = () => {
+      setViewportHeight(window.innerHeight)
+    }
+    window.addEventListener('resize', handleResize)
+    
+    return () => {
+      document.documentElement.classList.remove('theme-research')
+      window.removeEventListener('resize', handleResize)
+    }
   }, [])
 
   return (
-    <div ref={mainContainerRef} className="bg-slate-50 h-[95vh] max-h-[95vh] text-slate-800 pt-0 px-0 md:p-4 flex flex-col font-sans overflow-hidden">
+    <div
+      ref={mainContainerRef}
+      className={`bg-slate-50 text-slate-800 pt-0 px-0 md:p-0 flex flex-col font-sans overflow-hidden ${isLargeUI ? 'large-ui' : ''}`}
+      style={{
+        height: `${viewportHeight}px`,
+        maxHeight: `${viewportHeight}px`
+      }}
+    >
 
       <CalendarHeader
         error={error}
@@ -84,6 +116,17 @@ function CalendarApp() {
         onSync={() => fetchEvents()}
         onAddEvent={handleOpenAddEvent}
         selectedDate={selectedDate}
+        wakeLock={wakeLock}
+        isLargeUI={isLargeUI}
+        onToggleLargeUI={handleToggleLargeUI}
+        currentDate={currentDate}
+        titleSliderRef={titleSliderRef}
+        view={view}
+        onPrev={handlePrev}
+        onNext={handleNext}
+        onToday={() => setCurrentDate(new Date())}
+        onViewChange={setView}
+        onOpenCalendarModal={() => setIsCalendarModalOpen(true)}
       />
 
       {/* Pull-to-refresh UI Indicator */}
@@ -104,8 +147,8 @@ function CalendarApp() {
         </div>
       </div>
 
-      <main className="w-full flex flex-col md:flex-row gap-4 items-stretch flex-grow mb-0 md:mb-2 min-h-0 overflow-hidden px-3 md:px-0 pt-2 md:pt-0">
-        <div className="flex-grow bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col min-w-0 min-h-0">
+      <main className="w-full flex flex-col md:flex-row items-stretch flex-grow min-h-0 overflow-hidden px-0 pt-0">
+        <div className="flex-grow bg-white overflow-hidden flex flex-col min-w-0 min-h-0">
 
           <CalendarNav
             currentDate={currentDate}
@@ -162,7 +205,7 @@ function CalendarApp() {
                 }}
               >
                 {/* Left Pane (Previous) */}
-                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden p-3 bg-white">
+                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden bg-white">
                   {view === 'month' && (
                     <MonthView
                       currentDate={prevDate}
@@ -172,6 +215,7 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
+                      isLargeUI={isLargeUI}
                     />
                   )}
                   {view === 'two-weeks' && (
@@ -183,6 +227,7 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
+                      isLargeUI={isLargeUI}
                     />
                   )}
                   {view === 'day' && (
@@ -196,7 +241,7 @@ function CalendarApp() {
                 </div>
 
                 {/* Center Pane (Current) */}
-                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden p-3 bg-white">
+                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden bg-white">
                   {view === 'month' && (
                     <MonthView
                       currentDate={currentDate}
@@ -206,6 +251,7 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
+                      isLargeUI={isLargeUI}
                     />
                   )}
                   {view === 'two-weeks' && (
@@ -217,6 +263,7 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
+                      isLargeUI={isLargeUI}
                     />
                   )}
                   {view === 'day' && (
@@ -230,7 +277,7 @@ function CalendarApp() {
                 </div>
 
                 {/* Right Pane (Next) */}
-                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden p-3 bg-white">
+                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden bg-white">
                   {view === 'month' && (
                     <MonthView
                       currentDate={nextDate}
@@ -240,6 +287,7 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
+                      isLargeUI={isLargeUI}
                     />
                   )}
                   {view === 'two-weeks' && (
@@ -251,6 +299,7 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
+                      isLargeUI={isLargeUI}
                     />
                   )}
                   {view === 'day' && (

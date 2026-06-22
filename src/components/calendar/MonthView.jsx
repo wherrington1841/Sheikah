@@ -9,7 +9,7 @@ import CalendarWeekRow from './CalendarWeekRow'
  * Mobile: compact grid (upper portion) + sticky day-detail panel (lower portion).
  * Desktop: full-height grid with event bars (unchanged).
  */
-export default function MonthView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown }) {
+export default function MonthView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown, isLargeUI }) {
   const monthDays = getMonthDays(currentDate)
   const weeks = []
   for (let i = 0; i < monthDays.length; i += 7) {
@@ -40,14 +40,14 @@ export default function MonthView({ currentDate, events, selectedDate, onSelectD
   })
 
   return (
-    <div className="flex flex-col h-full border-t border-l border-slate-200 min-h-0 flex-grow">
+    <div className="flex flex-col h-full border-t border-l border-slate-200 min-h-0 flex-grow month-view-grid">
 
       {/* Day name header row */}
       <div className="grid grid-cols-7 flex-shrink-0">
         {dayNames.map((name, i) => (
           <div
             key={i}
-            className="text-center py-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50 border-r border-b border-slate-200"
+            className="text-center py-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 border-r border-b border-slate-200"
           >
             {name}
           </div>
@@ -60,7 +60,7 @@ export default function MonthView({ currentDate, events, selectedDate, onSelectD
       <div className="flex flex-col min-h-0 flex-shrink-0 h-[38%] md:h-auto md:flex-grow">
         {weeks.map((week, wIdx) => {
           const weekStartStr = getLocalDateString(week[0].date)
-          const weekEndStr   = getLocalDateString(week[6].date)
+          const weekEndStr = getLocalDateString(week[6].date)
           return (
             <CalendarWeekRow
               key={wIdx}
@@ -74,6 +74,7 @@ export default function MonthView({ currentDate, events, selectedDate, onSelectD
               onAddEvent={onAddEvent}
               onViewEvent={onViewEvent}
               onDrillDown={onDrillDown}
+              isLargeUI={isLargeUI}
             />
           )
         })}
