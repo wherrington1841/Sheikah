@@ -1,6 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { Calendar as CalendarIcon, Settings, RefreshCw, Plus, AlertCircle } from 'lucide-react'
+import { Calendar as CalendarIcon, Settings, RefreshCw, Plus, AlertCircle, Sun, Moon } from 'lucide-react'
 
 /**
  * Top application header: branding, sync status, and action buttons.
@@ -8,7 +8,69 @@ import { Calendar as CalendarIcon, Settings, RefreshCw, Plus, AlertCircle } from
  * Mobile: sticky header with ← | Calendar | ⚙
  * Desktop (md+): full horizontal layout with Sync / Add Event buttons.
  */
-export default function CalendarHeader({ error, loading, calendars, onSync, onAddEvent, selectedDate }) {
+export default function CalendarHeader({ error, loading, calendars, onSync, onAddEvent, selectedDate, wakeLock }) {
+  const renderWakeLockButton = (isMobile) => {
+    if (!wakeLock) return null;
+    const { supported, isEnabled, toggleWakeLock, isActive, errorMessage } = wakeLock;
+
+    if (!supported) {
+      return (
+        <button
+          disabled
+          className="flex items-center justify-center p-2 border border-slate-200 rounded-lg bg-slate-100 text-slate-400 cursor-not-allowed shadow-sm text-xs gap-1.5"
+          title="Screen Wake Lock is not supported by your browser."
+        >
+          <Moon className="w-4 h-4" />
+          {!isMobile && <span>Wake Lock Unsupported</span>}
+        </button>
+      );
+    }
+
+    if (!isEnabled) {
+      return (
+        <button
+          onClick={toggleWakeLock}
+          className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-700 transition-all shadow-sm text-xs gap-1.5"
+          title="Keep screen awake is disabled. Click to enable."
+        >
+          <Moon className="w-4 h-4" />
+          {!isMobile && <span>Keep Awake: Off</span>}
+        </button>
+      );
+    }
+
+    // Enabled state
+    if (isActive) {
+      return (
+        <button
+          onClick={toggleWakeLock}
+          className="flex items-center justify-center p-2 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 hover:text-emerald-800 transition-all shadow-sm rounded-lg text-xs gap-1.5 font-semibold animate-pulse"
+          style={{ animationDuration: '3s' }}
+          title="Screen Wake Lock is active. Screen will not sleep. Click to disable."
+        >
+          <Sun className="w-4 h-4 text-emerald-600" />
+          {!isMobile && <span>Keep Awake: Active</span>}
+        </button>
+      );
+    }
+
+    // Enabled, but not active (likely error or pending permission)
+    return (
+      <button
+        onClick={toggleWakeLock}
+        className="flex items-center justify-center p-2 border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 hover:text-amber-800 transition-all shadow-sm rounded-lg text-xs gap-1.5 font-semibold"
+        title={errorMessage ? `Wake lock error: ${errorMessage}. Click to disable.` : "Acquiring wake lock... Click to disable."}
+      >
+        <AlertCircle className="w-4 h-4 text-amber-600 animate-bounce" />
+        {!isMobile && (
+          <span className="truncate max-w-[120px]">
+            {errorMessage ? `Error: ${errorMessage}` : 'Acquiring...'}
+          </span>
+        )}
+      </button>
+    );
+  };
+
   return (
     <>
       {/* ── Mobile sticky header ─────────────────────────────────────────────── */}
@@ -47,6 +109,7 @@ export default function CalendarHeader({ error, loading, calendars, onSync, onAd
               <AlertCircle className="w-4 h-4" />
             </div>
           )}
+          {renderWakeLockButton(true)}
           <Link
             to="/calendar/manage"
             className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
@@ -91,6 +154,8 @@ export default function CalendarHeader({ error, loading, calendars, onSync, onAd
               <span>Sync Error</span>
             </div>
           )}
+
+          {renderWakeLockButton(false)}
 
           <Link
             to="/calendar/manage"
