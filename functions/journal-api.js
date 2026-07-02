@@ -1,65 +1,16 @@
 import { getGoogleAccessToken, getUserAccessToken } from './google-auth.js';
 import { Pool } from '@neondatabase/serverless';
 import { dictionary } from './journal-transcription-dictionary.js';
+import {
+  getSpotifyAccessToken,
+  fetchSpotifyRecentlyPlayed,
+  syncLikedSongsPlaylist
+} from './spotify-api.js';
 
 function getPool(env) {
   return new Pool({
     connectionString: env.DATABASE_URL,
   });
-}
-
-async function getSpotifyAccessToken(env) {
-  const clientId = env.SPOTIFY_CLIENT_ID;
-  const clientSecret = env.SPOTIFY_CLIENT_SECRET;
-  const refreshToken = env.SPOTIFY_REFRESH_TOKEN;
-
-  if (!clientId || !clientSecret || !refreshToken) {
-    console.warn('Missing Spotify client ID, client secret, or refresh token in environment.');
-    return null;
-  }
-
-  try {
-    const response = await fetch('https://accounts.spotify.com/api/token', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Authorization': 'Basic ' + btoa(`${clientId}:${clientSecret}`),
-      },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: refreshToken,
-      }),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      console.error(`Failed to refresh Spotify access token: ${errText}`);
-      return null;
-    }
-
-    const tokens = await response.json();
-    return tokens.access_token;
-  } catch (error) {
-    console.error('Error refreshing Spotify token:', error.message);
-    return null;
-  }
-}
-
-async function fetchSpotifyRecentlyPlayed(accessToken) {
-  const response = await fetch('https://api.spotify.com/v1/me/player/recently-played?limit=50', {
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    console.error(`Failed to fetch recently played tracks: ${text}`);
-    return [];
-  }
-
-  const data = await response.json();
-  return data.items || [];
 }
 
 function formatLocalTimeWithOffset(playedAt, timezoneOffset) {
@@ -671,6 +622,16 @@ export async function onRequest(context) {
     if (method === 'POST') {
       const body = await request.json();
       const { action } = body;
+
+      if (action === 'syncSpotifyPlaylist') {
+        console.log('Manually syncing Spotify liked songs playlist via API call...');
+        const accessToken = await getSpotifyAccessToken(env);
+        if (!accessToken) {
+          return new Response(JSON.stringify({ error: 'Failed to refresh Spotify access token.' }), { status: 401, headers });
+        }
+        await syncLikedSongsPlaylist(env, accessToken);
+        return new Response(JSON.stringify({ success: true, message: 'Spotify playlist synced successfully.' }), { status: 200, headers });
+      }
 
       if (action === 'transcribe') {
         const { audioData, mimeType } = body;
