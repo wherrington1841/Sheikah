@@ -164,3 +164,94 @@ export async function syncLikedSongsPlaylist(env, accessToken) {
   }
   console.log('Playlist tracks successfully updated!');
 }
+
+export async function getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool) {
+  if (timezoneOffset === undefined) {
+    timezoneOffset = 0;
+  }
+
+  // 1. Fetch from live Spotify API if possible
+  let apiTracks = [];
+  try {
+    const accessToken = await getSpotifyAccessToken(env);
+    if (accessToken) {
+      apiTracks = await fetchSpotifyRecentlyPlayed(accessToken);
+    }
+  } catch (apiErr) {
+    console.error('Error fetching Spotify history from API:', apiErr);
+  }
+
+  // 2. Fetch from Database if pool is provided
+  let dbTracks = [];
+  if (pool) {
+    let client;
+    try {
+      client = await pool.connect();
+      // Calculate UTC bounds based on localDate and timezoneOffset
+      const startLocalMs = new Date(`${localDate}T03:00:00Z`).getTime();
+      const endLocalMs = startLocalMs + 24 * 60 * 60 * 1000 - 1;
+      const startUtc = new Date(startLocalMs + timezoneOffset * 60 * 1000);
+      const endUtc = new Date(endLocalMs + timezoneOffset * 60 * 1000);
+
+      const res = await client.query(
+        'SELECT * FROM spotify_history WHERE played_at >= $1 AND played_at <= $2 ORDER BY played_at ASC',
+        [startUtc.toISOString(), endUtc.toISOString()]
+      );
+      dbTracks = res.rows;
+    } catch (dbErr) {
+      console.error('Error fetching Spotify history from database:', dbErr);
+    } finally {
+      if (client) {
+        client.release();
+      }
+    }
+  }
+
+  // 3. Merge & Deduplicate based on played_at timestamp
+  // We normalize tracks to the structure expected by the rest of the code:
+  // { played_at, track: { id, name, duration_ms, artists: [{ name }], album: { name }, external_urls: { spotify } } }
+  const mergedMap = new Map();
+
+  // Process DB tracks first
+  for (const row of dbTracks) {
+    const playedAtStr = new Date(row.played_at).toISOString();
+    const artistsArray = row.artists ? row.artists.split(', ').map(name => ({ name })) : [];
+    mergedMap.set(playedAtStr, {
+      played_at: playedAtStr,
+      track: {
+        id: row.track_id,
+        name: row.title,
+        artists: artistsArray,
+        duration_ms: row.duration_ms,
+        album: { name: row.album },
+        external_urls: { spotify: row.spotify_url }
+      }
+    });
+  }
+
+  // Process API tracks, overwriting/updating (or simply adding if not present)
+  for (const item of apiTracks) {
+    if (!item.played_at) continue;
+    const playedAtStr = new Date(item.played_at).toISOString();
+    mergedMap.set(playedAtStr, item);
+  }
+
+  // Convert to array
+  const allTracks = Array.from(mergedMap.values());
+
+  // 4. Filter for the target day (to be absolutely safe, though DB query was bounded)
+  const filtered = allTracks.filter(item => {
+    if (!item.played_at) return false;
+    const playTimeMs = new Date(item.played_at).getTime();
+    const localTimeMs = playTimeMs - (timezoneOffset * 60 * 1000);
+    const effectiveLocalTimeMs = localTimeMs - (3 * 60 * 60 * 1000);
+    const localISO = new Date(effectiveLocalTimeMs).toISOString();
+    const trackLocalDate = localISO.split('T')[0];
+    return trackLocalDate === localDate;
+  });
+
+  // Sort chronologically (ascending played_at)
+  filtered.sort((a, b) => new Date(a.played_at) - new Date(b.played_at));
+
+  return filtered;
+}

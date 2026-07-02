@@ -99,6 +99,31 @@ async function runMigration() {
         name TEXT
       );
     `);
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS fortnite_baseline (
+        username VARCHAR(255) PRIMARY KEY,
+        solo_kills INT NOT NULL DEFAULT 0,
+        solo_matches INT NOT NULL DEFAULT 0,
+        duo_kills INT NOT NULL DEFAULT 0,
+        duo_matches INT NOT NULL DEFAULT 0,
+        squad_kills INT NOT NULL DEFAULT 0,
+        squad_matches INT NOT NULL DEFAULT 0,
+        trio_kills INT NOT NULL DEFAULT 0,
+        trio_matches INT NOT NULL DEFAULT 0,
+        overall_kills INT NOT NULL DEFAULT 0,
+        overall_matches INT NOT NULL DEFAULT 0,
+        last_updated TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS match_history (
+        id SERIAL PRIMARY KEY,
+        timestamp TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        game_mode VARCHAR(100) NOT NULL,
+        kills INT NOT NULL,
+        description TEXT NOT NULL
+      );
+    `);
     console.log('Schema initialization complete.');
 
     if (sourceClient) {

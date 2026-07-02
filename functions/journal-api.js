@@ -3,9 +3,12 @@ import { Pool } from '@neondatabase/serverless';
 import { dictionary } from './journal-transcription-dictionary.js';
 import {
   getSpotifyAccessToken,
-  fetchSpotifyRecentlyPlayed,
-  syncLikedSongsPlaylist
+  syncLikedSongsPlaylist,
+  getSpotifyHistoryForDay
 } from './spotify-api.js';
+import { getFortniteHistoryForDay } from './fortnite-api.js';
+import { getYouTubeLikedVideosForDay } from './youtube-api.js';
+import { getLocationHistoryForDay, isSameLocation } from './location-api.js';
 
 function getPool(env) {
   return new Pool({
@@ -32,206 +35,6 @@ function formatDuration(ms) {
   const seconds = String(totalSeconds % 60).padStart(2, '0');
   return `${minutes}:${seconds}`;
 }
-
-async function getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool) {
-  if (timezoneOffset === undefined) {
-    timezoneOffset = 0;
-  }
-
-  // 1. Fetch from live Spotify API if possible
-  let apiTracks = [];
-  try {
-    const accessToken = await getSpotifyAccessToken(env);
-    if (accessToken) {
-      apiTracks = await fetchSpotifyRecentlyPlayed(accessToken);
-    }
-  } catch (apiErr) {
-    console.error('Error fetching Spotify history from API:', apiErr);
-  }
-
-  // 2. Fetch from Database if pool is provided
-  let dbTracks = [];
-  if (pool) {
-    let client;
-    try {
-      client = await pool.connect();
-      // Calculate UTC bounds based on localDate and timezoneOffset
-      const startLocalMs = new Date(`${localDate}T00:00:00Z`).getTime();
-      const endLocalMs = new Date(`${localDate}T23:59:59.999Z`).getTime();
-      const startUtc = new Date(startLocalMs + timezoneOffset * 60 * 1000);
-      const endUtc = new Date(endLocalMs + timezoneOffset * 60 * 1000);
-
-      const res = await client.query(
-        'SELECT * FROM spotify_history WHERE played_at >= $1 AND played_at <= $2 ORDER BY played_at ASC',
-        [startUtc.toISOString(), endUtc.toISOString()]
-      );
-      dbTracks = res.rows;
-    } catch (dbErr) {
-      console.error('Error fetching Spotify history from database:', dbErr);
-    } finally {
-      if (client) {
-        client.release();
-      }
-    }
-  }
-
-  // 3. Merge & Deduplicate based on played_at timestamp
-  // We normalize tracks to the structure expected by the rest of the code:
-  // { played_at, track: { id, name, duration_ms, artists: [{ name }], album: { name }, external_urls: { spotify } } }
-  const mergedMap = new Map();
-
-  // Process DB tracks first
-  for (const row of dbTracks) {
-    const playedAtStr = new Date(row.played_at).toISOString();
-    const artistsArray = row.artists ? row.artists.split(', ').map(name => ({ name })) : [];
-    mergedMap.set(playedAtStr, {
-      played_at: playedAtStr,
-      track: {
-        id: row.track_id,
-        name: row.title,
-        artists: artistsArray,
-        duration_ms: row.duration_ms,
-        album: { name: row.album },
-        external_urls: { spotify: row.spotify_url }
-      }
-    });
-  }
-
-  // Process API tracks, overwriting/updating (or simply adding if not present)
-  for (const item of apiTracks) {
-    if (!item.played_at) continue;
-    const playedAtStr = new Date(item.played_at).toISOString();
-    mergedMap.set(playedAtStr, item);
-  }
-
-  // Convert to array
-  const allTracks = Array.from(mergedMap.values());
-
-  // 4. Filter for the target day (to be absolutely safe, though DB query was bounded)
-  const filtered = allTracks.filter(item => {
-    if (!item.played_at) return false;
-    const playTimeMs = new Date(item.played_at).getTime();
-    const localTimeMs = playTimeMs - (timezoneOffset * 60 * 1000);
-    const localISO = new Date(localTimeMs).toISOString();
-    const trackLocalDate = localISO.split('T')[0];
-    return trackLocalDate === localDate;
-  });
-
-  // Sort chronologically (ascending played_at)
-  filtered.sort((a, b) => new Date(a.played_at) - new Date(b.played_at));
-
-  return filtered;
-}
-
-async function getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset) {
-  if (timezoneOffset === undefined) {
-    timezoneOffset = 0;
-  }
-
-  const response = await fetch('https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&playlistId=LL&maxResults=50', {
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    console.error(`Failed to fetch YouTube liked videos: ${text}`);
-    return [];
-  }
-
-  const data = await response.json();
-  const items = data.items || [];
-
-  // Filter for the target day
-  const filtered = items.filter(item => {
-    const likedAt = item.snippet?.publishedAt;
-    if (!likedAt) return false;
-    const likedTimeMs = new Date(likedAt).getTime();
-    const localTimeMs = likedTimeMs - (timezoneOffset * 60 * 1000);
-    const localISO = new Date(localTimeMs).toISOString();
-    const likedLocalDate = localISO.split('T')[0];
-    return likedLocalDate === localDate;
-  });
-
-  // Sort chronologically (ascending by liked/added time)
-  filtered.sort((a, b) => new Date(a.snippet.publishedAt) - new Date(b.snippet.publishedAt));
-
-  return filtered;
-}
-
-async function getLocationHistoryForDay(env, localDate, timezoneOffset, pool) {
-  if (timezoneOffset === undefined) {
-    timezoneOffset = 0;
-  }
-
-  if (!pool) return [];
-
-  let client;
-  try {
-    client = await pool.connect();
-    const startLocalMs = new Date(`${localDate}T00:00:00Z`).getTime();
-    const endLocalMs = new Date(`${localDate}T23:59:59.999Z`).getTime();
-    const startUtc = new Date(startLocalMs + timezoneOffset * 60 * 1000);
-    const endUtc = new Date(endLocalMs + timezoneOffset * 60 * 1000);
-
-    const res = await client.query(
-      'SELECT * FROM location_history WHERE timestamp >= $1 AND timestamp <= $2 ORDER BY timestamp ASC',
-      [startUtc.toISOString(), endUtc.toISOString()]
-    );
-    return res.rows;
-  } catch (err) {
-    console.error('Error fetching location history from database:', err);
-    return [];
-  } finally {
-    if (client) {
-      client.release();
-    }
-  }
-}
-
-function getDistanceMeters(lat1, lon1, lat2, lon2) {
-  const R = 6371e3; // meters
-  const phi1 = lat1 * Math.PI / 180;
-  const phi2 = lat2 * Math.PI / 180;
-  const deltaPhi = (lat2 - lat1) * Math.PI / 180;
-  const deltaLambda = (lon2 - lon1) * Math.PI / 180;
-
-  const a = Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2) +
-    Math.cos(phi1) * Math.cos(phi2) *
-    Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-  return R * c;
-}
-
-function isSameLocation(loc1, loc2) {
-  const name1 = loc1.name ? loc1.name.trim() : '';
-  const name2 = loc2.name ? loc2.name.trim() : '';
-  if (name1 && name2 && name1.toLowerCase() === name2.toLowerCase()) {
-    return true;
-  }
-
-  const addr1 = loc1.address ? loc1.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim() : '';
-  const addr2 = loc2.address ? loc2.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim() : '';
-  if (addr1 && addr2 && addr1.toLowerCase() === addr2.toLowerCase()) {
-    return true;
-  }
-
-  const lat1 = parseFloat(loc1.latitude);
-  const lon1 = parseFloat(loc1.longitude);
-  const lat2 = parseFloat(loc2.latitude);
-  const lon2 = parseFloat(loc2.longitude);
-
-  if (!isNaN(lat1) && !isNaN(lon1) && !isNaN(lat2) && !isNaN(lon2)) {
-    const dist = getDistanceMeters(lat1, lon1, lat2, lon2);
-    return dist < 150; // 150 meters threshold
-  }
-
-  return false;
-}
-
-
 
 async function findOrCreateFolder(accessToken, folderName, parentId = null) {
   // Query all folders under parent (or root) to do case-insensitive matching in JS
@@ -399,6 +202,25 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     } catch (locationErr) {
       console.error('Error adding location history to doc:', locationErr);
       text += '\n\n---\n📍 Location History: (Error fetching location history)';
+    }
+
+    // Fetch Fortnite History for the day and append it
+    try {
+      const fortniteMatches = await getFortniteHistoryForDay(localDate, timezoneOffset, pool);
+      if (fortniteMatches && fortniteMatches.length > 0) {
+        let fortniteSection = '\n\n---\n🎮 Fortnite Match History\n';
+        fortniteMatches.forEach(item => {
+          const timeStr = formatLocalTimeWithOffset(item.timestamp, timezoneOffset);
+          fortniteSection += `[${timeStr}] ${item.description}\n`;
+        });
+        fortniteSection += `Total: ${fortniteMatches.length} match${fortniteMatches.length === 1 ? '' : 'es'} played.`;
+        text += fortniteSection.trimEnd();
+      } else {
+        text += '\n\n---\n🎮 Fortnite Match History\nNo matches played on this day.';
+      }
+    } catch (fortniteErr) {
+      console.error('Error adding Fortnite history to doc:', fortniteErr);
+      text += '\n\n---\n🎮 Fortnite Match History: (Error fetching Fortnite history)';
     }
   }
 

@@ -6,6 +6,7 @@ import {
   fetchSpotifyRecentlyPlayed,
   syncLikedSongsPlaylist
 } from './spotify-api.js';
+import { syncFortniteStats } from './fortnite-api.js';
 
 async function checkAndGenerateYesterdayJournal(env, pool, timezoneOffset) {
   let accessToken;
@@ -19,7 +20,8 @@ async function checkAndGenerateYesterdayJournal(env, pool, timezoneOffset) {
   // Calculate local date for "yesterday"
   const offsetMs = timezoneOffset * 60 * 1000;
   const localNow = new Date(Date.now() - offsetMs);
-  const localYesterday = new Date(localNow.getTime() - 24 * 60 * 60 * 1000);
+  // Shift by 3 hours to determine current journal day, then subtract 24 hours for yesterday
+  const localYesterday = new Date(localNow.getTime() - 3 * 60 * 60 * 1000 - 24 * 60 * 60 * 1000);
 
   const year = localYesterday.getUTCFullYear();
   const month = String(localYesterday.getUTCMonth() + 1).padStart(2, '0');
@@ -62,49 +64,64 @@ export default {
     const client = await pool.connect();
 
     try {
-      console.log('Fetching Spotify Access Token...');
-      const accessToken = await getSpotifyAccessToken(env);
+      console.log('Syncing Fortnite stats...');
+      await syncFortniteStats(env, client);
 
-      console.log('Fetching recently played tracks...');
-      const apiItems = await fetchSpotifyRecentlyPlayed(accessToken);
+      const now = new Date();
+      const minutes = now.getUTCMinutes();
+      const isHourly = minutes < 5 || event.cron === 'manual';
 
-      console.log(`Fetched ${apiItems.length} items. Inserting into database...`);
-      let addedCount = 0;
-
-      for (const item of apiItems) {
-        const played_at = item.played_at;
-        const track_id = item.track.id;
-        const title = item.track.name;
-        const artists = item.track.artists.map(a => a.name).join(', ');
-        const album = item.track.album.name;
-        const duration_ms = item.track.duration_ms;
-        const spotify_url = item.track.external_urls?.spotify || '';
-
+      if (isHourly) {
+        console.log('Hourly trigger: Syncing Spotify recently played tracks...');
         try {
-          const result = await client.query(`
-            INSERT INTO spotify_history (played_at, track_id, title, artists, album, duration_ms, spotify_url)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
-            ON CONFLICT (played_at) DO NOTHING
-          `, [played_at, track_id, title, artists, album, duration_ms, spotify_url]);
+          const accessToken = await getSpotifyAccessToken(env);
+          console.log('Fetching recently played tracks...');
+          const apiItems = await fetchSpotifyRecentlyPlayed(accessToken);
 
-          if (result.rowCount > 0) {
-            addedCount++;
+          console.log(`Fetched ${apiItems.length} items. Inserting into database...`);
+          let addedCount = 0;
+
+          for (const item of apiItems) {
+            const played_at = item.played_at;
+            const track_id = item.track.id;
+            const title = item.track.name;
+            const artists = item.track.artists.map(a => a.name).join(', ');
+            const album = item.track.album.name;
+            const duration_ms = item.track.duration_ms;
+            const spotify_url = item.track.external_urls?.spotify || '';
+
+            try {
+              const result = await client.query(`
+                INSERT INTO spotify_history (played_at, track_id, title, artists, album, duration_ms, spotify_url)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                ON CONFLICT (played_at) DO NOTHING
+              `, [played_at, track_id, title, artists, album, duration_ms, spotify_url]);
+
+              if (result.rowCount > 0) {
+                addedCount++;
+              }
+            } catch (err) {
+              console.error(`Error saving track played at ${played_at}:`, err.message);
+            }
           }
-        } catch (err) {
-          console.error(`Error saving track played at ${played_at}:`, err.message);
-        }
-      }
 
-      console.log(`Sync complete. Added ${addedCount} new track(s) to database.`);
+          console.log(`Sync complete. Added ${addedCount} new track(s) to database.`);
+        } catch (spotifyErr) {
+          console.error('Error during Spotify sync:', spotifyErr.message);
+        }
+      } else {
+        console.log('Skipping Spotify sync (non-hourly interval).');
+      }
 
       // Check if it's 3AM local time to verify and potentially generate yesterday's journal
       const timezoneOffset = parseInt(env.TIMEZONE_OFFSET || '360', 10);
       const offsetMs = timezoneOffset * 60 * 1000;
       const localNow = new Date(Date.now() - offsetMs);
       const localHour = localNow.getUTCHours();
+      const localMinute = localNow.getUTCMinutes();
 
-      console.log(`Current local hour: ${localHour} (offset: ${timezoneOffset})`);
-      if (localHour === 3 || event.cron === 'manual' || event.cron === 'force-journal') {
+      console.log(`Current local hour: ${localHour}, minute: ${localMinute} (offset: ${timezoneOffset})`);
+      if ((localHour === 3 && localMinute < 5) || event.cron === 'manual' || event.cron === 'force-journal') {
         console.log('It is 3AM local time (or manual/force trigger). Checking if yesterday\'s journal exists...');
         await checkAndGenerateYesterdayJournal(env, pool, timezoneOffset);
       }
@@ -112,13 +129,14 @@ export default {
       if (localHour === 3 || event.cron === 'manual' || event.cron === 'force-playlist') {
         console.log('It is 3AM local time (or manual/force trigger). Syncing Spotify liked songs playlist...');
         try {
+          const accessToken = await getSpotifyAccessToken(env);
           await syncLikedSongsPlaylist(env, accessToken);
         } catch (playlistErr) {
           console.error('Error syncing Spotify liked songs playlist:', playlistErr.message);
         }
       }
     } catch (error) {
-      console.error('Error during scheduled Spotify sync:', error);
+      console.error('Error during scheduled sync:', error);
     } finally {
       client.release();
       ctx.waitUntil(pool.end());
