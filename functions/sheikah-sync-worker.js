@@ -1,52 +1,11 @@
 import { Pool } from '@neondatabase/serverless';
 import { getUserAccessToken } from './google-auth.js';
 import { generateJournalContent, saveJournalDoc, checkJournalDocExists } from './journal-api.js';
-
-async function getSpotifyAccessToken(env) {
-  const clientId = env.SPOTIFY_CLIENT_ID;
-  const clientSecret = env.SPOTIFY_CLIENT_SECRET;
-  const refreshToken = env.SPOTIFY_REFRESH_TOKEN;
-
-  if (!clientId || !clientSecret || !refreshToken) {
-    throw new Error('Missing Spotify client ID, client secret, or refresh token in environment.');
-  }
-
-  const response = await fetch('https://accounts.spotify.com/api/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      'Authorization': 'Basic ' + btoa(`${clientId}:${clientSecret}`),
-    },
-    body: new URLSearchParams({
-      grant_type: 'refresh_token',
-      refresh_token: refreshToken,
-    }),
-  });
-
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Failed to refresh Spotify access token: ${errText}`);
-  }
-
-  const tokens = await response.json();
-  return tokens.access_token;
-}
-
-async function fetchSpotifyRecentlyPlayed(accessToken) {
-  const response = await fetch('https://api.spotify.com/v1/me/player/recently-played?limit=50', {
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`Failed to fetch recently played tracks: ${text}`);
-  }
-
-  const data = await response.json();
-  return data.items || [];
-}
+import {
+  getSpotifyAccessToken,
+  fetchSpotifyRecentlyPlayed,
+  syncLikedSongsPlaylist
+} from './spotify-api.js';
 
 async function checkAndGenerateYesterdayJournal(env, pool, timezoneOffset) {
   let accessToken;
@@ -149,6 +108,15 @@ export default {
         console.log('It is 3AM local time (or manual/force trigger). Checking if yesterday\'s journal exists...');
         await checkAndGenerateYesterdayJournal(env, pool, timezoneOffset);
       }
+
+      if (localHour === 3 || event.cron === 'manual' || event.cron === 'force-playlist') {
+        console.log('It is 3AM local time (or manual/force trigger). Syncing Spotify liked songs playlist...');
+        try {
+          await syncLikedSongsPlaylist(env, accessToken);
+        } catch (playlistErr) {
+          console.error('Error syncing Spotify liked songs playlist:', playlistErr.message);
+        }
+      }
     } catch (error) {
       console.error('Error during scheduled Spotify sync:', error);
     } finally {
@@ -189,6 +157,10 @@ export default {
         } finally {
           ctx.waitUntil(pool.end());
         }
+      } else if (action === 'syncPlaylist') {
+        console.log('Manually syncing Spotify liked songs playlist...');
+        const accessToken = await getSpotifyAccessToken(env);
+        await syncLikedSongsPlaylist(env, accessToken);
       } else {
         const dummyEvent = {
           cron: "manual",

@@ -30,11 +30,11 @@ const getJournalDate = () => {
 
 function JournalApp() {
   const navigate = useNavigate();
-  
+
   // Google OAuth connection state
   const [isGoogleConnected, setIsGoogleConnected] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  
+
   // Recording states
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
@@ -49,6 +49,10 @@ function JournalApp() {
   const [isSaving, setIsSaving] = useState(false);
   const [savedDoc, setSavedDoc] = useState(null); // { docId, name }
   const [error, setError] = useState(null);
+
+  const [isSyncingSpotify, setIsSyncingSpotify] = useState(false);
+  const [spotifySyncSuccess, setSpotifySyncSuccess] = useState(false);
+  const [spotifySyncError, setSpotifySyncError] = useState(null);
 
   // Refs
   const mediaRecorderRef = useRef(null);
@@ -399,6 +403,32 @@ function JournalApp() {
     }
   };
 
+  const handleSpotifySync = async () => {
+    setIsSyncingSpotify(true);
+    setSpotifySyncError(null);
+    setSpotifySyncSuccess(false);
+    try {
+      const res = await fetch('/journal-api', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ action: 'syncSpotifyPlaylist' }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || data.error || 'Failed to sync Spotify playlist.');
+      }
+      setSpotifySyncSuccess(true);
+      setTimeout(() => setSpotifySyncSuccess(false), 5000);
+    } catch (err) {
+      console.error('Spotify playlist sync error:', err);
+      setSpotifySyncError(err.message || 'An error occurred during synchronization.');
+    } finally {
+      setIsSyncingSpotify(false);
+    }
+  };
+
   const handleRetake = () => {
     setAudioBlob(null);
     setAudioUrl(null);
@@ -409,7 +439,7 @@ function JournalApp() {
 
   return (
     <div className="bg-sheikah-bg sheikah-pattern min-h-screen text-sheikah-text flex flex-col px-4 md:px-6 pt-0 pb-20">
-      
+
       {/* Header */}
       <header className="sticky top-0 z-50 bg-sheikah-bg/95 backdrop-blur-md flex items-center justify-between border-b border-sheikah-border pb-3 mb-6 safe-top">
         <Link
@@ -427,125 +457,172 @@ function JournalApp() {
 
       {/* Main Grid */}
       <main className="max-w-4xl w-full mx-auto flex-1 grid grid-cols-1 md:grid-cols-2 gap-6">
-        
-        {/* Left Side: Recording Control Panel */}
-        <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg p-6 flex flex-col justify-between shadow-lg relative overflow-hidden">
-          <div>
-            <h2 className="text-lg font-semibold text-sheikah-accent mb-4 border-b border-sheikah-border pb-2 tracking-wide">
-              Voice Note Recorder
-            </h2>
-            
-            {/* Google OAuth warning banner */}
-            {!checkingAuth && !isGoogleConnected && (
-              <div className="bg-amber-950/40 border border-amber-500/50 rounded-lg p-3 text-amber-300 text-sm mb-5 flex flex-col space-y-2">
-                <div className="flex items-start space-x-2">
-                  <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-amber-400" />
-                  <div>
-                    <span className="font-semibold block">Google Account Disconnected</span>
-                    Saving directly to Google Drive requires calendar/drive authentication.
-                  </div>
-                </div>
-                <a
-                  href={`/google-oauth-auth?state=journal|${window.location.origin}`}
-                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-1.5 px-3 rounded text-center transition-colors text-xs flex items-center justify-center space-x-1"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Connect Google Account</span>
-                </a>
-              </div>
-            )}
 
-            {/* Recording Area */}
-            <div className="flex flex-col items-center justify-center py-8 relative">
-              {isRecording ? (
-                <div className="w-full flex flex-col items-center space-y-4">
-                  {/* Canvas Visualizer */}
-                  <canvas
-                    ref={canvasRef}
-                    width={320}
-                    height={80}
-                    className="w-full bg-slate-900/50 rounded border border-sheikah-border/50 max-w-xs shadow-inner"
-                  />
-                  <div className="text-3xl font-mono text-cyan-400 font-bold animate-pulse text-glow">
-                    {formatTime(recordingTime)}
+        {/* Left Column */}
+        <div className="flex flex-col space-y-6">
+          {/* Left Side: Recording Control Panel */}
+          <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg p-6 flex flex-col justify-between shadow-lg relative overflow-hidden">
+            <div>
+              <h2 className="text-lg font-semibold text-sheikah-accent mb-4 border-b border-sheikah-border pb-2 tracking-wide">
+                Voice Note Recorder
+              </h2>
+
+              {/* Google OAuth warning banner */}
+              {!checkingAuth && !isGoogleConnected && (
+                <div className="bg-amber-950/40 border border-amber-500/50 rounded-lg p-3 text-amber-300 text-sm mb-5 flex flex-col space-y-2">
+                  <div className="flex items-start space-x-2">
+                    <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-amber-400" />
+                    <div>
+                      <span className="font-semibold block">Google Account Disconnected</span>
+                      Saving directly to Google Drive requires calendar/drive authentication.
+                    </div>
                   </div>
-                  <button
-                    onClick={stopRecording}
-                    className="w-16 h-16 bg-red-600 hover:bg-red-500 rounded-full flex items-center justify-center text-white transition-all shadow-md transform hover:scale-105 active:scale-95 duration-200"
+                  <a
+                    href={`/google-oauth-auth?state=journal|${window.location.origin}`}
+                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-1.5 px-3 rounded text-center transition-colors text-xs flex items-center justify-center space-x-1"
                   >
-                    <Square className="w-6 h-6 fill-current" />
-                  </button>
-                  <span className="text-sm text-red-400 font-medium tracking-wide">Recording in progress...</span>
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Connect Google Account</span>
+                  </a>
                 </div>
-              ) : audioUrl ? (
-                <div className="w-full flex flex-col items-center space-y-6">
-                  {/* Finished Recording Playback */}
-                  <div className="bg-slate-900/80 border border-sheikah-border p-4 rounded-lg w-full max-w-sm flex items-center space-x-4 shadow-md">
-                    <button
-                      onClick={togglePlayAudio}
-                      className="w-12 h-12 bg-sheikah-accent text-white rounded-full flex items-center justify-center hover:bg-sheikah-accent/80 transition-colors shadow-inner"
-                    >
-                      {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
-                    </button>
-                    <div className="flex-1">
-                      <span className="text-sm font-semibold block text-cyan-400">Audio Recorded</span>
-                      <span className="text-xs text-slate-400">Duration: {formatTime(recordingTime)}</span>
+              )}
+
+              {/* Recording Area */}
+              <div className="flex flex-col items-center justify-center py-8 relative">
+                {isRecording ? (
+                  <div className="w-full flex flex-col items-center space-y-4">
+                    {/* Canvas Visualizer */}
+                    <canvas
+                      ref={canvasRef}
+                      width={320}
+                      height={80}
+                      className="w-full bg-slate-900/50 rounded border border-sheikah-border/50 max-w-xs shadow-inner"
+                    />
+                    <div className="text-3xl font-mono text-cyan-400 font-bold animate-pulse text-glow">
+                      {formatTime(recordingTime)}
                     </div>
                     <button
-                      onClick={handleRetake}
-                      className="text-red-400 hover:text-red-300 p-2 rounded hover:bg-red-500/10 transition-colors"
-                      title="Delete and record again"
+                      onClick={stopRecording}
+                      className="w-16 h-16 bg-red-600 hover:bg-red-500 rounded-full flex items-center justify-center text-white transition-all shadow-md transform hover:scale-105 active:scale-95 duration-200"
                     >
-                      <Trash2 className="w-5 h-5" />
+                      <Square className="w-6 h-6 fill-current" />
+                    </button>
+                    <span className="text-sm text-red-400 font-medium tracking-wide">Recording in progress...</span>
+                  </div>
+                ) : audioUrl ? (
+                  <div className="w-full flex flex-col items-center space-y-6">
+                    {/* Finished Recording Playback */}
+                    <div className="bg-slate-900/80 border border-sheikah-border p-4 rounded-lg w-full max-w-sm flex items-center space-x-4 shadow-md">
+                      <button
+                        onClick={togglePlayAudio}
+                        className="w-12 h-12 bg-sheikah-accent text-white rounded-full flex items-center justify-center hover:bg-sheikah-accent/80 transition-colors shadow-inner"
+                      >
+                        {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+                      </button>
+                      <div className="flex-1">
+                        <span className="text-sm font-semibold block text-cyan-400">Audio Recorded</span>
+                        <span className="text-xs text-slate-400">Duration: {formatTime(recordingTime)}</span>
+                      </div>
+                      <button
+                        onClick={handleRetake}
+                        className="text-red-400 hover:text-red-300 p-2 rounded hover:bg-red-500/10 transition-colors"
+                        title="Delete and record again"
+                      >
+                        <Trash2 className="w-5 h-5" />
+                      </button>
+                    </div>
+
+                    {/* Hidden HTML5 Audio Element for playback */}
+                    <audio
+                      ref={audioPlaybackRef}
+                      src={audioUrl}
+                      onEnded={handleAudioEnded}
+                      className="hidden"
+                    />
+
+                    <button
+                      onClick={transcribeAudio}
+                      disabled={isTranscribing}
+                      className="w-full py-3 px-4 bg-sheikah-accent text-white font-semibold rounded-lg hover:bg-sheikah-accent/90 disabled:bg-slate-700 disabled:text-slate-400 transition-all flex items-center justify-center shadow-lg glow-button"
+                    >
+                      {isTranscribing ? (
+                        <span className="flex items-center space-x-3 text-left max-w-full">
+                          <Loader2 className="w-5 h-5 animate-spin flex-shrink-0" />
+                          <span className="text-sm leading-tight">Transcribing audio...</span>
+                        </span>
+                      ) : (
+                        <span className="flex items-center space-x-2">
+                          <Sparkles className="w-5 h-5" />
+                          <span>Transcribe with Gemini</span>
+                        </span>
+                      )}
                     </button>
                   </div>
-                  
-                  {/* Hidden HTML5 Audio Element for playback */}
-                  <audio
-                    ref={audioPlaybackRef}
-                    src={audioUrl}
-                    onEnded={handleAudioEnded}
-                    className="hidden"
-                  />
+                ) : (
+                  <div className="flex flex-col items-center space-y-4">
+                    <button
+                      onClick={startRecording}
+                      className="w-20 h-20 bg-sheikah-accent/20 border border-sheikah-accent hover:bg-sheikah-accent/35 text-sheikah-accent hover:text-white rounded-full flex items-center justify-center transition-all duration-300 shadow-md transform hover:scale-105 active:scale-95 glow-button"
+                    >
+                      <Mic className="w-10 h-10" />
+                    </button>
+                    <span className="text-sm text-cyan-400 font-medium tracking-wide text-glow">Tap icon to record voice entry</span>
+                  </div>
+                )}
+              </div>
+            </div>
 
-                  <button
-                    onClick={transcribeAudio}
-                    disabled={isTranscribing}
-                    className="w-full py-3 px-4 bg-sheikah-accent text-white font-semibold rounded-lg hover:bg-sheikah-accent/90 disabled:bg-slate-700 disabled:text-slate-400 transition-all flex items-center justify-center shadow-lg glow-button"
-                  >
-                    {isTranscribing ? (
-                      <span className="flex items-center space-x-3 text-left max-w-full">
-                        <Loader2 className="w-5 h-5 animate-spin flex-shrink-0" />
-                        <span className="text-sm leading-tight">Transcribing audio...</span>
-                      </span>
-                    ) : (
-                      <span className="flex items-center space-x-2">
-                        <Sparkles className="w-5 h-5" />
-                        <span>Transcribe with Gemini</span>
-                      </span>
-                    )}
-                  </button>
+            {error && (
+              <div className="bg-red-950/40 border border-red-500/50 rounded-lg p-3 text-red-300 text-sm mt-4">
+                {error}
+              </div>
+            )}
+          </section>
+
+          {/* Spotify Liked Songs Sync Card */}
+          <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg p-6 flex flex-col justify-between shadow-lg relative overflow-hidden">
+            <div>
+              <h2 className="text-lg font-semibold text-sheikah-accent mb-4 border-b border-sheikah-border pb-2 tracking-wide flex items-center space-x-2">
+                <Music className="w-5 h-5 text-emerald-400" />
+                <span>Spotify Playlist Sync</span>
+              </h2>
+              <p className="text-sm text-slate-300 mb-5 leading-relaxed">
+                Compile your 100 most recent liked songs on Spotify into a <span className="text-emerald-400 font-semibold">"Recently Liked Songs"</span> playlist. If it already exists, it will be overwritten.
+              </p>
+
+              {spotifySyncSuccess && (
+                <div className="bg-emerald-950/40 border border-emerald-500/50 rounded-lg p-3 text-emerald-300 text-sm mb-4 flex items-center space-x-2">
+                  <Check className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+                  <span>Playlist successfully updated!</span>
                 </div>
-              ) : (
-                <div className="flex flex-col items-center space-y-4">
-                  <button
-                    onClick={startRecording}
-                    className="w-20 h-20 bg-sheikah-accent/20 border border-sheikah-accent hover:bg-sheikah-accent/35 text-sheikah-accent hover:text-white rounded-full flex items-center justify-center transition-all duration-300 shadow-md transform hover:scale-105 active:scale-95 glow-button"
-                  >
-                    <Mic className="w-10 h-10" />
-                  </button>
-                  <span className="text-sm text-cyan-400 font-medium tracking-wide text-glow">Tap icon to record voice entry</span>
+              )}
+
+              {spotifySyncError && (
+                <div className="bg-red-950/40 border border-red-500/50 rounded-lg p-3 text-red-300 text-sm mb-4">
+                  {spotifySyncError}
                 </div>
               )}
             </div>
-          </div>
-          
-          {error && (
-            <div className="bg-red-950/40 border border-red-500/50 rounded-lg p-3 text-red-300 text-sm mt-4">
-              {error}
-            </div>
-          )}
-        </section>
+
+            <button
+              onClick={handleSpotifySync}
+              disabled={isSyncingSpotify}
+              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-lg"
+            >
+              {isSyncingSpotify ? (
+                <span className="flex items-center space-x-3">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>Syncing playlist...</span>
+                </span>
+              ) : (
+                <span className="flex items-center space-x-2">
+                  <RefreshCw className="w-5 h-5" />
+                  <span>Sync Liked Songs Playlist</span>
+                </span>
+              )}
+            </button>
+          </section>
+        </div>
 
         {/* Right Side: Transcription & Google Docs Panel */}
         <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg p-6 flex flex-col shadow-lg">
