@@ -4,7 +4,11 @@ compatibility_date = "2026-06-20"
 compatibility_flags = [ "nodejs_compat" ]
 
 [triggers]
-crons = ["0 * * * *"]
+crons = ["*/5 * * * *"]
+
+[vars]
+TIMEZONE_OFFSET = "360"
+FORTNITE_USERNAME = "DarthWilbur"
 
 # Required Environment Variables (set via Cloudflare dashboard or wrangler secrets):
 # - DATABASE_URL: Neon PostgreSQL connection string
@@ -13,5 +17,8 @@ crons = ["0 * * * *"]
 # - SPOTIFY_REFRESH_TOKEN: Spotify refresh token for listening history sync
 # - GOOGLE_CLIENT_ID: Google OAuth client ID
 # - GOOGLE_CLIENT_SECRET: Google OAuth client secret
-# - TIMEZONE_OFFSET: Timezone offset in minutes (e.g. 360 for MDT/UTC-6) to calculate 3AM local time
+# - FORTNITE_API_KEY: API Key from fortnite-api.com
+# - FORTNITE_ACCOUNT_ID: Epic Games account ID
 
+[observability.logs]
+enabled = true
