@@ -2,5 +2,8 @@ export const dictionary = [
   "Codi",
   "Sheikah",
   "Jonathon",
-  "Sae"
+  "Sae",
+  "one-on-one",
+  "Ember",
+  "Momo"
 ];

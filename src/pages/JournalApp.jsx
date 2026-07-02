@@ -18,6 +18,16 @@ import {
   Music
 } from 'lucide-react';
 
+const getJournalDate = () => {
+  const now = new Date();
+  if (now.getHours() < 3) {
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    return yesterday;
+  }
+  return now;
+};
+
 function JournalApp() {
   const navigate = useNavigate();
   
@@ -55,10 +65,10 @@ function JournalApp() {
   useEffect(() => {
     checkGoogleOAuth();
     // Default document name: Month Day Year (e.g., July 1 2026)
-    const now = new Date();
-    const month = now.toLocaleDateString('en-US', { month: 'long' });
-    const day = now.getDate();
-    const year = now.getFullYear();
+    const journalDate = getJournalDate();
+    const month = journalDate.toLocaleDateString('en-US', { month: 'long' });
+    const day = journalDate.getDate();
+    const year = journalDate.getFullYear();
     setDocName(`${month} ${day} ${year}`);
 
     return () => {
@@ -309,11 +319,18 @@ function JournalApp() {
     setSavedDoc(null);
 
     try {
-      const now = new Date();
-      const year = now.getFullYear();
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      const day = String(now.getDate()).padStart(2, '0');
+      const journalDate = getJournalDate();
+      const year = journalDate.getFullYear();
+      const month = String(journalDate.getMonth() + 1).padStart(2, '0');
+      const day = String(journalDate.getDate()).padStart(2, '0');
       const localDate = `${year}-${month}-${day}`;
+
+      let base64Data = null;
+      let mimeType = null;
+      if (audioBlob) {
+        base64Data = await blobToBase64(audioBlob);
+        mimeType = audioBlob.type;
+      }
 
       const res = await fetch('/journal-api', {
         method: 'POST',
@@ -323,7 +340,9 @@ function JournalApp() {
           text: transcription,
           filename: docName,
           localDate,
-          timezoneOffset: new Date().getTimezoneOffset()
+          timezoneOffset: new Date().getTimezoneOffset(),
+          audioData: base64Data,
+          audioMimeType: mimeType
         })
       });
 
@@ -347,10 +366,10 @@ function JournalApp() {
     setSavedDoc(null);
 
     try {
-      const now = new Date();
-      const year = now.getFullYear();
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      const day = String(now.getDate()).padStart(2, '0');
+      const journalDate = getJournalDate();
+      const year = journalDate.getFullYear();
+      const month = String(journalDate.getMonth() + 1).padStart(2, '0');
+      const day = String(journalDate.getDate()).padStart(2, '0');
       const localDate = `${year}-${month}-${day}`;
 
       const res = await fetch('/journal-api', {
@@ -627,6 +646,11 @@ function JournalApp() {
                   <div>
                     <span className="font-semibold block text-white">Saved Successfully!</span>
                     "{savedDoc.name}" has been created in Google Drive.
+                    {savedDoc.audioName && (
+                      <span className="block text-xs text-emerald-400 mt-1">
+                        🔊 Audio file saved as "{savedDoc.audioName}".
+                      </span>
+                    )}
                   </div>
                 </div>
                 <a

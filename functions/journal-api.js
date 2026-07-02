@@ -514,6 +514,76 @@ export async function saveJournalDoc(accessToken, text, filename, localDate) {
   return { docId: docData.id, name: docData.name };
 }
 
+export async function saveJournalAudio(accessToken, audioData, audioMimeType, filename, localDate) {
+  let yearStr, monthStr;
+  if (localDate) {
+    const parts = localDate.split('-');
+    const dateObj = new Date(Date.UTC(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2])));
+    yearStr = dateObj.getUTCFullYear().toString();
+    monthStr = dateObj.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  } else {
+    const now = new Date();
+    yearStr = now.getFullYear().toString();
+    monthStr = now.toLocaleDateString('en-US', { month: 'long' });
+  }
+
+  let monthFolderId;
+  try {
+    const writingFolderId = await findOrCreateFolder(accessToken, 'Writing');
+    const journalsFolderId = await findOrCreateFolder(accessToken, 'Journals', writingFolderId);
+    const yearFolderId = await findOrCreateFolder(accessToken, yearStr, journalsFolderId);
+    monthFolderId = await findOrCreateFolder(accessToken, monthStr, yearFolderId);
+  } catch (folderErr) {
+    throw new Error(`Failed to resolve target folder path in Google Drive: ${folderErr.message}`);
+  }
+
+  // Determine file extension from mimeType
+  let extension = '.webm';
+  if (audioMimeType.includes('ogg')) {
+    extension = '.ogg';
+  } else if (audioMimeType.includes('wav')) {
+    extension = '.wav';
+  } else if (audioMimeType.includes('mp4') || audioMimeType.includes('m4a')) {
+    extension = '.m4a';
+  }
+
+  const audioFilename = `${filename || 'Audio Entry'}${extension}`;
+
+  const boundary = 'foo_bar_boundary_audio';
+  const metadata = JSON.stringify({
+    name: audioFilename,
+    parents: [monthFolderId]
+  });
+
+  const multipartBody = [
+    `\r\n--${boundary}\r\n`,
+    'Content-Type: application/json; charset=UTF-8\r\n\r\n',
+    metadata,
+    `\r\n--${boundary}\r\n`,
+    `Content-Type: ${audioMimeType}\r\n`,
+    'Content-Transfer-Encoding: base64\r\n\r\n',
+    audioData,
+    `\r\n--${boundary}--\r\n`
+  ].join('');
+
+  const uploadRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${accessToken}`,
+      'Content-Type': `multipart/related; boundary=${boundary}`
+    },
+    body: multipartBody
+  });
+
+  if (!uploadRes.ok) {
+    const errText = await uploadRes.text();
+    throw new Error(`Google Drive Audio Upload API Error: ${uploadRes.statusText} - ${errText}`);
+  }
+
+  const docData = await uploadRes.json();
+  return { docId: docData.id, name: docData.name };
+}
+
 export async function checkJournalDocExists(accessToken, filename, localDate) {
   let yearStr, monthStr;
   if (localDate) {
@@ -658,7 +728,7 @@ ${dictionary.map(word => `- ${word}`).join('\n')}`
       }
 
       if (action === 'saveDoc') {
-        let { text, filename, localDate, timezoneOffset } = body;
+        let { text, filename, localDate, timezoneOffset, audioData, audioMimeType } = body;
         if (text === undefined || text === null) {
           return new Response(JSON.stringify({ error: 'Missing text parameter' }), { status: 400, headers });
         }
@@ -680,7 +750,24 @@ ${dictionary.map(word => `- ${word}`).join('\n')}`
 
         // Save doc to Google Drive
         const savedDocResult = await saveJournalDoc(accessToken, text, filename, localDate);
-        return new Response(JSON.stringify({ success: true, docId: savedDocResult.docId, name: savedDocResult.name }), { status: 200, headers });
+
+        // Save audio to Google Drive if provided
+        let savedAudioResult = null;
+        if (audioData && audioMimeType) {
+          try {
+            savedAudioResult = await saveJournalAudio(accessToken, audioData, audioMimeType, filename, localDate);
+          } catch (audioErr) {
+            console.error('Error saving audio file to Google Drive:', audioErr);
+          }
+        }
+
+        return new Response(JSON.stringify({
+          success: true,
+          docId: savedDocResult.docId,
+          name: savedDocResult.name,
+          audioDocId: savedAudioResult ? savedAudioResult.docId : null,
+          audioName: savedAudioResult ? savedAudioResult.name : null
+        }), { status: 200, headers });
       }
 
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });
