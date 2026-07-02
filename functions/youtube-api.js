@@ -24,7 +24,8 @@ export async function getYouTubeLikedVideosForDay(accessToken, localDate, timezo
     if (!likedAt) return false;
     const likedTimeMs = new Date(likedAt).getTime();
     const localTimeMs = likedTimeMs - (timezoneOffset * 60 * 1000);
-    const localISO = new Date(localTimeMs).toISOString();
+    const effectiveLocalTimeMs = localTimeMs - (3 * 60 * 60 * 1000);
+    const localISO = new Date(effectiveLocalTimeMs).toISOString();
     const likedLocalDate = localISO.split('T')[0];
     return likedLocalDate === localDate;
   });

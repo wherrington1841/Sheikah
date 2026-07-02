@@ -20,7 +20,8 @@ async function checkAndGenerateYesterdayJournal(env, pool, timezoneOffset) {
   // Calculate local date for "yesterday"
   const offsetMs = timezoneOffset * 60 * 1000;
   const localNow = new Date(Date.now() - offsetMs);
-  const localYesterday = new Date(localNow.getTime() - 24 * 60 * 60 * 1000);
+  // Shift by 3 hours to determine current journal day, then subtract 24 hours for yesterday
+  const localYesterday = new Date(localNow.getTime() - 3 * 60 * 60 * 1000 - 24 * 60 * 60 * 1000);
 
   const year = localYesterday.getUTCFullYear();
   const month = String(localYesterday.getUTCMonth() + 1).padStart(2, '0');

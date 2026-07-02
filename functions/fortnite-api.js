@@ -185,8 +185,8 @@ export async function getFortniteHistoryForDay(localDate, timezoneOffset, pool) 
   let client;
   try {
     client = await pool.connect();
-    const startLocalMs = new Date(`${localDate}T00:00:00Z`).getTime();
-    const endLocalMs = new Date(`${localDate}T23:59:59.999Z`).getTime();
+    const startLocalMs = new Date(`${localDate}T03:00:00Z`).getTime();
+    const endLocalMs = startLocalMs + 24 * 60 * 60 * 1000 - 1;
     const startUtc = new Date(startLocalMs + timezoneOffset * 60 * 1000);
     const endUtc = new Date(endLocalMs + timezoneOffset * 60 * 1000);
 

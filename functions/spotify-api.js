@@ -188,8 +188,8 @@ export async function getSpotifyHistoryForDay(env, localDate, timezoneOffset, po
     try {
       client = await pool.connect();
       // Calculate UTC bounds based on localDate and timezoneOffset
-      const startLocalMs = new Date(`${localDate}T00:00:00Z`).getTime();
-      const endLocalMs = new Date(`${localDate}T23:59:59.999Z`).getTime();
+      const startLocalMs = new Date(`${localDate}T03:00:00Z`).getTime();
+      const endLocalMs = startLocalMs + 24 * 60 * 60 * 1000 - 1;
       const startUtc = new Date(startLocalMs + timezoneOffset * 60 * 1000);
       const endUtc = new Date(endLocalMs + timezoneOffset * 60 * 1000);
 
@@ -244,7 +244,8 @@ export async function getSpotifyHistoryForDay(env, localDate, timezoneOffset, po
     if (!item.played_at) return false;
     const playTimeMs = new Date(item.played_at).getTime();
     const localTimeMs = playTimeMs - (timezoneOffset * 60 * 1000);
-    const localISO = new Date(localTimeMs).toISOString();
+    const effectiveLocalTimeMs = localTimeMs - (3 * 60 * 60 * 1000);
+    const localISO = new Date(effectiveLocalTimeMs).toISOString();
     const trackLocalDate = localISO.split('T')[0];
     return trackLocalDate === localDate;
   });
