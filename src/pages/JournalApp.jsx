@@ -1,0 +1,650 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  Mic,
+  Square,
+  Play,
+  Pause,
+  Save,
+  FileText,
+  ChevronLeft,
+  Loader2,
+  Sparkles,
+  RefreshCw,
+  Check,
+  AlertTriangle,
+  ExternalLink,
+  Trash2,
+  Music
+} from 'lucide-react';
+
+function JournalApp() {
+  const navigate = useNavigate();
+  
+  // Google OAuth connection state
+  const [isGoogleConnected, setIsGoogleConnected] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  
+  // Recording states
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const [audioBlob, setAudioBlob] = useState(null);
+  const [audioUrl, setAudioUrl] = useState(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  // Transcription & Saving states
+  const [transcription, setTranscription] = useState('');
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [docName, setDocName] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [savedDoc, setSavedDoc] = useState(null); // { docId, name }
+  const [error, setError] = useState(null);
+
+  // Refs
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const timerIntervalRef = useRef(null);
+  const audioPlaybackRef = useRef(null);
+  const canvasRef = useRef(null);
+  const animationFrameRef = useRef(null);
+  const audioContextRef = useRef(null);
+  const analyserRef = useRef(null);
+  const streamRef = useRef(null);
+
+  // Check Google OAuth status on mount
+  useEffect(() => {
+    checkGoogleOAuth();
+    // Default document name: Month Day Year (e.g., July 1 2026)
+    const now = new Date();
+    const month = now.toLocaleDateString('en-US', { month: 'long' });
+    const day = now.getDate();
+    const year = now.getFullYear();
+    setDocName(`${month} ${day} ${year}`);
+
+    return () => {
+      cleanupAudio();
+    };
+  }, []);
+
+  // Check URL query parameters for OAuth status notifications
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('oauth') === 'success') {
+      window.history.replaceState({}, document.title, window.location.pathname);
+      checkGoogleOAuth();
+    } else if (params.get('oauth') === 'error') {
+      const details = params.get('details') || '';
+      setError(`Failed to connect Google Account: ${details}`);
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, []);
+
+  const checkGoogleOAuth = async () => {
+    setCheckingAuth(true);
+    try {
+      const res = await fetch('/journal-api?action=checkOAuthStatus');
+      if (res.ok) {
+        const data = await res.json();
+        setIsGoogleConnected(data.connected);
+      } else {
+        setIsGoogleConnected(false);
+      }
+    } catch (err) {
+      console.error('Error checking Google Auth status:', err);
+      setIsGoogleConnected(false);
+    } finally {
+      setCheckingAuth(false);
+    }
+  };
+
+  const cleanupAudio = () => {
+    if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+    if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(console.error);
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+    }
+  };
+
+  // Start recording voice
+  const startRecording = async () => {
+    setError(null);
+    setAudioBlob(null);
+    setAudioUrl(null);
+    setTranscription('');
+    setSavedDoc(null);
+    audioChunksRef.current = [];
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+
+      // Setup audio visualization
+      setupVisualizer(stream);
+
+      // Setup MediaRecorder
+      // Preferred codecs: audio/webm or audio/ogg or audio/wav
+      let options = { mimeType: 'audio/webm' };
+      if (!MediaRecorder.isTypeSupported('audio/webm')) {
+        options = { mimeType: 'audio/ogg' };
+      }
+      if (!MediaRecorder.isTypeSupported('audio/ogg')) {
+        options = {}; // browser default
+      }
+
+      const mediaRecorder = new MediaRecorder(stream, options);
+      mediaRecorderRef.current = mediaRecorder;
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        const mimeType = mediaRecorder.mimeType || 'audio/webm';
+        const blob = new Blob(audioChunksRef.current, { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        setAudioBlob(blob);
+        setAudioUrl(url);
+      };
+
+      // Start recording
+      mediaRecorder.start(200); // chunk every 200ms
+      setIsRecording(true);
+      setRecordingTime(0);
+
+      // Start timer
+      timerIntervalRef.current = setInterval(() => {
+        setRecordingTime(prev => prev + 1);
+      }, 1000);
+
+    } catch (err) {
+      console.error('Error starting audio recording:', err);
+      setError('Could not access microphone. Please check permissions.');
+    }
+  };
+
+  // Stop recording voice
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+      cleanupAudio();
+    }
+  };
+
+  // Setup the visualizer
+  const setupVisualizer = (stream) => {
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    audioContextRef.current = audioContext;
+    const source = audioContext.createMediaStreamSource(stream);
+    const analyser = audioContext.createAnalyser();
+    analyser.fftSize = 256;
+    source.connect(analyser);
+    analyserRef.current = analyser;
+
+    const bufferLength = analyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const canvasCtx = canvas.getContext('2d');
+    const width = canvas.width;
+    const height = canvas.height;
+
+    const draw = () => {
+      if (!isRecording) return;
+      animationFrameRef.current = requestAnimationFrame(draw);
+
+      analyser.getByteFrequencyData(dataArray);
+
+      canvasCtx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+      canvasCtx.fillRect(0, 0, width, height);
+
+      const barWidth = (width / bufferLength) * 2.5;
+      let barHeight;
+      let x = 0;
+
+      for (let i = 0; i < bufferLength; i++) {
+        barHeight = dataArray[i] / 1.5;
+
+        // Custom Sheikah Blue / Cyan gradient color scheme
+        const r = 6;
+        const g = Math.floor(180 - i * 0.5);
+        const b = Math.floor(212 + i * 0.3);
+
+        canvasCtx.fillStyle = `rgb(${r},${g},${b})`;
+        // Center the wave
+        canvasCtx.fillRect(x, height / 2 - barHeight / 2, barWidth - 2, barHeight);
+
+        x += barWidth;
+      }
+    };
+
+    draw();
+  };
+
+  // Format recording time (mm:ss)
+  const formatTime = (seconds) => {
+    const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+    const s = (seconds % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+  };
+
+  // Play / Pause audio playback
+  const togglePlayAudio = () => {
+    const audio = audioPlaybackRef.current;
+    if (!audio) return;
+
+    if (isPlaying) {
+      audio.pause();
+      setIsPlaying(false);
+    } else {
+      audio.play();
+      setIsPlaying(true);
+    }
+  };
+
+  const handleAudioEnded = () => {
+    setIsPlaying(false);
+  };
+
+  // Convert blob to base64 string
+  const blobToBase64 = (blob) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64String = reader.result.split(',')[1];
+        resolve(base64String);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  };
+
+  // Send audio blob to Gemini for transcription
+  const transcribeAudio = async () => {
+    if (!audioBlob) return;
+    setIsTranscribing(true);
+    setError(null);
+
+    try {
+      const base64Data = await blobToBase64(audioBlob);
+      const mimeType = audioBlob.type;
+
+      const res = await fetch('/journal-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'transcribe',
+          audioData: base64Data,
+          mimeType: mimeType
+        })
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.message || data.error || 'Failed to transcribe audio.');
+      }
+
+      const data = await res.json();
+      setTranscription(data.text);
+    } catch (err) {
+      console.error('Transcription error:', err);
+      setError(err.message || 'An error occurred during transcription.');
+    } finally {
+      setIsTranscribing(false);
+    }
+  };
+
+  // Save transcription to Google Docs
+  const saveToGoogleDocs = async () => {
+    if (!transcription.trim()) return;
+    setIsSaving(true);
+    setError(null);
+    setSavedDoc(null);
+
+    try {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = String(now.getDate()).padStart(2, '0');
+      const localDate = `${year}-${month}-${day}`;
+
+      const res = await fetch('/journal-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'saveDoc',
+          text: transcription,
+          filename: docName,
+          localDate,
+          timezoneOffset: new Date().getTimezoneOffset()
+        })
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.message || data.error || 'Failed to save document.');
+      }
+
+      const data = await res.json();
+      setSavedDoc(data);
+    } catch (err) {
+      console.error('Save doc error:', err);
+      setError(err.message || 'An error occurred while saving to Google Docs.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+  const saveHistoryOnlyDoc = async () => {
+    setIsSaving(true);
+    setError(null);
+    setSavedDoc(null);
+
+    try {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = String(now.getDate()).padStart(2, '0');
+      const localDate = `${year}-${month}-${day}`;
+
+      const res = await fetch('/journal-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'saveDoc',
+          text: '',
+          filename: docName,
+          localDate,
+          timezoneOffset: new Date().getTimezoneOffset()
+        })
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.message || data.error || 'Failed to save document.');
+      }
+
+      const data = await res.json();
+      setSavedDoc(data);
+    } catch (err) {
+      console.error('Save doc error:', err);
+      setError(err.message || 'An error occurred while saving to Google Docs.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRetake = () => {
+    setAudioBlob(null);
+    setAudioUrl(null);
+    setTranscription('');
+    setSavedDoc(null);
+    setError(null);
+  };
+
+  return (
+    <div className="bg-sheikah-bg sheikah-pattern min-h-screen text-sheikah-text flex flex-col px-4 md:px-6 pt-0 pb-20">
+      
+      {/* Header */}
+      <header className="sticky top-0 z-50 bg-sheikah-bg/95 backdrop-blur-md flex items-center justify-between border-b border-sheikah-border pb-3 mb-6 safe-top">
+        <Link
+          to="/"
+          className="p-1 text-sheikah-accent hover:text-white transition-colors"
+          aria-label="Back to Portal"
+        >
+          <ChevronLeft className="w-6 h-6" />
+        </Link>
+        <h1 className="text-lg md:text-2xl font-bold tracking-wider text-sheikah-accent text-glow text-center flex-1">
+          Journal Assistant
+        </h1>
+        <div className="w-8"></div> {/* Spacer for balancing the back arrow */}
+      </header>
+
+      {/* Main Grid */}
+      <main className="max-w-4xl w-full mx-auto flex-1 grid grid-cols-1 md:grid-cols-2 gap-6">
+        
+        {/* Left Side: Recording Control Panel */}
+        <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg p-6 flex flex-col justify-between shadow-lg relative overflow-hidden">
+          <div>
+            <h2 className="text-lg font-semibold text-sheikah-accent mb-4 border-b border-sheikah-border pb-2 tracking-wide">
+              Voice Note Recorder
+            </h2>
+            
+            {/* Google OAuth warning banner */}
+            {!checkingAuth && !isGoogleConnected && (
+              <div className="bg-amber-950/40 border border-amber-500/50 rounded-lg p-3 text-amber-300 text-sm mb-5 flex flex-col space-y-2">
+                <div className="flex items-start space-x-2">
+                  <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-amber-400" />
+                  <div>
+                    <span className="font-semibold block">Google Account Disconnected</span>
+                    Saving directly to Google Drive requires calendar/drive authentication.
+                  </div>
+                </div>
+                <a
+                  href={`/google-oauth-auth?state=journal|${window.location.origin}`}
+                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-1.5 px-3 rounded text-center transition-colors text-xs flex items-center justify-center space-x-1"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Connect Google Account</span>
+                </a>
+              </div>
+            )}
+
+            {/* Recording Area */}
+            <div className="flex flex-col items-center justify-center py-8 relative">
+              {isRecording ? (
+                <div className="w-full flex flex-col items-center space-y-4">
+                  {/* Canvas Visualizer */}
+                  <canvas
+                    ref={canvasRef}
+                    width={320}
+                    height={80}
+                    className="w-full bg-slate-900/50 rounded border border-sheikah-border/50 max-w-xs shadow-inner"
+                  />
+                  <div className="text-3xl font-mono text-cyan-400 font-bold animate-pulse text-glow">
+                    {formatTime(recordingTime)}
+                  </div>
+                  <button
+                    onClick={stopRecording}
+                    className="w-16 h-16 bg-red-600 hover:bg-red-500 rounded-full flex items-center justify-center text-white transition-all shadow-md transform hover:scale-105 active:scale-95 duration-200"
+                  >
+                    <Square className="w-6 h-6 fill-current" />
+                  </button>
+                  <span className="text-sm text-red-400 font-medium tracking-wide">Recording in progress...</span>
+                </div>
+              ) : audioUrl ? (
+                <div className="w-full flex flex-col items-center space-y-6">
+                  {/* Finished Recording Playback */}
+                  <div className="bg-slate-900/80 border border-sheikah-border p-4 rounded-lg w-full max-w-sm flex items-center space-x-4 shadow-md">
+                    <button
+                      onClick={togglePlayAudio}
+                      className="w-12 h-12 bg-sheikah-accent text-white rounded-full flex items-center justify-center hover:bg-sheikah-accent/80 transition-colors shadow-inner"
+                    >
+                      {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+                    </button>
+                    <div className="flex-1">
+                      <span className="text-sm font-semibold block text-cyan-400">Audio Recorded</span>
+                      <span className="text-xs text-slate-400">Duration: {formatTime(recordingTime)}</span>
+                    </div>
+                    <button
+                      onClick={handleRetake}
+                      className="text-red-400 hover:text-red-300 p-2 rounded hover:bg-red-500/10 transition-colors"
+                      title="Delete and record again"
+                    >
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  </div>
+                  
+                  {/* Hidden HTML5 Audio Element for playback */}
+                  <audio
+                    ref={audioPlaybackRef}
+                    src={audioUrl}
+                    onEnded={handleAudioEnded}
+                    className="hidden"
+                  />
+
+                  <button
+                    onClick={transcribeAudio}
+                    disabled={isTranscribing}
+                    className="w-full py-3 px-4 bg-sheikah-accent text-white font-semibold rounded-lg hover:bg-sheikah-accent/90 disabled:bg-slate-700 disabled:text-slate-400 transition-all flex items-center justify-center shadow-lg glow-button"
+                  >
+                    {isTranscribing ? (
+                      <span className="flex items-center space-x-3 text-left max-w-full">
+                        <Loader2 className="w-5 h-5 animate-spin flex-shrink-0" />
+                        <span className="text-sm leading-tight">Transcribing audio...</span>
+                      </span>
+                    ) : (
+                      <span className="flex items-center space-x-2">
+                        <Sparkles className="w-5 h-5" />
+                        <span>Transcribe with Gemini</span>
+                      </span>
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center space-y-4">
+                  <button
+                    onClick={startRecording}
+                    className="w-20 h-20 bg-sheikah-accent/20 border border-sheikah-accent hover:bg-sheikah-accent/35 text-sheikah-accent hover:text-white rounded-full flex items-center justify-center transition-all duration-300 shadow-md transform hover:scale-105 active:scale-95 glow-button"
+                  >
+                    <Mic className="w-10 h-10" />
+                  </button>
+                  <span className="text-sm text-cyan-400 font-medium tracking-wide text-glow">Tap icon to record voice entry</span>
+                </div>
+              )}
+            </div>
+          </div>
+          
+          {error && (
+            <div className="bg-red-950/40 border border-red-500/50 rounded-lg p-3 text-red-300 text-sm mt-4">
+              {error}
+            </div>
+          )}
+        </section>
+
+        {/* Right Side: Transcription & Google Docs Panel */}
+        <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg p-6 flex flex-col shadow-lg">
+          <h2 className="text-lg font-semibold text-sheikah-accent mb-4 border-b border-sheikah-border pb-2 tracking-wide">
+            Transcript & Save
+          </h2>
+
+          <div className="flex-1 flex flex-col space-y-4">
+            {/* Transcript Preview Area */}
+            <div className="flex-1 flex flex-col">
+              <label className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1.5">
+                Draft Transcript
+              </label>
+              <textarea
+                value={transcription}
+                onChange={(e) => setTranscription(e.target.value)}
+                placeholder="Once transcription completes, the text will appear here. You can edit it manually if needed."
+                className="w-full flex-1 p-3 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40 resize-none min-h-[160px] md:min-h-0"
+              />
+            </div>
+
+            {/* Save to Google Drive Box */}
+            {transcription.trim() && (
+              <div className="border-t border-sheikah-border/50 pt-4 flex flex-col space-y-3">
+                <div>
+                  <label className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1 block">
+                    Google Doc Name
+                  </label>
+                  <input
+                    type="text"
+                    value={docName}
+                    onChange={(e) => setDocName(e.target.value)}
+                    placeholder="Document Title"
+                    className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
+                  />
+                </div>
+
+                <button
+                  onClick={saveToGoogleDocs}
+                  disabled={isSaving || !isGoogleConnected}
+                  className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-lg"
+                >
+                  {isSaving ? (
+                    <span className="flex items-center space-x-3 text-left max-w-full">
+                      <Loader2 className="w-5 h-5 animate-spin flex-shrink-0" />
+                      <span className="text-sm leading-tight">Retrieving activity history & creating Google Doc...</span>
+                    </span>
+                  ) : (
+                    <span className="flex items-center space-x-2">
+                      <Save className="w-5 h-5" />
+                      <span>Save to Google Docs</span>
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {!transcription.trim() && (
+              <div className="border-t border-sheikah-border/50 pt-4 flex flex-col space-y-3">
+                <div>
+                  <label className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1 block">
+                    Google Doc Name
+                  </label>
+                  <input
+                    type="text"
+                    value={docName}
+                    onChange={(e) => setDocName(e.target.value)}
+                    placeholder="Document Title"
+                    className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
+                  />
+                </div>
+
+                <button
+                  onClick={saveHistoryOnlyDoc}
+                  disabled={isSaving || !isGoogleConnected}
+                  className="w-full py-3 px-4 bg-cyan-700 hover:bg-cyan-600 disabled:bg-slate-700 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-lg"
+                >
+                  {isSaving ? (
+                    <span className="flex items-center space-x-3 text-left max-w-full">
+                      <Loader2 className="w-5 h-5 animate-spin flex-shrink-0" />
+                      <span className="text-sm leading-tight">Retrieving activity history & creating Google Doc...</span>
+                    </span>
+                  ) : (
+                    <span className="flex items-center space-x-2">
+                      <FileText className="w-5 h-5" />
+                      <span>Save Daily History Only</span>
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* Saved Document Card */}
+            {savedDoc && (
+              <div className="bg-emerald-950/40 border border-emerald-500/50 rounded-lg p-4 text-emerald-300 text-sm mt-2 flex flex-col space-y-3">
+                <div className="flex items-start space-x-2">
+                  <Check className="w-5 h-5 text-emerald-400 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-semibold block text-white">Saved Successfully!</span>
+                    "{savedDoc.name}" has been created in Google Drive.
+                  </div>
+                </div>
+                <a
+                  href={`https://docs.google.com/document/d/${savedDoc.docId}/edit`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 px-4 rounded text-center transition-colors text-xs flex items-center justify-center space-x-1.5"
+                >
+                  <span>Open Google Doc</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            )}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+export default JournalApp;

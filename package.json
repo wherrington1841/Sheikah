@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "migrate-db": "node migrate-db.js"
+    "migrate-db": "node migrate-db.js",
+    "deploy-sync-worker": "wrangler deploy --config wrangler.sync.toml"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",

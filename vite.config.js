@@ -11,8 +11,10 @@ export default defineConfig({
       '/plaid-api': 'http://localhost:8788',
       '/research-api': 'http://localhost:8788',
       '/sheets-api': 'http://localhost:8788',
+      '/journal-api': 'http://localhost:8788',
       '/google-oauth-auth': 'http://localhost:8788',
       '/google-oauth-callback': 'http://localhost:8788',
+      '/api/timeline': 'http://localhost:8788',
     }
   }
 })

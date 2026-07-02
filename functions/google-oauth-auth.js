@@ -21,12 +21,18 @@ export async function onRequest(context) {
   googleAuthUrl.searchParams.set('client_id', clientId);
   googleAuthUrl.searchParams.set('redirect_uri', redirectUri);
   googleAuthUrl.searchParams.set('response_type', 'code');
-  // We need calendar scope to read and write calendars
-  googleAuthUrl.searchParams.set('scope', 'https://www.googleapis.com/auth/calendar');
+  // We need calendar, drive, and youtube scopes to read/write calendars, manage files, and fetch liked videos
+  googleAuthUrl.searchParams.set('scope', 'https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/youtube.readonly');
   // Request offline access to receive a refresh token
   googleAuthUrl.searchParams.set('access_type', 'offline');
   // Force consent screen to guarantee we get a refresh token every time they authenticate
   googleAuthUrl.searchParams.set('prompt', 'consent select_account');
-
+  
+  // Forward state parameter if present to preserve location after auth flow
+  const state = url.searchParams.get('state');
+  if (state) {
+    googleAuthUrl.searchParams.set('state', state);
+  }
+ 
   return Response.redirect(googleAuthUrl.toString(), 302);
 }

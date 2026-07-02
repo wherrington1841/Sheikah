@@ -26,6 +26,12 @@ function PortalPage() {
           >
             Calendar App
           </Link>
+          <Link
+            to="/journal"
+            className="w-full py-4 bg-cyan-950/40 border border-cyan-500/50 text-cyan-400 font-medium rounded-lg hover:bg-cyan-900/60 hover:text-cyan-200 transition-all duration-300 text-center text-lg glow-button"
+          >
+            Journal App
+          </Link>
         </div>
       </div>
     </div>

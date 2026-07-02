@@ -376,7 +376,7 @@ function ManageCalendars() {
                 </>
               ) : (
                 <a
-                  href="/google-oauth-auth"
+                  href={`/google-oauth-auth?state=calendar|${window.location.origin}`}
                   className="w-full py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm text-center"
                 >
                   Connect Google Account

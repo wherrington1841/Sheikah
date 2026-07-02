@@ -4,6 +4,8 @@ import BudgetApp from './pages/BudgetApp'
 import ResearchApp from './pages/ResearchApp'
 import CalendarApp from './pages/CalendarApp'
 import ManageCalendars from './pages/ManageCalendars'
+import JournalApp from './pages/JournalApp'
+
 
 // Global state for tracking modal open status to block outer navigation scrolls
 let isAnyModalOpen = false
@@ -27,6 +29,7 @@ function App() {
         <Route path="/research" element={<ResearchApp />} />
         <Route path="/calendar" element={<CalendarApp />} />
         <Route path="/calendar/manage" element={<ManageCalendars />} />
+        <Route path="/journal" element={<JournalApp />} />
       </Routes>
     </BrowserRouter>
   )

@@ -11,20 +11,25 @@ export async function onRequest(context) {
   const url = new URL(request.url);
   const code = url.searchParams.get('code');
   const error = url.searchParams.get('error');
-
+  const stateParam = url.searchParams.get('state') || '';
+  const [stateVal, clientOriginVal] = stateParam.split('|');
+  const clientOrigin = clientOriginVal || url.origin;
+  
   const clientId = env.GOOGLE_CLIENT_ID;
   const clientSecret = env.GOOGLE_CLIENT_SECRET;
+  
+  const targetPath = stateVal === 'journal' ? '/journal' : '/calendar/manage';
 
   if (error) {
-    return Response.redirect(`${url.origin}/calendar/manage?oauth=error&details=${encodeURIComponent(error)}`, 302);
+    return Response.redirect(`${clientOrigin}${targetPath}?oauth=error&details=${encodeURIComponent(error)}`, 302);
   }
 
   if (!code) {
-    return Response.redirect(`${url.origin}/calendar/manage?oauth=error&details=missing_code`, 302);
+    return Response.redirect(`${clientOrigin}${targetPath}?oauth=error&details=missing_code`, 302);
   }
 
   if (!clientId || !clientSecret) {
-    return Response.redirect(`${url.origin}/calendar/manage?oauth=error&details=missing_env_credentials`, 302);
+    return Response.redirect(`${clientOrigin}${targetPath}?oauth=error&details=missing_env_credentials`, 302);
   }
 
   const redirectUri = `${url.origin}/google-oauth-callback`;
@@ -48,7 +53,7 @@ export async function onRequest(context) {
 
     if (!tokenResponse.ok) {
       const errorText = await tokenResponse.text();
-      return Response.redirect(`${url.origin}/calendar/manage?oauth=error&details=${encodeURIComponent('Token exchange failed: ' + errorText)}`, 302);
+      return Response.redirect(`${clientOrigin}${targetPath}?oauth=error&details=${encodeURIComponent('Token exchange failed: ' + errorText)}`, 302);
     }
 
     const tokenData = await tokenResponse.json();
@@ -63,12 +68,12 @@ export async function onRequest(context) {
         const checkRes = await client.query("SELECT refresh_token FROM google_oauth_tokens WHERE id = 'default'");
         if (checkRes.rows.length > 0) {
           // We already have a refresh token, we can just succeed!
-          return Response.redirect(`${url.origin}/calendar/manage?oauth=success`, 302);
+          return Response.redirect(`${clientOrigin}${targetPath}?oauth=success`, 302);
         }
       } finally {
         client.release();
       }
-      return Response.redirect(`${url.origin}/calendar/manage?oauth=error&details=missing_refresh_token_force_consent`, 302);
+      return Response.redirect(`${clientOrigin}${targetPath}?oauth=error&details=missing_refresh_token_force_consent`, 302);
     }
 
     // Save refresh token in database
@@ -86,10 +91,10 @@ export async function onRequest(context) {
       client.release();
     }
 
-    return Response.redirect(`${url.origin}/calendar/manage?oauth=success`, 302);
+    return Response.redirect(`${clientOrigin}${targetPath}?oauth=success`, 302);
   } catch (err) {
     console.error('OAuth callback error:', err);
-    return Response.redirect(`${url.origin}/calendar/manage?oauth=error&details=${encodeURIComponent(err.message)}`, 302);
+    return Response.redirect(`${clientOrigin}${targetPath}?oauth=error&details=${encodeURIComponent(err.message)}`, 302);
   } finally {
     if (pool) {
       context.waitUntil(pool.end());
