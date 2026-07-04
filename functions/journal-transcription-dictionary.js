@@ -5,5 +5,6 @@ export const dictionary = [
   "Sae",
   "one-on-one",
   "Ember",
-  "Momo"
+  "Momo",
+  "Allen"
 ];
