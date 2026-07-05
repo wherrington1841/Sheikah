@@ -124,7 +124,61 @@ async function runMigration() {
         description TEXT NOT NULL
       );
     `);
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS todos (
+        id SERIAL PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        assigned_to VARCHAR(50),
+        repeat_type VARCHAR(50) NOT NULL DEFAULT 'one-time',
+        repeat_value INTEGER NOT NULL DEFAULT 1,
+        completed_at TIMESTAMP WITH TIME ZONE,
+        due_date DATE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS push_subscriptions (
+        endpoint TEXT PRIMARY KEY,
+        keys_p256dh TEXT NOT NULL,
+        keys_auth TEXT NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await targetClient.query(`
+      ALTER TABLE todos ALTER COLUMN due_date DROP NOT NULL;
+    `).catch(err => {
+      console.log('Note: ALTER COLUMN due_date DROP NOT NULL failed/skipped:', err.message);
+    });
+
+    // Migrate todos: completed (boolean) to completed_at (timestamp)
+    await targetClient.query(`
+      ALTER TABLE todos ADD COLUMN IF NOT EXISTS completed_at TIMESTAMP WITH TIME ZONE;
+    `).catch(err => {
+      console.log('Note: ALTER TABLE todos ADD COLUMN completed_at failed/skipped:', err.message);
+    });
+
+    // Populate completed_at if it's null and completed is true
+    const checkCompletedCol = await targetClient.query(`
+      SELECT column_name 
+      FROM information_schema.columns 
+      WHERE table_name='todos' AND column_name='completed';
+    `);
+    
+    if (checkCompletedCol.rows.length > 0) {
+      await targetClient.query(`
+        UPDATE todos 
+        SET completed_at = COALESCE(created_at, NOW()) 
+        WHERE completed = TRUE AND completed_at IS NULL;
+      `);
+      await targetClient.query(`
+        ALTER TABLE todos DROP COLUMN completed;
+      `).catch(err => {
+        console.log('Note: Dropping completed column failed:', err.message);
+      });
+    }
     console.log('Schema initialization complete.');
+
 
     if (sourceClient) {
       // Start target transaction

@@ -143,48 +143,50 @@ export default function CalendarHeader({
   return (
     <>
       {/* ── Mobile sticky header ─────────────────────────────────────────────── */}
-      <header className="md:hidden sticky top-0 bg-slate-50 z-20 flex flex-row items-center justify-between safe-top pb-4 -mt-3 border-b border-slate-200 flex-shrink-0 px-3 relative">
-        {/* Left: Back to Portal */}
-        <div className="flex items-center">
-          <Link
-            to="/"
-            className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
-          >
-            &larr;
-          </Link>
-        </div>
-
-        {/* Center: Title */}
-        <div className="flex items-center space-x-2 absolute left-1/2 transform -translate-x-1/2">
-          <div className="relative flex items-center justify-center w-5 h-5">
-            {loading ? (
-              <RefreshCw className="w-5 h-5 text-blue-600 animate-spin absolute" />
-            ) : (
-              <CalendarIcon className="w-5 h-5 text-blue-600 flex-shrink-0" />
-            )}
+      <header className="md:hidden sticky top-0 bg-slate-50/95 backdrop-blur-md z-20 flex flex-col safe-top -mt-3 border-b border-slate-200 flex-shrink-0 relative">
+        <div className="flex flex-row items-center justify-between px-3 py-2">
+          {/* Left: Back to Portal */}
+          <div className="flex items-center">
+            <Link
+              to="/"
+              className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
+            >
+              &larr;
+            </Link>
           </div>
-          <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap flex items-center gap-1.5">
-            Calendar
-            {loading && (
-              <span className="inline-block w-1.5 h-1.5 bg-blue-500 rounded-full animate-ping" />
-            )}
-          </h1>
-        </div>
 
-        {/* Right: Settings icon */}
-        <div className="flex items-center space-x-2 z-10">
-          {error && (
-            <div className="flex items-center gap-1 text-xs text-red-600" title="Sync Error">
-              <AlertCircle className="w-4 h-4" />
+          {/* Center: Title */}
+          <div className="flex items-center space-x-2 absolute left-1/2 transform -translate-x-1/2">
+            <div className="relative flex items-center justify-center w-5 h-5">
+              {loading ? (
+                <RefreshCw className="w-5 h-5 text-blue-600 animate-spin absolute" />
+              ) : (
+                <CalendarIcon className="w-5 h-5 text-blue-600 flex-shrink-0" />
+              )}
             </div>
-          )}
-          {renderWakeLockButton()}
-          <Link
-            to="/calendar/manage"
-            className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
-          >
-            <Settings className="w-4 h-4" />
-          </Link>
+            <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap flex items-center gap-1.5">
+              Calendar
+              {loading && (
+                <span className="inline-block w-1.5 h-1.5 bg-blue-500 rounded-full animate-ping" />
+              )}
+            </h1>
+          </div>
+
+          {/* Right: Settings icon */}
+          <div className="flex items-center space-x-2 z-10">
+            {error && (
+              <div className="flex items-center gap-1 text-xs text-red-600" title="Sync Error">
+                <AlertCircle className="w-4 h-4" />
+              </div>
+            )}
+            {renderWakeLockButton()}
+            <Link
+              to="/calendar/manage"
+              className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+            >
+              <Settings className="w-4 h-4" />
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -303,9 +305,10 @@ export default function CalendarHeader({
             onClick={() => onAddEvent(selectedDate)}
             disabled={calendars.length === 0}
             title="Add Event"
-            className="flex items-center justify-center p-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-lg shadow-sm disabled:opacity-50 transition-colors"
+            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-lg shadow-sm disabled:opacity-50 transition-colors text-xs font-semibold"
           >
             <Plus className="w-4 h-4" />
+            <span>Add Event</span>
           </button>
         </div>
       </header>

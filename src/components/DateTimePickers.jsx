@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronDown, X } from 'lucide-react'
 import {
   format,
   parse,
@@ -83,6 +83,17 @@ export function DatePicker({ value, onChange, inputCls, required }) {
         <span className={`flex-1 ${displayValue ? 'text-slate-900' : 'text-slate-400'}`}>
           {displayValue || 'Select date…'}
         </span>
+        {value && !required && (
+          <span
+            onClick={(e) => {
+              e.stopPropagation()
+              onChange('')
+            }}
+            className="p-0.5 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
+          </span>
+        )}
         <ChevronDown
           className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
         />

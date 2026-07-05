@@ -1,4 +1,5 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import { Calendar, Plus, ChevronRight } from 'lucide-react'
 import { dayNames, getMonthDays, getEventsForDate, getLocalDateString, formatTime } from './calendarHelpers'
 import CalendarWeekRow from './CalendarWeekRow'
@@ -9,7 +10,7 @@ import CalendarWeekRow from './CalendarWeekRow'
  * Mobile: compact grid (upper portion) + sticky day-detail panel (lower portion).
  * Desktop: full-height grid with event bars (unchanged).
  */
-export default function MonthView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown, isLargeUI }) {
+export default function MonthView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown, isLargeUI, todos }) {
   const monthDays = getMonthDays(currentDate)
   const weeks = []
   for (let i = 0; i < monthDays.length; i += 7) {
@@ -66,6 +67,7 @@ export default function MonthView({ currentDate, events, selectedDate, onSelectD
               key={wIdx}
               week={week}
               events={events}
+              todos={todos}
               maxSlots={3}
               weekStartStr={weekStartStr}
               weekEndStr={weekEndStr}
@@ -85,15 +87,79 @@ export default function MonthView({ currentDate, events, selectedDate, onSelectD
 
         {/* Panel header */}
         <div className="flex items-center justify-between px-4 py-2.5 flex-shrink-0 border-b border-slate-100">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-blue-500">
-              {panelDayLabel}
-            </p>
-            <p className="text-sm font-bold text-slate-800 leading-tight">
-              {panelDateLabel}
-            </p>
+          <div className="flex items-center gap-2.5">
+            {(() => {
+              const dateStr = getLocalDateString(selectedDate)
+              const isTodayDate = new Date().toDateString() === selectedDate.toDateString()
+              const dayTodos = (todos || []).filter(todo => {
+                const isCompleted = !!todo.completed_at
+                const completedDay = isCompleted ? getLocalDateString(new Date(todo.completed_at)) : null
+
+                if (isCompleted) {
+                  return completedDay === dateStr
+                } else {
+                  if (todo.due_date === dateStr) return true
+                  if (isTodayDate && todo.due_date && todo.due_date < dateStr) return true
+                  return false
+                }
+              })
+              const total = dayTodos.length
+              const completed = dayTodos.filter(t => !!t.completed_at).length
+
+              if (total === 0) return null
+
+              return (
+                <svg
+                  className="w-5 h-5 transform -rotate-90 shrink-0 cursor-help"
+                  viewBox="0 0 14 14"
+                  title={`${completed}/${total} task${total > 1 ? 's' : ''} completed`}
+                >
+                  <circle
+                    cx="7"
+                    cy="7"
+                    r="5"
+                    stroke={completed === total ? "#e2e8f0" : "#ef4444"}
+                    strokeWidth="2.2"
+                    fill="transparent"
+                  />
+                  <circle
+                    cx="7"
+                    cy="7"
+                    r="5"
+                    stroke="#10b981"
+                    strokeWidth="2.2"
+                    fill="transparent"
+                    strokeDasharray={31.416}
+                    strokeDashoffset={31.416 * (1 - completed / total)}
+                    strokeLinecap="round"
+                    className="transition-all duration-300"
+                  />
+                </svg>
+              )
+            })()}
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-blue-500">
+                {panelDayLabel}
+              </p>
+              <p className="text-sm font-bold text-slate-800 leading-tight">
+                {panelDateLabel}
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
+            {(() => {
+              const dateStr = getLocalDateString(selectedDate)
+              const isTodayDate = new Date().toDateString() === selectedDate.toDateString()
+              const todoUrl = isTodayDate ? '/todo' : `/todo?date=${dateStr}`
+              return (
+                <Link
+                  to={todoUrl}
+                  className="text-[11px] font-semibold text-blue-500 hover:text-blue-700 transition-colors flex items-center gap-0.5 border-r border-slate-200 pr-2 mr-1"
+                >
+                  Tasks <ChevronRight className="w-3 h-3" />
+                </Link>
+              )
+            })()}
             <button
               onClick={() => onDrillDown(selectedDate)}
               className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 transition-colors flex items-center gap-0.5"

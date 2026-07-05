@@ -13,12 +13,45 @@ import CalendarDetailPanel from '../components/calendar/CalendarDetailPanel'
 import { useCalendarData } from '../components/calendar/useCalendarData'
 import { useCalendarSwipe } from '../components/calendar/useCalendarSwipe'
 import { useWakeLock } from '../hooks/useWakeLock'
+import { todoComparator, getLocalDateString } from '../utils/todoHelpers'
 
 function CalendarApp() {
   const wakeLock = useWakeLock()
   const [isLargeUI, setIsLargeUI] = React.useState(() => {
     return localStorage.getItem('budget-calendar-large-ui') === 'true'
   })
+
+  const [todos, setTodos] = React.useState([])
+
+  const fetchTodos = async () => {
+    try {
+      const response = await fetch('/todo-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get-todos' })
+      })
+      const data = await response.json()
+      if (response.ok) {
+        setTodos(data.todos || [])
+      }
+    } catch (err) {
+      console.error('Failed to fetch todos:', err)
+    }
+  }
+
+  useEffect(() => {
+    fetchTodos()
+
+    const interval = setInterval(() => {
+      fetchTodos()
+    }, 5 * 60 * 1000) // 5 minutes
+
+    return () => clearInterval(interval)
+  }, [])
+
+  const handleSync = async () => {
+    await Promise.all([fetchEvents(), fetchTodos()])
+  }
 
   const handleToggleLargeUI = () => {
     setIsLargeUI(prev => {
@@ -78,7 +111,7 @@ function CalendarApp() {
     isEventModalOpen,
     handleNext,
     handlePrev,
-    fetchEvents,
+    fetchEvents: handleSync,
     calendars,
     loading,
   })
@@ -113,7 +146,7 @@ function CalendarApp() {
         error={error}
         loading={loading}
         calendars={calendars}
-        onSync={() => fetchEvents()}
+        onSync={handleSync}
         onAddEvent={handleOpenAddEvent}
         selectedDate={selectedDate}
         wakeLock={wakeLock}
@@ -158,7 +191,7 @@ function CalendarApp() {
             onNext={handleNext}
             onToday={() => setCurrentDate(new Date())}
             onViewChange={setView}
-            onSync={() => fetchEvents()}
+            onSync={handleSync}
             onAddEvent={handleOpenAddEvent}
             loading={loading}
             calendars={calendars}
@@ -216,6 +249,7 @@ function CalendarApp() {
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
                       isLargeUI={isLargeUI}
+                      todos={todos}
                     />
                   )}
                   {view === 'two-weeks' && (
@@ -228,6 +262,7 @@ function CalendarApp() {
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
                       isLargeUI={isLargeUI}
+                      todos={todos}
                     />
                   )}
                   {view === 'day' && (
@@ -236,6 +271,7 @@ function CalendarApp() {
                       events={visibleEvents}
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
+                      todos={todos}
                     />
                   )}
                 </div>
@@ -252,6 +288,7 @@ function CalendarApp() {
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
                       isLargeUI={isLargeUI}
+                      todos={todos}
                     />
                   )}
                   {view === 'two-weeks' && (
@@ -264,6 +301,7 @@ function CalendarApp() {
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
                       isLargeUI={isLargeUI}
+                      todos={todos}
                     />
                   )}
                   {view === 'day' && (
@@ -272,6 +310,7 @@ function CalendarApp() {
                       events={visibleEvents}
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
+                      todos={todos}
                     />
                   )}
                 </div>
@@ -288,6 +327,7 @@ function CalendarApp() {
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
                       isLargeUI={isLargeUI}
+                      todos={todos}
                     />
                   )}
                   {view === 'two-weeks' && (
@@ -300,6 +340,7 @@ function CalendarApp() {
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
                       isLargeUI={isLargeUI}
+                      todos={todos}
                     />
                   )}
                   {view === 'day' && (
@@ -308,6 +349,7 @@ function CalendarApp() {
                       events={visibleEvents}
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
+                      todos={todos}
                     />
                   )}
                 </div>
@@ -325,6 +367,7 @@ function CalendarApp() {
           handleOpenAddEvent={handleOpenAddEvent}
           handleOpenViewEvent={handleOpenViewEvent}
           onClose={() => setShowDetailPanel(false)}
+          todos={todos}
         />
       </main>
 

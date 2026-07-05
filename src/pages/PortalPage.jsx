@@ -12,25 +12,31 @@ function PortalPage() {
             to="/budget"
             className="w-full py-4 bg-sheikah-accent text-white font-medium rounded-lg hover:bg-sheikah-accent/90 transition-colors text-center text-lg"
           >
-            Budget App
+            Budget
           </Link>
           <Link
             to="/research"
             className="w-full py-4 bg-sheikah-card border border-sheikah-border text-sheikah-text font-medium rounded-lg hover:bg-sheikah-card/80 transition-colors text-center text-lg"
           >
-            Research Page
+            Research
           </Link>
           <Link
             to="/calendar"
             className="w-full py-4 bg-sheikah-accent/20 border border-sheikah-accent/50 text-sheikah-accent font-medium rounded-lg hover:bg-sheikah-accent/35 hover:text-white transition-all duration-300 text-center text-lg glow-button"
           >
-            Calendar App
+            Calendar
           </Link>
           <Link
             to="/journal"
             className="w-full py-4 bg-cyan-950/40 border border-cyan-500/50 text-cyan-400 font-medium rounded-lg hover:bg-cyan-900/60 hover:text-cyan-200 transition-all duration-300 text-center text-lg glow-button"
           >
             Journal App
+          </Link>
+          <Link
+            to="/todo"
+            className="w-full py-4 bg-teal-950/40 border border-teal-500/50 text-teal-400 font-medium rounded-lg hover:bg-teal-900/60 hover:text-teal-200 transition-all duration-300 text-center text-lg glow-button"
+          >
+            Todo App
           </Link>
         </div>
       </div>

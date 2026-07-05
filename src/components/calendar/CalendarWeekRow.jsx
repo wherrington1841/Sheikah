@@ -1,5 +1,5 @@
 import React from 'react'
-import { Cake } from 'lucide-react'
+import { Cake, Check } from 'lucide-react'
 import { getEventStyles, getEventsForDate, getLocalDateString, formatTime, getEventStartEnd, isBirthdayEvent, getBirthdayDisplayName } from './calendarHelpers'
 
 /**
@@ -24,6 +24,7 @@ import { getEventStyles, getEventsForDate, getLocalDateString, formatTime, getEv
 export default function CalendarWeekRow({
   week,
   events,
+  todos = [],
   maxSlots: propMaxSlots,
   weekStartStr,
   weekEndStr,
@@ -54,6 +55,25 @@ export default function CalendarWeekRow({
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+
+  const getTodosForDate = (date, todosList) => {
+    const dateStr = getLocalDateString(date)
+    const isToday = new Date().toDateString() === date.toDateString()
+
+    return (todosList || []).filter(todo => {
+      const isCompleted = !!todo.completed_at
+      const completedDay = isCompleted ? getLocalDateString(new Date(todo.completed_at)) : null
+
+      if (isCompleted) {
+        return completedDay === dateStr
+      } else {
+        if (todo.due_date === dateStr) return true
+        // If target date is today, also include overdue (past due date) incomplete tasks
+        if (isToday && todo.due_date && todo.due_date < dateStr) return true
+        return false
+      }
+    })
+  }
   // ── Filter & sort events overlapping this week ──────────────────────────────
   const weekEvents = events.filter(event => {
     const { start, end } = getEventStartEnd(event)
@@ -377,6 +397,8 @@ export default function CalendarWeekRow({
         </div>
 
         {/* Day number headers (clickable → select date) */}
+
+        {/* Day number headers (clickable → select date) */}
         <div className="grid grid-cols-7 pt-1 px-1 relative z-10 select-none">
           {week.map((cell, colIdx) => {
             const isToday = new Date().toDateString() === cell.date.toDateString()
@@ -388,6 +410,11 @@ export default function CalendarWeekRow({
               const { start } = getEventStartEnd(evt)
               return start === getLocalDateString(cell.date)
             })
+
+            // Find todos/tasks for this day
+            const dayTodos = getTodosForDate(cell.date, todos)
+            const total = dayTodos.length
+            const completed = dayTodos.filter(t => !!t.completed_at).length
 
             return (
               <div
@@ -409,16 +436,46 @@ export default function CalendarWeekRow({
                   <div />
                 )}
 
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${isToday
-                  ? 'bg-blue-600 text-white font-bold'
-                  : isSelected
-                    ? 'bg-blue-100 text-blue-800'
-                    : cell.isCurrentMonth
-                      ? 'text-slate-600 font-semibold'
-                      : 'text-slate-400 font-medium'
-                  }`}>
-                  {cell.date.getDate()}
-                </span>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  {total > 0 && (
+                    <svg
+                      className="w-3.5 h-3.5 transform -rotate-90 shrink-0 cursor-help"
+                      viewBox="0 0 14 14"
+                      title={`${completed}/${total} task${total > 1 ? 's' : ''} completed`}
+                    >
+                      <circle
+                        cx="7"
+                        cy="7"
+                        r="5"
+                        stroke={completed === total ? "#e2e8f0" : "#ef4444"}
+                        strokeWidth="2.2"
+                        fill="transparent"
+                      />
+                      <circle
+                        cx="7"
+                        cy="7"
+                        r="5"
+                        stroke="#10b981"
+                        strokeWidth="2.2"
+                        fill="transparent"
+                        strokeDasharray={31.416}
+                        strokeDashoffset={31.416 * (1 - completed / total)}
+                        strokeLinecap="round"
+                        className="transition-all duration-300"
+                      />
+                    </svg>
+                  )}
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${isToday
+                    ? 'bg-blue-600 text-white font-bold'
+                    : isSelected
+                      ? 'bg-blue-100 text-blue-800'
+                      : cell.isCurrentMonth
+                        ? 'text-slate-600 font-semibold'
+                        : 'text-slate-400 font-medium'
+                    }`}>
+                    {cell.date.getDate()}
+                  </span>
+                </div>
               </div>
             )
           })}

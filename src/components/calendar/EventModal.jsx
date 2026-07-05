@@ -10,7 +10,7 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { formatTime } from './calendarHelpers'
-import { DatePicker, TimePicker } from './DateTimePickers'
+import { DatePicker, TimePicker } from '../DateTimePickers'
 
 /**
  * Event detail / create / edit modal.

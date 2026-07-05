@@ -1,24 +1,93 @@
 import React from 'react'
-import { Clock, MapPin, AlignLeft, Calendar as CalendarIcon } from 'lucide-react'
-import { dayNames, getEventsForDate, getEventStyles, formatTime } from './calendarHelpers'
+import { Link } from 'react-router-dom'
+import { Clock, MapPin, AlignLeft, Calendar as CalendarIcon, ChevronRight } from 'lucide-react'
+import { dayNames, getEventsForDate, getEventStyles, formatTime, getLocalDateString } from './calendarHelpers'
 
 /**
  * Single-day detail list view.
  */
-export default function DayView({ currentDate, events, onViewEvent }) {
+export default function DayView({ currentDate, events, onViewEvent, todos = [] }) {
   const dayEvents = getEventsForDate(currentDate, events)
 
   return (
     <div className="max-w-3xl w-full mx-auto bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col h-full min-h-0">
       {/* Day header */}
       <div className="p-3 bg-slate-50/50 border-b border-slate-200 flex justify-between items-center">
-        <div className="flex flex-col">
-          <span className="text-xs uppercase font-bold text-blue-600">
-            {dayNames[currentDate.getDay()]}
-          </span>
-          <span className="text-lg font-bold text-slate-800">
-            {currentDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
-          </span>
+        <div className="flex items-center gap-2.5">
+          {/* Progress circle if any todos */}
+          {(() => {
+            const dateStr = getLocalDateString(currentDate)
+            const isTodayDate = new Date().toDateString() === currentDate.toDateString()
+            const dayTodos = (todos || []).filter(todo => {
+              const isCompleted = !!todo.completed_at
+              const completedDay = isCompleted ? getLocalDateString(new Date(todo.completed_at)) : null
+
+              if (isCompleted) {
+                return completedDay === dateStr
+              } else {
+                if (todo.due_date === dateStr) return true
+                if (isTodayDate && todo.due_date && todo.due_date < dateStr) return true
+                return false
+              }
+            })
+            const total = dayTodos.length
+            const completed = dayTodos.filter(t => !!t.completed_at).length
+
+            if (total === 0) return null
+
+            return (
+              <svg
+                className="w-5 h-5 transform -rotate-90 shrink-0 cursor-help"
+                viewBox="0 0 14 14"
+                title={`${completed}/${total} task${total > 1 ? 's' : ''} completed`}
+              >
+                <circle
+                  cx="7"
+                  cy="7"
+                  r="5"
+                  stroke={completed === total ? "#e2e8f0" : "#ef4444"}
+                  strokeWidth="2.2"
+                  fill="transparent"
+                />
+                <circle
+                  cx="7"
+                  cy="7"
+                  r="5"
+                  stroke="#10b981"
+                  strokeWidth="2.2"
+                  fill="transparent"
+                  strokeDasharray={31.416}
+                  strokeDashoffset={31.416 * (1 - completed / total)}
+                  strokeLinecap="round"
+                  className="transition-all duration-300"
+                />
+              </svg>
+            )
+          })()}
+          <div className="flex flex-col">
+            <span className="text-xs uppercase font-bold text-blue-600">
+              {dayNames[currentDate.getDay()]}
+            </span>
+            <span className="text-lg font-bold text-slate-800">
+              {currentDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {(() => {
+            const dateStr = getLocalDateString(currentDate)
+            const isTodayDate = new Date().toDateString() === currentDate.toDateString()
+            const todoUrl = isTodayDate ? '/todo' : `/todo?date=${dateStr}`
+            return (
+              <Link
+                to={todoUrl}
+                className="text-[11px] font-semibold text-blue-500 hover:text-blue-700 transition-colors flex items-center gap-0.5"
+              >
+                Tasks <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            )
+          })()}
         </div>
       </div>
 
