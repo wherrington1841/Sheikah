@@ -144,6 +144,17 @@ async function runMigration() {
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS location_names (
+        id SERIAL PRIMARY KEY,
+        display_name TEXT,
+        address TEXT,
+        latitude DOUBLE PRECISION,
+        longitude DOUBLE PRECISION,
+        radius_meters INTEGER NOT NULL DEFAULT 150,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
 
     await targetClient.query(`
       ALTER TABLE todos ALTER COLUMN due_date DROP NOT NULL;

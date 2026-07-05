@@ -15,7 +15,9 @@ import {
   AlertTriangle,
   ExternalLink,
   Trash2,
-  Music
+  Music,
+  MapPin,
+  Settings
 } from 'lucide-react';
 
 const getJournalDate = () => {
@@ -49,6 +51,12 @@ function JournalApp() {
   const [isSaving, setIsSaving] = useState(false);
   const [savedDoc, setSavedDoc] = useState(null); // { docId, name }
   const [error, setError] = useState(null);
+
+  // Timeline preview / location naming states
+  const [timelineStep, setTimelineStep] = useState(null); // null | 'generating' | 'review'
+  const [timelineData, setTimelineData] = useState(null); // { timeline, unknownLocations }
+  const [locationNameDrafts, setLocationNameDrafts] = useState({}); // address/coord key → string
+  const [isSavingAndGenerating, setIsSavingAndGenerating] = useState(false);
 
   const [isSyncingSpotify, setIsSyncingSpotify] = useState(false);
   const [spotifySyncSuccess, setSpotifySyncSuccess] = useState(false);
@@ -403,6 +411,101 @@ function JournalApp() {
     }
   };
 
+  // Step 1: fetch the timeline preview and surface unknown locations
+  const generateDailyHistory = async () => {
+    setTimelineStep('generating');
+    setTimelineData(null);
+    setLocationNameDrafts({});
+    setError(null);
+    setSavedDoc(null);
+
+    try {
+      const journalDate = getJournalDate();
+      const year = journalDate.getFullYear();
+      const month = String(journalDate.getMonth() + 1).padStart(2, '0');
+      const day = String(journalDate.getDate()).padStart(2, '0');
+      const localDate = `${year}-${month}-${day}`;
+      const tz = new Date().getTimezoneOffset();
+
+      const res = await fetch(`/journal-api?action=previewTimeline&localDate=${localDate}&timezoneOffset=${tz}`);
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.message || data.error || 'Failed to generate timeline.');
+      }
+      const data = await res.json();
+      setTimelineData(data);
+      setTimelineStep('review');
+    } catch (err) {
+      console.error('Timeline preview error:', err);
+      setError(err.message || 'An error occurred while generating the timeline.');
+      setTimelineStep(null);
+    }
+  };
+
+  // Helper: stable key for a location (for draft state keying)
+  const locationKey = (loc) =>
+    loc.address
+      ? loc.address.replace(/\s+/g, ' ').trim().toLowerCase()
+      : `${loc.latitude},${loc.longitude}`;
+
+  // Step 2: save location names then generate the Google Doc
+  const confirmAndSaveDoc = async () => {
+    setIsSavingAndGenerating(true);
+    setError(null);
+
+    try {
+      // Save each location name (empty string = use address forever, still saves a row)
+      const unknowns = timelineData?.unknownLocations || [];
+      for (const loc of unknowns) {
+        const draft = locationNameDrafts[locationKey(loc)] ?? '';
+        await fetch('/journal-api', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'saveLocationName',
+            displayName: draft.trim() || null,
+            latitude: loc.latitude,
+            longitude: loc.longitude,
+            address: loc.address,
+          }),
+        });
+      }
+
+      // Now generate the Google Doc
+      const journalDate = getJournalDate();
+      const year = journalDate.getFullYear();
+      const month = String(journalDate.getMonth() + 1).padStart(2, '0');
+      const day = String(journalDate.getDate()).padStart(2, '0');
+      const localDate = `${year}-${month}-${day}`;
+
+      const res = await fetch('/journal-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'saveDoc',
+          text: '',
+          filename: docName,
+          localDate,
+          timezoneOffset: new Date().getTimezoneOffset(),
+        }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.message || data.error || 'Failed to save document.');
+      }
+
+      const data = await res.json();
+      setSavedDoc(data);
+      setTimelineStep(null);
+    } catch (err) {
+      console.error('Confirm and save error:', err);
+      setError(err.message || 'An error occurred while saving.');
+    } finally {
+      setIsSavingAndGenerating(false);
+    }
+  };
+
   const handleSpotifySync = async () => {
     setIsSyncingSpotify(true);
     setSpotifySyncError(null);
@@ -452,7 +555,14 @@ function JournalApp() {
         <h1 className="text-lg md:text-2xl font-bold tracking-wider text-sheikah-accent text-glow text-center flex-1">
           Journal Assistant
         </h1>
-        <div className="w-8"></div> {/* Spacer for balancing the back arrow */}
+        <Link
+          to="/journal/locations"
+          className="p-1 text-slate-500 hover:text-sheikah-accent transition-colors"
+          aria-label="Manage Location Names"
+          title="Manage Location Names"
+        >
+          <MapPin className="w-5 h-5" />
+        </Link>
       </header>
 
       {/* Main Grid */}
@@ -695,23 +805,113 @@ function JournalApp() {
                   />
                 </div>
 
-                <button
-                  onClick={saveHistoryOnlyDoc}
-                  disabled={isSaving || !isGoogleConnected}
-                  className="w-full py-3 px-4 bg-cyan-700 hover:bg-cyan-600 disabled:bg-slate-700 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-lg"
-                >
-                  {isSaving ? (
-                    <span className="flex items-center space-x-3 text-left max-w-full">
-                      <Loader2 className="w-5 h-5 animate-spin flex-shrink-0" />
-                      <span className="text-sm leading-tight">Retrieving activity history & creating Google Doc...</span>
-                    </span>
-                  ) : (
+                {/* Step 1: Generate button */}
+                {timelineStep === null && (
+                  <button
+                    id="generate-daily-history-btn"
+                    onClick={generateDailyHistory}
+                    disabled={!isGoogleConnected}
+                    className="w-full py-3 px-4 bg-cyan-700 hover:bg-cyan-600 disabled:bg-slate-700 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-lg"
+                  >
                     <span className="flex items-center space-x-2">
                       <FileText className="w-5 h-5" />
-                      <span>Save Daily History Only</span>
+                      <span>Generate Daily History</span>
                     </span>
-                  )}
-                </button>
+                  </button>
+                )}
+
+                {/* Step 1 loading */}
+                {timelineStep === 'generating' && (
+                  <button disabled className="w-full py-3 px-4 bg-slate-700 text-slate-400 font-semibold rounded-lg flex items-center justify-center">
+                    <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                    <span>Building timeline...</span>
+                  </button>
+                )}
+
+                {/* Step 2: Location review panel */}
+                {timelineStep === 'review' && timelineData && (
+                  <div className="flex flex-col space-y-4">
+
+                    {/* Timeline preview */}
+                    {timelineData.timeline.length > 0 && (
+                      <div className="bg-slate-900/60 border border-sheikah-border rounded-lg p-3">
+                        <p className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">Timeline Preview</p>
+                        <ul className="space-y-1">
+                          {timelineData.timeline.map((item, i) => (
+                            <li key={i} className="text-xs text-slate-300 font-mono">{item.label}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* Unnamed locations */}
+                    {timelineData.unknownLocations.length > 0 && (
+                      <div className="flex flex-col space-y-3">
+                        <div className="flex items-center space-x-2">
+                          <MapPin className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                          <p className="text-xs uppercase tracking-wider text-amber-400 font-semibold">
+                            Name These Locations
+                          </p>
+                        </div>
+                        <p className="text-xs text-slate-400 leading-relaxed">
+                          These locations appear in today's timeline but don't have a saved name yet.
+                          Leave blank to always use the address.
+                        </p>
+                        {timelineData.unknownLocations.map((loc, i) => {
+                          const key = locationKey(loc);
+                          const placeholder = loc.address
+                            ? loc.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim()
+                            : `${loc.latitude}, ${loc.longitude}`;
+                          return (
+                            <div key={i} className="flex flex-col space-y-1">
+                              <label className="text-xs text-slate-400 truncate" title={placeholder}>
+                                {placeholder}
+                              </label>
+                              <input
+                                id={`location-name-${i}`}
+                                type="text"
+                                value={locationNameDrafts[key] ?? ''}
+                                onChange={(e) =>
+                                  setLocationNameDrafts(prev => ({ ...prev, [key]: e.target.value }))
+                                }
+                                placeholder="Friendly name (e.g. Home, Office)"
+                                className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-amber-400/60 focus:ring-1 focus:ring-amber-400/30"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Continue button */}
+                    <button
+                      id="confirm-generate-doc-btn"
+                      onClick={confirmAndSaveDoc}
+                      disabled={isSavingAndGenerating || !isGoogleConnected}
+                      className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-lg"
+                    >
+                      {isSavingAndGenerating ? (
+                        <span className="flex items-center space-x-3">
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          <span className="text-sm">Saving names & creating Google Doc...</span>
+                        </span>
+                      ) : (
+                        <span className="flex items-center space-x-2">
+                          <Check className="w-5 h-5" />
+                          <span>Continue &amp; Generate Doc</span>
+                        </span>
+                      )}
+                    </button>
+
+                    {/* Reset link */}
+                    <button
+                      onClick={() => { setTimelineStep(null); setTimelineData(null); }}
+                      className="text-xs text-slate-500 hover:text-slate-300 transition-colors text-center"
+                    >
+                      ← Start over
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

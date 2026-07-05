@@ -8,7 +8,7 @@ import {
 } from './spotify-api.js';
 import { getFortniteHistoryForDay } from './fortnite-api.js';
 import { getYouTubeLikedVideosForDay } from './youtube-api.js';
-import { getLocationHistoryForDay, isSameLocation } from './location-api.js';
+import { getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry, getUnknownLocations } from './location-api.js';
 
 function getPool(env) {
   return new Pool({
@@ -141,67 +141,49 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
       text += '\n\n---\n📺 YouTube Liked Videos: (Error fetching YouTube history)';
     }
 
-    // Fetch Location History for the day and append it
+    // Fetch location history and build a unified daily timeline of lifecycle events
     try {
       const locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool);
       if (locations && locations.length > 0) {
-        const groups = [];
-        for (const loc of locations) {
-          if (groups.length === 0) {
-            groups.push({
-              start: loc,
-              end: loc,
-              name: loc.name,
-              address: loc.address,
-              latitude: loc.latitude,
-              longitude: loc.longitude
-            });
-          } else {
-            const lastGroup = groups[groups.length - 1];
-            if (isSameLocation(lastGroup, loc)) {
-              lastGroup.end = loc;
-              if (!lastGroup.name && loc.name) lastGroup.name = loc.name;
-              if (!lastGroup.address && loc.address) lastGroup.address = loc.address;
-            } else {
-              groups.push({
-                start: loc,
-                end: loc,
-                name: loc.name,
-                address: loc.address,
-                latitude: loc.latitude,
-                longitude: loc.longitude
-              });
-            }
+        // Fetch location_names so the doc uses friendly place names
+        let locationNames = [];
+        try {
+          const namesClient = await pool.connect();
+          try {
+            const namesRes = await namesClient.query('SELECT * FROM location_names ORDER BY created_at ASC');
+            locationNames = namesRes.rows;
+          } finally {
+            namesClient.release();
           }
+        } catch (namesErr) {
+          console.error('Error fetching location names:', namesErr);
         }
 
-        let locationSection = '\n\n---\n📍 Location History\n';
-        groups.forEach(group => {
-          const startTimeStr = formatLocalTimeWithOffset(group.start.timestamp, timezoneOffset);
-          const endTimeStr = formatLocalTimeWithOffset(group.end.timestamp, timezoneOffset);
-          const timeStr = startTimeStr === endTimeStr ? startTimeStr : `${startTimeStr} - ${endTimeStr}`;
+        const timeline = buildDailyTimeline(locations, locationNames);
 
-          const cleanAddress = group.address ? group.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim() : '';
-          let desc = '';
-          if (group.name && cleanAddress) {
-            desc = `${group.name}: ${cleanAddress}`;
-          } else if (group.name) {
-            desc = group.name;
-          } else if (cleanAddress) {
-            desc = cleanAddress;
-          } else {
-            desc = `Latitude: ${group.latitude}, Longitude: ${group.longitude}`;
+        if (timeline.length > 0) {
+          let timelineSection = '\n\n---\nDaily Timeline\n';
+          for (const item of timeline) {
+            let timeStr;
+            if (item.endTimestamp && item.endTimestamp !== item.timestamp) {
+              const startStr = formatLocalTimeWithOffset(item.timestamp, timezoneOffset);
+              const endStr   = formatLocalTimeWithOffset(item.endTimestamp, timezoneOffset);
+              timeStr = `${startStr} - ${endStr}`;
+            } else {
+              timeStr = formatLocalTimeWithOffset(item.timestamp, timezoneOffset);
+            }
+            timelineSection += `[${timeStr}] ${item.label}\n`;
           }
-          locationSection += `[${timeStr}] ${desc}\n`;
-        });
-        locationSection = locationSection.trimEnd();
-        text += locationSection;
+          text += timelineSection.trimEnd();
+        } else {
+          text += '\n\n---\nDaily Timeline\nNo lifecycle events recorded for this day.';
+        }
       } else {
-        text += '\n\n---\n📍 Location History\nNo location records for this day.';
+        text += '\n\n---\nDaily Timeline\nNo location records for this day.';
       }
     } catch (locationErr) {
-      console.error('Error adding location history to doc:', locationErr);
-      text += '\n\n---\n📍 Location History: (Error fetching location history)';
+      console.error('Error adding daily timeline to doc:', locationErr);
+      text += '\n\n---\nDaily Timeline: (Error fetching location history)';
     }
 
     // Fetch Fortnite History for the day and append it
@@ -438,6 +420,46 @@ export async function onRequest(context) {
         }
       }
 
+      if (action === 'previewTimeline') {
+        const localDate = url.searchParams.get('localDate');
+        const timezoneOffset = parseInt(url.searchParams.get('timezoneOffset') || '0', 10);
+        if (!localDate) {
+          return new Response(JSON.stringify({ error: 'Missing localDate parameter' }), { status: 400, headers });
+        }
+        if (!env.DATABASE_URL) {
+          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+        }
+        pool = getPool(env);
+        const client = await pool.connect();
+        try {
+          const [locRes, namesRes] = await Promise.all([
+            // location_history fetched via helper (manages its own client)
+            getLocationHistoryForDay(env, localDate, timezoneOffset, pool),
+            client.query('SELECT * FROM location_names ORDER BY created_at ASC'),
+          ]);
+          const locationNames = namesRes.rows;
+          const timeline = buildDailyTimeline(locRes, locationNames);
+          const unknownLocations = getUnknownLocations(locRes, locationNames);
+          return new Response(JSON.stringify({ timeline, unknownLocations }), { status: 200, headers });
+        } finally {
+          client.release();
+        }
+      }
+
+      if (action === 'getLocationNames') {
+        if (!env.DATABASE_URL) {
+          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+        }
+        pool = getPool(env);
+        const client = await pool.connect();
+        try {
+          const res = await client.query('SELECT * FROM location_names ORDER BY created_at ASC');
+          return new Response(JSON.stringify({ locationNames: res.rows }), { status: 200, headers });
+        } finally {
+          client.release();
+        }
+      }
+
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });
     }
 
@@ -508,6 +530,75 @@ ${dictionary.map(word => `- ${word}`).join('\n')}`
         const result = await geminiRes.json();
         const text = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
         return new Response(JSON.stringify({ text }), { status: 200, headers });
+      }
+
+      if (action === 'saveLocationName') {
+        const { displayName, latitude, longitude, address } = body;
+        if (!env.DATABASE_URL) {
+          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+        }
+        pool = getPool(env);
+        const client = await pool.connect();
+        try {
+          // Check for existing entry to prevent duplicates
+          const allNamesRes = await client.query('SELECT * FROM location_names');
+          const loc = { latitude, longitude, address };
+          const existing = findLocationNameEntry(loc, allNamesRes.rows);
+          if (existing) {
+            // Update the existing entry's display_name (null = use address)
+            await client.query(
+              'UPDATE location_names SET display_name = $1 WHERE id = $2',
+              [displayName || null, existing.id]
+            );
+          } else {
+            await client.query(
+              'INSERT INTO location_names (display_name, address, latitude, longitude) VALUES ($1, $2, $3, $4)',
+              [displayName || null, address || null, latitude || null, longitude || null]
+            );
+          }
+          return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+        } finally {
+          client.release();
+        }
+      }
+
+      if (action === 'updateLocationName') {
+        const { id, displayName } = body;
+        if (!id) {
+          return new Response(JSON.stringify({ error: 'Missing id parameter' }), { status: 400, headers });
+        }
+        if (!env.DATABASE_URL) {
+          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+        }
+        pool = getPool(env);
+        const client = await pool.connect();
+        try {
+          await client.query(
+            'UPDATE location_names SET display_name = $1 WHERE id = $2',
+            [displayName || null, id]
+          );
+          return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+        } finally {
+          client.release();
+        }
+      }
+
+      if (action === 'deleteLocationName') {
+        const { id } = body;
+        if (!id) {
+          return new Response(JSON.stringify({ error: 'Missing id parameter' }), { status: 400, headers });
+        }
+        if (!env.DATABASE_URL) {
+          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+        }
+        pool = getPool(env);
+        const client = await pool.connect();
+        try {
+          await client.query('DELETE FROM location_names WHERE id = $1', [id]);
+          return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+        } finally {
+          client.release();
+        }
       }
 
       if (action === 'saveDoc') {

@@ -5,6 +5,7 @@ import ResearchApp from './pages/ResearchApp'
 import CalendarApp from './pages/CalendarApp'
 import ManageCalendars from './pages/ManageCalendars'
 import JournalApp from './pages/JournalApp'
+import LocationNamesApp from './pages/LocationNamesApp'
 import TodoApp from './pages/TodoApp'
 import TodoSettings from './pages/TodoSettings'
 
@@ -32,6 +33,7 @@ function App() {
         <Route path="/calendar" element={<CalendarApp />} />
         <Route path="/calendar/manage" element={<ManageCalendars />} />
         <Route path="/journal" element={<JournalApp />} />
+        <Route path="/journal/locations" element={<LocationNamesApp />} />
         <Route path="/todo" element={<TodoApp />} />
         <Route path="/todo/settings" element={<TodoSettings />} />
       </Routes>
