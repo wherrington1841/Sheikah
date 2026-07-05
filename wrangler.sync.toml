@@ -19,6 +19,9 @@ FORTNITE_USERNAME = "DarthWilbur"
 # - GOOGLE_CLIENT_SECRET: Google OAuth client secret
 # - FORTNITE_API_KEY: API Key from fortnite-api.com
 # - FORTNITE_ACCOUNT_ID: Epic Games account ID
+# - VAPID_PUBLIC_KEY: VAPID Public Key
+# - VAPID_PRIVATE_KEY: VAPID Private Key
+# - VAPID_SUBJECT: VAPID Subject
 
 [observability.logs]
 enabled = true

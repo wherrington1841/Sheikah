@@ -99,14 +99,14 @@ export default function CalendarNav({ currentDate, titleSliderRef, view, onPrev,
   )
 
   return (
-    <div className="p-3 border-b border-slate-200 bg-slate-50/50 flex-none md:hidden">
+    <div className="pt-5 pb-3 px-3 border-b border-slate-200 bg-slate-50/50 flex-none md:hidden">
 
       {/* ── Mobile: 3-section single row ── */}
       <div className="flex md:hidden items-center">
 
         {/* Left: title (swipeable slider) */}
         <div className="flex-1 min-w-0">
-          <div className="relative overflow-hidden w-24 sm:w-32 h-7 flex items-center select-none">
+          <div className="relative overflow-hidden w-full h-7 flex items-center select-none">
             <div
               ref={titleSliderRef}
               className="flex-shrink-0 js-title-slider"

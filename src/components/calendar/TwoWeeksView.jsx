@@ -8,7 +8,7 @@ import CalendarWeekRow from './CalendarWeekRow'
  * Desktop (≥md): 2 rows × 7 columns (horizontal weeks).
  * Mobile (<md): 7 rows (Sun-Sat) × 2 columns (Week 1, Week 2) (flipped axes).
  */
-export default function TwoWeeksView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown, isLargeUI }) {
+export default function TwoWeeksView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown, isLargeUI, todos }) {
   const containerRef = React.useRef(null)
   const [cellHeight, setCellHeight] = React.useState(80)
 
@@ -68,6 +68,7 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
               key={wIdx}
               week={week}
               events={events}
+              todos={todos}
               maxSlots={10}
               weekStartStr={weekStartStr}
               weekEndStr={weekEndStr}
@@ -140,15 +141,66 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
                     >
                       {/* Day Number + Birthday tag on same row */}
                       <div className="flex items-center justify-between w-full min-w-0">
-                        <span className={`text-[9px] font-bold px-1 py-0 rounded-full flex-shrink-0 ${
-                          isToday
-                            ? 'bg-blue-600 text-white'
-                            : cell.isCurrentMonth
-                              ? 'text-slate-700'
-                              : 'text-slate-400'
-                        }`}>
-                          {cell.date.getDate()}
-                        </span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          {(() => {
+                            const dateStr = getLocalDateString(cell.date)
+                            const isTodayDate = new Date().toDateString() === cell.date.toDateString()
+                            const dayTodos = (todos || []).filter(todo => {
+                              const isCompleted = !!todo.completed_at
+                              const completedDay = isCompleted ? getLocalDateString(new Date(todo.completed_at)) : null
+
+                              if (isCompleted) {
+                                return completedDay === dateStr
+                              } else {
+                                if (todo.due_date === dateStr) return true
+                                if (isTodayDate && todo.due_date && todo.due_date < dateStr) return true
+                                return false
+                              }
+                            })
+                            const total = dayTodos.length
+                            const completed = dayTodos.filter(t => !!t.completed_at).length
+
+                            if (total === 0) return null
+
+                            return (
+                              <svg
+                                className="w-3 h-3 transform -rotate-90 shrink-0 cursor-help"
+                                viewBox="0 0 14 14"
+                                title={`${completed}/${total} task${total > 1 ? 's' : ''} completed`}
+                              >
+                                <circle
+                                  cx="7"
+                                  cy="7"
+                                  r="5"
+                                  stroke={completed === total ? "#e2e8f0" : "#ef4444"}
+                                  strokeWidth="2.2"
+                                  fill="transparent"
+                                />
+                                <circle
+                                  cx="7"
+                                  cy="7"
+                                  r="5"
+                                  stroke="#10b981"
+                                  strokeWidth="2.2"
+                                  fill="transparent"
+                                  strokeDasharray={31.416}
+                                  strokeDashoffset={31.416 * (1 - completed / total)}
+                                  strokeLinecap="round"
+                                  className="transition-all duration-300"
+                                />
+                              </svg>
+                            )
+                          })()}
+                          <span className={`text-[9px] font-bold px-1 py-0 rounded-full flex-shrink-0 ${
+                            isToday
+                              ? 'bg-blue-600 text-white'
+                              : cell.isCurrentMonth
+                                ? 'text-slate-700'
+                                : 'text-slate-400'
+                          }`}>
+                            {cell.date.getDate()}
+                          </span>
+                        </div>
 
                         {dayBirthdays.length > 0 && (
                           <div className="flex items-end gap-[1px] text-[8px] leading-none text-pink-600 font-normal truncate ml-0 min-w-0">

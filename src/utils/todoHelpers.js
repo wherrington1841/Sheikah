@@ -1,0 +1,75 @@
+/**
+ * Helper to get local YYYY-MM-DD date string
+ */
+export const getLocalDateString = (date = new Date()) => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+/**
+ * Comparator to sort todos: completed at the bottom, then by due date
+ */
+export const todoComparator = (a, b) => {
+  const aCompleted = !!a.completed_at
+  const bCompleted = !!b.completed_at
+  if (aCompleted !== bCompleted) return aCompleted ? 1 : -1
+  if (!a.due_date && !b.due_date) return 0
+  if (!a.due_date) return 1
+  if (!b.due_date) return -1
+  return new Date(a.due_date) - new Date(b.due_date)
+}
+
+/**
+ * Returns color code based on assignee from local settings or defaults
+ */
+export const getAssigneeColor = (assignee) => {
+  if (!assignee) {
+    return localStorage.getItem('todo-color-unassigned') || '#10b981' // Green color for unassigned
+  }
+  const isWill = assignee === 'me' || assignee === 'Will'
+  if (isWill) {
+    return localStorage.getItem('todo-color-will') || '#ef4444' // Red color for Will
+  } else {
+    return localStorage.getItem('todo-color-jonathon') || '#3b82f6' // Blue color for Jonathon
+  }
+}
+
+/**
+ * Checks if a task is overdue relative to local today
+ */
+export const getOverdueStatus = (dueDateStr, completedAt) => {
+  if (completedAt || !dueDateStr) return false
+  const today = getLocalDateString()
+  return dueDateStr < today
+}
+
+/**
+ * Returns user-friendly repeating interval description
+ */
+export const getRepeatLabel = (type, value) => {
+  if (type === 'one-time') return 'One-time only'
+  if (value === 1) {
+    if (type === 'days') return 'Daily'
+    if (type === 'weeks') return 'Weekly'
+    if (type === 'months') return 'Monthly'
+    if (type === 'years') return 'Yearly'
+  }
+  return `Every ${value} ${type}`
+}
+
+/**
+ * Formats an ISO date/time string to local YYYY-MM-DD HH:MM
+ */
+export const formatCompletedAt = (completedAtStr) => {
+  if (!completedAtStr) return ''
+  const date = new Date(completedAtStr)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `${year}-${month}-${day} ${hours}:${minutes}`
+}
+

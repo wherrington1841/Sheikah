@@ -7,6 +7,7 @@ import {
   syncLikedSongsPlaylist
 } from './spotify-api.js';
 import { syncFortniteStats } from './fortnite-api.js';
+import { sendPendingTasksReminders } from './push-api.js';
 
 async function checkAndGenerateYesterdayJournal(env, pool, timezoneOffset) {
   let accessToken;
@@ -134,6 +135,13 @@ export default {
         } catch (playlistErr) {
           console.error('Error syncing Spotify liked songs playlist:', playlistErr.message);
         }
+      }
+
+      // Check if it's 6:00 PM local time (18:00) to send push notifications for incomplete daily tasks
+      console.log(`Checking if it is 6PM local time (Hour: ${localHour}, Minute: ${localMinute})...`);
+      if ((localHour === 18 && localMinute < 5) || event.cron === 'manual' || event.cron === 'force-push') {
+        console.log('It is 6PM local time (or manual/force push). Checking for incomplete tasks...');
+        await sendPendingTasksReminders(env, client, localNow);
       }
     } catch (error) {
       console.error('Error during scheduled sync:', error);
