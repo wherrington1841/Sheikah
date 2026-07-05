@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "migrate-db": "node migrate-db.js",
+    "test-journal": "node test-journal-generation.js",
     "deploy-sync-worker": "wrangler deploy --config wrangler.sync.toml"
   },
   "dependencies": {
