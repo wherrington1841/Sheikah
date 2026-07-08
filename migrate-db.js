@@ -104,14 +104,19 @@ async function runMigration() {
         username VARCHAR(255) PRIMARY KEY,
         solo_kills INT NOT NULL DEFAULT 0,
         solo_matches INT NOT NULL DEFAULT 0,
+        solo_wins INT NOT NULL DEFAULT 0,
         duo_kills INT NOT NULL DEFAULT 0,
         duo_matches INT NOT NULL DEFAULT 0,
+        duo_wins INT NOT NULL DEFAULT 0,
         squad_kills INT NOT NULL DEFAULT 0,
         squad_matches INT NOT NULL DEFAULT 0,
+        squad_wins INT NOT NULL DEFAULT 0,
         trio_kills INT NOT NULL DEFAULT 0,
         trio_matches INT NOT NULL DEFAULT 0,
+        trio_wins INT NOT NULL DEFAULT 0,
         overall_kills INT NOT NULL DEFAULT 0,
         overall_matches INT NOT NULL DEFAULT 0,
+        overall_wins INT NOT NULL DEFAULT 0,
         last_updated TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
@@ -188,6 +193,18 @@ async function runMigration() {
         console.log('Note: Dropping completed column failed:', err.message);
       });
     }
+    
+    // Migrate fortnite_baseline to add win tracking columns
+    await targetClient.query(`
+      ALTER TABLE fortnite_baseline ADD COLUMN IF NOT EXISTS solo_wins INT NOT NULL DEFAULT 0;
+      ALTER TABLE fortnite_baseline ADD COLUMN IF NOT EXISTS duo_wins INT NOT NULL DEFAULT 0;
+      ALTER TABLE fortnite_baseline ADD COLUMN IF NOT EXISTS squad_wins INT NOT NULL DEFAULT 0;
+      ALTER TABLE fortnite_baseline ADD COLUMN IF NOT EXISTS trio_wins INT NOT NULL DEFAULT 0;
+      ALTER TABLE fortnite_baseline ADD COLUMN IF NOT EXISTS overall_wins INT NOT NULL DEFAULT 0;
+    `).catch(err => {
+      console.log('Note: Adding wins columns to fortnite_baseline failed/skipped:', err.message);
+    });
+
     console.log('Schema initialization complete.');
 
 
