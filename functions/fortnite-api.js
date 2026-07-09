@@ -142,7 +142,7 @@ export async function syncFortniteStats(env, client) {
         await client.query(`
           INSERT INTO match_history (timestamp, game_mode, kills, description)
           VALUES (NOW(), $1, $2, $3)
-        `, ['Squad Match', deltaSquadKills, makeDesc('Squad Match', deltaSquadKills, deltaSquadWins)]);
+        `, ['Trio/Squad Match', deltaSquadKills, makeDesc('Trio/Squad Match', deltaSquadKills, deltaSquadWins)]);
         loggedMatchesCount += deltaSquadMatches;
       }
 
