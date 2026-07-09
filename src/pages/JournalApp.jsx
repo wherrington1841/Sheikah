@@ -17,6 +17,7 @@ import {
   Trash2,
   Music,
   MapPin,
+  Users,
   Settings
 } from 'lucide-react';
 
@@ -555,14 +556,24 @@ function JournalApp() {
         <h1 className="text-lg md:text-2xl font-bold tracking-wider text-sheikah-accent text-glow text-center flex-1">
           Journal Assistant
         </h1>
-        <Link
-          to="/journal/locations"
-          className="p-1 text-slate-500 hover:text-sheikah-accent transition-colors"
-          aria-label="Manage Location Names"
-          title="Manage Location Names"
-        >
-          <MapPin className="w-5 h-5" />
-        </Link>
+        <div className="flex items-center space-x-2">
+          <Link
+            to="/journal/friends"
+            className="p-1 text-slate-500 hover:text-sheikah-accent transition-colors"
+            aria-label="Manage Fortnite Friends"
+            title="Manage Fortnite Friends"
+          >
+            <Users className="w-5 h-5" />
+          </Link>
+          <Link
+            to="/journal/locations"
+            className="p-1 text-slate-500 hover:text-sheikah-accent transition-colors"
+            aria-label="Manage Location Names"
+            title="Manage Location Names"
+          >
+            <MapPin className="w-5 h-5" />
+          </Link>
+        </div>
       </header>
 
       {/* Main Grid */}
