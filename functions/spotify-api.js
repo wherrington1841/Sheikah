@@ -25,7 +25,6 @@ export async function getSpotifyAccessToken(env) {
   }
 
   const tokens = await response.json();
-  console.log("Spotify tokens response:", JSON.stringify(tokens));
   return tokens.access_token;
 }
 
@@ -47,7 +46,7 @@ export async function fetchSpotifyRecentlyPlayed(accessToken) {
 
 export async function fetchSpotifyLikedTracks(accessToken) {
   const tracks = [];
-  
+
   // Page 1: offset=0
   const res1 = await fetch('https://api.spotify.com/v1/me/tracks?limit=50&offset=0', {
     headers: { Authorization: `Bearer ${accessToken}` }
@@ -75,7 +74,7 @@ export async function fetchSpotifyLikedTracks(accessToken) {
       tracks.push(...data2.items.map(item => item.track.uri));
     }
   }
-  
+
   return tracks;
 }
 
@@ -104,7 +103,7 @@ export async function syncLikedSongsPlaylist(env, accessToken) {
   console.log('Checking existing playlists...');
   const PLAYLIST_NAME = 'Recently Liked Songs';
   let playlistId = null;
-  
+
   let nextUrl = 'https://api.spotify.com/v1/me/playlists?limit=50';
   while (nextUrl) {
     const playlistRes = await fetch(nextUrl, {

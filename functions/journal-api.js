@@ -68,6 +68,71 @@ async function findOrCreateFolder(accessToken, folderName, parentId = null) {
   return folderData.id;
 }
 
+function convertJournalTextToHtml(text) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  let html = '<html><head><meta charset="utf-8"></head><body style="font-family: Arial, sans-serif; font-size: 11pt; line-height: 1.5; color: #333333;">';
+
+  let inMainList = false;
+  let inSubList = false;
+
+  function closeSubList() {
+    if (inSubList) {
+      html += '</ul>';
+      inSubList = false;
+    }
+  }
+
+  function closeMainList() {
+    closeSubList();
+    if (inMainList) {
+      html += '</ul>';
+      inMainList = false;
+    }
+  }
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (line.startsWith('\t-') || line.startsWith('  -')) {
+      // Indented sub-event
+      if (!inSubList) {
+        if (!inMainList) {
+          html += '<ul style="list-style-type: none; padding-left: 0;">';
+          inMainList = true;
+        }
+        html += '<ul style="margin-left: 20px; list-style-type: circle; color: #555555; font-size: 10pt;">';
+        inSubList = true;
+      }
+      const cleanContent = trimmed.substring(2); // Strip "- "
+      html += `<li>${cleanContent}</li>`;
+    } else if (trimmed === '---') {
+      closeMainList();
+      html += '<hr style="border: 0; border-top: 1px solid #cccccc; margin: 20px 0;"/>';
+    } else if (line.startsWith('-')) {
+      // Main timeline block
+      closeSubList();
+      if (!inMainList) {
+        html += '<ul style="list-style-type: none; padding-left: 0;">';
+        inMainList = true;
+      }
+      const cleanContent = trimmed.substring(2); // Strip "- "
+      html += `<li style="font-weight: bold; margin-top: 15px; font-size: 11pt;">${cleanContent}</li>`;
+    } else if (trimmed === 'Daily Timeline') {
+      closeMainList();
+      // Skip the Daily Timeline title
+    } else if (trimmed === '') {
+      closeMainList();
+      html += '<br/>';
+    } else {
+      closeMainList();
+      html += `<p style="margin: 10px 0;">${trimmed}</p>`;
+    }
+  }
+
+  closeMainList();
+  html += '</body></html>';
+  return html;
+}
+
 export async function saveJournalDoc(accessToken, text, filename, localDate) {
   let yearStr, monthStr, dayStr;
   if (localDate) {
@@ -93,7 +158,10 @@ export async function saveJournalDoc(accessToken, text, filename, localDate) {
     throw new Error(`Failed to resolve target folder path in Google Drive: ${folderErr.message}`);
   }
 
-  // Create a new file in Google Drive converting text/plain to a Google Doc (multipart upload)
+  const htmlContent = convertJournalTextToHtml(text);
+  console.log(htmlContent);
+
+  // Create a new file in Google Drive converting text/html to a Google Doc (multipart upload)
   const boundary = 'foo_bar_boundary';
   const metadata = JSON.stringify({
     name: filename || `${monthStr} ${dayStr} ${yearStr}`,
@@ -105,8 +173,8 @@ export async function saveJournalDoc(accessToken, text, filename, localDate) {
     'Content-Type: application/json; charset=UTF-8\r\n\r\n',
     metadata,
     `\r\n--${boundary}\r\n`,
-    'Content-Type: text/plain; charset=UTF-8\r\n\r\n',
-    text,
+    'Content-Type: text/html; charset=UTF-8\r\n\r\n',
+    htmlContent,
     `\r\n--${boundary}--\r\n`
   ].join('');
 
