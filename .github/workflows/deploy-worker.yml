@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - sheikah-sync-github-actions
     paths:
       - 'functions/sheikah-sync-worker.js'
       - 'wrangler.sync.toml'
@@ -22,7 +23,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Install dependencies
