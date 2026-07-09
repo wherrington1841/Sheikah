@@ -1,0 +1,1 @@
+Okay yeah that looks pretty good. Now there's another bit of logic that I also want to integrate, a block of driving should be started by either the "Left Home" event OR the "CarPlay Connected" event. And it should be ended by either the "CarPlay Disconnected" or the "Charger Disconnected" events
