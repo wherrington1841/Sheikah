@@ -431,6 +431,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     let fortniteMatches = [];
     let locations = [];
     let locationNames = [];
+    let googlePhotos = [];
 
     // 1. Fetch Spotify history
     try {
@@ -498,7 +499,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
       });
     }
 
-    text += '\n\n---\nDaily Timeline\n' + timelineSectionContent;
+    text += '\n\n---\n' + timelineSectionContent;
   }
 
   return text;

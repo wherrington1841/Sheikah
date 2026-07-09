@@ -347,6 +347,7 @@ function JournalApp() {
     }
   };
 
+
   // Save transcription to Google Docs
   const saveToGoogleDocs = async () => {
     if (!transcription.trim()) return;
@@ -494,7 +495,7 @@ function JournalApp() {
           text: '',
           filename: docName,
           localDate,
-          timezoneOffset: new Date().getTimezoneOffset(),
+          timezoneOffset: new Date().getTimezoneOffset()
         }),
       });
 
