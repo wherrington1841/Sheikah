@@ -1,0 +1,505 @@
+import { getSpotifyHistoryForDay } from './spotify-api.js';
+import { getFortniteHistoryForDay } from './fortnite-api.js';
+import { getYouTubeLikedVideosForDay } from './youtube-api.js';
+import { getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } from './location-api.js';
+
+function formatLocalTimeWithOffset(playedAt, timezoneOffset) {
+  const playTimeMs = new Date(playedAt).getTime();
+  const localTimeMs = playTimeMs - (timezoneOffset * 60 * 1000);
+  const d = new Date(localTimeMs);
+
+  let hours = d.getUTCHours();
+  const minutes = String(d.getUTCMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12;
+  hours = hours ? hours : 12;
+  return `${hours}:${minutes} ${ampm}`;
+}
+
+function formatDuration(ms) {
+  const totalSeconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, '0');
+  return `${minutes}:${seconds}`;
+}
+
+export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, options = {}) {
+  const transitions = [];
+
+  // Helper to resolve the location label for a given timestamp
+  function getLocationLabelForTime(timeMs, locationsList, locationNamesList) {
+    let closest = null;
+    let minDiff = Infinity;
+    for (const loc of locationsList) {
+      const diff = Math.abs(new Date(loc.timestamp).getTime() - timeMs);
+      if (diff < minDiff) {
+        minDiff = diff;
+        closest = loc;
+      }
+    }
+    if (closest && minDiff < 60000) {
+      const entry = findLocationNameEntry(closest, locationNamesList);
+      if (entry && entry.display_name) {
+        return entry.display_name;
+      }
+      const cleanAddress = closest.address
+        ? closest.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim()
+        : '';
+      if (cleanAddress) {
+        return cleanAddress;
+      }
+      return `${closest.latitude}, ${closest.longitude}`;
+    }
+    return 'Home';
+  }
+
+  // Helper to find the next location-like state when driving ends
+  function getDestinationState(index, transitionsList, currentEventTime) {
+    const currentLocLabel = getLocationLabelForTime(currentEventTime, locations, locationNames);
+    if (currentLocLabel && currentLocLabel !== 'Home') {
+      return currentLocLabel;
+    }
+
+    for (let j = index + 1; j < transitionsList.length; j++) {
+      const nextT = transitionsList[j];
+      if (nextT.type === 'arrived-home') {
+        return 'Home';
+      }
+      if (nextT.type === 'start-location') {
+        return nextT.label;
+      }
+      if (nextT.type === 'left-home' || nextT.type === 'carplay-connected') {
+        return 'Home';
+      }
+    }
+    return 'Home';
+  }
+
+  // Helper to find the next location start time
+  function getNextLocationTime(index, transitionsList) {
+    for (let j = index + 1; j < transitionsList.length; j++) {
+      const nextT = transitionsList[j];
+      if (nextT.type === 'arrived-home' || nextT.type === 'start-location') {
+        return nextT.time;
+      }
+    }
+    return null;
+  }
+
+  // Collect all location segment boundaries and point events that serve as transition triggers
+  timeline.forEach(item => {
+    if (item.endTimestamp && item.endTimestamp !== item.timestamp) {
+      transitions.push({
+        time: new Date(item.timestamp).getTime(),
+        type: 'start-location',
+        label: item.label
+      });
+      // Do not transition to Driving when Home segment ends; only transition on Left Home
+      if (item.label !== 'Home') {
+        transitions.push({
+          time: new Date(item.endTimestamp).getTime(),
+          type: 'end-location',
+          label: item.label
+        });
+      }
+    } else {
+      if (item.label === 'Left Home') {
+        transitions.push({
+          time: new Date(item.timestamp).getTime(),
+          type: 'left-home'
+        });
+      } else if (item.label === 'Arrived Home') {
+        transitions.push({
+          time: new Date(item.timestamp).getTime(),
+          type: 'arrived-home'
+        });
+      } else if (item.label === 'CarPlay Connected') {
+        transitions.push({
+          time: new Date(item.timestamp).getTime(),
+          type: 'carplay-connected'
+        });
+      } else if (item.label === 'CarPlay Disconnected') {
+        transitions.push({
+          time: new Date(item.timestamp).getTime(),
+          type: 'carplay-disconnected'
+        });
+      } else if (item.label === 'Charger Disconnected') {
+        transitions.push({
+          time: new Date(item.timestamp).getTime(),
+          type: 'charger-disconnected'
+        });
+      }
+    }
+  });
+
+  transitions.sort((a, b) => a.time - b.time);
+
+  const blocks = [];
+  let currentState = 'Home';
+  let currentBlockStart = transitions.length > 0 ? transitions[0].time : null;
+
+  for (let i = 0; i < transitions.length; i++) {
+    const t = transitions[i];
+    let nextState = currentState;
+    if (t.type === 'left-home' || t.type === 'carplay-connected') {
+      nextState = 'In Transit';
+    } else if (t.type === 'arrived-home') {
+      nextState = 'Home';
+    } else if (t.type === 'carplay-disconnected' || t.type === 'charger-disconnected') {
+      if (currentState === 'In Transit') {
+        nextState = getDestinationState(i, transitions, t.time);
+      }
+    } else if (t.type === 'start-location') {
+      nextState = t.label;
+    } else if (t.type === 'end-location') {
+      // If the gap to the next location is more than 5 minutes, transition to In Transit
+      const nextLocTime = getNextLocationTime(i, transitions);
+      const endOrNextTime = nextLocTime !== null ? nextLocTime : (transitions.length > 0 ? transitions[transitions.length - 1].time : t.time);
+      if ((endOrNextTime - t.time) > 5 * 60 * 1000) {
+        nextState = 'In Transit';
+      }
+    }
+
+    if (nextState !== currentState) {
+      if (currentState && currentBlockStart !== null && t.time > currentBlockStart) {
+        blocks.push({
+          label: currentState,
+          start: currentBlockStart,
+          end: t.time,
+          events: []
+        });
+      }
+      currentState = nextState;
+      currentBlockStart = t.time;
+    }
+  }
+
+  if (currentState && currentBlockStart !== null) {
+    let lastTime = currentBlockStart;
+    const allTimes = [
+      ...timeline.map(item => new Date(item.timestamp).getTime()),
+      ...timeline.map(item => item.endTimestamp ? new Date(item.endTimestamp).getTime() : 0),
+      ...spotifyTracks.map(s => new Date(s.played_at).getTime()),
+      ...ytVideos.map(y => new Date(y.snippet.publishedAt).getTime()),
+      ...fortniteMatches.map(f => new Date(f.timestamp).getTime())
+    ].filter(t => !isNaN(t) && t > 0);
+
+    if (allTimes.length > 0) {
+      lastTime = Math.max(...allTimes);
+    }
+    if (lastTime < currentBlockStart) {
+      lastTime = currentBlockStart;
+    }
+
+    blocks.push({
+      label: currentState,
+      start: currentBlockStart,
+      end: lastTime,
+      events: []
+    });
+  }
+
+  if (blocks.length === 0) {
+    const allTimes = [
+      ...spotifyTracks.map(s => new Date(s.played_at).getTime()),
+      ...ytVideos.map(y => new Date(y.snippet.publishedAt).getTime()),
+      ...fortniteMatches.map(f => new Date(f.timestamp).getTime())
+    ].filter(t => !isNaN(t) && t > 0);
+
+    const start = allTimes.length > 0 ? Math.min(...allTimes) : new Date().getTime();
+    const end = allTimes.length > 0 ? Math.max(...allTimes) : start;
+
+    blocks.push({
+      label: 'Home',
+      start: start,
+      end: end,
+      events: []
+    });
+  }
+
+  const events = [];
+
+  spotifyTracks.forEach(item => {
+    const timeMs = new Date(item.played_at).getTime();
+    const timeStr = formatLocalTimeWithOffset(item.played_at, timezoneOffset);
+    const artistNames = item.track.artists.map(a => a.name).join(', ');
+    events.push({
+      time: timeMs,
+      text: `- [${timeStr}] 🎵 ${item.track.name} - ${artistNames}`
+    });
+  });
+
+  ytVideos.forEach(item => {
+    const timeMs = new Date(item.snippet.publishedAt).getTime();
+    const timeStr = formatLocalTimeWithOffset(item.snippet.publishedAt, timezoneOffset);
+    const title = item.snippet.title;
+    const channelTitle = item.snippet.channelTitle || '';
+    let line = `- [${timeStr}] 📺 ${title}`;
+    if (channelTitle && channelTitle !== 'Will Herrington') {
+      line += ` - ${channelTitle}`;
+    }
+    line = line.replace(/ - Will Herrington/g, '');
+    events.push({
+      time: timeMs,
+      text: line
+    });
+  });
+
+  fortniteMatches.forEach(item => {
+    const timeMs = new Date(item.timestamp).getTime();
+    const timeStr = formatLocalTimeWithOffset(item.timestamp, timezoneOffset);
+    events.push({
+      time: timeMs,
+      text: `- [${timeStr}] 🎮 ${item.description}`
+    });
+  });
+
+  // Find the last Alarm Stopped event and the first App Opened after it (ignoring Slack Opened)
+  let lastAlarmStoppedTime = null;
+  for (let i = locations.length - 1; i >= 0; i--) {
+    if (locations[i].name === 'Alarm Stopped') {
+      lastAlarmStoppedTime = new Date(locations[i].timestamp).getTime();
+      break;
+    }
+  }
+
+  let gotUpLoc = null;
+  if (lastAlarmStoppedTime !== null) {
+    for (let i = 0; i < locations.length; i++) {
+      const loc = locations[i];
+      const locTime = new Date(loc.timestamp).getTime();
+      if (locTime > lastAlarmStoppedTime) {
+        const name = loc.name ? loc.name.trim() : '';
+        if (name.endsWith(' Opened') && name !== 'Slack Opened') {
+          gotUpLoc = loc;
+          break;
+        }
+      }
+    }
+  }
+
+  if (options.debug) {
+    let lastChargerLoc = null;
+    for (let i = locations.length - 1; i >= 0; i--) {
+      if (locations[i].name === 'Charger Connected') {
+        lastChargerLoc = locations[i];
+        break;
+      }
+    }
+
+    let firstChargerDisconnLoc = null;
+    for (let i = 0; i < locations.length; i++) {
+      if (locations[i].name === 'Charger Disconnected') {
+        firstChargerDisconnLoc = locations[i];
+        break;
+      }
+    }
+
+    locations.forEach(loc => {
+      const timeMs = new Date(loc.timestamp).getTime();
+      const timeStr = formatLocalTimeWithOffset(loc.timestamp, timezoneOffset);
+      let nameStr = loc.name ? `Event: ${loc.name}` : `GPS Ping`;
+      if (loc === lastChargerLoc) {
+        nameStr = `Event: Bedtime (Charger Connected)`;
+      } else if (loc === firstChargerDisconnLoc) {
+        nameStr = `Event: Woke Up (Charger Disconnected)`;
+      } else if (loc === gotUpLoc) {
+        nameStr = `Event: Got Up (${loc.name})`;
+      }
+      const detail = `Lat/Lon: ${loc.latitude}, ${loc.longitude}${loc.address ? ` | Address: ${loc.address}` : ''}`;
+      events.push({
+        time: timeMs,
+        text: `- [${timeStr}] 🛠️ [DEBUG] ${nameStr} (${detail})`
+      });
+    });
+  } else {
+    let lastChargerConnectedItem = null;
+    for (let i = timeline.length - 1; i >= 0; i--) {
+      const item = timeline[i];
+      if (!item.endTimestamp || item.endTimestamp === item.timestamp) {
+        if (item.label === 'Charger Connected') {
+          lastChargerConnectedItem = item;
+          break;
+        }
+      }
+    }
+
+    let firstChargerDisconnItem = null;
+    for (let i = 0; i < timeline.length; i++) {
+      const item = timeline[i];
+      if (!item.endTimestamp || item.endTimestamp === item.timestamp) {
+        if (item.label === 'Charger Disconnected') {
+          firstChargerDisconnItem = item;
+          break;
+        }
+      }
+    }
+
+    timeline.forEach(item => {
+      if (!item.endTimestamp || item.endTimestamp === item.timestamp) {
+        const timeMs = new Date(item.timestamp).getTime();
+        const timeStr = formatLocalTimeWithOffset(item.timestamp, timezoneOffset);
+        let label = item.label;
+        if (item === lastChargerConnectedItem) {
+          label = 'Bedtime (Charger Connected)';
+        } else if (item === firstChargerDisconnItem) {
+          label = 'Woke Up (Charger Disconnected)';
+        } else {
+          const hideList = [
+            'Charger Connected',
+            'Charger Disconnected',
+            'CarPlay Connected',
+            'CarPlay Disconnected',
+            'Left Home',
+            'Arrived Home'
+          ];
+          if (hideList.includes(item.label)) {
+            return;
+          }
+        }
+        events.push({
+          time: timeMs,
+          text: `- [${timeStr}] ${label}`
+        });
+      }
+    });
+
+    if (gotUpLoc) {
+      const timeMs = new Date(gotUpLoc.timestamp).getTime();
+      const timeStr = formatLocalTimeWithOffset(gotUpLoc.timestamp, timezoneOffset);
+      events.push({
+        time: timeMs,
+        text: `- [${timeStr}] Got Up (${gotUpLoc.name})`
+      });
+    }
+  }
+
+  events.sort((a, b) => a.time - b.time);
+
+  events.forEach(event => {
+    let assigned = false;
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i];
+      const isLast = i === blocks.length - 1;
+      const match = isLast
+        ? (event.time >= block.start && event.time <= block.end)
+        : (event.time >= block.start && event.time < block.end);
+
+      if (match) {
+        block.events.push(event.text);
+        assigned = true;
+        break;
+      }
+    }
+
+    if (!assigned) {
+      if (event.time < blocks[0].start) {
+        blocks[0].events.push(event.text);
+      } else {
+        blocks[blocks.length - 1].events.push(event.text);
+      }
+    }
+  });
+
+  // Attach formatted fields to each block
+  blocks.forEach(block => {
+    block.startStr = formatLocalTimeWithOffset(block.start, timezoneOffset);
+    block.endStr = formatLocalTimeWithOffset(block.end, timezoneOffset);
+
+    const durMs = block.end - block.start;
+    const durMins = Math.round(durMs / (60 * 1000));
+    let durStr = '';
+    if (durMins >= 60) {
+      const hrs = Math.floor(durMins / 60);
+      const mins = durMins % 60;
+      durStr = mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+    } else {
+      durStr = `${durMins}m`;
+    }
+    block.durationStr = durStr;
+  });
+
+  return blocks;
+}
+
+export async function generateJournalContent(env, pool, accessToken, localDate, timezoneOffset, transcriptionText = '', options = {}) {
+  let text = transcriptionText;
+
+  if (localDate) {
+    let spotifyTracks = [];
+    let ytVideos = [];
+    let fortniteMatches = [];
+    let locations = [];
+    let locationNames = [];
+
+    // 1. Fetch Spotify history
+    try {
+      spotifyTracks = await getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching Spotify history:', err);
+    }
+
+    // 2. Fetch YouTube liked videos
+    try {
+      ytVideos = await getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset) || [];
+    } catch (err) {
+      console.error('Error fetching YouTube history:', err);
+    }
+
+    // 3. Fetch Fortnite matches
+    try {
+      fortniteMatches = await getFortniteHistoryForDay(localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching Fortnite history:', err);
+    }
+
+    // 4. Fetch locations and names
+    try {
+      locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+      if (locations.length > 0 && pool) {
+        const namesClient = await pool.connect();
+        try {
+          const namesRes = await namesClient.query('SELECT * FROM location_names ORDER BY created_at ASC');
+          locationNames = namesRes.rows || [];
+        } finally {
+          namesClient.release();
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching location history:', err);
+    }
+
+    // 5. Build raw daily timeline using the existing function
+    let timeline = [];
+    try {
+      if (locations.length > 0) {
+        timeline = buildDailyTimeline(locations, locationNames) || [];
+      }
+    } catch (err) {
+      console.error('Error building daily timeline:', err);
+    }
+
+    // 6. Generate the unified timeline content
+    let timelineSectionContent = '';
+    if (timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0) {
+      timelineSectionContent = 'No events or location history recorded for this day.';
+    } else {
+      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, options);
+      blocks.forEach((block, idx) => {
+        const icon = block.label === 'In Transit' ? '🚙' : (block.label === 'Home' ? '🏠' : '📍');
+        if (idx > 0) {
+          timelineSectionContent += '\n';
+        }
+        timelineSectionContent += `- ${icon} ${block.label} [${block.startStr} - ${block.endStr}] [${block.durationStr}]`;
+        if (block.events.length > 0) {
+          const indentedEvents = block.events.map(ev => '\t' + ev);
+          timelineSectionContent += '\n' + indentedEvents.join('\n');
+        }
+      });
+    }
+
+    text += '\n\n---\nDaily Timeline\n' + timelineSectionContent;
+  }
+
+  return text;
+}

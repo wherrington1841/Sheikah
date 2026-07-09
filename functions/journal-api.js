@@ -1,39 +1,18 @@
-import { getGoogleAccessToken, getUserAccessToken } from './google-auth.js';
+import { getUserAccessToken } from './google-auth.js';
 import { Pool } from '@neondatabase/serverless';
 import { dictionary } from './journal-transcription-dictionary.js';
-import {
-  getSpotifyAccessToken,
-  syncLikedSongsPlaylist,
-  getSpotifyHistoryForDay
-} from './spotify-api.js';
+import { getUnknownLocations, getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } from './location-api.js';
+import { generateJournalContent, buildUnifiedTimelineBlocks } from './journal-content.js';
+import { getSpotifyAccessToken, syncLikedSongsPlaylist, getSpotifyHistoryForDay } from './spotify-api.js';
 import { getFortniteHistoryForDay } from './fortnite-api.js';
 import { getYouTubeLikedVideosForDay } from './youtube-api.js';
-import { getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry, getUnknownLocations } from './location-api.js';
+
+export { generateJournalContent };
 
 function getPool(env) {
   return new Pool({
     connectionString: env.DATABASE_URL,
   });
-}
-
-function formatLocalTimeWithOffset(playedAt, timezoneOffset) {
-  const playTimeMs = new Date(playedAt).getTime();
-  const localTimeMs = playTimeMs - (timezoneOffset * 60 * 1000);
-  const d = new Date(localTimeMs);
-
-  let hours = d.getUTCHours();
-  const minutes = String(d.getUTCMinutes()).padStart(2, '0');
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12;
-  hours = hours ? hours : 12;
-  return `${hours}:${minutes} ${ampm}`;
-}
-
-function formatDuration(ms) {
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = String(totalSeconds % 60).padStart(2, '0');
-  return `${minutes}:${seconds}`;
 }
 
 async function findOrCreateFolder(accessToken, folderName, parentId = null) {
@@ -87,126 +66,6 @@ async function findOrCreateFolder(accessToken, folderName, parentId = null) {
 
   const folderData = await createRes.json();
   return folderData.id;
-}
-
-export async function generateJournalContent(env, pool, accessToken, localDate, timezoneOffset, transcriptionText = '') {
-  let text = transcriptionText;
-
-  // Fetch Spotify history for the day and append it if localDate is available
-  if (localDate) {
-    try {
-      const spotifyTracks = await getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool);
-      if (spotifyTracks && spotifyTracks.length > 0) {
-        let spotifySection = '\n\n---\n🎵 Spotify Listening History\n';
-        spotifyTracks.forEach(item => {
-          const timeStr = formatLocalTimeWithOffset(item.played_at, timezoneOffset);
-          const durStr = formatDuration(item.track.duration_ms);
-          const artistNames = item.track.artists.map(a => a.name).join(', ');
-          spotifySection += `[${timeStr}] ${item.track.name} - ${artistNames} (${durStr})\n`;
-        });
-        spotifySection += `Total: ${spotifyTracks.length} track${spotifyTracks.length === 1 ? '' : 's'} played.`;
-        text += spotifySection;
-      } else {
-        text += '\n\n---\n🎵 Spotify Listening History\nNo tracks played on this day.';
-      }
-    } catch (spotifyErr) {
-      console.error('Error adding Spotify history to doc:', spotifyErr);
-      text += '\n\n---\n🎵 Spotify Listening History: (Error fetching Spotify history)';
-    }
-
-    // Fetch YouTube Liked Videos for the day and append it
-    try {
-      const ytVideos = await getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset);
-      if (ytVideos && ytVideos.length > 0) {
-        let ytSection = '\n\n---\n📺 YouTube Liked Videos\n';
-        ytVideos.forEach(item => {
-          const timeStr = formatLocalTimeWithOffset(item.snippet.publishedAt, timezoneOffset);
-          const title = item.snippet.title;
-          const channelTitle = item.snippet.channelTitle || '';
-
-          let line = `[${timeStr}] ${title}`;
-          if (channelTitle && channelTitle !== 'Will Herrington') {
-            line += ` - ${channelTitle}`;
-          }
-          line = line.replace(/ - Will Herrington/g, '');
-          ytSection += line + '\n';
-        });
-        ytSection = ytSection.trimEnd();
-        text += ytSection;
-      } else {
-        text += '\n\n---\n📺 YouTube Liked Videos\nNo videos liked on this day.';
-      }
-    } catch (ytErr) {
-      console.error('Error adding YouTube history to doc:', ytErr);
-      text += '\n\n---\n📺 YouTube Liked Videos: (Error fetching YouTube history)';
-    }
-
-    // Fetch location history and build a unified daily timeline of lifecycle events
-    try {
-      const locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool);
-      if (locations && locations.length > 0) {
-        // Fetch location_names so the doc uses friendly place names
-        let locationNames = [];
-        try {
-          const namesClient = await pool.connect();
-          try {
-            const namesRes = await namesClient.query('SELECT * FROM location_names ORDER BY created_at ASC');
-            locationNames = namesRes.rows;
-          } finally {
-            namesClient.release();
-          }
-        } catch (namesErr) {
-          console.error('Error fetching location names:', namesErr);
-        }
-
-        const timeline = buildDailyTimeline(locations, locationNames);
-
-        if (timeline.length > 0) {
-          let timelineSection = '\n\n---\nDaily Timeline\n';
-          for (const item of timeline) {
-            let timeStr;
-            if (item.endTimestamp && item.endTimestamp !== item.timestamp) {
-              const startStr = formatLocalTimeWithOffset(item.timestamp, timezoneOffset);
-              const endStr   = formatLocalTimeWithOffset(item.endTimestamp, timezoneOffset);
-              timeStr = `${startStr} - ${endStr}`;
-            } else {
-              timeStr = formatLocalTimeWithOffset(item.timestamp, timezoneOffset);
-            }
-            timelineSection += `[${timeStr}] ${item.label}\n`;
-          }
-          text += timelineSection.trimEnd();
-        } else {
-          text += '\n\n---\nDaily Timeline\nNo lifecycle events recorded for this day.';
-        }
-      } else {
-        text += '\n\n---\nDaily Timeline\nNo location records for this day.';
-      }
-    } catch (locationErr) {
-      console.error('Error adding daily timeline to doc:', locationErr);
-      text += '\n\n---\nDaily Timeline: (Error fetching location history)';
-    }
-
-    // Fetch Fortnite History for the day and append it
-    try {
-      const fortniteMatches = await getFortniteHistoryForDay(localDate, timezoneOffset, pool);
-      if (fortniteMatches && fortniteMatches.length > 0) {
-        let fortniteSection = '\n\n---\n🎮 Fortnite Match History\n';
-        fortniteMatches.forEach(item => {
-          const timeStr = formatLocalTimeWithOffset(item.timestamp, timezoneOffset);
-          fortniteSection += `[${timeStr}] ${item.description}\n`;
-        });
-        fortniteSection += `Total: ${fortniteMatches.length} match${fortniteMatches.length === 1 ? '' : 'es'} played.`;
-        text += fortniteSection.trimEnd();
-      } else {
-        text += '\n\n---\n🎮 Fortnite Match History\nNo matches played on this day.';
-      }
-    } catch (fortniteErr) {
-      console.error('Error adding Fortnite history to doc:', fortniteErr);
-      text += '\n\n---\n🎮 Fortnite Match History: (Error fetching Fortnite history)';
-    }
-  }
-
-  return text;
 }
 
 export async function saveJournalDoc(accessToken, text, filename, localDate) {
@@ -380,6 +239,345 @@ export async function checkJournalDocExists(accessToken, filename, localDate) {
   return !!(data.files && data.files.length > 0);
 }
 
+async function handleCheckOAuthStatus(env, pool, headers) {
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ connected: false, error: 'Database not configured' }), { status: 200, headers });
+  }
+  const client = await pool.connect();
+  try {
+    const result = await client.query("SELECT created_at FROM google_oauth_tokens WHERE id = 'default'");
+    const connected = result.rows.length > 0;
+    return new Response(JSON.stringify({ connected, createdAt: connected ? result.rows[0].created_at : null }), { status: 200, headers });
+  } catch (err) {
+    console.error('Error checking OAuth status:', err);
+    return new Response(JSON.stringify({ error: 'Failed to check OAuth status', details: err.message }), { status: 500, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handlePreviewTimeline(url, env, pool, headers) {
+  const localDate = url.searchParams.get('localDate');
+  const timezoneOffset = parseInt(url.searchParams.get('timezoneOffset') || '0', 10);
+  if (!localDate) {
+    return new Response(JSON.stringify({ error: 'Missing localDate parameter' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    let accessToken = null;
+    try {
+      accessToken = await getUserAccessToken(env, pool);
+    } catch (err) {
+      console.warn('Could not get user access token for preview:', err.message);
+    }
+
+    let spotifyTracks = [];
+    let ytVideos = [];
+    let fortniteMatches = [];
+    let locations = [];
+    let locationNames = [];
+
+    // Parallel fetch just like generateJournalContent
+    try {
+      spotifyTracks = await getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching Spotify history:', err);
+    }
+
+    try {
+      if (accessToken) {
+        ytVideos = await getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset) || [];
+      }
+    } catch (err) {
+      console.error('Error fetching YouTube history:', err);
+    }
+
+    try {
+      fortniteMatches = await getFortniteHistoryForDay(localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching Fortnite history:', err);
+    }
+
+    try {
+      locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching locations:', err);
+    }
+
+    const namesRes = await client.query('SELECT * FROM location_names ORDER BY created_at ASC');
+    locationNames = namesRes.rows || [];
+
+    let timeline = [];
+    try {
+      if (locations.length > 0) {
+        timeline = buildDailyTimeline(locations, locationNames) || [];
+      }
+    } catch (err) {
+      console.error('Error building daily timeline:', err);
+    }
+
+    const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset);
+    const unknownLocations = getUnknownLocations(locations, locationNames);
+
+    return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleGetLocationNames(env, pool, headers) {
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    const res = await client.query('SELECT * FROM location_names ORDER BY created_at ASC');
+    return new Response(JSON.stringify({ locationNames: res.rows }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleGetFortniteFriends(env, pool, headers) {
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    const res = await client.query('SELECT * FROM fortnite_friends ORDER BY username ASC');
+    return new Response(JSON.stringify({ friends: res.rows }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleSyncSpotifyPlaylist(env, headers) {
+  console.log('Manually syncing Spotify liked songs playlist via API call...');
+  const accessToken = await getSpotifyAccessToken(env);
+  if (!accessToken) {
+    return new Response(JSON.stringify({ error: 'Failed to refresh Spotify access token.' }), { status: 401, headers });
+  }
+  await syncLikedSongsPlaylist(env, accessToken);
+  return new Response(JSON.stringify({ success: true, message: 'Spotify playlist synced successfully.' }), { status: 200, headers });
+}
+
+async function handleTranscribe(body, env, headers) {
+  const { audioData, mimeType } = body;
+  if (!audioData) {
+    return new Response(JSON.stringify({ error: 'Missing audioData parameter' }), { status: 400, headers });
+  }
+
+  const geminiApiKey = env.GEMINI_API_KEY;
+  if (!geminiApiKey) {
+    return new Response(JSON.stringify({ error: 'Missing GEMINI_API_KEY environment variable on server' }), { status: 500, headers });
+  }
+
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${geminiApiKey}`;
+  const geminiRes = await fetch(geminiUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            {
+              inlineData: {
+                mimeType: mimeType || 'audio/webm',
+                data: audioData
+              }
+            },
+            {
+              text: `Please transcribe this audio recording into clean, formatted text. Maintain paragraphs, bullet points, and clean syntax where logical.
+
+CRITICAL INSTRUCTIONS:
+1. Do not add any conversational filler, meta-announcements, intro or outro text (e.g. do not say "Here is the transcription:"). Just return the transcription directly.
+2. Remove all verbal fillers/crutches such as "uh", "um", "ah", "like", "you know", and similar conversational fillers. Make the transcription flow naturally as clean written text.
+3. Structure the transcript with clear paragraph breaks when the subject or topic changes (for example, when transitioning from talking about work to other parts of the day, or shifting locations).
+4. Identify any tangential thoughts or aside comments and format them within parentheses.
+5. Correctly recognize, capitalize, and spell the following specific terms/names if they are mentioned:
+${dictionary.map(word => `- ${word}`).join('\n')}`
+            }
+          ]
+        }
+      ]
+    })
+  });
+
+  if (!geminiRes.ok) {
+    const errText = await geminiRes.text();
+    throw new Error(`Gemini API Error: ${geminiRes.statusText} - ${errText}`);
+  }
+
+  const result = await geminiRes.json();
+  const text = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  return new Response(JSON.stringify({ text }), { status: 200, headers });
+}
+
+async function handleSaveLocationName(body, env, pool, headers) {
+  const { displayName, latitude, longitude, address } = body;
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    const allNamesRes = await client.query('SELECT * FROM location_names');
+    const loc = { latitude, longitude, address };
+    const existing = findLocationNameEntry(loc, allNamesRes.rows);
+    if (existing) {
+      await client.query(
+        'UPDATE location_names SET display_name = $1 WHERE id = $2',
+        [displayName || null, existing.id]
+      );
+    } else {
+      await client.query(
+        'INSERT INTO location_names (display_name, address, latitude, longitude) VALUES ($1, $2, $3, $4)',
+        [displayName || null, address || null, latitude || null, longitude || null]
+      );
+    }
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleUpdateLocationName(body, env, pool, headers) {
+  const { id, displayName } = body;
+  if (!id) {
+    return new Response(JSON.stringify({ error: 'Missing id parameter' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query(
+      'UPDATE location_names SET display_name = $1 WHERE id = $2',
+      [displayName || null, id]
+    );
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleDeleteLocationName(body, env, pool, headers) {
+  const { id } = body;
+  if (!id) {
+    return new Response(JSON.stringify({ error: 'Missing id parameter' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('DELETE FROM location_names WHERE id = $1', [id]);
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleAddFortniteFriend(body, env, pool, headers) {
+  const { username, nickname } = body;
+  if (!username) {
+    return new Response(JSON.stringify({ error: 'Missing username parameter' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query(
+      'INSERT INTO fortnite_friends (username, nickname) VALUES ($1, $2) ON CONFLICT (username) DO UPDATE SET nickname = EXCLUDED.nickname',
+      [username.trim(), nickname?.trim() || null]
+    );
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleUpdateFortniteFriend(body, env, pool, headers) {
+  const { username, nickname } = body;
+  if (!username) {
+    return new Response(JSON.stringify({ error: 'Missing username parameter' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query(
+      'UPDATE fortnite_friends SET nickname = $1 WHERE username = $2',
+      [nickname?.trim() || null, username]
+    );
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleDeleteFortniteFriend(body, env, pool, headers) {
+  const { username } = body;
+  if (!username) {
+    return new Response(JSON.stringify({ error: 'Missing username parameter' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('DELETE FROM fortnite_friends WHERE username = $1', [username]);
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleSaveDoc(body, env, pool, headers) {
+  let { text, filename, localDate, timezoneOffset, audioData, audioMimeType } = body;
+  if (text === undefined || text === null) {
+    return new Response(JSON.stringify({ error: 'Missing text parameter' }), { status: 400, headers });
+  }
+
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+
+  let accessToken;
+  try {
+    accessToken = await getUserAccessToken(env, pool);
+  } catch (err) {
+    return new Response(JSON.stringify({ error: 'Google OAuth not connected or failed to retrieve token', details: err.message }), { status: 401, headers });
+  }
+
+  text = await generateJournalContent(env, pool, accessToken, localDate, timezoneOffset, text);
+
+  const savedDocResult = await saveJournalDoc(accessToken, text, filename, localDate);
+
+  let savedAudioResult = null;
+  if (audioData && audioMimeType) {
+    try {
+      savedAudioResult = await saveJournalAudio(accessToken, audioData, audioMimeType, filename, localDate);
+    } catch (audioErr) {
+      console.error('Error saving audio file to Google Drive:', audioErr);
+    }
+  }
+
+  return new Response(JSON.stringify({
+    success: true,
+    docId: savedDocResult.docId,
+    name: savedDocResult.name,
+    audioDocId: savedAudioResult ? savedAudioResult.docId : null,
+    audioName: savedAudioResult ? savedAudioResult.name : null
+  }), { status: 200, headers });
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
 
@@ -401,77 +599,19 @@ export async function onRequest(context) {
 
     if (method === 'GET') {
       const action = url.searchParams.get('action');
+      pool = getPool(env);
 
       if (action === 'checkOAuthStatus') {
-        if (!env.DATABASE_URL) {
-          return new Response(JSON.stringify({ connected: false, error: 'Database not configured' }), { status: 200, headers });
-        }
-        pool = getPool(env);
-        const client = await pool.connect();
-        try {
-          const result = await client.query("SELECT created_at FROM google_oauth_tokens WHERE id = 'default'");
-          const connected = result.rows.length > 0;
-          return new Response(JSON.stringify({ connected, createdAt: connected ? result.rows[0].created_at : null }), { status: 200, headers });
-        } catch (err) {
-          console.error('Error checking OAuth status:', err);
-          return new Response(JSON.stringify({ error: 'Failed to check OAuth status', details: err.message }), { status: 500, headers });
-        } finally {
-          client.release();
-        }
+        return await handleCheckOAuthStatus(env, pool, headers);
       }
-
       if (action === 'previewTimeline') {
-        const localDate = url.searchParams.get('localDate');
-        const timezoneOffset = parseInt(url.searchParams.get('timezoneOffset') || '0', 10);
-        if (!localDate) {
-          return new Response(JSON.stringify({ error: 'Missing localDate parameter' }), { status: 400, headers });
-        }
-        if (!env.DATABASE_URL) {
-          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
-        }
-        pool = getPool(env);
-        const client = await pool.connect();
-        try {
-          const [locRes, namesRes] = await Promise.all([
-            // location_history fetched via helper (manages its own client)
-            getLocationHistoryForDay(env, localDate, timezoneOffset, pool),
-            client.query('SELECT * FROM location_names ORDER BY created_at ASC'),
-          ]);
-          const locationNames = namesRes.rows;
-          const timeline = buildDailyTimeline(locRes, locationNames);
-          const unknownLocations = getUnknownLocations(locRes, locationNames);
-          return new Response(JSON.stringify({ timeline, unknownLocations }), { status: 200, headers });
-        } finally {
-          client.release();
-        }
+        return await handlePreviewTimeline(url, env, pool, headers);
       }
-
       if (action === 'getLocationNames') {
-        if (!env.DATABASE_URL) {
-          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
-        }
-        pool = getPool(env);
-        const client = await pool.connect();
-        try {
-          const res = await client.query('SELECT * FROM location_names ORDER BY created_at ASC');
-          return new Response(JSON.stringify({ locationNames: res.rows }), { status: 200, headers });
-        } finally {
-          client.release();
-        }
+        return await handleGetLocationNames(env, pool, headers);
       }
-
       if (action === 'getFortniteFriends') {
-        if (!env.DATABASE_URL) {
-          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
-        }
-        pool = getPool(env);
-        const client = await pool.connect();
-        try {
-          const res = await client.query('SELECT * FROM fortnite_friends ORDER BY username ASC');
-          return new Response(JSON.stringify({ friends: res.rows }), { status: 200, headers });
-        } finally {
-          client.release();
-        }
+        return await handleGetFortniteFriends(env, pool, headers);
       }
 
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });
@@ -480,242 +620,34 @@ export async function onRequest(context) {
     if (method === 'POST') {
       const body = await request.json();
       const { action } = body;
+      pool = getPool(env);
 
       if (action === 'syncSpotifyPlaylist') {
-        console.log('Manually syncing Spotify liked songs playlist via API call...');
-        const accessToken = await getSpotifyAccessToken(env);
-        if (!accessToken) {
-          return new Response(JSON.stringify({ error: 'Failed to refresh Spotify access token.' }), { status: 401, headers });
-        }
-        await syncLikedSongsPlaylist(env, accessToken);
-        return new Response(JSON.stringify({ success: true, message: 'Spotify playlist synced successfully.' }), { status: 200, headers });
+        return await handleSyncSpotifyPlaylist(env, headers);
       }
-
       if (action === 'transcribe') {
-        const { audioData, mimeType } = body;
-        if (!audioData) {
-          return new Response(JSON.stringify({ error: 'Missing audioData parameter' }), { status: 400, headers });
-        }
-
-        const geminiApiKey = env.GEMINI_API_KEY;
-        if (!geminiApiKey) {
-          return new Response(JSON.stringify({ error: 'Missing GEMINI_API_KEY environment variable on server' }), { status: 500, headers });
-        }
-
-        // Call Gemini API for audio transcription
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${geminiApiKey}`;
-        const geminiRes = await fetch(geminiUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    inlineData: {
-                      mimeType: mimeType || 'audio/webm',
-                      data: audioData
-                    }
-                  },
-                  {
-                    text: `Please transcribe this audio recording into clean, formatted text. Maintain paragraphs, bullet points, and clean syntax where logical.
-
-CRITICAL INSTRUCTIONS:
-1. Do not add any conversational filler, meta-announcements, intro or outro text (e.g. do not say "Here is the transcription:"). Just return the transcription directly.
-2. Remove all verbal fillers/crutches such as "uh", "um", "ah", "like", "you know", and similar conversational fillers. Make the transcription flow naturally as clean written text.
-3. Structure the transcript with clear paragraph breaks when the subject or topic changes (for example, when transitioning from talking about work to other parts of the day, or shifting locations).
-4. Identify any tangential thoughts or aside comments and format them within parentheses.
-5. Correctly recognize, capitalize, and spell the following specific terms/names if they are mentioned:
-${dictionary.map(word => `- ${word}`).join('\n')}`
-                  }
-                ]
-              }
-            ]
-          })
-        });
-
-        if (!geminiRes.ok) {
-          const errText = await geminiRes.text();
-          throw new Error(`Gemini API Error: ${geminiRes.statusText} - ${errText}`);
-        }
-
-        const result = await geminiRes.json();
-        const text = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        return new Response(JSON.stringify({ text }), { status: 200, headers });
+        return await handleTranscribe(body, env, headers);
       }
-
       if (action === 'saveLocationName') {
-        const { displayName, latitude, longitude, address } = body;
-        if (!env.DATABASE_URL) {
-          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
-        }
-        pool = getPool(env);
-        const client = await pool.connect();
-        try {
-          // Check for existing entry to prevent duplicates
-          const allNamesRes = await client.query('SELECT * FROM location_names');
-          const loc = { latitude, longitude, address };
-          const existing = findLocationNameEntry(loc, allNamesRes.rows);
-          if (existing) {
-            // Update the existing entry's display_name (null = use address)
-            await client.query(
-              'UPDATE location_names SET display_name = $1 WHERE id = $2',
-              [displayName || null, existing.id]
-            );
-          } else {
-            await client.query(
-              'INSERT INTO location_names (display_name, address, latitude, longitude) VALUES ($1, $2, $3, $4)',
-              [displayName || null, address || null, latitude || null, longitude || null]
-            );
-          }
-          return new Response(JSON.stringify({ success: true }), { status: 200, headers });
-        } finally {
-          client.release();
-        }
+        return await handleSaveLocationName(body, env, pool, headers);
       }
-
       if (action === 'updateLocationName') {
-        const { id, displayName } = body;
-        if (!id) {
-          return new Response(JSON.stringify({ error: 'Missing id parameter' }), { status: 400, headers });
-        }
-        if (!env.DATABASE_URL) {
-          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
-        }
-        pool = getPool(env);
-        const client = await pool.connect();
-        try {
-          await client.query(
-            'UPDATE location_names SET display_name = $1 WHERE id = $2',
-            [displayName || null, id]
-          );
-          return new Response(JSON.stringify({ success: true }), { status: 200, headers });
-        } finally {
-          client.release();
-        }
+        return await handleUpdateLocationName(body, env, pool, headers);
       }
-
       if (action === 'deleteLocationName') {
-        const { id } = body;
-        if (!id) {
-          return new Response(JSON.stringify({ error: 'Missing id parameter' }), { status: 400, headers });
-        }
-        if (!env.DATABASE_URL) {
-          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
-        }
-        pool = getPool(env);
-        const client = await pool.connect();
-        try {
-          await client.query('DELETE FROM location_names WHERE id = $1', [id]);
-          return new Response(JSON.stringify({ success: true }), { status: 200, headers });
-        } finally {
-          client.release();
-        }
+        return await handleDeleteLocationName(body, env, pool, headers);
       }
-
       if (action === 'addFortniteFriend') {
-        const { username, nickname } = body;
-        if (!username) {
-          return new Response(JSON.stringify({ error: 'Missing username parameter' }), { status: 400, headers });
-        }
-        if (!env.DATABASE_URL) {
-          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
-        }
-        pool = getPool(env);
-        const client = await pool.connect();
-        try {
-          await client.query(
-            'INSERT INTO fortnite_friends (username, nickname) VALUES ($1, $2) ON CONFLICT (username) DO UPDATE SET nickname = EXCLUDED.nickname',
-            [username.trim(), nickname?.trim() || null]
-          );
-          return new Response(JSON.stringify({ success: true }), { status: 200, headers });
-        } finally {
-          client.release();
-        }
+        return await handleAddFortniteFriend(body, env, pool, headers);
       }
-
       if (action === 'updateFortniteFriend') {
-        const { username, nickname } = body;
-        if (!username) {
-          return new Response(JSON.stringify({ error: 'Missing username parameter' }), { status: 400, headers });
-        }
-        if (!env.DATABASE_URL) {
-          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
-        }
-        pool = getPool(env);
-        const client = await pool.connect();
-        try {
-          await client.query(
-            'UPDATE fortnite_friends SET nickname = $1 WHERE username = $2',
-            [nickname?.trim() || null, username]
-          );
-          return new Response(JSON.stringify({ success: true }), { status: 200, headers });
-        } finally {
-          client.release();
-        }
+        return await handleUpdateFortniteFriend(body, env, pool, headers);
       }
-
       if (action === 'deleteFortniteFriend') {
-        const { username } = body;
-        if (!username) {
-          return new Response(JSON.stringify({ error: 'Missing username parameter' }), { status: 400, headers });
-        }
-        if (!env.DATABASE_URL) {
-          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
-        }
-        pool = getPool(env);
-        const client = await pool.connect();
-        try {
-          await client.query('DELETE FROM fortnite_friends WHERE username = $1', [username]);
-          return new Response(JSON.stringify({ success: true }), { status: 200, headers });
-        } finally {
-          client.release();
-        }
+        return await handleDeleteFortniteFriend(body, env, pool, headers);
       }
-
       if (action === 'saveDoc') {
-        let { text, filename, localDate, timezoneOffset, audioData, audioMimeType } = body;
-        if (text === undefined || text === null) {
-          return new Response(JSON.stringify({ error: 'Missing text parameter' }), { status: 400, headers });
-        }
-
-        if (!env.DATABASE_URL) {
-          return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
-        }
-        pool = getPool(env);
-
-        let accessToken;
-        try {
-          accessToken = await getUserAccessToken(env, pool);
-        } catch (err) {
-          return new Response(JSON.stringify({ error: 'Google OAuth not connected or failed to retrieve token', details: err.message }), { status: 401, headers });
-        }
-
-        // Generate full journal content combining history
-        text = await generateJournalContent(env, pool, accessToken, localDate, timezoneOffset, text);
-
-        // Save doc to Google Drive
-        const savedDocResult = await saveJournalDoc(accessToken, text, filename, localDate);
-
-        // Save audio to Google Drive if provided
-        let savedAudioResult = null;
-        if (audioData && audioMimeType) {
-          try {
-            savedAudioResult = await saveJournalAudio(accessToken, audioData, audioMimeType, filename, localDate);
-          } catch (audioErr) {
-            console.error('Error saving audio file to Google Drive:', audioErr);
-          }
-        }
-
-        return new Response(JSON.stringify({
-          success: true,
-          docId: savedDocResult.docId,
-          name: savedDocResult.name,
-          audioDocId: savedAudioResult ? savedAudioResult.docId : null,
-          audioName: savedAudioResult ? savedAudioResult.name : null
-        }), { status: 200, headers });
+        return await handleSaveDoc(body, env, pool, headers);
       }
 
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });

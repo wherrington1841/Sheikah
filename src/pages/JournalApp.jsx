@@ -20,6 +20,7 @@ import {
   Users,
   Settings
 } from 'lucide-react';
+import { DatePicker } from '../components/DateTimePickers';
 
 const getJournalDate = () => {
   const now = new Date();
@@ -59,6 +60,34 @@ function JournalApp() {
   const [locationNameDrafts, setLocationNameDrafts] = useState({}); // address/coord key → string
   const [isSavingAndGenerating, setIsSavingAndGenerating] = useState(false);
 
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const d = getJournalDate();
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  });
+
+  useEffect(() => {
+    if (!selectedDate) return;
+    const parts = selectedDate.split('-');
+    if (parts.length === 3) {
+      const year = parseInt(parts[0], 10);
+      const monthIdx = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      const dateObj = new Date(year, monthIdx, day);
+      const monthStr = dateObj.toLocaleDateString('en-US', { month: 'long' });
+      setDocName(`${monthStr} ${day} ${year}`);
+    }
+    // Clear preview states when date is changed
+    setTimelineData(null);
+    setTimelineStep(null);
+    setLocationNameDrafts({});
+    setSavedDoc(null);
+    setError(null);
+  }, [selectedDate]);
+
+
   const [isSyncingSpotify, setIsSyncingSpotify] = useState(false);
   const [spotifySyncSuccess, setSpotifySyncSuccess] = useState(false);
   const [spotifySyncError, setSpotifySyncError] = useState(null);
@@ -77,12 +106,6 @@ function JournalApp() {
   // Check Google OAuth status on mount
   useEffect(() => {
     checkGoogleOAuth();
-    // Default document name: Month Day Year (e.g., July 1 2026)
-    const journalDate = getJournalDate();
-    const month = journalDate.toLocaleDateString('en-US', { month: 'long' });
-    const day = journalDate.getDate();
-    const year = journalDate.getFullYear();
-    setDocName(`${month} ${day} ${year}`);
 
     return () => {
       cleanupAudio();
@@ -332,11 +355,7 @@ function JournalApp() {
     setSavedDoc(null);
 
     try {
-      const journalDate = getJournalDate();
-      const year = journalDate.getFullYear();
-      const month = String(journalDate.getMonth() + 1).padStart(2, '0');
-      const day = String(journalDate.getDate()).padStart(2, '0');
-      const localDate = `${year}-${month}-${day}`;
+      const localDate = selectedDate;
 
       let base64Data = null;
       let mimeType = null;
@@ -379,11 +398,7 @@ function JournalApp() {
     setSavedDoc(null);
 
     try {
-      const journalDate = getJournalDate();
-      const year = journalDate.getFullYear();
-      const month = String(journalDate.getMonth() + 1).padStart(2, '0');
-      const day = String(journalDate.getDate()).padStart(2, '0');
-      const localDate = `${year}-${month}-${day}`;
+      const localDate = selectedDate;
 
       const res = await fetch('/journal-api', {
         method: 'POST',
@@ -421,11 +436,7 @@ function JournalApp() {
     setSavedDoc(null);
 
     try {
-      const journalDate = getJournalDate();
-      const year = journalDate.getFullYear();
-      const month = String(journalDate.getMonth() + 1).padStart(2, '0');
-      const day = String(journalDate.getDate()).padStart(2, '0');
-      const localDate = `${year}-${month}-${day}`;
+      const localDate = selectedDate;
       const tz = new Date().getTimezoneOffset();
 
       const res = await fetch(`/journal-api?action=previewTimeline&localDate=${localDate}&timezoneOffset=${tz}`);
@@ -473,11 +484,7 @@ function JournalApp() {
       }
 
       // Now generate the Google Doc
-      const journalDate = getJournalDate();
-      const year = journalDate.getFullYear();
-      const month = String(journalDate.getMonth() + 1).padStart(2, '0');
-      const day = String(journalDate.getDate()).padStart(2, '0');
-      const localDate = `${year}-${month}-${day}`;
+      const localDate = selectedDate;
 
       const res = await fetch('/journal-api', {
         method: 'POST',
@@ -752,6 +759,17 @@ function JournalApp() {
           </h2>
 
           <div className="flex-1 flex flex-col space-y-4">
+            <div>
+              <label className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1 block">
+                Journal Date
+              </label>
+              <DatePicker
+                value={selectedDate}
+                onChange={(val) => setSelectedDate(val)}
+                inputCls="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40 font-mono"
+                required
+              />
+            </div>
             {/* Transcript Preview Area */}
             <div className="flex-1 flex flex-col">
               <label className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1.5">
@@ -845,13 +863,29 @@ function JournalApp() {
 
                     {/* Timeline preview */}
                     {timelineData.timeline.length > 0 && (
-                      <div className="bg-slate-900/60 border border-sheikah-border rounded-lg p-3">
-                        <p className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">Timeline Preview</p>
-                        <ul className="space-y-1">
-                          {timelineData.timeline.map((item, i) => (
-                            <li key={i} className="text-xs text-slate-300 font-mono">{item.label}</li>
-                          ))}
-                        </ul>
+                      <div className="bg-slate-900/60 border border-sheikah-border rounded-lg p-3 space-y-3 max-h-96 overflow-y-auto">
+                        <p className="text-xs uppercase tracking-wider text-slate-400 font-semibold">Timeline Preview</p>
+                        <div className="space-y-3 font-mono text-xs">
+                          {timelineData.timeline.map((block, i) => {
+                            const icon = block.label === 'In Transit' ? '🚙' : (block.label === 'Home' ? '🏠' : '📍');
+                            return (
+                              <div key={i} className="space-y-1">
+                                <div className="text-slate-200 font-semibold">
+                                  - {icon} {block.label} [{block.startStr} - {block.endStr}] [{block.durationStr}]
+                                </div>
+                                {block.events && block.events.length > 0 ? (
+                                  <ul className="pl-4 space-y-0.5 text-slate-400">
+                                    {block.events.map((event, j) => (
+                                      <li key={j} className="whitespace-pre-wrap">{event}</li>
+                                    ))}
+                                  </ul>
+                                ) : (
+                                  <div className="pl-4 text-slate-500 italic">*(No events recorded)*</div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
 

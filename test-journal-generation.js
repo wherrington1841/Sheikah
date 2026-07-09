@@ -1,21 +1,15 @@
 /**
  * test-journal-generation.js
  *
- * Runs the same journal generation pipeline that the scheduled worker runs at 3AM,
- * but for a date you specify on the command line. Also prompts you to name any
- * unknown locations, just like the UI does.
+ * Runs the journal generation pipeline for a date you specify on the command line.
+ * Prompts you to name any unknown locations, just like the UI does.
+ * Generates the timeline and prints it to the console without saving to Google Drive.
  *
  * Usage:
  *   node test-journal-generation.js 2026-07-04
  *
- * Options:
- *   --dry-run    Generate content and print it, but do NOT save to Google Drive.
- *   --force      Skip the "already exists" check and generate/save regardless.
- *
  * Examples:
  *   node test-journal-generation.js 2026-07-04
- *   node test-journal-generation.js 2026-07-04 --dry-run
- *   node test-journal-generation.js 2026-07-04 --force
  */
 
 import dotenv from 'dotenv';
@@ -23,11 +17,7 @@ dotenv.config({ path: '.env.local' });
 import readline from 'readline';
 import { Pool } from '@neondatabase/serverless';
 import { getUserAccessToken } from './functions/google-auth.js';
-import {
-  generateJournalContent,
-  saveJournalDoc,
-  checkJournalDocExists
-} from './functions/journal-api.js';
+import { generateJournalContent } from './functions/journal-api.js';
 import {
   getLocationHistoryForDay,
   findLocationNameEntry,
@@ -38,9 +28,8 @@ import {
 // Parse CLI arguments
 // ---------------------------------------------------------------------------
 const args = process.argv.slice(2);
-const isDryRun = args.includes('--dry-run');
-const isForce  = args.includes('--force');
 const dateArg  = args.find(a => /^\d{4}-\d{2}-\d{2}$/.test(a));
+const isDebug  = args.includes('--debug') || args.includes('-d');
 
 if (!dateArg) {
   console.error('❌  Please provide a date in YYYY-MM-DD format.');
@@ -118,8 +107,6 @@ async function main() {
   console.log(`\n📅  Date:      ${localDate}`);
   console.log(`📄  Filename:  "${expectedFilename}"`);
   console.log(`🕐  TZ offset: ${timezoneOffset} minutes`);
-  console.log(`🧪  Dry run:   ${isDryRun}`);
-  console.log(`⚡  Force:     ${isForce}`);
   console.log('');
 
   if (!env.DATABASE_URL) {
@@ -144,22 +131,7 @@ async function main() {
     }
 
     // -----------------------------------------------------------------------
-    // 2. Check whether the journal already exists (unless --force)
-    // -----------------------------------------------------------------------
-    if (!isForce) {
-      console.log(`🔍  Checking if "${expectedFilename}" already exists in Google Drive...`);
-      const exists = await checkJournalDocExists(accessToken, expectedFilename, localDate);
-      if (exists) {
-        console.log(`⚠️   Journal already exists. Run with --force to regenerate it anyway.`);
-        process.exit(0);
-      }
-      console.log('✅  No existing journal found. Proceeding with generation.\n');
-    } else {
-      console.log('⚡  --force flag set. Skipping existence check.\n');
-    }
-
-    // -----------------------------------------------------------------------
-    // 3. Check for unknown locations and prompt for names
+    // 2. Check for unknown locations and prompt for names
     // -----------------------------------------------------------------------
     console.log('📍  Checking for unknown locations...');
     const locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool);
@@ -192,30 +164,23 @@ async function main() {
         console.log(`  [${i + 1}/${unknowns.length}] ${address}`);
         const name = await prompt(rl, `  → Display name (or Enter to keep address): `);
 
-        if (!isDryRun) {
-          await saveLocationName(pool, {
-            displayName: name || null,
-            latitude:    loc.latitude,
-            longitude:   loc.longitude,
-            address:     loc.address,
-          });
-          console.log(name
-            ? `  ✅  Saved as "${name}"\n`
-            : `  ✅  Will use address as-is\n`
-          );
-        } else {
-          console.log(name
-            ? `  🧪  (dry-run) Would save as "${name}"\n`
-            : `  🧪  (dry-run) Would use address as-is\n`
-          );
-        }
+        await saveLocationName(pool, {
+          displayName: name || null,
+          latitude:    loc.latitude,
+          longitude:   loc.longitude,
+          address:     loc.address,
+        });
+        console.log(name
+          ? `  ✅  Saved as "${name}"\n`
+          : `  ✅  Will use address as-is\n`
+        );
       }
 
       rl.close();
     }
 
     // -----------------------------------------------------------------------
-    // 4. Generate journal content (Spotify, YouTube, Location, Fortnite)
+    // 3. Generate journal content (Spotify, YouTube, Location, Fortnite)
     // -----------------------------------------------------------------------
     console.log('⚙️   Generating journal content...');
     const journalText = await generateJournalContent(
@@ -224,32 +189,17 @@ async function main() {
       accessToken,
       localDate,
       timezoneOffset,
-      '' // no manual transcription text
+      '', // no manual transcription text
+      { debug: isDebug }
     );
     console.log('✅  Content generated.\n');
 
     // -----------------------------------------------------------------------
-    // 5. Print a preview (first 2000 chars) regardless
+    // 4. Print the full journal content
     // -----------------------------------------------------------------------
-    const preview = journalText.length > 2000
-      ? journalText.slice(0, 2000) + '\n… [truncated]'
-      : journalText;
-    console.log('--- JOURNAL CONTENT PREVIEW ---');
-    console.log(preview);
-    console.log('--- END PREVIEW ---\n');
-
-    // -----------------------------------------------------------------------
-    // 6. Save to Google Drive (unless --dry-run)
-    // -----------------------------------------------------------------------
-    if (isDryRun) {
-      console.log('🧪  Dry-run mode — skipping Google Drive save.');
-    } else {
-      console.log(`💾  Saving to Google Drive as "${expectedFilename}"...`);
-      const result = await saveJournalDoc(accessToken, journalText, expectedFilename, localDate);
-      console.log(`✅  Journal saved successfully!`);
-      console.log(`   Name: ${result.name}`);
-      console.log(`   Doc ID: ${result.docId}`);
-    }
+    console.log('--- GENERATED JOURNAL CONTENT ---');
+    console.log(journalText);
+    console.log('--- END CONTENT ---\n');
 
   } finally {
     await pool.end();

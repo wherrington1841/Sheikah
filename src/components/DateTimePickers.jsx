@@ -80,7 +80,7 @@ export function DatePicker({ value, onChange, inputCls, required }) {
         onClick={() => setOpen((o) => !o)}
         className={`${inputCls} flex items-center gap-2 text-left cursor-pointer`}
       >
-        <span className={`flex-1 ${displayValue ? 'text-slate-900' : 'text-slate-400'}`}>
+        <span className={`flex-1 ${displayValue ? '' : 'text-slate-400'}`}>
           {displayValue || 'Select date…'}
         </span>
         {value && !required && (
