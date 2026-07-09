@@ -6,6 +6,7 @@ import CalendarApp from './pages/CalendarApp'
 import ManageCalendars from './pages/ManageCalendars'
 import JournalApp from './pages/JournalApp'
 import LocationNamesApp from './pages/LocationNamesApp'
+import FortniteFriendsApp from './pages/FortniteFriendsApp'
 import TodoApp from './pages/TodoApp'
 import TodoSettings from './pages/TodoSettings'
 
@@ -34,6 +35,7 @@ function App() {
         <Route path="/calendar/manage" element={<ManageCalendars />} />
         <Route path="/journal" element={<JournalApp />} />
         <Route path="/journal/locations" element={<LocationNamesApp />} />
+        <Route path="/journal/friends" element={<FortniteFriendsApp />} />
         <Route path="/todo" element={<TodoApp />} />
         <Route path="/todo/settings" element={<TodoSettings />} />
       </Routes>

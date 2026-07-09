@@ -101,7 +101,8 @@ async function runMigration() {
     `);
     await targetClient.query(`
       CREATE TABLE IF NOT EXISTS fortnite_baseline (
-        username VARCHAR(255) PRIMARY KEY,
+        account_id VARCHAR(255) PRIMARY KEY,
+        username VARCHAR(255),
         solo_kills INT NOT NULL DEFAULT 0,
         solo_matches INT NOT NULL DEFAULT 0,
         solo_wins INT NOT NULL DEFAULT 0,
@@ -126,7 +127,8 @@ async function runMigration() {
         timestamp TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
         game_mode VARCHAR(100) NOT NULL,
         kills INT NOT NULL,
-        description TEXT NOT NULL
+        description TEXT NOT NULL,
+        friends TEXT[]
       );
     `);
     await targetClient.query(`
@@ -158,6 +160,12 @@ async function runMigration() {
         longitude DOUBLE PRECISION,
         radius_meters INTEGER NOT NULL DEFAULT 150,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS fortnite_friends (
+        username VARCHAR(255) PRIMARY KEY,
+        nickname VARCHAR(255)
       );
     `);
 
@@ -203,6 +211,60 @@ async function runMigration() {
       ALTER TABLE fortnite_baseline ADD COLUMN IF NOT EXISTS overall_wins INT NOT NULL DEFAULT 0;
     `).catch(err => {
       console.log('Note: Adding wins columns to fortnite_baseline failed/skipped:', err.message);
+    });
+
+    // 1. Add account_id column if not exists
+    await targetClient.query(`
+      ALTER TABLE fortnite_baseline ADD COLUMN IF NOT EXISTS account_id VARCHAR(255);
+    `);
+
+    // 2. Backfill DarthWilbur's account_id if it's null
+    await targetClient.query(`
+      UPDATE fortnite_baseline SET account_id = '80189f4e7bf04ad3a781c21701ee2bf4' WHERE username = 'DarthWilbur' AND account_id IS NULL;
+    `);
+
+    // 3. Backfill any other rows that have null account_id (e.g. from tests or other users)
+    await targetClient.query(`
+      UPDATE fortnite_baseline SET account_id = username WHERE account_id IS NULL;
+    `);
+
+    // 4. Set account_id to NOT NULL
+    await targetClient.query(`
+      ALTER TABLE fortnite_baseline ALTER COLUMN account_id SET NOT NULL;
+    `);
+
+    // 5. Change primary key constraint to account_id if it is currently username
+    try {
+      const pkeyCheck = await targetClient.query(`
+        SELECT a.attname
+        FROM pg_index i
+        JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+        WHERE i.indrelid = 'fortnite_baseline'::regclass AND i.indisprimary;
+      `);
+      const primaryKeys = pkeyCheck.rows.map(r => r.attname);
+      if (primaryKeys.includes('username')) {
+        console.log('Migrating fortnite_baseline primary key from username to account_id...');
+        await targetClient.query(`
+          ALTER TABLE fortnite_baseline DROP CONSTRAINT IF EXISTS fortnite_baseline_pkey;
+          ALTER TABLE fortnite_baseline ADD CONSTRAINT fortnite_baseline_pkey PRIMARY KEY (account_id);
+        `);
+      }
+    } catch (pkeyErr) {
+      console.log('Note: Changing primary key of fortnite_baseline failed/skipped:', pkeyErr.message);
+    }
+
+    // 6. Add friends column to match_history table
+    await targetClient.query(`
+      ALTER TABLE match_history ADD COLUMN IF NOT EXISTS friends TEXT[];
+    `).catch(err => {
+      console.log('Note: Adding friends column to match_history failed/skipped:', err.message);
+    });
+
+    // 7. Add nickname column to fortnite_friends table
+    await targetClient.query(`
+      ALTER TABLE fortnite_friends ADD COLUMN IF NOT EXISTS nickname VARCHAR(255);
+    `).catch(err => {
+      console.log('Note: Adding nickname column to fortnite_friends failed/skipped:', err.message);
     });
 
     console.log('Schema initialization complete.');
