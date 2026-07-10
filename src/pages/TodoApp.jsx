@@ -1,24 +1,33 @@
 import React, { useState, useEffect } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft,
-  Plus,
   RefreshCw,
   AlertCircle,
   CheckCircle2,
-  X,
-  Settings,
-  ZoomIn,
-  ZoomOut,
-  ChevronDown,
-  ListFilter
+  X
 } from 'lucide-react'
-import { todoComparator, getLocalDateString } from '../utils/todoHelpers'
-import TodoItem from '../components/TodoItem'
-import TodoModal from '../components/TodoModal'
-import { DatePicker } from '../components/DateTimePickers'
+import {
+  todoComparator,
+  getLocalDateString
+} from '../utils/todoHelpers'
+import TodoItem from '../components/todo/TodoItem'
+import TodoModal from '../components/todo/TodoModal'
+import TodoFilterModal from '../components/todo/TodoFilterModal'
+import TodoTable from '../components/todo/TodoTable'
+import TodoHeader from '../components/todo/TodoHeader'
+import TodoGroupedList from '../components/todo/TodoGroupedList'
 
 function TodoApp() {
+  const [viewportHeight, setViewportHeight] = useState(typeof window !== 'undefined' ? window.innerHeight : 800)
+
+  useEffect(() => {
+    const handleResize = () => {
+      setViewportHeight(window.innerHeight)
+    }
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
+
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const filterDate = searchParams.get('date')
@@ -58,6 +67,11 @@ function TodoApp() {
   const [viewFilter, setViewFilter] = useState('current') // 'current', 'future', 'past'
   const [isViewDropdownOpen, setIsViewDropdownOpen] = useState(false)
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false)
+  const [currentPage, setCurrentPage] = useState(1)
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [viewFilter, assigneeFilter, filterDate])
 
   // Modal/Form State
   const [isFormOpen, setIsFormOpen] = useState(false)
@@ -296,15 +310,15 @@ function TodoApp() {
 
   const baseFilteredTodos = filterDate
     ? assigneeFilteredTodos.filter(todo => {
-        const isCompleted = !!todo.completed_at
-        const completedDay = isCompleted ? getLocalDateString(new Date(todo.completed_at)) : null
+      const isCompleted = !!todo.completed_at
+      const completedDay = isCompleted ? getLocalDateString(new Date(todo.completed_at)) : null
 
-        if (isCompleted) {
-          return completedDay === filterDate
-        } else {
-          return todo.due_date === filterDate
-        }
-      })
+      if (isCompleted) {
+        return completedDay === filterDate
+      } else {
+        return todo.due_date === filterDate
+      }
+    })
     : getTasksForView(viewFilter, assigneeFilteredTodos)
 
   const filteredTodos = [...baseFilteredTodos].sort((a, b) => {
@@ -334,196 +348,62 @@ function TodoApp() {
       const rankA = getTaskRank(a)
       const rankB = getTaskRank(b)
       if (rankA !== rankB) return rankA - rankB
+    } else if (viewFilter === 'past') {
+      const dateA = a.completed_at ? new Date(a.completed_at) : 0
+      const dateB = b.completed_at ? new Date(b.completed_at) : 0
+      return dateB - dateA
     }
     return todoComparator(a, b)
   })
 
+  const isCurrentViewNoFilter = viewFilter === 'current' && !filterDate
+  const dueTodayTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && t.due_date) : []
+  const doSoonTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && !t.due_date) : []
+  const doneTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => t.completed_at) : []
+
+  const ITEMS_PER_PAGE = 10;
+  const totalPages = Math.ceil(filteredTodos.length / ITEMS_PER_PAGE)
+  const paginatedTodos = (viewFilter === 'future' || viewFilter === 'past')
+    ? filteredTodos.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
+    : filteredTodos
+
+  const isTableActive = viewFilter === 'future' || viewFilter === 'past'
+  const isDesktopTableActive = isTableActive && typeof window !== 'undefined' && window.innerWidth >= 768
+
   return (
-    <div className={`bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans ${isLargeUI ? 'large-ui' : ''}`}>
+    <div
+      className={`bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans ${isLargeUI ? 'large-ui' : ''} ${isDesktopTableActive ? 'overflow-hidden' : ''}`}
+      style={isDesktopTableActive ? {
+        height: `${viewportHeight}px`,
+        maxHeight: `${viewportHeight}px`
+      } : undefined}
+    >
 
-      {/* ── Mobile sticky header ─────────────────────────────────────────────── */}
-      <header className="md:hidden sticky top-0 bg-slate-50/95 backdrop-blur-md z-30 flex flex-col safe-top -mt-3 border-b border-slate-200 flex-shrink-0 relative">
-        <div className="flex flex-row items-center justify-between px-3 py-2">
-          {/* Left: Back & Filter */}
-          <div className="flex items-center space-x-1.5 z-10">
-            <Link
-              to="/"
-              className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
-              title="Back"
-            >
-              &larr;
-            </Link>
-            <button
-              onClick={() => setIsFilterModalOpen(true)}
-              className={`flex items-center justify-center p-2 border rounded-lg transition-all shadow-sm ${
-                assigneeFilter !== 'all' || viewFilter !== 'current' || filterDate
-                  ? 'border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 hover:border-blue-300'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:border-slate-300'
-              }`}
-              title="Filter Tasks"
-            >
-              <ListFilter className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Center: Title */}
-          <div className="flex items-center space-x-2 absolute left-1/2 transform -translate-x-1/2">
-            <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap flex items-center gap-1.5">
-              Todo
-              {loading && (
-                <span className="inline-block w-1.5 h-1.5 bg-blue-500 rounded-full animate-ping" />
-              )}
-            </h1>
-          </div>
-
-          {/* Right: Add Task & Settings */}
-          <div className="flex items-center space-x-1.5 z-10">
-            <button
-              onClick={handleOpenCreateModal}
-              className="flex items-center justify-center p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm transition-colors"
-              title="Add Task"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-            <Link
-              to="/todo/settings"
-              className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
-              title="Settings"
-            >
-              <Settings className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      {/* ── Desktop header (md+) ─────────────────────────────────────────────── */}
-      <header className="hidden md:flex w-full flex-row justify-between items-center px-4 pt-4 pb-3 border-b border-slate-200 bg-slate-50 gap-4 flex-none sticky top-0 z-30 shadow-sm">
-        {/* Left Section: Back & Assignee Selector Segmented Control */}
-        <div className="flex items-center gap-3 z-10">
-          <Link
-            to="/"
-            className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
-          >
-            &larr;
-          </Link>
-          
-          <div className="flex items-center bg-white border border-slate-200 p-1 rounded-lg shadow-sm gap-1">
-            {['all', 'Will', 'Jonathon'].map((filter) => (
-              <button
-                key={filter}
-                onClick={() => setAssigneeFilter(filter)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                  assigneeFilter === filter
-                    ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'
-                }`}
-              >
-                {filter === 'all' ? 'All' : filter}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Center Section: Title centered absolutely */}
-        <div className="absolute left-1/2 transform -translate-x-1/2 flex items-center gap-2 z-10">
-          <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap">
-            Todo
-          </h1>
-          {filterDate && (
-            <span className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 text-blue-700 border border-blue-200/60 rounded-full text-[10px] font-bold shadow-sm">
-              <span>📅 {new Date(filterDate + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
-              <button
-                onClick={() => {
-                  const nextParams = new URLSearchParams(searchParams)
-                  nextParams.delete('date')
-                  setSearchParams(nextParams)
-                }}
-                className="hover:bg-blue-100 rounded p-0.5 transition-colors"
-                title="Clear date filter"
-              >
-                <X className="w-3 h-3 text-blue-600" />
-              </button>
-            </span>
-          )}
-        </div>
-
-        {/* Right Section: View Selector, Zoom, Settings and Add Task */}
-        <div className="flex items-center gap-3 z-10">
-          {/* View Filter Dropdown */}
-          <div className="relative">
-            <button
-              onClick={() => setIsViewDropdownOpen(!isViewDropdownOpen)}
-              className="flex items-center justify-between gap-2 px-3 py-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 hover:text-slate-800 transition-all shadow-sm"
-            >
-              <span>
-                {viewFilter === 'current' ? 'Current' : viewFilter === 'future' ? 'Future' : 'Past'}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 stroke-[2.5px]" />
-            </button>
-            {isViewDropdownOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setIsViewDropdownOpen(false)} />
-                <div className="absolute right-0 mt-1.5 w-36 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50 animate-in fade-in slide-in-from-top-1 duration-100">
-                  {[
-                    { id: 'current', label: 'Current', count: currentTodosCount },
-                    { id: 'future', label: 'Future' },
-                    { id: 'past', label: 'Past' }
-                  ].map((option) => (
-                    <button
-                      key={option.id}
-                      onClick={() => {
-                        setViewFilter(option.id)
-                        setIsViewDropdownOpen(false)
-                      }}
-                      className={`w-full text-left px-3 py-2 text-xs font-semibold transition-colors flex items-center justify-between ${
-                        viewFilter === option.id
-                          ? 'bg-blue-50 text-blue-700'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-800'
-                      }`}
-                    >
-                      <span>{option.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-
-          <button
-            onClick={handleToggleLargeUI}
-            title={isLargeUI ? "Disable Large UI" : "Enable Large UI"}
-            className={`flex items-center justify-center p-2 border rounded-lg transition-all shadow-sm ${
-              isLargeUI 
-                ? 'border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300' 
-                : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
-            }`}
-          >
-            {isLargeUI ? (
-              <ZoomIn className="w-4 h-4 text-blue-600" strokeWidth={2.5} />
-            ) : (
-              <ZoomOut className="w-4 h-4 text-slate-400" strokeWidth={1.5} />
-            )}
-          </button>
-
-          <Link
-            to="/todo/settings"
-            className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
-          >
-            <Settings className="w-4 h-4" />
-          </Link>
-
-          <button
-            onClick={handleOpenCreateModal}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm transition-colors text-xs font-semibold"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Task</span>
-          </button>
-        </div>
-      </header>
+      <TodoHeader
+        loading={loading}
+        filterDate={filterDate}
+        onClearDateFilter={() => {
+          const nextParams = new URLSearchParams(searchParams)
+          nextParams.delete('date')
+          setSearchParams(nextParams)
+        }}
+        assigneeFilter={assigneeFilter}
+        setAssigneeFilter={setAssigneeFilter}
+        viewFilter={viewFilter}
+        setViewFilter={setViewFilter}
+        isViewDropdownOpen={isViewDropdownOpen}
+        setIsViewDropdownOpen={setIsViewDropdownOpen}
+        isLargeUI={isLargeUI}
+        onToggleLargeUI={handleToggleLargeUI}
+        onOpenCreateModal={handleOpenCreateModal}
+        onOpenFilterModal={() => setIsFilterModalOpen(true)}
+        currentTodosCount={currentTodosCount}
+        futureTodosCount={futureTodosCount}
+        pastTodosCount={pastTodosCount}
+      />
 
       {/* Main Container */}
-      <main className="max-w-4xl w-full mx-auto space-y-4 md:space-y-6 px-4 md:px-6 pt-8 md:pt-6 pb-8 md:pb-20">
+      <main className={`${(viewFilter === 'future' || viewFilter === 'past') ? 'max-w-none' : 'max-w-4xl'} w-full mx-auto space-y-4 md:space-y-6 px-4 md:px-6 pt-8 md:pt-6 pb-8 md:pb-20`}>
 
         {/* Floating Notification */}
         {notification && (
@@ -548,7 +428,7 @@ function TodoApp() {
 
 
         {/* Filter and Content Card (Desktop Only) */}
-        <div className="md:bg-white md:border md:border-slate-200 md:rounded-xl md:p-5 md:shadow-sm space-y-6">
+        <div className={`md:bg-white md:border md:border-slate-200 md:rounded-xl md:p-5 md:shadow-sm ${(viewFilter === 'future' || viewFilter === 'past') ? 'flex-1 flex flex-col min-h-0' : 'space-y-6'}`}>
           {/* Task List */}
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12 space-y-3 bg-white md:bg-transparent border border-slate-200 md:border-0 rounded-xl md:rounded-none p-5 md:p-0 shadow-sm md:shadow-none">
@@ -559,17 +439,55 @@ function TodoApp() {
             <div className="text-center py-12 text-slate-400 text-sm border border-dashed border-slate-200 rounded-xl bg-white md:bg-transparent p-5 md:p-0 shadow-sm md:shadow-none">
               No tasks found matching criteria.
             </div>
+          ) : isCurrentViewNoFilter ? (
+            <TodoGroupedList
+              dueTodayTasks={dueTodayTasks}
+              doSoonTasks={doSoonTasks}
+              doneTasks={doneTasks}
+              onToggleComplete={handleToggleComplete}
+              onEdit={handleOpenEditModal}
+            />
           ) : (
-            <div className="space-y-3">
-              {filteredTodos.map((todo) => (
-                <TodoItem
-                  key={todo.id}
-                  todo={todo}
-                  onToggleComplete={handleToggleComplete}
-                  onEdit={handleOpenEditModal}
-                />
-              ))}
-            </div>
+            viewFilter === 'future' || viewFilter === 'past' ? (
+              <>
+                {/* Desktop View Table */}
+                <div className="hidden md:block">
+                  <TodoTable
+                    viewFilter={viewFilter}
+                    paginatedTodos={paginatedTodos}
+                    totalCount={filteredTodos.length}
+                    currentPage={currentPage}
+                    setCurrentPage={setCurrentPage}
+                    totalPages={totalPages}
+                    itemsPerPage={ITEMS_PER_PAGE}
+                    onToggleComplete={handleToggleComplete}
+                    onEdit={handleOpenEditModal}
+                  />
+                </div>
+                {/* Mobile View Standard List */}
+                <div className="block md:hidden space-y-3">
+                  {filteredTodos.map((todo) => (
+                    <TodoItem
+                      key={todo.id}
+                      todo={todo}
+                      onToggleComplete={handleToggleComplete}
+                      onEdit={handleOpenEditModal}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3">
+                {filteredTodos.map((todo) => (
+                  <TodoItem
+                    key={todo.id}
+                    todo={todo}
+                    onToggleComplete={handleToggleComplete}
+                    onEdit={handleOpenEditModal}
+                  />
+                ))}
+              </div>
+            )
           )}
         </div>
       </main>
@@ -586,102 +504,24 @@ function TodoApp() {
       />
 
       {/* Filter Modal */}
-      {isFilterModalOpen && (
-        <div 
-          onClick={() => setIsFilterModalOpen(false)}
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
-          <div 
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl w-full max-w-sm shadow-xl animate-in fade-in zoom-in-95 duration-200 border border-slate-200 overflow-visible"
-          >
-            {/* Modal Header */}
-            <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                <ListFilter className="w-4 h-4 text-blue-600" />
-                <span>Filter Tasks</span>
-              </h3>
-              <button 
-                onClick={() => setIsFilterModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            
-            {/* Modal Content */}
-            <div className="p-4 space-y-4">
-              {/* Assignee Filter */}
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assignee</label>
-                <div className="flex bg-slate-50 border border-slate-200 p-1 rounded-lg gap-1">
-                  {['all', 'Will', 'Jonathon'].map((filter) => (
-                    <button
-                      key={filter}
-                      onClick={() => setAssigneeFilter(filter)}
-                      className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                        assigneeFilter === filter
-                          ? 'bg-white text-blue-700 border border-slate-200/50 shadow-sm'
-                          : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/50 border border-transparent'
-                      }`}
-                    >
-                      {filter === 'all' ? 'All' : filter}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* View Filter */}
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">View</label>
-                <div className="flex bg-slate-50 border border-slate-200 p-1 rounded-lg gap-1">
-                  {['current', 'future', 'past'].map((filter) => (
-                    <button
-                      key={filter}
-                      onClick={() => setViewFilter(filter)}
-                      className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all capitalize ${
-                        viewFilter === filter
-                           ? 'bg-white text-blue-700 border border-slate-200/50 shadow-sm'
-                           : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/50 border border-transparent'
-                      }`}
-                    >
-                      {filter}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Date Filter */}
-              <div className="space-y-2 pt-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Date Filter</label>
-                <DatePicker
-                  value={filterDate || ''}
-                  onChange={(dateStr) => {
-                    const nextParams = new URLSearchParams(searchParams)
-                    if (dateStr) {
-                      nextParams.set('date', dateStr)
-                    } else {
-                      nextParams.delete('date')
-                    }
-                    setSearchParams(nextParams)
-                  }}
-                  inputCls="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 flex justify-end rounded-b-2xl">
-              <button
-                onClick={() => setIsFilterModalOpen(false)}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-xs transition-colors shadow-sm"
-              >
-                Apply Filters
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <TodoFilterModal
+        isOpen={isFilterModalOpen}
+        onClose={() => setIsFilterModalOpen(false)}
+        assigneeFilter={assigneeFilter}
+        setAssigneeFilter={setAssigneeFilter}
+        viewFilter={viewFilter}
+        setViewFilter={setViewFilter}
+        filterDate={filterDate}
+        onDateChange={(dateStr) => {
+          const nextParams = new URLSearchParams(searchParams)
+          if (dateStr) {
+            nextParams.set('date', dateStr)
+          } else {
+            nextParams.delete('date')
+          }
+          setSearchParams(nextParams)
+        }}
+      />
     </div>
   )
 }

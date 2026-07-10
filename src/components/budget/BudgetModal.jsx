@@ -1,8 +1,9 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
-import { CategoryIcon } from '../utils/categoryIcons'
-import { parseLocalDate, getMonthYear } from '../utils/dateUtils'
-import { setModalOpenState } from '../App'
+import { CategoryIcon } from '../../utils/categoryIcons'
+import { parseLocalDate, getMonthYear } from '../../utils/dateUtils'
+import { setModalOpenState } from '../../App'
+
 
 function BudgetModal({ 
   isOpen, 

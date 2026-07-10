@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { X, Trash2 } from 'lucide-react'
-import { getAssigneeColor } from '../utils/todoHelpers'
-import { setModalOpenState } from '../App'
-import { DatePicker } from './DateTimePickers'
+import { getAssigneeColor } from '../../utils/todoHelpers'
+import { setModalOpenState } from '../../App'
+import { DatePicker } from '../common/DateTimePickers'
 
 function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee = '', defaultDueDate = '' }) {
   const [title, setTitle] = useState('')
@@ -93,7 +93,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               placeholder="Enter task details..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full p-3 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full p-3 bg-white border border-slate-200 rounded-lg text-base md:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             />
           </div>
 
@@ -135,7 +135,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               <DatePicker
                 value={dueDate || ''}
                 onChange={(v) => setDueDate(v)}
-                inputCls="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                inputCls="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-base md:text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
               />
             </div>
 
@@ -147,7 +147,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 <select
                   value={repeatType}
                   onChange={(e) => setRepeatType(e.target.value)}
-                  className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-base md:text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 >
                   <option value="one-time">One-time only</option>
                   <option value="days">Days</option>
@@ -170,7 +170,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                     const val = e.target.value;
                     setRepeatValue(val === '' ? '' : parseInt(val, 10));
                   }}
-                  className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                  className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-base md:text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                 />
               </div>
             </div>

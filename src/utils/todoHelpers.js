@@ -73,3 +73,61 @@ export const formatCompletedAt = (completedAtStr) => {
   return `${year}-${month}-${day} ${hours}:${minutes}`
 }
 
+/**
+ * Calculates how many days a task has existed from its created_at timestamp
+ */
+export const getDaysExisted = (createdAtStr) => {
+  if (!createdAtStr) return 0
+  const createdDate = new Date(createdAtStr)
+  const today = new Date()
+  
+  // Normalize to UTC midnight of local dates to calculate calendar days diff accurately
+  const d1 = Date.UTC(createdDate.getFullYear(), createdDate.getMonth(), createdDate.getDate())
+  const d2 = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+  
+  const diffTime = d2 - d1
+  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+  return diffDays >= 0 ? diffDays : 0
+}
+
+/**
+ * Formats YYYY-MM-DD date string nicely for grouping headers (Yesterday, Today, Tomorrow, or MMM d)
+ */
+export const formatGroupDate = (dateStr) => {
+  if (!dateStr) return 'No Date'
+  const todayStr = getLocalDateString()
+  
+  // Parse the date in local timezone to avoid off-by-one shifts
+  const parts = dateStr.split('-')
+  if (parts.length !== 3) return dateStr
+  const year = parseInt(parts[0], 10)
+  const month = parseInt(parts[1], 10) - 1
+  const day = parseInt(parts[2], 10)
+  const dateObj = new Date(year, month, day)
+  
+  // Check for Yesterday, Today, Tomorrow
+  const yesterdayObj = new Date()
+  yesterdayObj.setDate(yesterdayObj.getDate() - 1)
+  const yesterdayStr = getLocalDateString(yesterdayObj)
+  
+  const tomorrowObj = new Date()
+  tomorrowObj.setDate(tomorrowObj.getDate() + 1)
+  const tomorrowStr = getLocalDateString(tomorrowObj)
+  
+  if (dateStr === todayStr) {
+    return `Today, ${dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+  } else if (dateStr === yesterdayStr) {
+    return `Yesterday, ${dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+  } else if (dateStr === tomorrowStr) {
+    return `Tomorrow, ${dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+  }
+  
+  const options = { weekday: 'short', month: 'short', day: 'numeric' }
+  if (dateObj.getFullYear() !== new Date().getFullYear()) {
+    options.year = 'numeric'
+  }
+  return dateObj.toLocaleDateString(undefined, options)
+}
+
+
+

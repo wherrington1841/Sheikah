@@ -1,17 +1,17 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Plus, Edit2, Tag, ChevronLeft, ChevronRight } from 'lucide-react'
-import { CategoryIcon } from '../utils/categoryIcons'
+import { CategoryIcon } from '../../utils/categoryIcons'
 import BudgetModal from './BudgetModal'
 import CategoryModal from './CategoryModal'
-import { getMonthYear } from '../utils/dateUtils'
+import { getMonthYear } from '../../utils/dateUtils'
 
-function CategoryManager({ 
-  categories, 
-  onAddCategory, 
-  onUpdateCategory, 
-  onDeleteCategory, 
-  loading, 
-  transactions = [], 
+function CategoryManager({
+  categories,
+  onAddCategory,
+  onUpdateCategory,
+  onDeleteCategory,
+  loading,
+  transactions = [],
   onEditTransaction,
   tabs,
   activeTab,
@@ -53,7 +53,7 @@ function CategoryManager({
 
   // Optimistically update local categories
   const updateLocalCategory = useCallback((updatedCategory) => {
-    setLocalCategories(prev => prev.map(cat => 
+    setLocalCategories(prev => prev.map(cat =>
       cat.id === updatedCategory.id ? updatedCategory : cat
     ))
   }, [])
@@ -77,7 +77,7 @@ function CategoryManager({
         // Update local state optimistically
         const updatedCategory = { id: editingId, ...formData }
         updateLocalCategory(updatedCategory)
-        
+
         // Auto-save the current changes in background
         onUpdateCategory(updatedCategory).then(() => {
           // Update original data to reflect the saved state
@@ -190,7 +190,7 @@ function CategoryManager({
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    
+
     if (!formData.name.trim()) {
       return
     }
@@ -245,13 +245,13 @@ function CategoryManager({
     if (editingId && hasChanges) {
       const updatedCategory = { id: editingId, ...formData }
       updateLocalCategory(updatedCategory)
-      
+
       // Fire off save in background - don't wait for it
       onUpdateCategory(updatedCategory).catch(error => {
         console.error('Error saving changes before closing:', error)
       })
     }
-    
+
     setIsAdding(false)
     setEditingId(null)
     setEditingIndex(null)
@@ -269,11 +269,11 @@ function CategoryManager({
   // Auto-save changes when editing
   const handleSaveChanges = useCallback(async () => {
     if (!editingId || !hasChanges) return
-    
+
     // Update local state optimistically
     const updatedCategory = { id: editingId, ...formData }
     updateLocalCategory(updatedCategory)
-    
+
     // Fire off save in background - don't wait for it
     onUpdateCategory(updatedCategory).then(() => {
       // Update original data to reflect the saved state
@@ -310,7 +310,7 @@ function CategoryManager({
     // Close budget modal and open edit modal
     setShowBudgetModal(false)
     setSelectedCategory(null)
-    
+
     // Find the category index and open edit modal
     const index = localCategories.findIndex(cat => cat.id === category.id)
     if (index !== -1) {
@@ -340,7 +340,7 @@ function CategoryManager({
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          
+
           <div className="flex items-center justify-center space-x-3">
             <h2 className="text-xl font-semibold text-sheikah-text text-glow leading-none flex items-center">
               {getMonthName(selectedMonth.month)} {selectedMonth.year}
@@ -352,7 +352,7 @@ function CategoryManager({
               Today
             </button>
           </div>
-          
+
           <button
             onClick={goToNextMonth}
             className="p-2 rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent/50 border border-transparent transition-all duration-300 text-sheikah-text hover:text-sheikah-accent flex items-center justify-center"
@@ -368,7 +368,7 @@ function CategoryManager({
           <h3 className="text-lg font-semibold text-sheikah-text text-glow mb-4">
             Add New Category
           </h3>
-          
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Name */}
@@ -398,11 +398,10 @@ function CategoryManager({
                       key={color}
                       type="button"
                       onClick={() => setFormData(prev => ({ ...prev, color }))}
-                      className={`w-8 h-8 rounded-full border-2 transition-all duration-300 ${
-                        formData.color === color 
-                          ? 'border-sheikah-accent scale-110 shadow-lg' 
+                      className={`w-8 h-8 rounded-full border-2 transition-all duration-300 ${formData.color === color
+                          ? 'border-sheikah-accent scale-110 shadow-lg'
                           : 'border-sheikah-border hover:border-sheikah-accent/50 hover:scale-105'
-                      }`}
+                        }`}
                       style={{ backgroundColor: color }}
                     />
                   ))}
@@ -421,13 +420,12 @@ function CategoryManager({
                     key={index}
                     type="button"
                     onClick={() => setFormData(prev => ({ ...prev, iconId: index }))}
-                    className={`p-2 rounded-lg border-2 transition-all duration-300 ${
-                      formData.iconId === index 
-                        ? 'border-sheikah-accent bg-sheikah-accent/10' 
+                    className={`p-2 rounded-lg border-2 transition-all duration-300 ${formData.iconId === index
+                        ? 'border-sheikah-accent bg-sheikah-accent/10'
                         : 'border-sheikah-border hover:border-sheikah-accent/50'
-                    }`}
+                      }`}
                   >
-                    <CategoryIcon 
+                    <CategoryIcon
                       categoryName=""
                       color={formData.color}
                       iconId={index}
@@ -492,39 +490,39 @@ function CategoryManager({
             <div className="col-span-3"></div> {/* Progress bar spacing */}
             <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Budget</div>
           </div>
-          
+
           {/* Categories rows */}
           <div className="space-y-1">
             {allCategories.map((category, index) => (
-              <div 
+              <div
                 key={category.id}
                 className="grid grid-cols-12 gap-3 items-center py-1 px-1 rounded-lg hover:bg-sheikah-accent/5 hover:border-sheikah-accent/20 border border-transparent transition-all duration-200 cursor-pointer group"
                 onClick={() => handleCategoryClick(category)}
               >
                 {/* Category Icon */}
                 <div className="col-span-1 flex justify-center items-center">
-                  <CategoryIcon 
-                    categoryName={category.name} 
-                    color={category.color} 
+                  <CategoryIcon
+                    categoryName={category.name}
+                    color={category.color}
                     iconId={category.iconId}
                     size="w-9 h-9"
                   />
                 </div>
-                
+
                 {/* Category Name */}
                 <div className="col-span-4 flex items-center">
                   <span className="text-sm text-sheikah-text font-medium group-hover:text-sheikah-accent transition-colors">
                     {category.name}
                   </span>
                 </div>
-                
+
                 {/* Amount Spent */}
                 <div className="col-span-2 text-right">
                   <span className="text-sm text-sheikah-text font-medium">
                     {category.spent === 0 ? formatCurrency(0) : category.spent >= 0 ? `-${formatCurrency(category.spent)}` : formatCurrency(Math.abs(category.spent))}
                   </span>
                 </div>
-                
+
                 {/* Progress Bar */}
                 <div className="col-span-3">
                   {category.budget > 0 ? (
@@ -532,17 +530,17 @@ function CategoryManager({
                       {/* Target line indicator */}
                       <div
                         className="absolute top-0 bottom-0 w-0.5 bg-white shadow-sm z-10"
-                        style={{ 
+                        style={{
                           left: `${Math.min((getTargetSpending(category.budget) / category.budget) * 100, 100)}%`,
                           boxShadow: '0 0 4px rgba(255, 255, 255, 0.8)'
                         }}
                       ></div>
-                      
+
                       {/* Progress bar */}
                       <div
                         className="h-2.5 transition-all duration-300 relative z-0"
-                        style={{ 
-                          width: `${Math.min((Math.abs(category.spent) / category.budget) * 100, 100)}%`, 
+                        style={{
+                          width: `${Math.min((Math.abs(category.spent) / category.budget) * 100, 100)}%`,
                           backgroundColor: getProgressColor(Math.abs(category.spent), category.budget, getTargetSpending(category.budget))
                         }}
                       ></div>
@@ -553,7 +551,7 @@ function CategoryManager({
                     </div>
                   )}
                 </div>
-                
+
                 {/* Budget Amount */}
                 <div className="col-span-2 text-right">
                   {category.budget > 0 ? (

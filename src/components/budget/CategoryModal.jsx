@@ -1,18 +1,18 @@
 import React, { useState, useEffect } from 'react'
 import { Palette } from 'lucide-react'
-import { CategoryIcon, iconMap } from '../utils/categoryIcons'
-import { setModalOpenState } from '../App'
+import { CategoryIcon, iconMap } from '../../utils/categoryIcons'
+import { setModalOpenState } from '../../App'
 // Remove the old import since we're not using it anymore
 // import { CategoryIcon, iconVariants } from '../utils/categoryIcons'
 
-function EditCategoryModal({ 
-  isOpen, 
-  onClose, 
-  formData, 
-  onFormDataChange, 
-  onSubmit, 
-  onDelete, 
-  loading, 
+function EditCategoryModal({
+  isOpen,
+  onClose,
+  formData,
+  onFormDataChange,
+  onSubmit,
+  onDelete,
+  loading,
   predefinedColors,
   originalData,
   hasChanges,
@@ -55,11 +55,11 @@ function EditCategoryModal({
   }
 
   return (
-    <div 
+    <div
       className="modal-backdrop"
       onClick={handleModalClose}
     >
-      <div 
+      <div
         className="modal-content max-w-md bg-sheikah-card/95 backdrop-blur-md rounded-lg border border-sheikah-accent/50 p-6 w-full relative animate-in slide-in-from-bottom-4 zoom-in-95 duration-300"
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -74,7 +74,7 @@ function EditCategoryModal({
         <h3 className="text-lg font-semibold text-sheikah-text text-glow mb-4">
           Edit Category
         </h3>
-        
+
         <div className="space-y-4">
           {/* Name */}
           <div>
@@ -103,11 +103,10 @@ function EditCategoryModal({
                   key={color}
                   type="button"
                   onClick={() => onFormDataChange(prev => ({ ...prev, color }))}
-                  className={`w-8 h-8 rounded-full border-2 transition-all duration-300 ${
-                    formData.color === color 
-                      ? 'border-sheikah-accent scale-110 shadow-lg' 
+                  className={`w-8 h-8 rounded-full border-2 transition-all duration-300 ${formData.color === color
+                      ? 'border-sheikah-accent scale-110 shadow-lg'
                       : 'border-sheikah-border hover:border-sheikah-accent/50 hover:scale-105'
-                  }`}
+                    }`}
                   style={{ backgroundColor: color }}
                 />
               ))}
@@ -121,11 +120,10 @@ function EditCategoryModal({
                   input.onchange = (e) => onFormDataChange(prev => ({ ...prev, color: e.target.value }))
                   input.click()
                 }}
-                className={`w-8 h-8 rounded-full transition-all duration-300 flex items-center justify-center ${
-                  !predefinedColors.includes(formData.color)
-                    ? 'scale-110 shadow-lg' 
+                className={`w-8 h-8 rounded-full transition-all duration-300 flex items-center justify-center ${!predefinedColors.includes(formData.color)
+                    ? 'scale-110 shadow-lg'
                     : 'hover:scale-105'
-                }`}
+                  }`}
                 title="Choose custom color"
               >
                 <Palette className="w-4 h-4 text-sheikah-text" />
@@ -155,7 +153,7 @@ function EditCategoryModal({
                   ▼
                 </div>
               </button>
-              
+
               {/* Icon Picker Dropdown */}
               {formData.showIconPicker && (
                 <div className="absolute top-full left-0 right-0 mt-1 bg-sheikah-card/95 backdrop-blur-md border border-sheikah-border rounded-lg shadow-lg z-10 max-h-48 overflow-y-auto">
@@ -167,13 +165,12 @@ function EditCategoryModal({
                         onClick={() => {
                           onFormDataChange(prev => ({ ...prev, iconId: index, showIconPicker: false }))
                         }}
-                        className={`p-1.5 rounded-lg border-2 transition-all duration-300 flex items-center justify-center ${
-                          formData.iconId === index 
-                            ? 'border-sheikah-accent bg-sheikah-accent/10' 
+                        className={`p-1.5 rounded-lg border-2 transition-all duration-300 flex items-center justify-center ${formData.iconId === index
+                            ? 'border-sheikah-accent bg-sheikah-accent/10'
                             : 'border-sheikah-border hover:border-sheikah-accent/50'
-                        }`}
+                          }`}
                       >
-                        <IconComponent 
+                        <IconComponent
                           className="w-5 h-5"
                           style={{ color: formData.color }}
                         />
