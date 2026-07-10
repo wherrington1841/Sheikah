@@ -1,0 +1,205 @@
+import React from 'react'
+import { Check, RefreshCw } from 'lucide-react'
+import {
+  getAssigneeColor,
+  getRepeatLabel,
+  formatCompletedAt,
+  formatGroupDate,
+  getLocalDateString
+} from '../../utils/todoHelpers'
+
+function TodoTable({
+  viewFilter,
+  paginatedTodos,
+  totalCount,
+  currentPage,
+  setCurrentPage,
+  totalPages,
+  itemsPerPage,
+  onToggleComplete,
+  onEdit
+}) {
+  return (
+    <div className="flex-1 flex flex-col space-y-4 min-h-0">
+      <div className="flex-1 flex flex-col bg-white border border-slate-200/60 rounded-xl p-4 shadow-sm min-h-0">
+        <div className="flex-1 overflow-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+          <table className="w-full text-left border-collapse table-fixed min-w-0">
+            <thead>
+              <tr className="sticky top-0 bg-white border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 z-10">
+                <th className="py-2 px-3 w-20 text-center">Status</th>
+                <th className="py-2 px-3 w-40">Date</th>
+                <th className="py-2 px-3">Task</th>
+                <th className="py-2 px-3 w-24 text-center">Assignee</th>
+                <th className="py-2 px-3 w-44">Repetition</th>
+                {viewFilter !== 'future' && <th className="py-2 px-3 w-40">Completed</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {paginatedTodos.map((todo) => {
+                const assigneeColor = getAssigneeColor(todo.assigned_to)
+                const displayDate = viewFilter === 'future'
+                  ? todo.due_date
+                  : getLocalDateString(new Date(todo.completed_at))
+                
+                return (
+                  <tr
+                    key={todo.id}
+                    onClick={() => onEdit(todo)}
+                    className="hover:bg-slate-50/50 border-b border-slate-100/80 cursor-pointer group transition-colors"
+                  >
+                    {/* Checkbox */}
+                    <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        onClick={() => onToggleComplete(todo)}
+                        className="w-6 h-6 mx-auto rounded-md flex items-center justify-center border transition-all hover:scale-95 active:scale-90"
+                        style={{
+                          borderColor: todo.completed_at ? 'transparent' : `${assigneeColor}30`,
+                          backgroundColor: todo.completed_at ? assigneeColor : `${assigneeColor}08`,
+                          color: todo.completed_at ? '#ffffff' : 'transparent'
+                        }}
+                      >
+                        <Check className="h-3 w-3 stroke-[3px]" />
+                      </button>
+                    </td>
+                    
+                    {/* Date */}
+                    <td className="py-3 px-3">
+                      <span className="text-xs font-semibold text-slate-600 block">
+                        {formatGroupDate(displayDate)}
+                      </span>
+                    </td>
+                    
+                    {/* Title */}
+                    <td className="py-3 px-3 break-words">
+                      <span className={`text-sm font-medium ${todo.completed_at ? 'line-through text-slate-400 font-normal' : 'text-slate-800'}`}>
+                        {todo.title}
+                      </span>
+                    </td>
+                    
+                    {/* Assignee */}
+                    <td className="py-3 px-3 text-center">
+                      {todo.assigned_to ? (
+                        <span
+                           className="inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-bold uppercase shadow-sm border"
+                          style={{
+                            backgroundColor: `${assigneeColor}15`,
+                            color: assigneeColor,
+                            borderColor: `${assigneeColor}30`
+                          }}
+                          title={todo.assigned_to === 'me' || todo.assigned_to === 'Will' ? 'Will' : todo.assigned_to}
+                        >
+                          {todo.assigned_to === 'me' || todo.assigned_to === 'Will' ? 'W' : todo.assigned_to[0]}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-400">-</span>
+                      )}
+                    </td>
+                    
+                    {/* Repetition */}
+                    <td className="py-3 px-3 text-xs text-slate-500 font-mono">
+                      {todo.repeat_type !== 'one-time' ? (
+                        <span className="inline-flex items-center space-x-1 bg-slate-50 px-1.5 py-0.5 rounded text-[9px] text-slate-500 border border-slate-200">
+                          <RefreshCw className="h-2.5 w-2.5" />
+                          <span>{getRepeatLabel(todo.repeat_type, todo.repeat_value)}</span>
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-400">-</span>
+                      )}
+                    </td>
+
+                    {/* Completed At */}
+                    {viewFilter !== 'future' && (
+                      <td className="py-3 px-3 text-xs text-slate-500 font-mono">
+                        {todo.completed_at ? (
+                          <span className="inline-flex items-center text-[9px] text-emerald-600 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded">
+                            {formatCompletedAt(todo.completed_at)}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">-</span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                )
+              })}
+              {Array.from({ length: Math.max(0, itemsPerPage - paginatedTodos.length) }).map((_, index) => (
+                <tr key={`empty-${index}`} className="border-b border-slate-100/40 h-[49px]">
+                  <td className="py-3 px-3">&nbsp;</td>
+                  <td className="py-3 px-3">&nbsp;</td>
+                  <td className="py-3 px-3">&nbsp;</td>
+                  <td className="py-3 px-3">&nbsp;</td>
+                  <td className="py-3 px-3">&nbsp;</td>
+                  {viewFilter !== 'future' && <td className="py-3 px-3">&nbsp;</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between border border-slate-200/60 bg-white px-4 py-3 rounded-xl shadow-sm">
+          <div className="flex flex-1 justify-between sm:hidden">
+            <button
+              onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+              disabled={currentPage === 1}
+              className="relative inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              Previous
+            </button>
+            <button
+              onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+              disabled={currentPage === totalPages}
+              className="relative ml-3 inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              Next
+            </button>
+          </div>
+          <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs text-slate-500">
+                Showing{' '}
+                <span className="font-semibold text-slate-800">
+                  {(currentPage - 1) * itemsPerPage + 1}
+                </span>{' '}
+                to{' '}
+                <span className="font-semibold text-slate-800">
+                  {Math.min(currentPage * itemsPerPage, totalCount)}
+                </span>{' '}
+                of{' '}
+                <span className="font-semibold text-slate-800">{totalCount}</span>{' '}
+                results
+              </p>
+            </div>
+            <div>
+              <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
+                <button
+                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                  disabled={currentPage === 1}
+                  className="relative inline-flex items-center rounded-l-md px-2 py-2 text-slate-400 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  <span className="sr-only">Previous</span>
+                  &larr;
+                </button>
+                <span className="relative inline-flex items-center px-4 py-2 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-300 focus:outline-offset-0">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                  disabled={currentPage === totalPages}
+                  className="relative inline-flex items-center rounded-r-md px-2 py-2 text-slate-400 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  <span className="sr-only">Next</span>
+                  &rarr;
+                </button>
+              </nav>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default TodoTable
