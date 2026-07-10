@@ -14,9 +14,9 @@ import {
   ListFilter
 } from 'lucide-react'
 import { todoComparator, getLocalDateString } from '../utils/todoHelpers'
-import TodoItem from '../components/TodoItem'
-import TodoModal from '../components/TodoModal'
-import { DatePicker } from '../components/DateTimePickers'
+import TodoItem from '../components/todo/TodoItem'
+import TodoModal from '../components/todo/TodoModal'
+import TodoFilterModal from '../components/todo/TodoFilterModal'
 
 function TodoApp() {
   const navigate = useNavigate()
@@ -338,6 +338,11 @@ function TodoApp() {
     return todoComparator(a, b)
   })
 
+  const isCurrentViewNoFilter = viewFilter === 'current' && !filterDate
+  const dueTodayTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && t.due_date) : []
+  const doSoonTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && !t.due_date) : []
+  const doneTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => t.completed_at) : []
+
   return (
     <div className={`bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans ${isLargeUI ? 'large-ui' : ''}`}>
 
@@ -559,6 +564,77 @@ function TodoApp() {
             <div className="text-center py-12 text-slate-400 text-sm border border-dashed border-slate-200 rounded-xl bg-white md:bg-transparent p-5 md:p-0 shadow-sm md:shadow-none">
               No tasks found matching criteria.
             </div>
+          ) : isCurrentViewNoFilter ? (
+            <div className="space-y-6">
+              {/* Due Today Section */}
+              {dueTodayTasks.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 pb-1.5 border-b border-slate-200/50">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Due Today</h3>
+                    <span className="text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.25 rounded border border-slate-200/50 font-mono">
+                      {dueTodayTasks.length}
+                    </span>
+                  </div>
+                  <div className="space-y-3">
+                    {dueTodayTasks.map((todo) => (
+                      <TodoItem
+                        key={todo.id}
+                        todo={todo}
+                        onToggleComplete={handleToggleComplete}
+                        onEdit={handleOpenEditModal}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Do Soon Section */}
+              {doSoonTasks.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 pb-1.5 border-b border-slate-200/50">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Do Soon</h3>
+                    <span className="text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.25 rounded border border-slate-200/50 font-mono">
+                      {doSoonTasks.length}
+                    </span>
+                  </div>
+                  <div className="space-y-3">
+                    {doSoonTasks.map((todo) => (
+                      <TodoItem
+                        key={todo.id}
+                        todo={todo}
+                        onToggleComplete={handleToggleComplete}
+                        onEdit={handleOpenEditModal}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Done Section */}
+              {doneTasks.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 pb-1.5 border-b border-slate-200/50">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Done</h3>
+                    <span className="text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.25 rounded border border-slate-200/50 font-mono">
+                      {doneTasks.length}
+                    </span>
+                  </div>
+                  <div className="space-y-3">
+                    {doneTasks.map((todo) => (
+                      <TodoItem
+                        key={todo.id}
+                        todo={todo}
+                        onToggleComplete={handleToggleComplete}
+                        onEdit={handleOpenEditModal}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           ) : (
             <div className="space-y-3">
               {filteredTodos.map((todo) => (
@@ -586,102 +662,24 @@ function TodoApp() {
       />
 
       {/* Filter Modal */}
-      {isFilterModalOpen && (
-        <div 
-          onClick={() => setIsFilterModalOpen(false)}
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
-          <div 
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl w-full max-w-sm shadow-xl animate-in fade-in zoom-in-95 duration-200 border border-slate-200 overflow-visible"
-          >
-            {/* Modal Header */}
-            <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                <ListFilter className="w-4 h-4 text-blue-600" />
-                <span>Filter Tasks</span>
-              </h3>
-              <button 
-                onClick={() => setIsFilterModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            
-            {/* Modal Content */}
-            <div className="p-4 space-y-4">
-              {/* Assignee Filter */}
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assignee</label>
-                <div className="flex bg-slate-50 border border-slate-200 p-1 rounded-lg gap-1">
-                  {['all', 'Will', 'Jonathon'].map((filter) => (
-                    <button
-                      key={filter}
-                      onClick={() => setAssigneeFilter(filter)}
-                      className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                        assigneeFilter === filter
-                          ? 'bg-white text-blue-700 border border-slate-200/50 shadow-sm'
-                          : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/50 border border-transparent'
-                      }`}
-                    >
-                      {filter === 'all' ? 'All' : filter}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* View Filter */}
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">View</label>
-                <div className="flex bg-slate-50 border border-slate-200 p-1 rounded-lg gap-1">
-                  {['current', 'future', 'past'].map((filter) => (
-                    <button
-                      key={filter}
-                      onClick={() => setViewFilter(filter)}
-                      className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all capitalize ${
-                        viewFilter === filter
-                           ? 'bg-white text-blue-700 border border-slate-200/50 shadow-sm'
-                           : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/50 border border-transparent'
-                      }`}
-                    >
-                      {filter}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Date Filter */}
-              <div className="space-y-2 pt-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Date Filter</label>
-                <DatePicker
-                  value={filterDate || ''}
-                  onChange={(dateStr) => {
-                    const nextParams = new URLSearchParams(searchParams)
-                    if (dateStr) {
-                      nextParams.set('date', dateStr)
-                    } else {
-                      nextParams.delete('date')
-                    }
-                    setSearchParams(nextParams)
-                  }}
-                  inputCls="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 flex justify-end rounded-b-2xl">
-              <button
-                onClick={() => setIsFilterModalOpen(false)}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-xs transition-colors shadow-sm"
-              >
-                Apply Filters
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <TodoFilterModal
+        isOpen={isFilterModalOpen}
+        onClose={() => setIsFilterModalOpen(false)}
+        assigneeFilter={assigneeFilter}
+        setAssigneeFilter={setAssigneeFilter}
+        viewFilter={viewFilter}
+        setViewFilter={setViewFilter}
+        filterDate={filterDate}
+        onDateChange={(dateStr) => {
+          const nextParams = new URLSearchParams(searchParams)
+          if (dateStr) {
+            nextParams.set('date', dateStr)
+          } else {
+            nextParams.delete('date')
+          }
+          setSearchParams(nextParams)
+        }}
+      />
     </div>
   )
 }

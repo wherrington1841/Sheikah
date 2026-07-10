@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react'
 import { Search, X } from 'lucide-react'
-import { setModalOpenState } from '../App'
+import { setModalOpenState } from '../../App'
 
-function CategorySelector({ 
-  categories, 
-  selectedCategory, 
-  onSelectCategory, 
-  onClose, 
+function CategorySelector({
+  categories,
+  selectedCategory,
+  onSelectCategory,
+  onClose,
   title = "Select Category",
   showSearch = true,
   multiSelect = false,
@@ -56,7 +56,7 @@ function CategorySelector({
 
   return (
     <div className={isNested ? '' : 'modal-backdrop'}>
-      <div 
+      <div
         className={`modal-content max-w-lg bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-h-[80vh] overflow-y-auto ${isNested ? 'nested' : ''}`}
         style={{
           transform: 'translateZ(0)',
@@ -100,18 +100,17 @@ function CategorySelector({
                   key={category.id || category.name}
                   type="button"
                   onClick={() => handleCategorySelect(category)}
-                  className={`inline-flex items-center justify-center px-4 py-3 rounded-lg text-sm font-medium text-white transition-all hover:scale-105 hover:shadow-lg shadow-sm min-h-[48px] ${
-                    isCategorySelected(category.name) 
-                      ? 'ring-2 ring-sheikah-accent ring-offset-2 ring-offset-sheikah-card' 
+                  className={`inline-flex items-center justify-center px-4 py-3 rounded-lg text-sm font-medium text-white transition-all hover:scale-105 hover:shadow-lg shadow-sm min-h-[48px] ${isCategorySelected(category.name)
+                      ? 'ring-2 ring-sheikah-accent ring-offset-2 ring-offset-sheikah-card'
                       : ''
-                  }`}
+                    }`}
                   style={{ backgroundColor: getCategoryColor(category.name) }}
                 >
                   {category.name}
                 </button>
               ))}
           </div>
-          
+
           {filteredCategories.length === 0 && (
             <div className="text-center py-8 text-sheikah-text/60">
               No categories found matching "{searchTerm}"

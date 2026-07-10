@@ -20,7 +20,7 @@ import {
   Users,
   Settings
 } from 'lucide-react';
-import { DatePicker } from '../components/DateTimePickers';
+import { DatePicker } from '../components/common/DateTimePickers';
 
 const getJournalDate = () => {
   const now = new Date();
@@ -767,7 +767,7 @@ function JournalApp() {
               <DatePicker
                 value={selectedDate}
                 onChange={(val) => setSelectedDate(val)}
-                inputCls="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40 font-mono"
+                inputCls="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-base md:text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40 font-mono"
                 required
               />
             </div>
@@ -780,7 +780,7 @@ function JournalApp() {
                 value={transcription}
                 onChange={(e) => setTranscription(e.target.value)}
                 placeholder="Once transcription completes, the text will appear here. You can edit it manually if needed."
-                className="w-full flex-1 p-3 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40 resize-none min-h-[160px] md:min-h-0"
+                className="w-full flex-1 p-3 bg-slate-900/60 border border-sheikah-border rounded-lg text-base md:text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40 resize-none min-h-[160px] md:min-h-0"
               />
             </div>
 
@@ -796,7 +796,7 @@ function JournalApp() {
                     value={docName}
                     onChange={(e) => setDocName(e.target.value)}
                     placeholder="Document Title"
-                    className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
+                    className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-base md:text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
                   />
                 </div>
 
@@ -831,7 +831,7 @@ function JournalApp() {
                     value={docName}
                     onChange={(e) => setDocName(e.target.value)}
                     placeholder="Document Title"
-                    className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
+                    className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-base md:text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
                   />
                 </div>
 
@@ -921,7 +921,7 @@ function JournalApp() {
                                   setLocationNameDrafts(prev => ({ ...prev, [key]: e.target.value }))
                                 }
                                 placeholder="Friendly name (e.g. Home, Office)"
-                                className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-amber-400/60 focus:ring-1 focus:ring-amber-400/30"
+                                className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-base md:text-sm text-slate-200 focus:outline-none focus:border-amber-400/60 focus:ring-1 focus:ring-amber-400/30"
                               />
                             </div>
                           );

@@ -73,3 +73,21 @@ export const formatCompletedAt = (completedAtStr) => {
   return `${year}-${month}-${day} ${hours}:${minutes}`
 }
 
+/**
+ * Calculates how many days a task has existed from its created_at timestamp
+ */
+export const getDaysExisted = (createdAtStr) => {
+  if (!createdAtStr) return 0
+  const createdDate = new Date(createdAtStr)
+  const today = new Date()
+  
+  // Normalize to UTC midnight of local dates to calculate calendar days diff accurately
+  const d1 = Date.UTC(createdDate.getFullYear(), createdDate.getMonth(), createdDate.getDate())
+  const d2 = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+  
+  const diffTime = d2 - d1
+  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+  return diffDays >= 0 ? diffDays : 0
+}
+
+

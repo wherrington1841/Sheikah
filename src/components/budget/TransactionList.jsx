@@ -3,16 +3,16 @@ import { format, isToday, isYesterday, parseISO } from 'date-fns'
 import { Search, Filter, ArrowUpDown, Loader2, Plus } from 'lucide-react'
 import TransactionModal from './TransactionModal'
 import FilterModal from './FilterModal'
-import { CategoryIcon } from '../utils/categoryIcons'
-import { parseLocalDate } from '../utils/dateUtils'
+import { CategoryIcon } from '../../utils/categoryIcons'
+import { parseLocalDate } from '../../utils/dateUtils'
 
-function TransactionList({ 
-  transactions, 
-  categories, 
-  onEditTransaction, 
-  onAddTransaction, 
-  onUpdateTransactionOptimistically, 
-  loading, 
+function TransactionList({
+  transactions,
+  categories,
+  onEditTransaction,
+  onAddTransaction,
+  onUpdateTransactionOptimistically,
+  loading,
   initialFilters,
   tabs,
   activeTab,
@@ -72,13 +72,13 @@ function TransactionList({
   const filteredAndSortedTransactions = useMemo(() => {
     let filtered = transactions.filter(transaction => {
       const matchesSearch = transaction.description?.toLowerCase().includes(searchTerm.toLowerCase())
-      
+
       // Check category filter - selectedCategory is now always a category ID
       let matchesCategory = selectedCategory === '';
       if (!matchesCategory) {
         matchesCategory = transaction.categoryId === parseInt(selectedCategory);
       }
-      
+
       const matchesType = selectedType === '' || transaction.type === selectedType
 
       return matchesSearch && matchesCategory && matchesType
@@ -142,9 +142,9 @@ function TransactionList({
   // Load more dates function
   const loadMoreDates = useCallback(() => {
     if (isLoadingMore || !hasMoreDates) return
-    
+
     setIsLoadingMore(true)
-    
+
     // Simulate a small delay for better UX
     setTimeout(() => {
       setLoadedDays(prev => Math.min(prev + 7, dates.length))
@@ -156,7 +156,7 @@ function TransactionList({
   const lastDateElementCallback = useCallback(node => {
     if (isLoadingMore) return
     if (observerRef.current) observerRef.current.disconnect()
-    
+
     observerRef.current = new IntersectionObserver(entries => {
       if (entries[0].isIntersecting && hasMoreDates) {
         loadMoreDates()
@@ -164,7 +164,7 @@ function TransactionList({
     }, {
       rootMargin: '100px' // Trigger loading 100px before reaching the bottom
     })
-    
+
     if (node) observerRef.current.observe(node)
   }, [isLoadingMore, hasMoreDates, loadMoreDates])
 
@@ -185,32 +185,32 @@ function TransactionList({
   const formatDateHeader = (dateString) => {
     try {
       const currentYear = new Date().getFullYear()
-      
+
       // Handle Excel serial numbers that might have slipped through
       if (/^\d{5}$/.test(dateString)) {
         // Convert Excel serial number to date
         const serialNumber = parseInt(dateString);
         const excelEpoch = new Date(1899, 11, 30); // December 30, 1899
         const date = new Date(excelEpoch.getTime() + serialNumber * 24 * 60 * 60 * 1000);
-        
+
         if (isToday(date)) return 'TODAY'
         if (isYesterday(date)) return 'YESTERDAY'
-        
+
         const year = date.getFullYear()
         const formatString = year === currentYear ? 'EEE, MMMM d' : 'EEE, MMMM d, yyyy'
         return format(date, formatString).toUpperCase()
       }
-      
+
       // Normal date parsing
       const date = parseISO(dateString)
       if (isNaN(date.getTime())) {
         console.warn(`Invalid date: ${dateString}`)
         return dateString.toUpperCase() // Return as-is if invalid
       }
-      
+
       if (isToday(date)) return 'TODAY'
       if (isYesterday(date)) return 'YESTERDAY'
-      
+
       const year = date.getFullYear()
       const formatString = year === currentYear ? 'EEE, MMMM d' : 'EEE, MMMM d, yyyy'
       return format(date, formatString).toUpperCase()
@@ -228,7 +228,7 @@ function TransactionList({
         return category.color
       }
     }
-    
+
     // Fallback to finding by name for backwards compatibility
     if (categoryName) {
       const category = categories.find(cat => cat.name === categoryName)
@@ -236,7 +236,7 @@ function TransactionList({
         return category.color
       }
     }
-    
+
     // Default fallback color
     return '#6b7280'
   }
@@ -267,11 +267,10 @@ function TransactionList({
         <div className="absolute right-4 top-1/2 -translate-y-1/2">
           <button
             onClick={() => setShowFilterModal(true)}
-            className={`p-1.5 rounded-md transition-all duration-200 relative flex items-center justify-center ${
-              (selectedCategory || selectedType)
-                ? 'bg-sheikah-accent/20 text-sheikah-accent' 
+            className={`p-1.5 rounded-md transition-all duration-200 relative flex items-center justify-center ${(selectedCategory || selectedType)
+                ? 'bg-sheikah-accent/20 text-sheikah-accent'
                 : 'text-sheikah-accent hover:bg-sheikah-accent/10'
-            }`}
+              }`}
             title="Open filters"
           >
             <Filter className="h-5 w-5" />
@@ -336,8 +335,8 @@ function TransactionList({
           </div>
         ) : (
           visibleDates.map((date, dateIndex) => (
-            <div 
-              key={date} 
+            <div
+              key={date}
               className="space-y-2"
               ref={dateIndex === visibleDates.length - 1 ? lastDateElementCallback : null}
             >
@@ -345,13 +344,13 @@ function TransactionList({
               <h3 className="text-sm font-medium text-sheikah-accent uppercase tracking-wide px-4 text-glow">
                 {formatDateHeader(date)}
               </h3>
-              
+
               {/* Transactions for this date */}
               <div className="bg-sheikah-card/70 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border overflow-hidden">
                 {groupedTransactions[date].map((transaction, index) => {
                   const isGreyedOut = transaction.excluded
                   const categoryColor = getCategoryColor(transaction.category, transaction.categoryId)
-                  const category = categories.find(c => 
+                  const category = categories.find(c =>
                     c.id === transaction.categoryId || c.name === transaction.category
                   )
                   return (
@@ -372,7 +371,7 @@ function TransactionList({
                               <span className="text-xs font-bold">I</span>
                             </div>
                           ) : (
-                            <CategoryIcon 
+                            <CategoryIcon
                               categoryName={transaction.category || 'Uncategorized'}
                               color={categoryColor}
                               iconId={category?.iconId || (transaction.category ? undefined : 24)}
@@ -380,7 +379,7 @@ function TransactionList({
                             />
                           )}
                         </div>
-                        
+
                         {/* Transaction Details */}
                         <div className={`flex-1 min-w-0 flex flex-col justify-center ${isGreyedOut ? 'opacity-50' : ''}`}>
                           <div className="flex items-center space-x-1">
@@ -388,7 +387,7 @@ function TransactionList({
                               {transaction.description}
                             </p>
                           </div>
-                          
+
                           <div className="flex items-center space-x-0.5 mt-0.5">
                             {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-orange-500/20 text-orange-400 flex-shrink-0 border border-orange-500/30">
@@ -403,27 +402,26 @@ function TransactionList({
                           </div>
                         </div>
                       </div>
-                        
+
                       {/* Amount */}
                       <div className={`flex-shrink-0 text-right ml-3 flex items-center ${isGreyedOut ? 'opacity-50' : ''}`}>
-                        <p className={`text-sm font-semibold ${
-                          isGreyedOut 
-                            ? 'text-sheikah-text/40' 
-                            : transaction.amount >= 0 
-                              ? 'text-green-400' 
+                        <p className={`text-sm font-semibold ${isGreyedOut
+                            ? 'text-sheikah-text/40'
+                            : transaction.amount >= 0
+                              ? 'text-green-400'
                               : 'text-sheikah-text'
-                        }`}>
+                          }`}>
                           {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
                         </p>
                       </div>
-                      
+
                       {/* Reviewed indicator - moved outside amount div to avoid opacity inheritance */}
                       {transaction.reviewed === false && (
                         <div className="unreviewed-icon w-4 h-4 flex items-center justify-center ml-1.5">
-                          <svg 
-                            viewBox="0 0 118 106" 
+                          <svg
+                            viewBox="0 0 118 106"
                             className="unreviewed-icon-svg w-full h-full transition-all duration-300"
-                            style={{ 
+                            style={{
                               transform: 'translateZ(0)',
                               willChange: 'transform',
                               animation: 'questPulse 2s ease-in-out infinite'
@@ -432,19 +430,19 @@ function TransactionList({
                             <defs>
                               {/* Mobile-optimized SVG filter for smooth animations */}
                               <filter id="quest-glow" x="-150%" y="-150%" width="400%" height="400%" filterUnits="userSpaceOnUse">
-                                <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
-                                <feGaussianBlur stdDeviation="8" result="coloredBlur2"/>
-                                <feGaussianBlur stdDeviation="2" result="coloredBlur3"/>
-                                <feColorMatrix in="coloredBlur2" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.7 0" result="softenedBlur2"/>
-                                <feColorMatrix in="coloredBlur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.8 0" result="softenedBlur"/>
-                                <feMerge> 
-                                  <feMergeNode in="softenedBlur2"/>
-                                  <feMergeNode in="softenedBlur"/>
-                                  <feMergeNode in="SourceGraphic"/>
+                                <feGaussianBlur stdDeviation="4" result="coloredBlur" />
+                                <feGaussianBlur stdDeviation="8" result="coloredBlur2" />
+                                <feGaussianBlur stdDeviation="2" result="coloredBlur3" />
+                                <feColorMatrix in="coloredBlur2" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.7 0" result="softenedBlur2" />
+                                <feColorMatrix in="coloredBlur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.8 0" result="softenedBlur" />
+                                <feMerge>
+                                  <feMergeNode in="softenedBlur2" />
+                                  <feMergeNode in="softenedBlur" />
+                                  <feMergeNode in="SourceGraphic" />
                                 </feMerge>
                               </filter>
                             </defs>
-                            
+
                             {/* Background shadow layer - colored */}
                             <path
                               d="M 50.84,49.40 C 50.84,57.21 61.99,56.58 62.15,49.40 61.68,41.60 50.84,41.60 50.84,49.40 Z M 56.58,20.24 C 75.38,20.24 87.49,35.86 87.17,48.61 87.17,60.24 77.29,77.93 56.74,78.41 37.29,78.73 28.69,63.27 28.21,49.24 28.21,35.06 41.75,20.40 56.58,20.24 Z"
@@ -456,7 +454,7 @@ function TransactionList({
                               strokeLinejoin="round"
                               filter="url(#quest-glow)"
                             />
-                            
+
                             {/* Foreground bright layer - almost white */}
                             <path
                               d="M 50.84,49.40 C 50.84,57.21 61.99,56.58 62.15,49.40 61.68,41.60 50.84,41.60 50.84,49.40 Z M 56.58,20.24 C 75.38,20.24 87.49,35.86 87.17,48.61 87.17,60.24 77.29,77.93 56.74,78.41 37.29,78.73 28.69,63.27 28.21,49.24 28.21,35.06 41.75,20.40 56.58,20.24 Z"

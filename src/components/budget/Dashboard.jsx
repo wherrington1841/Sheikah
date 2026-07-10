@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
 import { CheckCircle, Clock } from 'lucide-react'
-import { parseLocalDate, isDateToday, isDateYesterday } from '../utils/dateUtils'
+import { parseLocalDate, isDateToday, isDateYesterday } from '../../utils/dateUtils'
 
-function Dashboard({ 
-  transactions, 
-  categories, 
-  onEditTransaction, 
-  onUpdateTransactionOptimistically, 
+function Dashboard({
+  transactions,
+  categories,
+  onEditTransaction,
+  onUpdateTransactionOptimistically,
   onNavigateToTransactions
 }) {
 
@@ -18,11 +18,11 @@ function Dashboard({
   const reviewTransactionsByDate = useMemo(() => {
     // Filter to only unreviewed transactions
     const unreviewed = transactions.filter(t => t.reviewed === false)
-    
+
     if (unreviewed.length === 0) {
       return []
     }
-    
+
     // Group by date
     const grouped = unreviewed.reduce((acc, transaction) => {
       const date = transaction.date
@@ -32,7 +32,7 @@ function Dashboard({
       acc[date].push(transaction)
       return acc
     }, {})
-    
+
     // Convert to array and sort by date descending
     return Object.entries(grouped)
       .map(([date, transactions]) => ({ date, transactions }))
@@ -62,7 +62,7 @@ function Dashboard({
         return category.color
       }
     }
-    
+
     // Fallback to finding by name for backwards compatibility
     if (categoryName) {
       const category = categories.find(cat => cat.name === categoryName)
@@ -70,7 +70,7 @@ function Dashboard({
         return category.color
       }
     }
-    
+
     // Default fallback color
     return '#6b7280'
   }
@@ -78,7 +78,7 @@ function Dashboard({
   const formatDate = (dateString) => {
     // Parse the date string as local time to avoid timezone issues
     const localDate = parseLocalDate(dateString)
-    
+
     if (isDateToday(dateString)) return 'Today'
     if (isDateYesterday(dateString)) return 'Yesterday'
     return format(localDate, 'EEEE, MMMM d, yyyy')
@@ -112,15 +112,15 @@ function Dashboard({
             <h3 className="text-lg font-semibold text-sheikah-text">Review Transactions</h3>
           </div>
         </div>
-        
+
         <div className="p-6">
           {reviewTransactionsByDate.length === 0 ? (
             <div className="text-center py-12">
               <CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" />
               <p className="text-xl font-medium text-sheikah-text mb-2">All Caught Up!</p>
               <p className="text-sheikah-text/70">
-                {transactions.length === 0 
-                  ? 'No transactions recorded yet' 
+                {transactions.length === 0
+                  ? 'No transactions recorded yet'
                   : 'All transactions have been reviewed'
                 }
               </p>
@@ -134,7 +134,7 @@ function Dashboard({
                   {reviewTransactionsByDate.length > 1 && (
                     <>
                       {/* Second card shadow */}
-                      <div 
+                      <div
                         className="absolute inset-0 bg-sheikah-card/60 border border-sheikah-border/30 rounded-lg"
                         style={{
                           transform: 'translateY(4px) rotate(1deg)',
@@ -143,7 +143,7 @@ function Dashboard({
                       />
                       {/* Third card shadow */}
                       {reviewTransactionsByDate.length > 2 && (
-                        <div 
+                        <div
                           className="absolute inset-0 bg-sheikah-card/40 border border-sheikah-border/20 rounded-lg"
                           style={{
                             transform: 'translateY(8px) rotate(2deg)',
@@ -153,7 +153,7 @@ function Dashboard({
                       )}
                     </>
                   )}
-                  
+
                   {/* Top Card - The only one actually rendered */}
                   <div className="relative bg-sheikah-card border border-sheikah-border/50 rounded-lg overflow-hidden">
                     {/* Day Header */}
@@ -173,10 +173,10 @@ function Dashboard({
                         {reviewTransactionsByDate[0].transactions.map((transaction, index) => {
                           const isGreyedOut = transaction.excluded
                           const categoryColor = getCategoryColor(transaction.category, transaction.categoryId)
-                          const category = categories.find(c => 
+                          const category = categories.find(c =>
                             c.id === transaction.categoryId || c.name === transaction.category
                           )
-                          
+
                           return (
                             <div
                               key={`${transaction.id}-${index}`}
@@ -191,13 +191,13 @@ function Dashboard({
                                     style={{ backgroundColor: categoryColor }}
                                   ></div>
                                 </div>
-                                
+
                                 {/* Transaction Details */}
                                 <div className={`flex-1 min-w-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
                                   <p className="text-sm font-medium text-sheikah-text truncate">
                                     {transaction.description}
                                   </p>
-                                  
+
                                   <div className="flex items-center space-x-2 mt-1">
                                     {transaction.type === 'internal transfer' && (
                                       <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-sheikah-border/50 text-sheikah-text/70 flex-shrink-0">
@@ -210,7 +210,7 @@ function Dashboard({
                                       </span>
                                     )}
                                     {transaction.category && (
-                                      <span 
+                                      <span
                                         className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium text-white flex-shrink-0"
                                         style={{ backgroundColor: categoryColor }}
                                       >
@@ -230,28 +230,27 @@ function Dashboard({
                                   </div>
                                 </div>
                               </div>
-                              
+
                               {/* Amount and Unreviewed Icon */}
                               <div className="flex items-center space-x-3 flex-shrink-0">
                                 {/* Amount */}
                                 <div className={`text-right ${isGreyedOut ? 'opacity-50' : ''}`}>
-                                  <p className={`text-sm font-semibold ${
-                                    isGreyedOut 
-                                      ? 'text-sheikah-text/40' 
-                                      : transaction.type === 'income' 
-                                        ? 'text-green-400' 
+                                  <p className={`text-sm font-semibold ${isGreyedOut
+                                      ? 'text-sheikah-text/40'
+                                      : transaction.type === 'income'
+                                        ? 'text-green-400'
                                         : 'text-sheikah-text'
-                                  }`}>
+                                    }`}>
                                     {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
                                   </p>
                                 </div>
-                                
+
                                 {/* Unreviewed indicator */}
                                 <div className="unreviewed-icon w-5 h-5 flex items-center justify-center">
-                                  <svg 
-                                    viewBox="0 0 118 106" 
+                                  <svg
+                                    viewBox="0 0 118 106"
                                     className="unreviewed-icon-svg w-full h-full transition-all duration-300"
-                                    style={{ 
+                                    style={{
                                       transform: 'translateZ(0)',
                                       willChange: 'transform',
                                       animation: 'questPulse 2s ease-in-out infinite'
@@ -259,19 +258,19 @@ function Dashboard({
                                   >
                                     <defs>
                                       <filter id="quest-glow" x="-150%" y="-150%" width="400%" height="400%" filterUnits="userSpaceOnUse">
-                                        <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
-                                        <feGaussianBlur stdDeviation="8" result="coloredBlur2"/>
-                                        <feGaussianBlur stdDeviation="2" result="coloredBlur3"/>
-                                        <feColorMatrix in="coloredBlur2" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.7 0" result="softenedBlur2"/>
-                                        <feColorMatrix in="coloredBlur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.8 0" result="softenedBlur"/>
-                                        <feMerge> 
-                                          <feMergeNode in="softenedBlur2"/>
-                                          <feMergeNode in="softenedBlur"/>
-                                          <feMergeNode in="SourceGraphic"/>
+                                        <feGaussianBlur stdDeviation="4" result="coloredBlur" />
+                                        <feGaussianBlur stdDeviation="8" result="coloredBlur2" />
+                                        <feGaussianBlur stdDeviation="2" result="coloredBlur3" />
+                                        <feColorMatrix in="coloredBlur2" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.7 0" result="softenedBlur2" />
+                                        <feColorMatrix in="coloredBlur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.8 0" result="softenedBlur" />
+                                        <feMerge>
+                                          <feMergeNode in="softenedBlur2" />
+                                          <feMergeNode in="softenedBlur" />
+                                          <feMergeNode in="SourceGraphic" />
                                         </feMerge>
                                       </filter>
                                     </defs>
-                                    
+
                                     <path
                                       d="M 50.84,49.40 C 50.84,57.21 61.99,56.58 62.15,49.40 61.68,41.60 50.84,41.60 50.84,49.40 Z M 56.58,20.24 C 75.38,20.24 87.49,35.86 87.17,48.61 87.17,60.24 77.29,77.93 56.74,78.41 37.29,78.73 28.69,63.27 28.21,49.24 28.21,35.06 41.75,20.40 56.58,20.24 Z"
                                       fill="none"
@@ -282,7 +281,7 @@ function Dashboard({
                                       strokeLinejoin="round"
                                       filter="url(#quest-glow)"
                                     />
-                                    
+
                                     <path
                                       d="M 50.84,49.40 C 50.84,57.21 61.99,56.58 62.15,49.40 61.68,41.60 50.84,41.60 50.84,49.40 Z M 56.58,20.24 C 75.38,20.24 87.49,35.86 87.17,48.61 87.17,60.24 77.29,77.93 56.74,78.41 37.29,78.73 28.69,63.27 28.21,49.24 28.21,35.06 41.75,20.40 56.58,20.24 Z"
                                       fill="none"

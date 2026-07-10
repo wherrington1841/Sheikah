@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react'
 import { X, ChevronDown } from 'lucide-react'
 import CategorySelector from './CategorySelector'
-import { setModalOpenState } from '../App'
+import { setModalOpenState } from '../../App'
 
-function FilterModal({ 
-  categories, 
-  transactionTypes, 
-  selectedCategory, 
-  selectedType, 
-  onApplyFilters, 
-  onClose 
+function FilterModal({
+  categories,
+  transactionTypes,
+  selectedCategory,
+  selectedType,
+  onApplyFilters,
+  onClose
 }) {
   const [localCategory, setLocalCategory] = useState(selectedCategory)
   const [localType, setLocalType] = useState(selectedType)
@@ -31,7 +31,7 @@ function FilterModal({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div 
+      <div
         className="modal-content max-w-md bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -70,7 +70,7 @@ function FilterModal({
                 </span>
               )}
             </button>
-            
+
             <button
               type="button"
               onClick={() => setShowTypeSelector(true)}
@@ -116,7 +116,7 @@ function FilterModal({
       {/* Type Selector Modal */}
       {showTypeSelector && (
         <div className="modal-backdrop nested">
-          <div 
+          <div
             className="modal-content max-w-md bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-h-[90vh] overflow-y-auto"
             style={{
               transform: 'translateZ(0)',

@@ -3,18 +3,18 @@ import { format } from 'date-fns'
 import { X, Save, Trash2, Search, DollarSign, Calendar, FileText, Tag, Hash, ToggleLeft, Repeat, CreditCard, Building2, Plus, Edit2, Check } from 'lucide-react'
 import CategorySelector from './CategorySelector'
 import QuestIcon from './QuestIcon'
-import { parseLocalDate } from '../utils/dateUtils'
-import { setModalOpenState } from '../App'
+import { parseLocalDate } from '../../utils/dateUtils'
+import { setModalOpenState } from '../../App'
 
-function TransactionModal({ 
+function TransactionModal({
   transaction = null, // null for create mode, object for edit mode
-  categories, 
-  onAddTransaction, 
-  onUpdateTransaction, 
+  categories,
+  onAddTransaction,
+  onUpdateTransaction,
   onUpdateTransactionOptimistically,
-  onDeleteTransaction, 
+  onDeleteTransaction,
   onClose = null, // null for full page mode, function for modal mode
-  loading 
+  loading
 }) {
   const isEditMode = !!transaction
   const isModalMode = !!onClose
@@ -60,9 +60,9 @@ function TransactionModal({
         note: transaction.note || '',
         reviewed: transaction.reviewed !== undefined ? transaction.reviewed : true,
       }
-      
 
-      
+
+
       setFormData(initialData)
       setOriginalData(initialData)
       setHasChanges(false)
@@ -100,22 +100,22 @@ function TransactionModal({
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
     const newValue = type === 'checkbox' ? checked : value
-    
+
     setFormData(prev => {
       let updated = { ...prev, [name]: newValue }
-      
+
       // Auto-set excluded to true for internal transfer and income transactions
       if (name === 'type') {
         if (newValue === 'internal transfer' || newValue === 'income') {
           updated = { ...updated, excluded: true }
         }
       }
-      
+
       // Check if data has changed from original
       setHasChanges(JSON.stringify(updated) !== JSON.stringify(originalData))
       return updated
     })
-    
+
     // Clear error when user starts typing
     if (errors[name]) {
       setErrors(prev => ({
@@ -129,14 +129,14 @@ function TransactionModal({
   const updateFieldValue = (fieldName, value) => {
     setFormData(prev => {
       let updated = { ...prev, [fieldName]: value }
-      
+
       // Auto-set excluded to true for internal transfer and income transactions
       if (fieldName === 'type') {
         if (value === 'internal transfer' || value === 'income') {
           updated = { ...updated, excluded: true }
         }
       }
-      
+
       // Check if data has changed from original
       setHasChanges(JSON.stringify(updated) !== JSON.stringify(originalData))
       return updated
@@ -174,7 +174,7 @@ function TransactionModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    
+
     if (!validate()) {
       return
     }
@@ -185,7 +185,7 @@ function TransactionModal({
       if (isEditMode) {
         // Find the category ID for the selected category (only for regular transactions)
         const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
-        
+
         // Update existing transaction
         const updatedTransaction = {
           ...transaction,
@@ -210,7 +210,7 @@ function TransactionModal({
         } else {
           await onUpdateTransaction(updatedTransaction)
         }
-        
+
         // Close modal after successful update
         if (onClose) {
           handleModalClose()
@@ -218,7 +218,7 @@ function TransactionModal({
       } else {
         // Find the category ID for the selected category (only for regular transactions)
         const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
-        
+
         // Create new transaction
         const newTransaction = {
           id: Date.now().toString(),
@@ -273,11 +273,11 @@ function TransactionModal({
   // Save changes when modal is closed
   const saveChangesOnClose = async () => {
     if (!isEditMode || !transaction || !hasChanges) return
-    
+
     try {
       // Find the category ID for the selected category (only for regular transactions)
       const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
-      
+
       // Update existing transaction
       const updatedTransaction = {
         ...transaction,
@@ -515,10 +515,10 @@ function TransactionModal({
             <button
               onClick={() => {
                 if (!validate()) return
-                
+
                 // Find the category ID for the selected category (only for regular transactions)
                 const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
-                
+
                 // Update existing transaction with reviewed = true
                 const updatedTransaction = {
                   ...transaction,
@@ -546,7 +546,7 @@ function TransactionModal({
                 } else {
                   onUpdateTransaction(updatedTransaction)
                 }
-                
+
                 // Close modal immediately
                 if (onClose) {
                   onClose()
@@ -567,11 +567,11 @@ function TransactionModal({
   if (isModalMode) {
     return (
       <>
-        <div 
+        <div
           className="modal-backdrop"
           onClick={handleModalClose}
         >
-          <div 
+          <div
             className="modal-content max-w-2xl bg-sheikah-card/95 backdrop-blur-sm border border-sheikah-border/50 rounded-lg shadow-sheikah-lg w-full max-h-[90vh] overflow-y-auto scrollbar-hide"
             style={{
               transform: 'translateZ(0)',
