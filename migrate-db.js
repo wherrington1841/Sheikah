@@ -18,7 +18,7 @@ if (!newUrl) {
 
 async function runMigration() {
   console.log('Connecting to database...');
-  
+
   const targetClient = new Client({
     connectionString: newUrl,
     ssl: newUrl.includes('localhost') || newUrl.includes('127.0.0.1') ? false : { rejectUnauthorized: false }
@@ -37,7 +37,7 @@ async function runMigration() {
       await sourceClient.connect();
       console.log('Connected to SOURCE database.');
     }
-    
+
     await targetClient.connect();
     console.log('Connected to TARGET database.');
 
@@ -170,6 +170,42 @@ async function runMigration() {
     `);
 
     await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS shopping_categories (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(100) NOT NULL UNIQUE,
+        icon VARCHAR(50) NOT NULL DEFAULT 'Tag',
+        color VARCHAR(50) NOT NULL DEFAULT '#10B981',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS shopping_items (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(255) NOT NULL UNIQUE,
+        category VARCHAR(100) NOT NULL DEFAULT 'Other',
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        checked BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        last_purchased_at TIMESTAMP WITH TIME ZONE
+      );
+    `);
+
+    // Add constraint linking shopping_items(category) to shopping_categories(name)
+    await targetClient.query(`
+      ALTER TABLE shopping_items 
+      ADD CONSTRAINT fk_item_category 
+      FOREIGN KEY (category) 
+      REFERENCES shopping_categories(name) 
+      ON UPDATE CASCADE 
+      ON DELETE SET DEFAULT;
+    `).catch(err => {
+      if (!err.message.includes('already exists') && !err.message.includes('multiple primary keys')) {
+        console.log('Note: ADD CONSTRAINT fk_item_category skipped/failed:', err.message);
+      }
+    });
+
+    await targetClient.query(`
       ALTER TABLE todos ALTER COLUMN due_date DROP NOT NULL;
     `).catch(err => {
       console.log('Note: ALTER COLUMN due_date DROP NOT NULL failed/skipped:', err.message);
@@ -188,7 +224,7 @@ async function runMigration() {
       FROM information_schema.columns 
       WHERE table_name='todos' AND column_name='completed';
     `);
-    
+
     if (checkCompletedCol.rows.length > 0) {
       await targetClient.query(`
         UPDATE todos 
@@ -201,7 +237,7 @@ async function runMigration() {
         console.log('Note: Dropping completed column failed:', err.message);
       });
     }
-    
+
     // Migrate fortnite_baseline to add win tracking columns
     await targetClient.query(`
       ALTER TABLE fortnite_baseline ADD COLUMN IF NOT EXISTS solo_wins INT NOT NULL DEFAULT 0;
@@ -366,7 +402,7 @@ async function runMigration() {
     if (sourceClient) {
       try {
         await sourceClient.end();
-      } catch (err) {}
+      } catch (err) { }
     }
     await targetClient.end();
     console.log('Disconnected from databases.');

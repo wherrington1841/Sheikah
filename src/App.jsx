@@ -9,7 +9,12 @@ import LocationNamesApp from './pages/LocationNamesApp'
 import FortniteFriendsApp from './pages/FortniteFriendsApp'
 import TodoApp from './pages/TodoApp'
 import TodoSettings from './pages/TodoSettings'
+import ShoppingListApp from './pages/ShoppingListApp'
+import ManageCategories from './pages/ManageCategories'
+import PastItemsApp from './pages/PastItemsApp'
 
+
+// TODO: can we do nested paths or something here? This feels messy
 
 // Global state for tracking modal open status to block outer navigation scrolls
 let isAnyModalOpen = false
@@ -38,6 +43,9 @@ function App() {
         <Route path="/journal/friends" element={<FortniteFriendsApp />} />
         <Route path="/todo" element={<TodoApp />} />
         <Route path="/todo/settings" element={<TodoSettings />} />
+        <Route path="/shopping" element={<ShoppingListApp />} />
+        <Route path="/shopping/past" element={<PastItemsApp />} />
+        <Route path="/shopping/categories" element={<ManageCategories />} />
       </Routes>
     </BrowserRouter>
   )
