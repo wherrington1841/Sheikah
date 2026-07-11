@@ -77,18 +77,7 @@ function TodoApp() {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingTodo, setEditingTodo] = useState(null)
 
-  // Large UI State
-  const [isLargeUI, setIsLargeUI] = useState(() => {
-    return localStorage.getItem('budget-todo-large-ui') === 'true'
-  })
 
-  const handleToggleLargeUI = () => {
-    setIsLargeUI(prev => {
-      const next = !prev
-      localStorage.setItem('budget-todo-large-ui', String(next))
-      return next
-    })
-  }
 
   // Notifications/Feedback when repeating task is advanced
   const [notification, setNotification] = useState(null)
@@ -372,7 +361,7 @@ function TodoApp() {
 
   return (
     <div
-      className={`bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans ${isLargeUI ? 'large-ui' : ''} ${isDesktopTableActive ? 'overflow-hidden' : ''}`}
+      className={`bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans large-ui ${isDesktopTableActive ? 'overflow-hidden' : ''}`}
       style={isDesktopTableActive ? {
         height: `${viewportHeight}px`,
         maxHeight: `${viewportHeight}px`
@@ -393,8 +382,6 @@ function TodoApp() {
         setViewFilter={setViewFilter}
         isViewDropdownOpen={isViewDropdownOpen}
         setIsViewDropdownOpen={setIsViewDropdownOpen}
-        isLargeUI={isLargeUI}
-        onToggleLargeUI={handleToggleLargeUI}
         onOpenCreateModal={handleOpenCreateModal}
         onOpenFilterModal={() => setIsFilterModalOpen(true)}
         currentTodosCount={currentTodosCount}

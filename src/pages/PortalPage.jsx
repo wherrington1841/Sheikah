@@ -38,6 +38,12 @@ function PortalPage() {
           >
             Todo App
           </Link>
+          <Link
+            to="/shopping"
+            className="w-full py-4 bg-emerald-950/40 border border-emerald-500/50 text-emerald-400 font-medium rounded-lg hover:bg-emerald-900/60 hover:text-emerald-200 transition-all duration-300 text-center text-lg glow-button"
+          >
+            Shopping List
+          </Link>
         </div>
       </div>
     </div>

@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
+import { usePullToRefresh } from '../../hooks/usePullToRefresh'
 
 export function useCalendarSwipe({
   isEventModalOpen,
@@ -8,11 +9,11 @@ export function useCalendarSwipe({
   calendars,
   loading,
 }) {
-  const [pullOffset, setPullOffset] = useState(0)
-  const [pullState, setPullState] = useState('idle') // 'idle' | 'pulling' | 'release' | 'refreshing'
-
-  const mainContainerRef = useRef(null)
-  const pullTouchRef = useRef({ startX: 0, startY: 0, active: false })
+  const { pullOffset, pullState, mainContainerRef } = usePullToRefresh({
+    onRefresh: fetchEvents,
+    loading,
+    isDisabled: isEventModalOpen,
+  })
 
   const swipeRef = useRef({ startX: 0, startY: 0, active: false, locked: null })
   const calendarClipRef = useRef(null)
@@ -39,98 +40,9 @@ export function useCalendarSwipe({
     })
   }
 
-  // Reset pull-to-refresh state when loading finishes
-  useEffect(() => {
-    if (!loading) {
-      setPullOffset(0)
-      setPullState('idle')
-    }
-  }, [loading])
-
   // liveRef lets our mount-only listeners always read the latest reactive values
   const liveRef = useRef({})
-  liveRef.current = { isEventModalOpen, handleNext, handlePrev, fetchEvents, calendars, pullOffset, pullState }
-
-  // ── Pull-to-refresh swipe/drag gesture handling ────────────────────────────
-  useEffect(() => {
-    const el = mainContainerRef.current
-    if (!el) return
-
-    const isAtScrollTop = (element) => {
-      let current = element
-      while (current && current !== el) {
-        if (current.scrollTop > 0) {
-          return false
-        }
-        current = current.parentElement
-      }
-      return true
-    }
-
-    const onTouchStart = (e) => {
-      const { isEventModalOpen, pullState } = liveRef.current
-      if (isEventModalOpen) return
-      if (pullState === 'refreshing') return
-
-      // Ensure we are at the top of scroll
-      if (!isAtScrollTop(e.target)) return
-
-      const t = e.touches[0]
-      pullTouchRef.current = {
-        startX: t.clientX,
-        startY: t.clientY,
-        active: true,
-      }
-    }
-
-    const onTouchMove = (e) => {
-      const s = pullTouchRef.current
-      if (!s.active) return
-
-      const t = e.touches[0]
-      const dx = t.clientX - s.startX
-      const dy = t.clientY - s.startY
-
-      // Check if user is dragging down and vertical
-      if (dy > 0 && dy > Math.abs(dx)) {
-        if (e.cancelable) e.preventDefault()
-        const offset = Math.min(dy * 0.45, 90)
-        setPullOffset(offset)
-        setPullState(offset >= 60 ? 'release' : 'pulling')
-      } else if (dy <= 0) {
-        setPullOffset(0)
-        setPullState('idle')
-      }
-    }
-
-    const onTouchEnd = () => {
-      const s = pullTouchRef.current
-      if (!s.active) return
-      s.active = false
-
-      const { pullOffset, fetchEvents } = liveRef.current
-      if (pullOffset >= 60) {
-        setPullState('refreshing')
-        setPullOffset(0)
-        fetchEvents()
-      } else {
-        setPullOffset(0)
-        setPullState('idle')
-      }
-    }
-
-    el.addEventListener('touchstart', onTouchStart, { passive: true })
-    el.addEventListener('touchmove', onTouchMove, { passive: false })
-    el.addEventListener('touchend', onTouchEnd, { passive: true })
-    el.addEventListener('touchcancel', onTouchEnd, { passive: true })
-
-    return () => {
-      el.removeEventListener('touchstart', onTouchStart)
-      el.removeEventListener('touchmove', onTouchMove)
-      el.removeEventListener('touchend', onTouchEnd)
-      el.removeEventListener('touchcancel', onTouchEnd)
-    }
-  }, [])
+  liveRef.current = { isEventModalOpen, handleNext, handlePrev, fetchEvents, calendars }
 
   // ── Touch-based swipe with direction-lock (works inside scrollable children) ───
   useEffect(() => {

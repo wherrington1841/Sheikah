@@ -1,0 +1,533 @@
+import React, { useState, useEffect, useRef } from 'react'
+import {
+  Trash2,
+  RefreshCw,
+  ShoppingBag,
+  X,
+  AlertCircle,
+  Check
+} from 'lucide-react'
+import { ShoppingCategoryIcon } from '../utils/shoppingCategoryIcons'
+import ShoppingListHeader from '../components/shopping-list/ShoppingListHeader'
+import AddItemForm from '../components/shopping-list/AddItemForm'
+import CategoryDropdown from '../components/shopping-list/CategoryDropdown'
+import { usePullToRefresh } from '../hooks/usePullToRefresh'
+
+
+function ShoppingListApp() {
+  const [activeItems, setActiveItems] = useState([])
+  const [inactiveItems, setInactiveItems] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [submitCount, setSubmitCount] = useState(0)
+  const submitting = submitCount > 0
+  const [error, setError] = useState(null)
+  const [newItemName, setNewItemName] = useState('')
+  const [openDropdownId, setOpenDropdownId] = useState(null)
+  const [categories, setCategories] = useState([])
+
+  // Touch gesture states
+  const [swipingItemId, setSwipingItemId] = useState(null)
+  const [swipeX, setSwipeX] = useState(0)
+  const [touchStartX, setTouchStartX] = useState(null)
+
+  const { pullOffset, pullState, mainContainerRef } = usePullToRefresh({
+    onRefresh: fetchItems,
+    loading,
+  })
+
+  const inputRef = useRef(null)
+
+  const handleTouchStart = (e, itemId) => {
+    if (e.touches.length !== 1) return
+    setTouchStartX(e.touches[0].clientX)
+    setSwipingItemId(itemId)
+    setOpenDropdownId(null)
+  }
+
+  const handleTouchMove = (e) => {
+    if (touchStartX === null || swipingItemId === null) return
+    const currentX = e.touches[0].clientX
+    const deltaX = currentX - touchStartX
+    const clampedDelta = Math.max(-120, Math.min(120, deltaX))
+    setSwipeX(clampedDelta)
+  }
+
+  const handleTouchEnd = (item) => {
+    if (swipingItemId === item.id) {
+      if (swipeX > 75) {
+        handleToggleChecked(item)
+      } else if (swipeX < -75) {
+        handleDeleteItem(item.id, true)
+      }
+    }
+    setTouchStartX(null)
+    setSwipingItemId(null)
+    setSwipeX(0)
+  }
+
+  useEffect(() => {
+    fetchItems()
+  }, [])
+
+  useEffect(() => {
+    const handleDocumentClick = (e) => {
+      if (openDropdownId !== null) {
+        if (!e.target.closest('.category-dropdown-container')) {
+          setOpenDropdownId(null)
+        }
+      }
+    }
+    document.addEventListener('click', handleDocumentClick)
+    return () => {
+      document.removeEventListener('click', handleDocumentClick)
+    }
+  }, [openDropdownId])
+
+
+
+  async function fetchItems() {
+    setLoading(true)
+    setError(null)
+    try {
+      const response = await fetch('/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get-items' })
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to fetch shopping items')
+      }
+      setActiveItems(data.activeItems || [])
+      setInactiveItems(data.inactiveItems || [])
+      setCategories(data.categories || [])
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleAddItem = async (e) => {
+    if (e) e.preventDefault()
+    const nameToAdd = newItemName.trim()
+    if (!nameToAdd) return
+
+    setNewItemName('')
+    setSubmitCount(c => c + 1)
+    setError(null)
+
+    try {
+      const response = await fetch('/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add-item',
+          data: { name: nameToAdd }
+        })
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to add item')
+      }
+
+      const addedItem = data.item
+
+      // Add to active items immediately and remove from inactive if it was there
+      setActiveItems(prev => {
+        const filtered = prev.filter(item => item.id !== addedItem.id)
+        return [...filtered, addedItem].sort((a, b) => {
+          if (a.category !== b.category) {
+            return a.category.localeCompare(b.category)
+          }
+          return a.name.localeCompare(b.name)
+        })
+      })
+
+      setInactiveItems(prev => prev.filter(item => item.id !== addedItem.id))
+
+      // If it's a new item, trigger Gemini classification in the background
+      if (data.isNew) {
+        triggerBackgroundClassification(addedItem)
+      }
+
+      // Keep input focused for rapid additions
+      if (inputRef.current) {
+        inputRef.current.focus()
+      }
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitCount(c => Math.max(0, c - 1))
+    }
+  }
+
+  const triggerBackgroundClassification = async (item) => {
+    try {
+      const response = await fetch('/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'classify-item',
+          data: { id: item.id, name: item.name }
+        })
+      })
+      const data = await response.json()
+      if (response.ok && data.item) {
+        const classifiedItem = data.item
+        setActiveItems(prev => {
+          const existing = prev.find(i => i.id === classifiedItem.id)
+          // Only update if it exists and is still categorized as 'Other' (user hasn't manually overridden it)
+          if (!existing || existing.category !== 'Other') return prev
+
+          return prev.map(i => i.id === classifiedItem.id ? { ...i, category: classifiedItem.category } : i)
+            .sort((a, b) => {
+              if (a.category !== b.category) {
+                return a.category.localeCompare(b.category)
+              }
+              return a.name.localeCompare(b.name)
+            })
+        })
+      }
+    } catch (err) {
+      console.error('Background classification failed:', err)
+    }
+  }
+
+
+  const handleToggleChecked = async (item) => {
+    const nextChecked = !item.checked
+    // Optimistic update
+    setActiveItems(prev => prev.map(i => i.id === item.id ? { ...i, checked: nextChecked } : i))
+
+    try {
+      const response = await fetch('/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'toggle-item-checked',
+          data: { id: item.id, checked: nextChecked }
+        })
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || 'Failed to update item status')
+      }
+    } catch (err) {
+      setError(err.message)
+      // Rollback
+      setActiveItems(prev => prev.map(i => i.id === item.id ? { ...i, checked: item.checked } : i))
+    }
+  }
+
+  const handleUpdateCategory = async (itemId, newCategory) => {
+    // Optimistic update
+    setActiveItems(prev =>
+      prev.map(i => i.id === itemId ? { ...i, category: newCategory } : i)
+        .sort((a, b) => {
+          if (a.category !== b.category) {
+            return a.category.localeCompare(b.category)
+          }
+          return a.name.localeCompare(b.name)
+        })
+    )
+
+    try {
+      const response = await fetch('/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-item-category',
+          data: { id: itemId, category: newCategory }
+        })
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || 'Failed to update item category')
+      }
+    } catch (err) {
+      setError(err.message)
+      fetchItems() // reload to correct state on error
+    }
+  }
+
+  const handleClearCompleted = async () => {
+    const checkedCount = activeItems.filter(i => i.checked).length
+    if (checkedCount === 0) return
+
+    try {
+      const response = await fetch('/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'clear-completed' })
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to clear completed items')
+      }
+
+      // Update local state
+      setActiveItems(prev => prev.filter(i => !i.checked))
+
+      // Prepend cleared items to the inactive list
+      setInactiveItems(prev => {
+        const newInactive = data.clearedItems.map(item => ({
+          ...item,
+          active: false,
+          checked: false
+        }))
+        const filteredPrev = prev.filter(i => !newInactive.some(n => n.id === i.id))
+        return [...newInactive, ...filteredPrev].slice(0, 50)
+      })
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  const handleDeleteItem = async (itemId, isActive) => {
+    try {
+      const response = await fetch('/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete-item',
+          data: { id: itemId }
+        })
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || 'Failed to delete item')
+      }
+
+      if (isActive) {
+        setActiveItems(prev => prev.filter(i => i.id !== itemId))
+      } else {
+        setInactiveItems(prev => prev.filter(i => i.id !== itemId))
+      }
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  // Group active items by category
+  const groupedActive = activeItems.reduce((acc, item) => {
+    if (!acc[item.category]) {
+      acc[item.category] = []
+    }
+    acc[item.category].push(item)
+    return acc
+  }, {})
+
+  // Sort categories dynamically, putting 'Other' at the bottom
+  const sortedCategories = Object.keys(groupedActive).sort((a, b) => {
+    if (a === 'Other') return 1
+    if (b === 'Other') return -1
+    return a.localeCompare(b)
+  })
+
+  const totalActive = activeItems.length
+  const totalChecked = activeItems.filter(i => i.checked).length
+
+  return (
+    <div ref={mainContainerRef} className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans large-ui">
+      <ShoppingListHeader
+        loading={loading}
+        totalActive={totalActive}
+        totalChecked={totalChecked}
+        onFetchItems={fetchItems}
+      >
+        {/* Error Notification */}
+        {error && (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-start justify-between text-red-700 mt-2">
+            <div className="flex items-center space-x-2">
+              <AlertCircle className="h-5 w-5 text-red-500 flex-shrink-0" />
+              <span className="text-sm font-medium">{error}</span>
+            </div>
+            <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {totalChecked > 0 && (
+          <div className="flex justify-end mt-2">
+            <button
+              type="button"
+              onClick={handleClearCompleted}
+              className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-100 rounded-xl font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
+              title={`Clear ${totalChecked} checked items`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Clear Checked ({totalChecked})</span>
+            </button>
+          </div>
+        )}
+
+        {/* Quick Add Form */}
+        <AddItemForm
+          value={newItemName}
+          onChange={(e) => setNewItemName(e.target.value)}
+          onSubmit={handleAddItem}
+          loading={loading}
+          submitting={submitting}
+          inputRef={inputRef}
+        />
+      </ShoppingListHeader>
+
+      {/* Pull-to-refresh UI Indicator */}
+      <div
+        className={`md:hidden flex items-center justify-center overflow-hidden transition-all duration-150 ease-out bg-slate-50 ${pullOffset > 0 ? 'border-b border-slate-100' : ''}`}
+        style={{
+          height: pullState === 'refreshing' ? '0px' : `${pullOffset}px`,
+          opacity: pullState === 'refreshing' ? 0 : (pullOffset > 0 ? 1 : 0),
+        }}
+      >
+        <div className="flex items-center gap-2 py-2 text-xs font-semibold text-slate-500">
+          <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${pullOffset >= 60 ? 'animate-spin' : ''}`} style={{
+            transform: pullOffset >= 60 ? undefined : `rotate(${pullOffset * 6}deg)`,
+          }} />
+          <span>
+            {pullOffset >= 60 ? 'Release to refresh' : 'Pull down to refresh'}
+          </span>
+        </div>
+      </div>
+
+      {/* Main Content Container */}
+      <main className="max-w-3xl w-full mx-auto px-0 sm:px-4 pt-0 pb-6 flex-1 flex flex-col space-y-6">
+
+        {/* Active Items List */}
+        <div className="flex-1 !mt-3 sm:!mt-6">
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-20 space-y-3 px-4 sm:px-0">
+              <RefreshCw className="h-8 w-8 text-emerald-600 animate-spin" />
+              <p className="text-xs text-slate-400">Loading your shopping list...</p>
+            </div>
+          ) : activeItems.length === 0 ? (
+            <div className="mx-4 sm:mx-0 bg-white border border-slate-200 border-dashed rounded-2xl py-12 px-6 text-center shadow-sm">
+              <div className="mx-auto w-12 h-12 bg-slate-50 text-slate-400 rounded-full flex items-center justify-center mb-3">
+                <ShoppingBag className="h-6 w-6" />
+              </div>
+              <p className="text-slate-800 font-medium text-sm">Your shopping list is empty</p>
+              <p className="text-slate-400 text-xs mt-1">Type an item above to add it</p>
+            </div>
+          ) : (
+            <div className="bg-white border-y border-slate-200 divide-y divide-slate-100 sm:bg-transparent sm:border-0 sm:divide-y-0 sm:space-y-6">
+              {sortedCategories.map(category => {
+                const catObj = categories.find(c => c.name === category)
+                const catColor = catObj?.color || '#10B981'
+
+                return (
+                  <div key={category} className="sm:space-y-3">
+                    {/* Category Title Header */}
+                    <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-b border-slate-100 sm:bg-transparent sm:border-0 sm:px-0 sm:pt-2 sm:pb-2">
+                      <div className="flex items-center space-x-1.5">
+                        <ShoppingCategoryIcon
+                          name={catObj?.icon || 'Tag'}
+                          className="h-3.5 w-3.5"
+                          style={{ color: catColor }}
+                        />
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          {category}
+                        </span>
+                      </div>
+                      <span className="text-[10px] bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-bold">
+                        {groupedActive[category].length}
+                      </span>
+                    </div>
+
+                    {/* Category Items List */}
+                    <ul className="bg-white divide-y divide-slate-100 sm:bg-transparent sm:divide-y-0 sm:space-y-2">
+                      {groupedActive[category].map(item => (
+                        <li
+                          key={item.id}
+                          className={`relative ${openDropdownId === item.id ? '' : 'overflow-hidden'} ${openDropdownId === item.id ? 'z-10' : 'z-0'} sm:rounded-xl sm:border sm:border-slate-200 sm:bg-white sm:shadow-sm`}
+                        >
+                          {/* Swipe Actions Background Layer */}
+                          <div className="absolute inset-0 pointer-events-none">
+                            {/* Left Swipe: Check/Uncheck background */}
+                            <div
+                              className={`absolute inset-y-0 left-0 flex items-center pl-4 bg-emerald-500 text-white transition-opacity duration-150 ${swipeX > 0 && swipingItemId === item.id ? 'opacity-100 w-full' : 'opacity-0 w-0'
+                                }`}
+                            >
+                              <span className="flex items-center space-x-1.5 font-bold text-xs">
+                                <Check className="h-4 w-4" />
+                                <span>{item.checked ? 'Uncheck' : 'Check'}</span>
+                              </span>
+                            </div>
+
+                            {/* Right Swipe: Delete background */}
+                            <div
+                              className={`absolute inset-y-0 right-0 flex items-center pr-4 bg-red-500 text-white transition-opacity duration-150 ${swipeX < 0 && swipingItemId === item.id ? 'opacity-100 w-full justify-end' : 'opacity-0 w-0'
+                                }`}
+                            >
+                              <span className="flex items-center space-x-1.5 font-bold text-xs">
+                                <Trash2 className="h-4 w-4" />
+                                <span>Delete</span>
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Foreground Item Content */}
+                          <div
+                            onTouchStart={(e) => handleTouchStart(e, item.id)}
+                            onTouchMove={handleTouchMove}
+                            onTouchEnd={() => handleTouchEnd(item)}
+                            style={{
+                              transform: `translateX(${swipingItemId === item.id ? swipeX : 0}px)`,
+                            }}
+                            className={`py-3 px-4 flex items-center justify-between bg-white select-none group sm:rounded-xl ${swipingItemId === item.id ? '' : 'transition-transform duration-200'
+                              }`}
+                          >
+                            <div className="flex items-center space-x-3 flex-1 min-w-0 pr-2">
+                              <input
+                                type="checkbox"
+                                checked={item.checked}
+                                onChange={() => handleToggleChecked(item)}
+                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all"
+                              />
+                              <span
+                                className={`text-sm truncate select-none cursor-pointer ${item.checked ? 'text-slate-400 line-through' : 'text-slate-700 font-medium'
+                                  }`}
+                                onClick={() => handleToggleChecked(item)}
+                              >
+                                {item.name}
+                              </span>
+                            </div>
+
+                            {/* Inline Category Change Selector & Actions */}
+                            <div className="flex items-center space-x-2">
+                              <CategoryDropdown
+                                item={item}
+                                categories={categories}
+                                openDropdownId={openDropdownId}
+                                setOpenDropdownId={setOpenDropdownId}
+                                onUpdateCategory={handleUpdateCategory}
+                              />
+
+                              <button
+                                onClick={() => handleDeleteItem(item.id, true)}
+                                className="hidden sm:inline-block p-1 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-md transition-colors"
+                                title="Delete item permanently"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+
+
+      </main>
+    </div>
+  )
+}
+
+export default ShoppingListApp
