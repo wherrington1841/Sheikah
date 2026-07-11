@@ -76,7 +76,11 @@ function PastItemsApp() {
   })
 
   useEffect(() => {
+    document.documentElement.classList.add('theme-research')
     fetchItems()
+    return () => {
+      document.documentElement.classList.remove('theme-research')
+    }
   }, [])
 
   useEffect(() => {

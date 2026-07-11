@@ -147,12 +147,16 @@ function TodoSettings() {
   }
 
   useEffect(() => {
+    document.documentElement.classList.add('theme-research')
     const savedWill = localStorage.getItem('todo-color-will')
     const savedJonathon = localStorage.getItem('todo-color-jonathon')
     const savedUnassigned = localStorage.getItem('todo-color-unassigned')
     if (savedWill) setWillColor(savedWill)
     if (savedJonathon) setJonathonColor(savedJonathon)
     if (savedUnassigned) setUnassignedColor(savedUnassigned)
+    return () => {
+      document.documentElement.classList.remove('theme-research')
+    }
   }, [])
 
   const handleSave = (e) => {

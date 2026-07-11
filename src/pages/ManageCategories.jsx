@@ -32,7 +32,11 @@ function ManageCategories() {
   useInactivityRedirect()
 
   useEffect(() => {
+    document.documentElement.classList.add('theme-research')
     fetchCategories()
+    return () => {
+      document.documentElement.classList.remove('theme-research')
+    }
   }, [])
 
   const sortCategoriesList = (list) => {

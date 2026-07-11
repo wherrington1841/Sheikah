@@ -60,7 +60,11 @@ function TodoApp() {
   const [notification, setNotification] = useState(null)
 
   useEffect(() => {
+    document.documentElement.classList.add('theme-research')
     fetchTodos()
+    return () => {
+      document.documentElement.classList.remove('theme-research')
+    }
   }, [])
 
   const fetchTodos = async () => {
