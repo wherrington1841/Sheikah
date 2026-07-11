@@ -16,6 +16,7 @@ import TodoFilterModal from '../components/todo/TodoFilterModal'
 import TodoTable from '../components/todo/TodoTable'
 import TodoHeader from '../components/todo/TodoHeader'
 import TodoGroupedList from '../components/todo/TodoGroupedList'
+import { useInactivityRedirect } from '../hooks/useInactivityRedirect'
 
 function TodoApp() {
   const [viewportHeight, setViewportHeight] = useState(typeof window !== 'undefined' ? window.innerHeight : 800)
@@ -36,31 +37,7 @@ function TodoApp() {
   const [error, setError] = useState(null)
 
   // Inactivity timeout: redirect to calendar app after 15 minutes of inactivity
-  useEffect(() => {
-    let timeoutId
-
-    const resetTimer = () => {
-      if (timeoutId) clearTimeout(timeoutId)
-      // 15 minutes = 15 * 60 * 1000 ms
-      timeoutId = setTimeout(() => {
-        navigate('/calendar')
-      }, 15 * 60 * 1000)
-    }
-
-    const activityEvents = ['mousemove', 'mousedown', 'keypress', 'touchstart', 'scroll', 'click']
-    activityEvents.forEach(event => {
-      window.addEventListener(event, resetTimer)
-    })
-
-    resetTimer()
-
-    return () => {
-      if (timeoutId) clearTimeout(timeoutId)
-      activityEvents.forEach(event => {
-        window.removeEventListener(event, resetTimer)
-      })
-    }
-  }, [navigate])
+  useInactivityRedirect()
 
   // Filters
   const [assigneeFilter, setAssigneeFilter] = useState('all') // 'all', 'Will', 'Jonathon'
@@ -83,7 +60,11 @@ function TodoApp() {
   const [notification, setNotification] = useState(null)
 
   useEffect(() => {
+    document.documentElement.classList.add('theme-research')
     fetchTodos()
+    return () => {
+      document.documentElement.classList.remove('theme-research')
+    }
   }, [])
 
   const fetchTodos = async () => {

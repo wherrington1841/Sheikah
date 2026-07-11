@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   Plus,
   Trash2,
@@ -17,6 +17,7 @@ import Header from '../components/common/Header'
 import AddItemForm from '../components/shopping-list/AddItemForm'
 import CategoryDropdown from '../components/shopping-list/CategoryDropdown'
 import { usePullToRefresh } from '../hooks/usePullToRefresh'
+import { useInactivityRedirect } from '../hooks/useInactivityRedirect'
 
 function formatLastPurchased(dateValue) {
   if (!dateValue) return null
@@ -36,6 +37,7 @@ function formatLastPurchased(dateValue) {
 }
 
 function PastItemsApp() {
+  const navigate = useNavigate()
   const [activeItems, setActiveItems] = useState([])
   const [inactiveItems, setInactiveItems] = useState([])
   const [categories, setCategories] = useState([])
@@ -43,6 +45,9 @@ function PastItemsApp() {
   const [error, setError] = useState(null)
   const [submitCount, setSubmitCount] = useState(0)
   const submitting = submitCount > 0
+
+  // Inactivity timeout: redirect to calendar app after 15 minutes of inactivity
+  useInactivityRedirect()
 
   // New item input
   const [newItemName, setNewItemName] = useState('')
@@ -71,7 +76,11 @@ function PastItemsApp() {
   })
 
   useEffect(() => {
+    document.documentElement.classList.add('theme-research')
     fetchItems()
+    return () => {
+      document.documentElement.classList.remove('theme-research')
+    }
   }, [])
 
   useEffect(() => {

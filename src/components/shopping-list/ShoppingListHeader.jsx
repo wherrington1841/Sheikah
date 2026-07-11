@@ -1,6 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { RefreshCw, Settings, Clock } from 'lucide-react'
+import { RefreshCw, Settings, Clock, CopyCheck } from 'lucide-react'
 import Header from '../common/Header'
 
 function ShoppingListHeader({
@@ -8,9 +8,20 @@ function ShoppingListHeader({
   totalActive,
   totalChecked,
   onFetchItems,
+  onClearChecked,
   children,
 }) {
   const subtitle = totalActive > 0 ? `${totalChecked} / ${totalActive} items checked` : null
+
+  const clearCheckedButton = totalChecked > 0 && (
+    <button
+      onClick={onClearChecked}
+      className="p-2 hover:bg-rose-50 rounded-lg text-rose-600 transition-colors"
+      title={`Clear ${totalChecked} checked items`}
+    >
+      <CopyCheck className="h-4 w-4" />
+    </button>
+  )
 
   const refreshButton = (
     <button
@@ -51,12 +62,14 @@ function ShoppingListHeader({
       bottomClassName="max-w-3xl mx-auto"
       mobileRight={
         <>
+          {clearCheckedButton}
           {pastItemsButton}
           {settingsButton}
         </>
       }
       desktopRight={
         <>
+          {clearCheckedButton}
           {refreshButton}
           {pastItemsButton}
           {settingsButton}
@@ -69,3 +82,4 @@ function ShoppingListHeader({
 }
 
 export default ShoppingListHeader
+

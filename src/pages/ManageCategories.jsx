@@ -13,6 +13,7 @@ import {
 import { ShoppingCategoryIcon, AVAILABLE_ICONS } from '../utils/shoppingCategoryIcons'
 import CategoryModal from '../components/shopping-list/CategoryModal'
 import Header from '../components/common/Header'
+import { useInactivityRedirect } from '../hooks/useInactivityRedirect'
 
 function ManageCategories() {
   const navigate = useNavigate()
@@ -27,8 +28,15 @@ function ManageCategories() {
 
   const inputRef = useRef(null)
 
+  // Inactivity timeout: redirect to calendar app after 15 minutes of inactivity
+  useInactivityRedirect()
+
   useEffect(() => {
+    document.documentElement.classList.add('theme-research')
     fetchCategories()
+    return () => {
+      document.documentElement.classList.remove('theme-research')
+    }
   }, [])
 
   const sortCategoriesList = (list) => {
