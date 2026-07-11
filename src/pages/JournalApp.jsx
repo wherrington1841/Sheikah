@@ -87,9 +87,6 @@ function JournalApp() {
   }, [selectedDate]);
 
 
-  const [isSyncingSpotify, setIsSyncingSpotify] = useState(false);
-  const [spotifySyncSuccess, setSpotifySyncSuccess] = useState(false);
-  const [spotifySyncError, setSpotifySyncError] = useState(null);
 
   // Refs
   const mediaRecorderRef = useRef(null);
@@ -516,31 +513,6 @@ function JournalApp() {
     }
   };
 
-  const handleSpotifySync = async () => {
-    setIsSyncingSpotify(true);
-    setSpotifySyncError(null);
-    setSpotifySyncSuccess(false);
-    try {
-      const res = await fetch('/journal-api', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ action: 'syncSpotifyPlaylist' }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || data.error || 'Failed to sync Spotify playlist.');
-      }
-      setSpotifySyncSuccess(true);
-      setTimeout(() => setSpotifySyncSuccess(false), 5000);
-    } catch (err) {
-      console.error('Spotify playlist sync error:', err);
-      setSpotifySyncError(err.message || 'An error occurred during synchronization.');
-    } finally {
-      setIsSyncingSpotify(false);
-    }
-  };
 
   const handleRetake = () => {
     setAudioBlob(null);
@@ -680,49 +652,7 @@ function JournalApp() {
             )}
           </section>
 
-          {/* Spotify Liked Songs Sync Card */}
-          <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between shadow-sm relative overflow-hidden">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2 tracking-wide flex items-center space-x-2">
-                <Music className="w-5 h-5 text-emerald-500" />
-                <span>Spotify Playlist Sync</span>
-              </h2>
-              <p className="text-sm text-slate-600 mb-5 leading-relaxed">
-                Compile your 100 most recent liked songs on Spotify into a <span className="text-emerald-600 font-semibold">"Recently Liked Songs"</span> playlist. If it already exists, it will be overwritten.
-              </p>
 
-              {spotifySyncSuccess && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-emerald-800 text-sm mb-4 flex items-center space-x-2">
-                  <Check className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-                  <span>Playlist successfully updated!</span>
-                </div>
-              )}
-
-              {spotifySyncError && (
-                <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm mb-4">
-                  {spotifySyncError}
-                </div>
-              )}
-            </div>
-
-            <button
-              onClick={handleSpotifySync}
-              disabled={isSyncingSpotify}
-              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-sm"
-            >
-              {isSyncingSpotify ? (
-                <span className="flex items-center space-x-3 text-slate-500">
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Syncing playlist...</span>
-                </span>
-              ) : (
-                <span className="flex items-center space-x-2">
-                  <RefreshCw className="w-5 h-5" />
-                  <span>Sync Liked Songs Playlist</span>
-                </span>
-              )}
-            </button>
-          </section>
         </div>
 
         {/* Right Side: Transcription & Google Docs Panel */}

@@ -131,3 +131,24 @@ export async function getUserAccessToken(env, pool) {
   return data.access_token;
 }
 
+export async function checkOAuthStatus(pool) {
+  const client = await pool.connect();
+  try {
+    const result = await client.query("SELECT created_at FROM google_oauth_tokens WHERE id = 'default'");
+    const connected = result.rows.length > 0;
+    return { connected, createdAt: connected ? result.rows[0].created_at : null };
+  } finally {
+    client.release();
+  }
+}
+
+export async function disconnectOAuth(pool) {
+  const client = await pool.connect();
+  try {
+    await client.query("DELETE FROM google_oauth_tokens WHERE id = 'default'");
+    return { success: true };
+  } finally {
+    client.release();
+  }
+}
+

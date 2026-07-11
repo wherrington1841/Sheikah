@@ -44,6 +44,12 @@ function PortalPage() {
           >
             Shopping List
           </Link>
+          <Link
+            to="/control"
+            className="w-full py-4 bg-slate-950/40 border border-slate-500/50 text-slate-400 font-medium rounded-lg hover:bg-slate-900/60 hover:text-slate-200 transition-all duration-300 text-center text-lg glow-button"
+          >
+            Control Panel
+          </Link>
         </div>
       </div>
     </div>

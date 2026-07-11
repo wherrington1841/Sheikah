@@ -12,6 +12,7 @@ import TodoSettings from './pages/TodoSettings'
 import ShoppingListApp from './pages/ShoppingListApp'
 import ManageCategories from './pages/ManageCategories'
 import PastItemsApp from './pages/PastItemsApp'
+import ControlApp from './pages/ControlApp'
 
 
 // TODO: can we do nested paths or something here? This feels messy
@@ -46,6 +47,7 @@ function App() {
         <Route path="/shopping" element={<ShoppingListApp />} />
         <Route path="/shopping/past" element={<PastItemsApp />} />
         <Route path="/shopping/categories" element={<ManageCategories />} />
+        <Route path="/control" element={<ControlApp />} />
       </Routes>
     </BrowserRouter>
   )

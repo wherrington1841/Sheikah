@@ -1,9 +1,9 @@
-import { getUserAccessToken } from './google-auth.js';
+import { getUserAccessToken, checkOAuthStatus } from './google-auth.js';
 import { Pool } from '@neondatabase/serverless';
 import { dictionary } from './journal-transcription-dictionary.js';
 import { getUnknownLocations, getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } from './location-api.js';
 import { generateJournalContent, buildUnifiedTimelineBlocks } from './journal-content.js';
-import { getSpotifyAccessToken, syncLikedSongsPlaylist, getSpotifyHistoryForDay } from './spotify-api.js';
+import { getSpotifyAccessToken, syncLikedSongsPlaylist, getSpotifyHistoryForDay, syncSpotifyPlaylist } from './spotify-api.js';
 import { getFortniteHistoryForDay } from './fortnite-api.js';
 import { getYouTubeLikedVideosForDay } from './youtube-api.js';
 
@@ -311,16 +311,12 @@ async function handleCheckOAuthStatus(env, pool, headers) {
   if (!env.DATABASE_URL) {
     return new Response(JSON.stringify({ connected: false, error: 'Database not configured' }), { status: 200, headers });
   }
-  const client = await pool.connect();
   try {
-    const result = await client.query("SELECT created_at FROM google_oauth_tokens WHERE id = 'default'");
-    const connected = result.rows.length > 0;
-    return new Response(JSON.stringify({ connected, createdAt: connected ? result.rows[0].created_at : null }), { status: 200, headers });
+    const status = await checkOAuthStatus(pool);
+    return new Response(JSON.stringify(status), { status: 200, headers });
   } catch (err) {
     console.error('Error checking OAuth status:', err);
     return new Response(JSON.stringify({ error: 'Failed to check OAuth status', details: err.message }), { status: 500, headers });
-  } finally {
-    client.release();
   }
 }
 
@@ -424,12 +420,13 @@ async function handleGetFortniteFriends(env, pool, headers) {
 
 async function handleSyncSpotifyPlaylist(env, headers) {
   console.log('Manually syncing Spotify liked songs playlist via API call...');
-  const accessToken = await getSpotifyAccessToken(env);
-  if (!accessToken) {
-    return new Response(JSON.stringify({ error: 'Failed to refresh Spotify access token.' }), { status: 401, headers });
+  try {
+    await syncSpotifyPlaylist(env);
+    return new Response(JSON.stringify({ success: true, message: 'Spotify playlist synced successfully.' }), { status: 200, headers });
+  } catch (err) {
+    console.error('Spotify playlist sync error:', err);
+    return new Response(JSON.stringify({ error: 'Failed to sync Spotify playlist.', details: err.message }), { status: 500, headers });
   }
-  await syncLikedSongsPlaylist(env, accessToken);
-  return new Response(JSON.stringify({ success: true, message: 'Spotify playlist synced successfully.' }), { status: 200, headers });
 }
 
 async function handleTranscribe(body, env, headers) {

@@ -17,6 +17,7 @@ export default defineConfig({
       '/google-oauth-callback': 'http://localhost:8788',
       '/api/timeline': 'http://localhost:8788',
       '/shopping-api': 'http://localhost:8788',
+      '/control-api': 'http://localhost:8788',
     }
   }
 })
