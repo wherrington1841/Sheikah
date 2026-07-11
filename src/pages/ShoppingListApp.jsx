@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Trash2,
   RefreshCw,
@@ -12,14 +13,19 @@ import ShoppingListHeader from '../components/shopping-list/ShoppingListHeader'
 import AddItemForm from '../components/shopping-list/AddItemForm'
 import CategoryDropdown from '../components/shopping-list/CategoryDropdown'
 import { usePullToRefresh } from '../hooks/usePullToRefresh'
+import { useInactivityRedirect } from '../hooks/useInactivityRedirect'
 
 
 function ShoppingListApp() {
+  const navigate = useNavigate()
   const [activeItems, setActiveItems] = useState([])
   const [inactiveItems, setInactiveItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [submitCount, setSubmitCount] = useState(0)
   const submitting = submitCount > 0
+
+  // Inactivity timeout: redirect to calendar app after 15 minutes of inactivity
+  useInactivityRedirect()
   const [error, setError] = useState(null)
   const [newItemName, setNewItemName] = useState('')
   const [openDropdownId, setOpenDropdownId] = useState(null)

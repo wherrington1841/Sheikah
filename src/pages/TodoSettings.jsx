@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Save, RotateCcw, Bell, BellOff } from 'lucide-react'
+import { useInactivityRedirect } from '../hooks/useInactivityRedirect'
 
 function urlBase64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -29,6 +30,7 @@ const COLOR_PRESETS = [
 ]
 
 function TodoSettings() {
+  useInactivityRedirect()
   const [willColor, setWillColor] = useState('#ef4444')
   const [jonathonColor, setJonathonColor] = useState('#3b82f6')
   const [unassignedColor, setUnassignedColor] = useState('#10b981')
