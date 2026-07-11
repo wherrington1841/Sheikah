@@ -225,6 +225,25 @@ export async function onRequest(context) {
         return new Response(JSON.stringify({ clearedCount: res.rowCount, clearedItems: res.rows }), { status: 200, headers });
       }
 
+      case 'deactivate-item': {
+        const { id } = data;
+        if (id === undefined) {
+          return new Response(JSON.stringify({ error: 'Missing item ID' }), { status: 400, headers });
+        }
+
+        const res = await client.query(
+          `UPDATE shopping_items 
+           SET active = false, checked = false 
+           WHERE id = $1 
+           RETURNING *`,
+          [id]
+        );
+        if (res.rows.length === 0) {
+          return new Response(JSON.stringify({ error: 'Item not found' }), { status: 404, headers });
+        }
+        return new Response(JSON.stringify({ success: true, item: res.rows[0] }), { status: 200, headers });
+      }
+
       case 'delete-item': {
         const { id } = data;
         if (id === undefined) {

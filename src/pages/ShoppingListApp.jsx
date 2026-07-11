@@ -292,17 +292,18 @@ function ShoppingListApp() {
 
   const handleDeleteItem = async (itemId, isActive) => {
     try {
+      const action = isActive ? 'deactivate-item' : 'delete-item'
       const response = await fetch('/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'delete-item',
+          action,
           data: { id: itemId }
         })
       })
       if (!response.ok) {
         const data = await response.json()
-        throw new Error(data.error || 'Failed to delete item')
+        throw new Error(data.error || `Failed to ${isActive ? 'remove' : 'delete'} item`)
       }
 
       if (isActive) {
@@ -461,14 +462,14 @@ function ShoppingListApp() {
                               </span>
                             </div>
 
-                            {/* Right Swipe: Delete background */}
+                            {/* Right Swipe: Remove background */}
                             <div
                               className={`absolute inset-y-0 right-0 flex items-center pr-4 bg-red-500 text-white transition-opacity duration-150 ${swipeX < 0 && swipingItemId === item.id ? 'opacity-100 w-full justify-end' : 'opacity-0 w-0'
                                 }`}
                             >
                               <span className="flex items-center space-x-1.5 font-bold text-xs">
                                 <Trash2 className="h-4 w-4" />
-                                <span>Delete</span>
+                                <span>Remove</span>
                               </span>
                             </div>
                           </div>
@@ -513,7 +514,7 @@ function ShoppingListApp() {
                               <button
                                 onClick={() => handleDeleteItem(item.id, true)}
                                 className="hidden sm:inline-block p-1 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-md transition-colors"
-                                title="Delete item permanently"
+                                title="Remove item from list"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
