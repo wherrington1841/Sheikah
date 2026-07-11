@@ -397,7 +397,7 @@ function ShoppingListApp() {
       <main className="max-w-3xl w-full mx-auto px-0 sm:px-4 pt-0 pb-6 flex-1 flex flex-col space-y-6">
 
         {/* Active Items List */}
-        <div className="flex-1 !mt-3 sm:!mt-6">
+        <div className="flex-1 md:!mt-3">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 space-y-3 px-4 sm:px-0">
               <RefreshCw className="h-8 w-8 text-emerald-600 animate-spin" />

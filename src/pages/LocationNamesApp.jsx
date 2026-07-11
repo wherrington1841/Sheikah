@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ChevronLeft,
   MapPin,
   Pencil,
   Trash2,
@@ -10,6 +9,7 @@ import {
   Loader2,
   AlertTriangle,
 } from 'lucide-react';
+import Header from '../components/common/Header';
 
 function LocationNamesApp() {
   const [locationNames, setLocationNames] = useState([]);
@@ -22,7 +22,11 @@ function LocationNamesApp() {
   const [deletingId, setDeletingId] = useState(null);
 
   useEffect(() => {
+    document.documentElement.classList.add('theme-research');
     fetchLocationNames();
+    return () => {
+      document.documentElement.classList.remove('theme-research');
+    };
   }, []);
 
   const fetchLocationNames = async () => {
@@ -110,55 +114,47 @@ function LocationNamesApp() {
   };
 
   return (
-    <div className="bg-sheikah-bg sheikah-pattern min-h-screen text-sheikah-text flex flex-col px-4 md:px-6 pt-0 pb-20">
+    <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
 
       {/* Header */}
-      <header className="sticky top-0 z-50 bg-sheikah-bg/95 backdrop-blur-md flex items-center justify-between border-b border-sheikah-border pb-3 mb-6 safe-top">
-        <Link
-          to="/journal"
-          className="p-1 text-sheikah-accent hover:text-white transition-colors"
-          aria-label="Back to Journal"
-        >
-          <ChevronLeft className="w-6 h-6" />
-        </Link>
-        <h1 className="text-lg md:text-2xl font-bold tracking-wider text-sheikah-accent text-glow text-center flex-1">
-          Location Names
-        </h1>
-        <div className="w-8" />
-      </header>
+      <Header
+        title="Location Names"
+        backTo="/journal"
+        loading={loading}
+      />
 
-      <main className="max-w-2xl w-full mx-auto flex-1">
+      <main className="max-w-2xl w-full mx-auto p-4 flex-1 md:px-6 pb-20">
 
         {error && (
-          <div className="bg-red-950/40 border border-red-500/50 rounded-lg p-3 text-red-300 text-sm mb-5 flex items-start space-x-2">
-            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-red-400" />
+          <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm mb-5 flex items-start space-x-2">
+            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-red-600" />
             <span>{error}</span>
           </div>
         )}
 
-        <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg shadow-lg overflow-hidden">
-          <div className="p-5 border-b border-sheikah-border">
+        <section className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-100">
             <div className="flex items-center space-x-2">
-              <MapPin className="w-5 h-5 text-sheikah-accent" />
-              <h2 className="text-lg font-semibold text-sheikah-accent tracking-wide">
+              <MapPin className="w-5 h-5 text-blue-600" />
+              <h2 className="text-lg font-semibold text-slate-800 tracking-wide">
                 Saved Location Names
               </h2>
             </div>
-            <p className="text-sm text-slate-400 mt-1">
+            <p className="text-sm text-slate-500 mt-1">
               These names are used in your daily journal timeline. A blank display name means the address is used as-is.
             </p>
           </div>
 
           {loading ? (
             <div className="p-8 flex items-center justify-center">
-              <Loader2 className="w-6 h-6 animate-spin text-sheikah-accent" />
+              <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
             </div>
           ) : locationNames.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 text-sm">
+            <div className="p-8 text-center text-slate-500 text-sm">
               No location names saved yet. They'll appear here after you generate your first daily history.
             </div>
           ) : (
-            <ul className="divide-y divide-sheikah-border/50">
+            <ul className="divide-y divide-slate-100">
               {locationNames.map((entry) => {
                 const isEditing = entry.id in editDrafts;
                 const isSaving = savingId === entry.id;
@@ -181,7 +177,7 @@ function LocationNamesApp() {
                             setEditDrafts(prev => ({ ...prev, [entry.id]: e.target.value }))
                           }
                           placeholder="Display name (leave blank to use address)"
-                          className="flex-1 p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
+                          className="flex-1 p-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                           autoFocus
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') saveEdit(entry);
@@ -198,7 +194,7 @@ function LocationNamesApp() {
                         </button>
                         <button
                           onClick={() => cancelEdit(entry.id)}
-                          className="p-2 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition-colors"
+                          className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
                           title="Cancel"
                         >
                           <X className="w-4 h-4" />
@@ -207,13 +203,13 @@ function LocationNamesApp() {
                     ) : (
                       /* Display mode */
                       <div className="flex items-center justify-between">
-                        <span className={`text-sm font-medium ${entry.display_name ? 'text-sheikah-accent' : 'text-slate-500 italic'}`}>
+                        <span className={`text-sm font-medium ${entry.display_name ? 'text-blue-600' : 'text-slate-400 italic'}`}>
                           {entry.display_name || 'Use address'}
                         </span>
                         <div className="flex items-center space-x-1">
                           <button
                             onClick={() => startEdit(entry)}
-                            className="p-1.5 text-slate-400 hover:text-cyan-400 hover:bg-cyan-400/10 rounded transition-colors"
+                            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
                             title="Edit name"
                           >
                             <Pencil className="w-4 h-4" />
@@ -221,7 +217,7 @@ function LocationNamesApp() {
                           <button
                             onClick={() => deleteEntry(entry.id)}
                             disabled={isDeleting}
-                            className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded transition-colors disabled:opacity-50"
+                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-55 border-0 rounded transition-colors disabled:opacity-50"
                             title="Delete entry"
                           >
                             {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}

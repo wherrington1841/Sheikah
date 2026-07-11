@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ChevronLeft,
   Users,
   Trash2,
   Plus,
@@ -11,6 +10,7 @@ import {
   Check,
   X,
 } from 'lucide-react';
+import Header from '../components/common/Header';
 
 function FortniteFriendsApp() {
   const [friends, setFriends] = useState([]);
@@ -26,7 +26,11 @@ function FortniteFriendsApp() {
   const [editDrafts, setEditDrafts] = useState({});
 
   useEffect(() => {
+    document.documentElement.classList.add('theme-research');
     fetchFriends();
+    return () => {
+      document.documentElement.classList.remove('theme-research');
+    };
   }, []);
 
   const fetchFriends = async () => {
@@ -62,16 +66,11 @@ function FortniteFriendsApp() {
           nickname: nickname || null,
         }),
       });
-      if (!res.ok) throw new Error('Failed to add Fortnite friend.');
-      
-      // Update local state if successful
-      setFriends(prev => {
-        const exists = prev.some(f => f.username.toLowerCase() === username.toLowerCase());
-        if (exists) {
-          return prev.map(f => f.username.toLowerCase() === username.toLowerCase() ? { ...f, nickname: nickname || null } : f);
-        }
-        return [...prev, { username, nickname: nickname || null }].sort((a, b) => a.username.localeCompare(b.username));
-      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.message || data.error || 'Failed to add friend.');
+      }
+      setFriends(prev => [...prev, { username, nickname: nickname || null }]);
       setNewFriend('');
       setNewNickname('');
     } catch (err) {
@@ -94,9 +93,7 @@ function FortniteFriendsApp() {
   };
 
   const saveEdit = async (friend) => {
-    const draft = editDrafts[friend.username]?.trim();
     setSavingUsername(friend.username);
-    setError(null);
     try {
       const res = await fetch('/journal-api', {
         method: 'POST',
@@ -104,15 +101,15 @@ function FortniteFriendsApp() {
         body: JSON.stringify({
           action: 'updateFortniteFriend',
           username: friend.username,
-          nickname: draft || null,
+          nickname: editDrafts[friend.username]?.trim() || null,
         }),
       });
       if (!res.ok) throw new Error('Failed to update nickname.');
-      
+
       setFriends(prev =>
         prev.map(f =>
           f.username === friend.username
-            ? { ...f, nickname: draft || null }
+            ? { ...f, nickname: editDrafts[friend.username]?.trim() || null }
             : f
         )
       );
@@ -144,35 +141,27 @@ function FortniteFriendsApp() {
   };
 
   return (
-    <div className="bg-sheikah-bg sheikah-pattern min-h-screen text-sheikah-text flex flex-col px-4 md:px-6 pt-0 pb-20">
+    <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
 
       {/* Header */}
-      <header className="sticky top-0 z-50 bg-sheikah-bg/95 backdrop-blur-md flex items-center justify-between border-b border-sheikah-border pb-3 mb-6 safe-top">
-        <Link
-          to="/journal"
-          className="p-1 text-sheikah-accent hover:text-white transition-colors"
-          aria-label="Back to Journal"
-        >
-          <ChevronLeft className="w-6 h-6" />
-        </Link>
-        <h1 className="text-lg md:text-2xl font-bold tracking-wider text-sheikah-accent text-glow text-center flex-1">
-          Fortnite Friends
-        </h1>
-        <div className="w-8" />
-      </header>
+      <Header
+        title="Fortnite Friends"
+        backTo="/journal"
+        loading={loading}
+      />
 
-      <main className="max-w-md w-full mx-auto flex-1">
+      <main className="max-w-md w-full mx-auto p-4 flex-1 md:px-6 pb-20">
 
         {error && (
-          <div className="bg-red-950/40 border border-red-500/50 rounded-lg p-3 text-red-300 text-sm mb-5 flex items-start space-x-2">
-            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-red-400" />
+          <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm mb-5 flex items-start space-x-2">
+            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-red-600" />
             <span>{error}</span>
           </div>
         )}
 
         {/* Add Friend Form */}
-        <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg p-5 shadow-lg mb-6">
-          <h2 className="text-sm font-semibold text-sheikah-accent uppercase tracking-wider mb-3">
+        <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm mb-6">
+          <h2 className="text-sm font-semibold text-slate-800 uppercase tracking-wider mb-3">
             Add Player to Track
           </h2>
           <form onSubmit={addFriend} className="flex flex-col space-y-3">
@@ -182,7 +171,7 @@ function FortniteFriendsApp() {
                 value={newFriend}
                 onChange={(e) => setNewFriend(e.target.value)}
                 placeholder="Fortnite Display Name"
-                className="flex-1 p-2.5 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
+                className="flex-1 p-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                 disabled={saving}
                 required
               />
@@ -191,14 +180,14 @@ function FortniteFriendsApp() {
                 value={newNickname}
                 onChange={(e) => setNewNickname(e.target.value)}
                 placeholder="Nickname (optional)"
-                className="flex-1 p-2.5 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
+                className="flex-1 p-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                 disabled={saving}
               />
             </div>
             <button
               type="submit"
               disabled={saving || !newFriend.trim()}
-              className="w-full p-2.5 bg-sheikah-accent hover:bg-sheikah-accent-hover text-sheikah-bg font-bold rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center space-x-1"
+              className="w-full p-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center space-x-1"
               title="Add Friend"
             >
               {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Plus className="w-5 h-5" />}
@@ -208,29 +197,29 @@ function FortniteFriendsApp() {
         </section>
 
         {/* Friends List */}
-        <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg shadow-lg overflow-hidden">
-          <div className="p-5 border-b border-sheikah-border">
+        <section className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-100">
             <div className="flex items-center space-x-2">
-              <Users className="w-5 h-5 text-sheikah-accent" />
-              <h2 className="text-lg font-semibold text-sheikah-accent tracking-wide">
+              <Users className="w-5 h-5 text-blue-600" />
+              <h2 className="text-lg font-semibold text-slate-800 tracking-wide">
                 Tracked Friends
               </h2>
             </div>
-            <p className="text-sm text-slate-400 mt-1">
+            <p className="text-sm text-slate-500 mt-1">
               Stats for these players are checked periodically to correlate when they play in your matches.
             </p>
           </div>
 
           {loading ? (
             <div className="p-8 flex items-center justify-center">
-              <Loader2 className="w-6 h-6 animate-spin text-sheikah-accent" />
+              <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
             </div>
           ) : friends.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 text-sm">
+            <div className="p-8 text-center text-slate-500 text-sm">
               No friends added yet. Add a username above to start tracking them.
             </div>
           ) : (
-            <ul className="divide-y divide-sheikah-border/50">
+            <ul className="divide-y divide-slate-100">
               {friends.map((friend) => {
                 const isDeleting = deletingUsername === friend.username;
                 const isEditing = friend.username in editDrafts;
@@ -239,7 +228,7 @@ function FortniteFriendsApp() {
                 return (
                   <li key={friend.username} className="p-4 flex flex-col space-y-2">
                     {/* Username (fixed descriptor) */}
-                    <p className="text-xs text-slate-500 truncate" title={friend.username}>
+                    <p className="text-xs text-slate-400 truncate" title={friend.username}>
                       Fortnite Username: {friend.username}
                     </p>
 
@@ -253,7 +242,7 @@ function FortniteFriendsApp() {
                             setEditDrafts(prev => ({ ...prev, [friend.username]: e.target.value }))
                           }
                           placeholder="Nickname (leave blank to use username)"
-                          className="flex-1 p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
+                          className="flex-1 p-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                           autoFocus
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') saveEdit(friend);
@@ -270,7 +259,7 @@ function FortniteFriendsApp() {
                         </button>
                         <button
                           onClick={() => cancelEdit(friend.username)}
-                          className="p-2 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition-colors"
+                          className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
                           title="Cancel"
                         >
                           <X className="w-4 h-4" />
@@ -279,13 +268,13 @@ function FortniteFriendsApp() {
                     ) : (
                       /* Display Mode */
                       <div className="flex items-center justify-between">
-                        <span className={`text-sm font-medium ${friend.nickname ? 'text-sheikah-accent' : 'text-slate-500 italic'}`}>
+                        <span className={`text-sm font-medium ${friend.nickname ? 'text-blue-600' : 'text-slate-400 italic'}`}>
                           {friend.nickname || 'No nickname set'}
                         </span>
                         <div className="flex items-center space-x-1">
                           <button
                             onClick={() => startEdit(friend)}
-                            className="p-1.5 text-slate-400 hover:text-cyan-400 hover:bg-cyan-400/10 rounded transition-colors"
+                            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
                             title="Edit nickname"
                           >
                             <Pencil className="w-4 h-4" />
@@ -293,7 +282,7 @@ function FortniteFriendsApp() {
                           <button
                             onClick={() => deleteFriend(friend.username)}
                             disabled={isDeleting}
-                            className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded transition-colors disabled:opacity-50"
+                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors disabled:opacity-50"
                             title="Stop Tracking"
                           >
                             {isDeleting ? (

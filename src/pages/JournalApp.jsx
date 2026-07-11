@@ -7,7 +7,6 @@ import {
   Pause,
   Save,
   FileText,
-  ChevronLeft,
   Loader2,
   Sparkles,
   RefreshCw,
@@ -17,10 +16,10 @@ import {
   Trash2,
   Music,
   MapPin,
-  Users,
   Settings
 } from 'lucide-react';
 import { DatePicker } from '../components/common/DateTimePickers';
+import JournalHeader from '../components/journal/JournalHeader';
 
 const getJournalDate = () => {
   const now = new Date();
@@ -105,9 +104,11 @@ function JournalApp() {
 
   // Check Google OAuth status on mount
   useEffect(() => {
+    document.documentElement.classList.add('theme-research');
     checkGoogleOAuth();
 
     return () => {
+      document.documentElement.classList.remove('theme-research');
       cleanupAudio();
     };
   }, []);
@@ -248,7 +249,7 @@ function JournalApp() {
 
       analyser.getByteFrequencyData(dataArray);
 
-      canvasCtx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+      canvasCtx.fillStyle = 'rgba(241, 245, 249, 0.2)';
       canvasCtx.fillRect(0, 0, width, height);
 
       const barWidth = (width / bufferLength) * 2.5;
@@ -258,10 +259,10 @@ function JournalApp() {
       for (let i = 0; i < bufferLength; i++) {
         barHeight = dataArray[i] / 1.5;
 
-        // Custom Sheikah Blue / Cyan gradient color scheme
-        const r = 6;
-        const g = Math.floor(180 - i * 0.5);
-        const b = Math.floor(212 + i * 0.3);
+        // Clean Blue gradient color scheme
+        const r = 37;
+        const g = Math.floor(99 - i * 0.2);
+        const b = Math.floor(235 + i * 0.1);
 
         canvasCtx.fillStyle = `rgb(${r},${g},${b})`;
         // Center the wave
@@ -550,57 +551,28 @@ function JournalApp() {
   };
 
   return (
-    <div className="bg-sheikah-bg sheikah-pattern min-h-screen text-sheikah-text flex flex-col px-4 md:px-6 pt-0 pb-20">
+    <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
 
       {/* Header */}
-      <header className="sticky top-0 z-50 bg-sheikah-bg/95 backdrop-blur-md flex items-center justify-between border-b border-sheikah-border pb-3 mb-6 safe-top">
-        <Link
-          to="/"
-          className="p-1 text-sheikah-accent hover:text-white transition-colors"
-          aria-label="Back to Portal"
-        >
-          <ChevronLeft className="w-6 h-6" />
-        </Link>
-        <h1 className="text-lg md:text-2xl font-bold tracking-wider text-sheikah-accent text-glow text-center flex-1">
-          Journal Assistant
-        </h1>
-        <div className="flex items-center space-x-2">
-          <Link
-            to="/journal/friends"
-            className="p-1 text-slate-500 hover:text-sheikah-accent transition-colors"
-            aria-label="Manage Fortnite Friends"
-            title="Manage Fortnite Friends"
-          >
-            <Users className="w-5 h-5" />
-          </Link>
-          <Link
-            to="/journal/locations"
-            className="p-1 text-slate-500 hover:text-sheikah-accent transition-colors"
-            aria-label="Manage Location Names"
-            title="Manage Location Names"
-          >
-            <MapPin className="w-5 h-5" />
-          </Link>
-        </div>
-      </header>
+      <JournalHeader loading={isTranscribing || isSaving || isSavingAndGenerating} />
 
       {/* Main Grid */}
-      <main className="max-w-4xl w-full mx-auto flex-1 grid grid-cols-1 md:grid-cols-2 gap-6">
+      <main className="max-w-4xl w-full mx-auto flex-1 grid grid-cols-1 p-4 md:grid-cols-2 gap-6 md:px-6 pb-20">
 
         {/* Left Column */}
         <div className="flex flex-col space-y-6">
           {/* Left Side: Recording Control Panel */}
-          <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg p-6 flex flex-col justify-between shadow-lg relative overflow-hidden">
+          <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between shadow-sm relative overflow-hidden">
             <div>
-              <h2 className="text-lg font-semibold text-sheikah-accent mb-4 border-b border-sheikah-border pb-2 tracking-wide">
+              <h2 className="text-lg font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2 tracking-wide">
                 Voice Note Recorder
               </h2>
 
               {/* Google OAuth warning banner */}
               {!checkingAuth && !isGoogleConnected && (
-                <div className="bg-amber-950/40 border border-amber-500/50 rounded-lg p-3 text-amber-300 text-sm mb-5 flex flex-col space-y-2">
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-800 text-sm mb-5 flex flex-col space-y-2">
                   <div className="flex items-start space-x-2">
-                    <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-amber-400" />
+                    <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-amber-600" />
                     <div>
                       <span className="font-semibold block">Google Account Disconnected</span>
                       Saving directly to Google Drive requires calendar/drive authentication.
@@ -608,7 +580,7 @@ function JournalApp() {
                   </div>
                   <a
                     href={`/google-oauth-auth?state=journal|${window.location.origin}`}
-                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-1.5 px-3 rounded text-center transition-colors text-xs flex items-center justify-center space-x-1"
+                    className="bg-amber-600 hover:bg-amber-500 text-white font-bold py-1.5 px-3 rounded-xl text-center transition-colors text-xs flex items-center justify-center space-x-1"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>Connect Google Account</span>
@@ -625,9 +597,9 @@ function JournalApp() {
                       ref={canvasRef}
                       width={320}
                       height={80}
-                      className="w-full bg-slate-900/50 rounded border border-sheikah-border/50 max-w-xs shadow-inner"
+                      className="w-full bg-slate-50 rounded border border-slate-200 max-w-xs shadow-inner"
                     />
-                    <div className="text-3xl font-mono text-cyan-400 font-bold animate-pulse text-glow">
+                    <div className="text-3xl font-mono text-blue-600 font-bold animate-pulse">
                       {formatTime(recordingTime)}
                     </div>
                     <button
@@ -636,25 +608,25 @@ function JournalApp() {
                     >
                       <Square className="w-6 h-6 fill-current" />
                     </button>
-                    <span className="text-sm text-red-400 font-medium tracking-wide">Recording in progress...</span>
+                    <span className="text-sm text-red-500 font-medium tracking-wide">Recording in progress...</span>
                   </div>
                 ) : audioUrl ? (
                   <div className="w-full flex flex-col items-center space-y-6">
                     {/* Finished Recording Playback */}
-                    <div className="bg-slate-900/80 border border-sheikah-border p-4 rounded-lg w-full max-w-sm flex items-center space-x-4 shadow-md">
+                    <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl w-full max-w-sm flex items-center space-x-4 shadow-sm">
                       <button
                         onClick={togglePlayAudio}
-                        className="w-12 h-12 bg-sheikah-accent text-white rounded-full flex items-center justify-center hover:bg-sheikah-accent/80 transition-colors shadow-inner"
+                        className="w-12 h-12 bg-blue-600 text-white rounded-full flex items-center justify-center hover:bg-blue-500 transition-colors shadow-inner"
                       >
                         {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
                       </button>
                       <div className="flex-1">
-                        <span className="text-sm font-semibold block text-cyan-400">Audio Recorded</span>
-                        <span className="text-xs text-slate-400">Duration: {formatTime(recordingTime)}</span>
+                        <span className="text-sm font-semibold block text-blue-600">Audio Recorded</span>
+                        <span className="text-xs text-slate-500">Duration: {formatTime(recordingTime)}</span>
                       </div>
                       <button
                         onClick={handleRetake}
-                        className="text-red-400 hover:text-red-300 p-2 rounded hover:bg-red-500/10 transition-colors"
+                        className="text-red-500 hover:text-red-600 p-2 rounded hover:bg-red-50 transition-colors"
                         title="Delete and record again"
                       >
                         <Trash2 className="w-5 h-5" />
@@ -672,10 +644,10 @@ function JournalApp() {
                     <button
                       onClick={transcribeAudio}
                       disabled={isTranscribing}
-                      className="w-full py-3 px-4 bg-sheikah-accent text-white font-semibold rounded-lg hover:bg-sheikah-accent/90 disabled:bg-slate-700 disabled:text-slate-400 transition-all flex items-center justify-center shadow-lg glow-button"
+                      className="w-full py-3 px-4 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-400 transition-all flex items-center justify-center shadow-sm"
                     >
                       {isTranscribing ? (
-                        <span className="flex items-center space-x-3 text-left max-w-full">
+                        <span className="flex items-center space-x-3 text-left max-w-full text-slate-500">
                           <Loader2 className="w-5 h-5 animate-spin flex-shrink-0" />
                           <span className="text-sm leading-tight">Transcribing audio...</span>
                         </span>
@@ -691,43 +663,43 @@ function JournalApp() {
                   <div className="flex flex-col items-center space-y-4">
                     <button
                       onClick={startRecording}
-                      className="w-20 h-20 bg-sheikah-accent/20 border border-sheikah-accent hover:bg-sheikah-accent/35 text-sheikah-accent hover:text-white rounded-full flex items-center justify-center transition-all duration-300 shadow-md transform hover:scale-105 active:scale-95 glow-button"
+                      className="w-20 h-20 bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-600 rounded-full flex items-center justify-center transition-all duration-300 shadow-sm transform hover:scale-105 active:scale-95"
                     >
                       <Mic className="w-10 h-10" />
                     </button>
-                    <span className="text-sm text-cyan-400 font-medium tracking-wide text-glow">Tap icon to record voice entry</span>
+                    <span className="text-sm text-blue-600 font-medium tracking-wide">Tap icon to record voice entry</span>
                   </div>
                 )}
               </div>
             </div>
 
             {error && (
-              <div className="bg-red-950/40 border border-red-500/50 rounded-lg p-3 text-red-300 text-sm mt-4">
+              <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm mt-4">
                 {error}
               </div>
             )}
           </section>
 
           {/* Spotify Liked Songs Sync Card */}
-          <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg p-6 flex flex-col justify-between shadow-lg relative overflow-hidden">
+          <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between shadow-sm relative overflow-hidden">
             <div>
-              <h2 className="text-lg font-semibold text-sheikah-accent mb-4 border-b border-sheikah-border pb-2 tracking-wide flex items-center space-x-2">
-                <Music className="w-5 h-5 text-emerald-400" />
+              <h2 className="text-lg font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2 tracking-wide flex items-center space-x-2">
+                <Music className="w-5 h-5 text-emerald-500" />
                 <span>Spotify Playlist Sync</span>
               </h2>
-              <p className="text-sm text-slate-300 mb-5 leading-relaxed">
-                Compile your 100 most recent liked songs on Spotify into a <span className="text-emerald-400 font-semibold">"Recently Liked Songs"</span> playlist. If it already exists, it will be overwritten.
+              <p className="text-sm text-slate-600 mb-5 leading-relaxed">
+                Compile your 100 most recent liked songs on Spotify into a <span className="text-emerald-600 font-semibold">"Recently Liked Songs"</span> playlist. If it already exists, it will be overwritten.
               </p>
 
               {spotifySyncSuccess && (
-                <div className="bg-emerald-950/40 border border-emerald-500/50 rounded-lg p-3 text-emerald-300 text-sm mb-4 flex items-center space-x-2">
-                  <Check className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-emerald-800 text-sm mb-4 flex items-center space-x-2">
+                  <Check className="w-5 h-5 text-emerald-600 flex-shrink-0" />
                   <span>Playlist successfully updated!</span>
                 </div>
               )}
 
               {spotifySyncError && (
-                <div className="bg-red-950/40 border border-red-500/50 rounded-lg p-3 text-red-300 text-sm mb-4">
+                <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm mb-4">
                   {spotifySyncError}
                 </div>
               )}
@@ -736,10 +708,10 @@ function JournalApp() {
             <button
               onClick={handleSpotifySync}
               disabled={isSyncingSpotify}
-              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-lg"
+              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-sm"
             >
               {isSyncingSpotify ? (
-                <span className="flex items-center space-x-3">
+                <span className="flex items-center space-x-3 text-slate-500">
                   <Loader2 className="w-5 h-5 animate-spin" />
                   <span>Syncing playlist...</span>
                 </span>
@@ -754,41 +726,41 @@ function JournalApp() {
         </div>
 
         {/* Right Side: Transcription & Google Docs Panel */}
-        <section className="bg-sheikah-card/90 border border-sheikah-border rounded-lg p-6 flex flex-col shadow-lg">
-          <h2 className="text-lg font-semibold text-sheikah-accent mb-4 border-b border-sheikah-border pb-2 tracking-wide">
+        <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col shadow-sm">
+          <h2 className="text-lg font-semibold text-slate-800 mb-4 border-b border-slate-100 pb-2 tracking-wide">
             Transcript & Save
           </h2>
 
           <div className="flex-1 flex flex-col space-y-4">
             <div>
-              <label className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1 block">
+              <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold mb-1 block">
                 Journal Date
               </label>
               <DatePicker
                 value={selectedDate}
                 onChange={(val) => setSelectedDate(val)}
-                inputCls="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-base md:text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40 font-mono"
+                inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-base md:text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200 font-mono"
                 required
               />
             </div>
             {/* Transcript Preview Area */}
             <div className="flex-1 flex flex-col">
-              <label className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1.5">
+              <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold mb-1.5">
                 Draft Transcript
               </label>
               <textarea
                 value={transcription}
                 onChange={(e) => setTranscription(e.target.value)}
                 placeholder="Once transcription completes, the text will appear here. You can edit it manually if needed."
-                className="w-full flex-1 p-3 bg-slate-900/60 border border-sheikah-border rounded-lg text-base md:text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40 resize-none min-h-[160px] md:min-h-0"
+                className="w-full flex-1 p-3 bg-white border border-slate-200 rounded-lg text-base md:text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200 resize-none min-h-[160px] md:min-h-0"
               />
             </div>
 
             {/* Save to Google Drive Box */}
             {transcription.trim() && (
-              <div className="border-t border-sheikah-border/50 pt-4 flex flex-col space-y-3">
+              <div className="border-t border-slate-100 pt-4 flex flex-col space-y-3">
                 <div>
-                  <label className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1 block">
+                  <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold mb-1 block">
                     Google Doc Name
                   </label>
                   <input
@@ -796,17 +768,17 @@ function JournalApp() {
                     value={docName}
                     onChange={(e) => setDocName(e.target.value)}
                     placeholder="Document Title"
-                    className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-base md:text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
+                    className="w-full p-2 bg-white border border-slate-200 rounded-lg text-base md:text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                   />
                 </div>
 
                 <button
                   onClick={saveToGoogleDocs}
                   disabled={isSaving || !isGoogleConnected}
-                  className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-lg"
+                  className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-sm"
                 >
                   {isSaving ? (
-                    <span className="flex items-center space-x-3 text-left max-w-full">
+                    <span className="flex items-center space-x-3 text-left max-w-full text-slate-500">
                       <Loader2 className="w-5 h-5 animate-spin flex-shrink-0" />
                       <span className="text-sm leading-tight">Retrieving activity history & creating Google Doc...</span>
                     </span>
@@ -821,9 +793,9 @@ function JournalApp() {
             )}
 
             {!transcription.trim() && (
-              <div className="border-t border-sheikah-border/50 pt-4 flex flex-col space-y-3">
+              <div className="border-t border-slate-100 pt-4 flex flex-col space-y-3">
                 <div>
-                  <label className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1 block">
+                  <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold mb-1 block">
                     Google Doc Name
                   </label>
                   <input
@@ -831,7 +803,7 @@ function JournalApp() {
                     value={docName}
                     onChange={(e) => setDocName(e.target.value)}
                     placeholder="Document Title"
-                    className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-base md:text-sm text-slate-200 focus:outline-none focus:border-sheikah-accent/80 focus:ring-1 focus:ring-sheikah-accent/40"
+                    className="w-full p-2 bg-white border border-slate-200 rounded-lg text-base md:text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                   />
                 </div>
 
@@ -841,7 +813,7 @@ function JournalApp() {
                     id="generate-daily-history-btn"
                     onClick={generateDailyHistory}
                     disabled={!isGoogleConnected}
-                    className="w-full py-3 px-4 bg-cyan-700 hover:bg-cyan-600 disabled:bg-slate-700 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-lg"
+                    className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-sm"
                   >
                     <span className="flex items-center space-x-2">
                       <FileText className="w-5 h-5" />
@@ -852,7 +824,7 @@ function JournalApp() {
 
                 {/* Step 1 loading */}
                 {timelineStep === 'generating' && (
-                  <button disabled className="w-full py-3 px-4 bg-slate-700 text-slate-400 font-semibold rounded-lg flex items-center justify-center">
+                  <button disabled className="w-full py-3 px-4 bg-slate-100 text-slate-400 font-semibold rounded-lg flex items-center justify-center">
                     <Loader2 className="w-5 h-5 animate-spin mr-2" />
                     <span>Building timeline...</span>
                   </button>
@@ -864,24 +836,24 @@ function JournalApp() {
 
                     {/* Timeline preview */}
                     {timelineData.timeline.length > 0 && (
-                      <div className="bg-slate-900/60 border border-sheikah-border rounded-lg p-3 space-y-3 max-h-96 overflow-y-auto">
-                        <p className="text-xs uppercase tracking-wider text-slate-400 font-semibold">Timeline Preview</p>
+                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-3 max-h-96 overflow-y-auto">
+                        <p className="text-xs uppercase tracking-wider text-slate-500 font-semibold">Timeline Preview</p>
                         <div className="space-y-3 font-mono text-xs">
                           {timelineData.timeline.map((block, i) => {
                             const icon = block.label === 'In Transit' ? '🚙' : (block.label === 'Home' ? '🏠' : '📍');
                             return (
                               <div key={i} className="space-y-1">
-                                <div className="text-slate-200 font-semibold">
+                                <div className="text-slate-800 font-semibold">
                                   - {icon} {block.label} [{block.startStr} - {block.endStr}] [{block.durationStr}]
                                 </div>
                                 {block.events && block.events.length > 0 ? (
-                                  <ul className="pl-4 space-y-0.5 text-slate-400">
+                                  <ul className="pl-4 space-y-0.5 text-slate-600">
                                     {block.events.map((event, j) => (
                                       <li key={j} className="whitespace-pre-wrap">{event}</li>
                                     ))}
                                   </ul>
                                 ) : (
-                                  <div className="pl-4 text-slate-500 italic">*(No events recorded)*</div>
+                                  <div className="pl-4 text-slate-400 italic">*(No events recorded)*</div>
                                 )}
                               </div>
                             );
@@ -894,12 +866,12 @@ function JournalApp() {
                     {timelineData.unknownLocations.length > 0 && (
                       <div className="flex flex-col space-y-3">
                         <div className="flex items-center space-x-2">
-                          <MapPin className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                          <p className="text-xs uppercase tracking-wider text-amber-400 font-semibold">
+                          <MapPin className="w-4 h-4 text-blue-600 flex-shrink-0" />
+                          <p className="text-xs uppercase tracking-wider text-blue-600 font-semibold">
                             Name These Locations
                           </p>
                         </div>
-                        <p className="text-xs text-slate-400 leading-relaxed">
+                        <p className="text-xs text-slate-500 leading-relaxed">
                           These locations appear in today's timeline but don't have a saved name yet.
                           Leave blank to always use the address.
                         </p>
@@ -910,7 +882,7 @@ function JournalApp() {
                             : `${loc.latitude}, ${loc.longitude}`;
                           return (
                             <div key={i} className="flex flex-col space-y-1">
-                              <label className="text-xs text-slate-400 truncate" title={placeholder}>
+                              <label className="text-xs text-slate-600 truncate" title={placeholder}>
                                 {placeholder}
                               </label>
                               <input
@@ -921,7 +893,7 @@ function JournalApp() {
                                   setLocationNameDrafts(prev => ({ ...prev, [key]: e.target.value }))
                                 }
                                 placeholder="Friendly name (e.g. Home, Office)"
-                                className="w-full p-2 bg-slate-900/60 border border-sheikah-border rounded-lg text-base md:text-sm text-slate-200 focus:outline-none focus:border-amber-400/60 focus:ring-1 focus:ring-amber-400/30"
+                                className="w-full p-2 bg-white border border-slate-200 rounded-lg text-base md:text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                               />
                             </div>
                           );
@@ -934,10 +906,10 @@ function JournalApp() {
                       id="confirm-generate-doc-btn"
                       onClick={confirmAndSaveDoc}
                       disabled={isSavingAndGenerating || !isGoogleConnected}
-                      className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-lg"
+                      className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-sm"
                     >
                       {isSavingAndGenerating ? (
-                        <span className="flex items-center space-x-3">
+                        <span className="flex items-center space-x-3 text-slate-500">
                           <Loader2 className="w-5 h-5 animate-spin" />
                           <span className="text-sm">Saving names & creating Google Doc...</span>
                         </span>
@@ -952,7 +924,7 @@ function JournalApp() {
                     {/* Reset link */}
                     <button
                       onClick={() => { setTimelineStep(null); setTimelineData(null); }}
-                      className="text-xs text-slate-500 hover:text-slate-300 transition-colors text-center"
+                      className="text-xs text-slate-500 hover:text-slate-700 transition-colors text-center"
                     >
                       ← Start over
                     </button>
@@ -963,14 +935,14 @@ function JournalApp() {
 
             {/* Saved Document Card */}
             {savedDoc && (
-              <div className="bg-emerald-950/40 border border-emerald-500/50 rounded-lg p-4 text-emerald-300 text-sm mt-2 flex flex-col space-y-3">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-emerald-800 text-sm mt-2 flex flex-col space-y-3">
                 <div className="flex items-start space-x-2">
-                  <Check className="w-5 h-5 text-emerald-400 flex-shrink-0 mt-0.5" />
+                  <Check className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-semibold block text-white">Saved Successfully!</span>
+                    <span className="font-semibold block text-slate-800">Saved Successfully!</span>
                     "{savedDoc.name}" has been created in Google Drive.
                     {savedDoc.audioName && (
-                      <span className="block text-xs text-emerald-400 mt-1">
+                      <span className="block text-xs text-emerald-600 mt-1">
                         🔊 Audio file saved as "{savedDoc.audioName}".
                       </span>
                     )}
@@ -980,7 +952,7 @@ function JournalApp() {
                   href={`https://docs.google.com/document/d/${savedDoc.docId}/edit`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 px-4 rounded text-center transition-colors text-xs flex items-center justify-center space-x-1.5"
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-4 rounded-xl text-center transition-colors text-xs flex items-center justify-center space-x-1.5"
                 >
                   <span>Open Google Doc</span>
                   <ExternalLink className="w-3.5 h-3.5" />
