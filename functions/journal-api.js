@@ -494,7 +494,57 @@ async function handleSyncSpotifyPlaylist(env, headers) {
   }
 }
 
-async function handleTranscribe(body, env, headers) {
+async function handleGetJournalDictionary(env, pool, headers) {
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    const res = await client.query('SELECT * FROM journal_dictionary ORDER BY word ASC');
+    return new Response(JSON.stringify({ entries: res.rows }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleSaveJournalDictionaryEntry(body, env, pool, headers) {
+  const { word, definition } = body;
+  if (!word || word.trim() === '') {
+    return new Response(JSON.stringify({ error: 'Word/phrase cannot be empty' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query(
+      'INSERT INTO journal_dictionary (word, definition) VALUES ($1, $2) ON CONFLICT (word) DO UPDATE SET definition = EXCLUDED.definition',
+      [word.trim(), (definition || '').trim()]
+    );
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleDeleteJournalDictionaryEntry(body, env, pool, headers) {
+  const { word } = body;
+  if (!word) {
+    return new Response(JSON.stringify({ error: 'Word/phrase is required' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('DELETE FROM journal_dictionary WHERE word = $1', [word]);
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleTranscribe(body, env, pool, headers) {
   const { audioData, mimeType } = body;
   if (!audioData) {
     return new Response(JSON.stringify({ error: 'Missing audioData parameter' }), { status: 400, headers });
@@ -503,6 +553,28 @@ async function handleTranscribe(body, env, headers) {
   const geminiApiKey = env.GEMINI_API_KEY;
   if (!geminiApiKey) {
     return new Response(JSON.stringify({ error: 'Missing GEMINI_API_KEY environment variable on server' }), { status: 500, headers });
+  }
+
+  let dictionaryText = '';
+  if (env.DATABASE_URL && pool) {
+    const client = await pool.connect();
+    try {
+      const res = await client.query('SELECT word, definition FROM journal_dictionary ORDER BY word ASC');
+      dictionaryText = res.rows.map(row => {
+        if (row.definition && row.definition.trim()) {
+          return `- ${row.word}: ${row.definition.trim()}`;
+        }
+        return `- ${row.word}`;
+      }).join('\n');
+    } catch (err) {
+      console.error('Failed to query journal_dictionary:', err);
+    } finally {
+      client.release();
+    }
+  }
+
+  if (!dictionaryText) {
+    dictionaryText = dictionary.map(word => `- ${word}`).join('\n');
   }
 
   const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${geminiApiKey}`;
@@ -530,7 +602,7 @@ CRITICAL INSTRUCTIONS:
 3. Structure the transcript with clear paragraph breaks when the subject or topic changes (for example, when transitioning from talking about work to other parts of the day, or shifting locations).
 4. Identify any tangential thoughts or aside comments and format them within parentheses.
 5. Correctly recognize, capitalize, and spell the following specific terms/names if they are mentioned:
-${dictionary.map(word => `- ${word}`).join('\n')}`
+${dictionaryText}`
             }
           ]
         }
@@ -747,6 +819,9 @@ export async function onRequest(context) {
       if (action === 'getFortniteFriends') {
         return await handleGetFortniteFriends(env, pool, headers);
       }
+      if (action === 'getJournalDictionary') {
+        return await handleGetJournalDictionary(env, pool, headers);
+      }
 
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });
     }
@@ -760,7 +835,13 @@ export async function onRequest(context) {
         return await handleSyncSpotifyPlaylist(env, headers);
       }
       if (action === 'transcribe') {
-        return await handleTranscribe(body, env, headers);
+        return await handleTranscribe(body, env, pool, headers);
+      }
+      if (action === 'saveJournalDictionaryEntry') {
+        return await handleSaveJournalDictionaryEntry(body, env, pool, headers);
+      }
+      if (action === 'deleteJournalDictionaryEntry') {
+        return await handleDeleteJournalDictionaryEntry(body, env, pool, headers);
       }
       if (action === 'saveLocationName') {
         return await handleSaveLocationName(body, env, pool, headers);

@@ -575,7 +575,9 @@ function JournalApp() {
     <div className="bg-slate-50 text-slate-800 h-screen flex flex-col font-sans overflow-hidden">
 
       {/* Header */}
-      <JournalHeader loading={isTranscribing || isSaving || isSavingLocationNames || isSavingTimeline} />      {/* Wizard Steps Header */}
+      <JournalHeader loading={isTranscribing || isSaving || isSavingLocationNames || isSavingTimeline} />
+
+      {/* Wizard Steps Header */}
       <WizardSteps
         currentStep={currentStep}
         setCurrentStep={setCurrentStep}
