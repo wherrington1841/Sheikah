@@ -290,8 +290,13 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
     let firstChargerDisconnLoc = null;
     for (let i = 0; i < locations.length; i++) {
       if (locations[i].name === 'Charger Disconnected') {
-        firstChargerDisconnLoc = locations[i];
-        break;
+        const timeMs = new Date(locations[i].timestamp).getTime();
+        const localTimeMs = timeMs - (timezoneOffset * 60 * 1000);
+        const localHour = new Date(localTimeMs).getUTCHours();
+        if (localHour >= 3) {
+          firstChargerDisconnLoc = locations[i];
+          break;
+        }
       }
     }
 
@@ -316,7 +321,7 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
     let lastChargerConnectedItem = null;
     for (let i = timeline.length - 1; i >= 0; i--) {
       const item = timeline[i];
-      if (!item.endTimestamp || item.endTimestamp === item.timestamp) {
+      if (item.endTimestamp === undefined) {
         if (item.label === 'Charger Connected') {
           lastChargerConnectedItem = item;
           break;
@@ -327,16 +332,21 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
     let firstChargerDisconnItem = null;
     for (let i = 0; i < timeline.length; i++) {
       const item = timeline[i];
-      if (!item.endTimestamp || item.endTimestamp === item.timestamp) {
+      if (item.endTimestamp === undefined) {
         if (item.label === 'Charger Disconnected') {
-          firstChargerDisconnItem = item;
-          break;
+          const timeMs = new Date(item.timestamp).getTime();
+          const localTimeMs = timeMs - (timezoneOffset * 60 * 1000);
+          const localHour = new Date(localTimeMs).getUTCHours();
+          if (localHour >= 3) {
+            firstChargerDisconnItem = item;
+            break;
+          }
         }
       }
     }
 
     timeline.forEach(item => {
-      if (!item.endTimestamp || item.endTimestamp === item.timestamp) {
+      if (item.endTimestamp === undefined) {
         const timeMs = new Date(item.timestamp).getTime();
         const timeStr = formatLocalTimeWithOffset(item.timestamp, timezoneOffset);
         let label = item.label;

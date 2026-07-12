@@ -159,7 +159,6 @@ export async function saveJournalDoc(accessToken, text, filename, localDate) {
   }
 
   const htmlContent = convertJournalTextToHtml(text);
-  console.log(htmlContent);
 
   // Create a new file in Google Drive converting text/html to a Google Doc (multipart upload)
   const boundary = 'foo_bar_boundary';
@@ -318,6 +317,72 @@ async function handleCheckOAuthStatus(env, pool, headers) {
     console.error('Error checking OAuth status:', err);
     return new Response(JSON.stringify({ error: 'Failed to check OAuth status', details: err.message }), { status: 500, headers });
   }
+}
+
+async function handleFetchTimelineSource(url, env, pool, headers, source) {
+  const localDate = url.searchParams.get('localDate');
+  const timezoneOffset = parseInt(url.searchParams.get('timezoneOffset') || '0', 10);
+  if (!localDate) {
+    return new Response(JSON.stringify({ error: 'Missing localDate parameter' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+
+  const client = await pool.connect();
+  try {
+    if (source === 'spotify') {
+      const spotifyTracks = await getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+      return new Response(JSON.stringify({ spotifyTracks }), { status: 200, headers });
+    }
+    if (source === 'youtube') {
+      let accessToken = null;
+      try {
+        accessToken = await getUserAccessToken(env, pool);
+      } catch (err) {
+        console.warn('Could not get user access token for preview:', err.message);
+      }
+      let ytVideos = [];
+      if (accessToken) {
+        ytVideos = await getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset) || [];
+      }
+      return new Response(JSON.stringify({ ytVideos }), { status: 200, headers });
+    }
+    if (source === 'fortnite') {
+      const fortniteMatches = await getFortniteHistoryForDay(localDate, timezoneOffset, pool) || [];
+      return new Response(JSON.stringify({ fortniteMatches }), { status: 200, headers });
+    }
+    if (source === 'locations') {
+      const locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+      const namesRes = await client.query('SELECT * FROM location_names ORDER BY created_at ASC');
+      const locationNames = namesRes.rows || [];
+      return new Response(JSON.stringify({ locations, locationNames }), { status: 200, headers });
+    }
+    return new Response(JSON.stringify({ error: 'Invalid source parameter' }), { status: 400, headers });
+  } catch (err) {
+    console.error(`Error in handleFetchTimelineSource (${source}):`, err);
+    return new Response(JSON.stringify({ error: err.message }), { status: 500, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleCompileTimeline(body, headers) {
+  const { locations = [], locationNames = [], spotifyTracks = [], ytVideos = [], fortniteMatches = [], timezoneOffset = 0 } = body;
+
+  let timeline = [];
+  try {
+    if (locations.length > 0) {
+      timeline = buildDailyTimeline(locations, locationNames) || [];
+    }
+  } catch (err) {
+    console.error('Error building daily timeline:', err);
+  }
+
+  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset);
+  const unknownLocations = getUnknownLocations(locations, locationNames);
+
+  return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
 }
 
 async function handlePreviewTimeline(url, env, pool, headers) {
@@ -670,6 +735,10 @@ export async function onRequest(context) {
         return await handleCheckOAuthStatus(env, pool, headers);
       }
       if (action === 'previewTimeline') {
+        const source = url.searchParams.get('source');
+        if (source) {
+          return await handleFetchTimelineSource(url, env, pool, headers, source);
+        }
         return await handlePreviewTimeline(url, env, pool, headers);
       }
       if (action === 'getLocationNames') {
@@ -713,6 +782,9 @@ export async function onRequest(context) {
       }
       if (action === 'saveDoc') {
         return await handleSaveDoc(body, env, pool, headers);
+      }
+      if (action === 'compileTimeline') {
+        return await handleCompileTimeline(body, headers);
       }
 
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });
