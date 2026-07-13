@@ -273,7 +273,7 @@ export async function syncFortniteStats(env, client) {
         await client.query(`
           INSERT INTO match_history (timestamp, game_mode, kills, description, friends)
           VALUES (NOW(), $1, $2, $3, $4)
-        `, ['Trio Match', deltaTrioKills, makeDesc('Trio Match', deltaTrioKills, deltaTrioWins, correlated), correlated.length > 0 ? correlated : null]);
+        `, ['LTM Match', deltaTrioKills, makeDesc('LTM Match', deltaTrioKills, deltaTrioWins, correlated), correlated.length > 0 ? correlated : null]);
         loggedMatchesCount += deltaTrioMatches;
       }
 

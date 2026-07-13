@@ -480,6 +480,9 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
           timelineSectionContent += '\n' + indentedEvents.join('\n');
         }
       });
+      if (fortniteMatches.length > 0) {
+        timelineSectionContent += `\n\nTotal Fortnite Matches: ${fortniteMatches.length}`;
+      }
     }
 
     text += '\n\n---\n' + timelineSectionContent;
