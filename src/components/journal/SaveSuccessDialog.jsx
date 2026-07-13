@@ -17,7 +17,7 @@ function SaveSuccessDialog({
     >
       {/* Backdrop */}
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
-      
+
       {/* Dialog Card */}
       <div
         className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
@@ -25,7 +25,7 @@ function SaveSuccessDialog({
       >
         {/* Top accent bar */}
         <div className="h-1.5 w-full bg-gradient-to-r from-emerald-500 to-teal-600" />
-        
+
         <div className="p-6 space-y-4">
           <div className="flex items-start space-x-3">
             <div className="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center flex-shrink-0">
@@ -36,7 +36,7 @@ function SaveSuccessDialog({
                 Document Saved Successfully!
               </h3>
               <p className="text-sm text-slate-500 mt-1">
-                {savedDoc 
+                {savedDoc
                   ? `"${savedDoc.name}" is now saved in Google Drive.`
                   : `"${savedTimelineDoc.name}" has been created.`}
               </p>
@@ -55,7 +55,7 @@ function SaveSuccessDialog({
               rel="noopener noreferrer"
               className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-3 rounded-xl text-center transition-colors text-xs flex items-center justify-center space-x-1 shadow-sm"
             >
-              <span>Open Google Dock</span>
+              <span>Open Google Doc</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
             <a

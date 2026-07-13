@@ -648,7 +648,7 @@ async function handleSaveLocationName(body, env, pool, headers) {
 }
 
 async function handleUpdateLocationName(body, env, pool, headers) {
-  const { id, displayName } = body;
+  const { id, displayName, radiusMeters } = body;
   if (!id) {
     return new Response(JSON.stringify({ error: 'Missing id parameter' }), { status: 400, headers });
   }
@@ -658,8 +658,8 @@ async function handleUpdateLocationName(body, env, pool, headers) {
   const client = await pool.connect();
   try {
     await client.query(
-      'UPDATE location_names SET display_name = $1 WHERE id = $2',
-      [displayName || null, id]
+      'UPDATE location_names SET display_name = $1, radius_meters = $2 WHERE id = $3',
+      [displayName || null, typeof radiusMeters === 'number' ? radiusMeters : 150, id]
     );
     return new Response(JSON.stringify({ success: true }), { status: 200, headers });
   } finally {
