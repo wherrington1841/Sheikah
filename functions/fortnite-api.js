@@ -305,11 +305,36 @@ export async function syncFortniteStats(env, client) {
         await saveBaseline(player);
       }
       console.log('Baselines updated to match current stats.');
+
+      // Update Cloudflare cache with main player's overall match count
+      try {
+        const cache = caches.default;
+        const cacheKey = `https://local-cache.internal/fortnite-match-count/${accountId || username}`;
+        const matchCount = mainPlayer.stats.overall.matches;
+        await cache.put(cacheKey, new Response(matchCount.toString(), {
+          headers: { 'Cache-Control': 'max-age=86400' }
+        }));
+        console.log(`Updated cached match count to ${matchCount}`);
+      } catch (cacheErr) {
+        console.warn('Failed to update cached match count:', cacheErr.message);
+      }
     } else {
       console.log('No matches played since last check.');
       // Keep friend baselines up to date anyway
       for (const player of fetchResults) {
         await saveBaseline(player);
+      }
+
+      // Update Cloudflare cache with main player's overall match count
+      try {
+        const cache = caches.default;
+        const cacheKey = `https://local-cache.internal/fortnite-match-count/${accountId || username}`;
+        const matchCount = mainPlayer.stats.overall.matches;
+        await cache.put(cacheKey, new Response(matchCount.toString(), {
+          headers: { 'Cache-Control': 'max-age=86400' }
+        }));
+      } catch (cacheErr) {
+        console.warn('Failed to update cached match count:', cacheErr.message);
       }
     }
   } catch (err) {
