@@ -1,8 +1,9 @@
-import { Pool } from '@neondatabase/serverless';
+import pg from 'pg';
+const { Client } = pg;
 
-function getPool(env) {
-  return new Pool({
-    connectionString: env.DATABASE_URL,
+function getClient(env) {
+  return new Client({
+    connectionString: env.DATABASE_URL
   });
 }
 
@@ -87,8 +88,8 @@ export async function onRequest(context) {
     });
   }
 
-  const pool = getPool(env);
-  const client = await pool.connect();
+  const client = getClient(env);
+  await client.connect();
 
   try {
     const bodyText = await request.text();
@@ -348,7 +349,6 @@ export async function onRequest(context) {
       headers,
     });
   } finally {
-    client.release();
-    context.waitUntil(pool.end());
+    await client.end();
   }
 }

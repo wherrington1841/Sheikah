@@ -15,7 +15,8 @@
 import dotenv from 'dotenv';
 dotenv.config({ path: '.env.local' });
 import readline from 'readline';
-import { Pool } from '@neondatabase/serverless';
+import pg from 'pg';
+const { Pool } = pg;
 import { getUserAccessToken } from './functions/google-auth.js';
 import { generateJournalContent } from './functions/journal-api.js';
 import {
@@ -114,7 +115,9 @@ async function main() {
     process.exit(1);
   }
 
-  const pool = new Pool({ connectionString: env.DATABASE_URL });
+  const pool = new Pool({
+    connectionString: env.DATABASE_URL
+  });
 
   try {
     // -----------------------------------------------------------------------

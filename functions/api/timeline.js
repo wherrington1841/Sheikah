@@ -1,8 +1,9 @@
-import { Pool } from '@neondatabase/serverless';
+import pg from 'pg';
+const { Client } = pg;
 
-function getPool(env) {
-  return new Pool({
-    connectionString: env.DATABASE_URL,
+function getClient(env) {
+  return new Client({
+    connectionString: env.DATABASE_URL
   });
 }
 
@@ -45,7 +46,6 @@ export async function onRequest(context) {
     }
   }
 
-  let pool;
   try {
     const body = await request.json();
     const { lat, lon, timestamp, address, name } = body;
@@ -73,8 +73,8 @@ export async function onRequest(context) {
       return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
     }
 
-    pool = getPool(env);
-    const client = await pool.connect();
+    const client = getClient(env);
+    await client.connect();
     try {
       await client.query(
         `INSERT INTO location_history (timestamp, latitude, longitude, address, name)
@@ -89,7 +89,7 @@ export async function onRequest(context) {
       
       return new Response(JSON.stringify({ success: true, timestamp: dateObj.toISOString() }), { status: 200, headers });
     } finally {
-      client.release();
+      await client.end();
     }
   } catch (error) {
     console.error('Timeline API Error:', error);
@@ -100,9 +100,5 @@ export async function onRequest(context) {
       status: 500,
       headers,
     });
-  } finally {
-    if (pool) {
-      context.waitUntil(pool.end());
-    }
   }
 }

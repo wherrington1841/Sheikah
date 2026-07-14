@@ -1,4 +1,4 @@
-import { Pool } from '@neondatabase/serverless';
+import pg from 'pg';
 import getChatRefinePrompt from './prompts/chat-refine.js';
 import generateCurriculumPrompt from './prompts/generate-curriculum.js';
 import upgradeCurriculumPrompt from './prompts/upgrade-curriculum.js';
@@ -6,9 +6,11 @@ import getChatLearnPrompt from './prompts/chat-learn.js';
 import getGenerateQuizPrompt from './prompts/generate-quiz.js';
 import getGradeQuizPrompt from './prompts/grade-quiz.js';
 
-function getPool(env) {
-  return new Pool({
-    connectionString: env.DATABASE_URL,
+const { Client } = pg;
+
+function getClient(env) {
+  return new Client({
+    connectionString: env.DATABASE_URL
   });
 }
 
@@ -283,6 +285,7 @@ export async function onRequest(context) {
   }
 
   let pool;
+  let dbClient;
   try {
     const bodyText = await request.text();
     const body = JSON.parse(bodyText);
@@ -314,7 +317,14 @@ export async function onRequest(context) {
           headers,
         });
       }
-      pool = getPool(env);
+      dbClient = getClient(env);
+      await dbClient.connect();
+      pool = {
+        connect: async () => ({
+          query: (sql, params) => dbClient.query(sql, params),
+          release: () => {}
+        })
+      };
       await initializeDatabase(pool);
     }
 
@@ -493,8 +503,8 @@ Evaluate and return the graded JSON response.
       headers,
     });
   } finally {
-    if (pool) {
-      context.waitUntil(pool.end());
+    if (dbClient) {
+      await dbClient.end().catch(() => {});
     }
   }
 }
