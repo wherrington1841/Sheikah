@@ -5,10 +5,10 @@ import JournalHeader from '../components/journal/JournalHeader';
 import WizardSteps from '../components/journal/WizardSteps';
 import StepDateAndName from '../components/journal/StepDateAndName';
 import StepTimeline from '../components/journal/StepTimeline';
-import StepLocationNaming from '../components/journal/StepLocationNaming';
 import StepRecording from '../components/journal/StepRecording';
 import StepTranscription from '../components/journal/StepTranscription';
 import SaveSuccessDialog from '../components/journal/SaveSuccessDialog';
+import LocationEditModal from '../components/journal/LocationEditModal';
 
 import { useAudioRecorder } from '../hooks/useAudioRecorder';
 import {
@@ -18,13 +18,13 @@ import {
   fetchTimelineSource,
   compileTimeline,
   saveLocationName,
-  saveTimelineToGoogleDocs
+  saveTimelineToGoogleDocs,
+  getUnknownLocations
 } from '../utils/journalUtils';
 
 const stepTitles = [
   'Select Date',
   'Generate Timeline',
-  'Name Locations',
   'Record Audio',
   'Transcribe Audio',
   'Save'
@@ -41,6 +41,11 @@ const getJournalDate = () => {
 };
 
 let journalAppStateCache = null;
+
+const locationKey = (loc) =>
+  loc.address
+    ? loc.address.replace(/\s+/g, ' ').trim().toLowerCase()
+    : `${loc.latitude},${loc.longitude}`;
 
 function JournalApp() {
   const navigate = useNavigate();
@@ -108,11 +113,72 @@ function JournalApp() {
   const [locationNamesSavedSuccess, setLocationNamesSavedSuccess] = useState(() => journalAppStateCache?.locationNamesSavedSuccess ?? false);
   const [isSavingTimeline, setIsSavingTimeline] = useState(false);
   const [savedTimelineDoc, setSavedTimelineDoc] = useState(() => journalAppStateCache?.savedTimelineDoc ?? null);
+
   const [showSuccessDialog, setShowSuccessDialog] = useState(() => journalAppStateCache?.showSuccessDialog ?? false);
+
+  // Raw data caching for geofence radius changes and timeline recompiling
+  const [rawSpotifyData, setRawSpotifyData] = useState(() => journalAppStateCache?.rawSpotifyData ?? null);
+  const [rawYoutubeData, setRawYoutubeData] = useState(() => journalAppStateCache?.rawYoutubeData ?? null);
+  const [rawFortniteData, setRawFortniteData] = useState(() => journalAppStateCache?.rawFortniteData ?? null);
+  const [rawLocationsData, setRawLocationsData] = useState(() => journalAppStateCache?.rawLocationsData ?? null);
+  const [unknownLocationsToName, setUnknownLocationsToName] = useState(() => journalAppStateCache?.unknownLocationsToName ?? []);
+
+  // Modal settings states
+  const [activeLocationToEdit, setActiveLocationToEdit] = useState(null);
+  const [isSavingLocation, setIsSavingLocation] = useState(false);
+  const [isDeletingLocation, setIsDeletingLocation] = useState(false);
 
   // Wizard state management
   const [currentStep, setCurrentStep] = useState(() => journalAppStateCache?.currentStep ?? 1);
   const [maxVisitedStep, setMaxVisitedStep] = useState(() => journalAppStateCache?.maxVisitedStep ?? 1);
+
+  const [aiSuggestions, setAiSuggestions] = useState({});
+  const [fetchingAiSuggestions, setFetchingAiSuggestions] = useState(false);
+
+  const fetchBatchSuggestions = async (unknownsList) => {
+    if (!unknownsList || unknownsList.length === 0) return;
+    setFetchingAiSuggestions(true);
+    try {
+      const locationsPayload = unknownsList.map((loc, idx) => ({
+        id: locationKey(loc),
+        address: loc.address,
+        latitude: loc.latitude,
+        longitude: loc.longitude
+      }));
+
+      const res = await fetch('/journal-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'suggestBatchLocationNames',
+          locations: locationsPayload
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const newSuggestions = {};
+        if (data.suggestions) {
+          data.suggestions.forEach(item => {
+            newSuggestions[item.id] = item.suggestion;
+          });
+          setAiSuggestions(prev => ({ ...prev, ...newSuggestions }));
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching batch AI suggestions:', err);
+    } finally {
+      setFetchingAiSuggestions(false);
+    }
+  };
+
+  useEffect(() => {
+    if (unknownLocationsToName && unknownLocationsToName.length > 0) {
+      const missing = unknownLocationsToName.filter(loc => !aiSuggestions[locationKey(loc)]);
+      if (missing.length > 0) {
+        fetchBatchSuggestions(missing);
+      }
+    }
+  }, [unknownLocationsToName]);
 
   const [selectedDate, setSelectedDate] = useState(() => {
     if (journalAppStateCache?.selectedDate) {
@@ -165,6 +231,11 @@ function JournalApp() {
       setMaxVisitedStep(1);
       setAudioBlob(null);
       setAudioUrl(null);
+      setRawSpotifyData(null);
+      setRawYoutubeData(null);
+      setRawFortniteData(null);
+      setRawLocationsData(null);
+      setUnknownLocationsToName([]);
     }
     prevDateRef.current = selectedDate;
   }, [selectedDate]);
@@ -187,7 +258,12 @@ function JournalApp() {
       savedDoc,
       savedTimelineDoc,
       showSuccessDialog,
-      docName
+      docName,
+      rawSpotifyData,
+      rawYoutubeData,
+      rawFortniteData,
+      rawLocationsData,
+      unknownLocationsToName
     };
   }, [
     selectedDate,
@@ -205,7 +281,12 @@ function JournalApp() {
     savedDoc,
     savedTimelineDoc,
     showSuccessDialog,
-    docName
+    docName,
+    rawSpotifyData,
+    rawYoutubeData,
+    rawFortniteData,
+    rawLocationsData,
+    unknownLocationsToName
   ]);
 
   const stepContainerRef = useRef(null);
@@ -308,12 +389,12 @@ function JournalApp() {
     setTranscription('');
     setIsTranscribing(true);
     setError(null);
-    setMaxVisitedStep(5);
+    setMaxVisitedStep(4);
 
     try {
       const text = await transcribeAudio(audioBlob);
       setTranscription(text);
-      setMaxVisitedStep(6);
+      setMaxVisitedStep(5);
     } catch (err) {
       console.error('Transcription error:', err);
       setError(err.message || 'An error occurred during transcription.');
@@ -361,6 +442,7 @@ function JournalApp() {
     setTranscription('');
     setLocationNamesSavedSuccess(false);
     setMaxVisitedStep(2);
+    setUnknownLocationsToName([]);
 
     const initialStatuses = {
       spotify: 'loading',
@@ -448,24 +530,35 @@ function JournalApp() {
     try {
       await Promise.all(fetchPromises);
 
-      // Compile the timeline
-      const compileData = {
-        spotifyTracks: spotifyData?.spotifyTracks || [],
-        ytVideos: youtubeData?.ytVideos || [],
-        fortniteMatches: fortniteData?.fortniteMatches || [],
-        locations: locationsData?.locations || [],
-        locationNames: locationsData?.locationNames || [],
-        timezoneOffset: new Date().getTimezoneOffset()
-      };
+      // Cache raw data in state
+      setRawSpotifyData(spotifyData);
+      setRawYoutubeData(youtubeData);
+      setRawFortniteData(fortniteData);
+      setRawLocationsData(locationsData);
 
-      // Add a slight extra delay after all are finished to compile/transition smoothly
+      const unknowns = getUnknownLocations(locationsData?.locations || [], locationsData?.locationNames || []);
+
       await new Promise(resolve => setTimeout(resolve, 400));
 
-      const finalTimeline = await compileTimeline(compileData);
-      setTimelineData(finalTimeline);
-      setTimelineStep('review');
-      const hasUnknown = finalTimeline?.unknownLocations?.length > 0;
-      setMaxVisitedStep(hasUnknown ? 3 : 4);
+      if (unknowns.length > 0) {
+        setUnknownLocationsToName(unknowns);
+        setTimelineStep('naming-locations');
+        setMaxVisitedStep(2);
+      } else {
+        // Compile the timeline immediately
+        const compileData = {
+          spotifyTracks: spotifyData?.spotifyTracks || [],
+          ytVideos: youtubeData?.ytVideos || [],
+          fortniteMatches: fortniteData?.fortniteMatches || [],
+          locations: locationsData?.locations || [],
+          locationNames: locationsData?.locationNames || [],
+          timezoneOffset: new Date().getTimezoneOffset()
+        };
+        const finalTimeline = await compileTimeline(compileData);
+        setTimelineData(finalTimeline);
+        setTimelineStep('review');
+        setMaxVisitedStep(3); // Lock next step to Step 3 (Record Audio)
+      }
     } catch (err) {
       console.error('Timeline preview error:', err);
       setError(err.message || 'An error occurred while generating the timeline.');
@@ -473,11 +566,44 @@ function JournalApp() {
     }
   };
 
-  // Helper: stable key for a location (for draft state keying)
-  const locationKey = (loc) =>
-    loc.address
-      ? loc.address.replace(/\s+/g, ' ').trim().toLowerCase()
-      : `${loc.latitude},${loc.longitude}`;
+  const handleCompileTimelineWithCachedData = async (locData = rawLocationsData) => {
+    setTimelineStep('generating');
+    try {
+      const compileData = {
+        spotifyTracks: rawSpotifyData?.spotifyTracks || [],
+        ytVideos: rawYoutubeData?.ytVideos || [],
+        fortniteMatches: rawFortniteData?.fortniteMatches || [],
+        locations: locData?.locations || [],
+        locationNames: locData?.locationNames || [],
+        timezoneOffset: new Date().getTimezoneOffset()
+      };
+      const finalTimeline = await compileTimeline(compileData);
+      setTimelineData(finalTimeline);
+      setTimelineStep('review');
+      setMaxVisitedStep(3); // Unlock next step to Step 3 (Record Audio)
+    } catch (err) {
+      console.error('Timeline compile error:', err);
+      setError(err.message || 'An error occurred while compiling the timeline.');
+      setTimelineStep(null);
+    }
+  };
+
+  const handleRefetchLocations = async () => {
+    try {
+      const res = await fetchTimelineSource({ source: 'locations', selectedDate });
+      setRawLocationsData(res);
+      const unknowns = getUnknownLocations(res?.locations || [], res?.locationNames || []);
+      setUnknownLocationsToName(unknowns);
+
+      if (unknowns.length === 0) {
+        await handleCompileTimelineWithCachedData(res);
+      }
+    } catch (err) {
+      console.error('Error refetching locations:', err);
+      setError(err.message || 'An error occurred while refetching locations.');
+    }
+  };
+
 
   // Step 2: save location names only
   const handleSaveLocationNamesOnly = async () => {
@@ -531,7 +657,7 @@ function JournalApp() {
     setSavedDoc(null);
     setShowSuccessDialog(false);
     setError(null);
-    setMaxVisitedStep(4);
+    setMaxVisitedStep(3);
   };
 
   const handleRestart = () => {
@@ -672,23 +798,13 @@ function JournalApp() {
                 setMaxVisitedStep={setMaxVisitedStep}
                 sourceStatuses={sourceStatuses}
                 sourceCounts={sourceCounts}
+                unknownLocationsToName={unknownLocationsToName}
+                setActiveLocationToEdit={setActiveLocationToEdit}
+                handleCompileTimelineWithCachedData={handleCompileTimelineWithCachedData}
               />
             )}
 
             {currentStep === 3 && (
-              <StepLocationNaming
-                timelineData={timelineData}
-                locationNameDrafts={locationNameDrafts}
-                setLocationNameDrafts={setLocationNameDrafts}
-                locationNamesSavedSuccess={locationNamesSavedSuccess}
-                isSavingLocationNames={isSavingLocationNames}
-                saveLocationNamesOnly={handleSaveLocationNamesOnly}
-                setMaxVisitedStep={setMaxVisitedStep}
-                locationKey={locationKey}
-              />
-            )}
-
-            {currentStep === 4 && (
               <StepRecording
                 isRecording={isRecording}
                 recordingTime={recordingTime}
@@ -706,7 +822,7 @@ function JournalApp() {
               />
             )}
 
-            {currentStep === 5 && (
+            {currentStep === 4 && (
               <StepTranscription
                 audioBlob={audioBlob}
                 isTranscribing={isTranscribing}
@@ -724,11 +840,7 @@ function JournalApp() {
             {currentStep > 1 ? (
               <button
                 onClick={() => {
-                  let prevStep = currentStep - 1;
-                  if (prevStep === 3 && !(timelineData?.unknownLocations?.length > 0)) {
-                    prevStep = 2;
-                  }
-                  setCurrentStep(prevStep);
+                  setCurrentStep(currentStep - 1);
                 }}
                 className="p-2 text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-100 hover:border-blue-200 rounded-lg transition-all flex items-center justify-center shadow-sm"
                 aria-label="Back"
@@ -769,17 +881,11 @@ function JournalApp() {
               )}
             </button>
 
-            {currentStep < 5 ? (
+            {currentStep < 4 ? (
               <button
                 disabled={currentStep === 2 && !timelineData}
                 onClick={() => {
-                  if (currentStep === 3) {
-                    handleSaveLocationNamesOnly();
-                  }
                   let nextStep = currentStep + 1;
-                  if (nextStep === 3 && !(timelineData?.unknownLocations?.length > 0)) {
-                    nextStep = 4;
-                  }
                   setCurrentStep(nextStep);
                   setMaxVisitedStep(prev => Math.max(prev, nextStep));
                 }}
@@ -803,6 +909,37 @@ function JournalApp() {
         savedTimelineDoc={savedTimelineDoc}
         onRestart={handleRestart}
       />
+
+      {/* Location Edit Modal */}
+      {activeLocationToEdit && (
+        <LocationEditModal
+          entry={activeLocationToEdit}
+          preFetchedSuggestion={aiSuggestions[locationKey(activeLocationToEdit)] || ''}
+          onClose={() => setActiveLocationToEdit(null)}
+          onSave={async (id, displayName, radiusMeters) => {
+            setIsSavingLocation(true);
+            try {
+              await saveLocationName({
+                displayName,
+                latitude: activeLocationToEdit.latitude,
+                longitude: activeLocationToEdit.longitude,
+                address: activeLocationToEdit.address,
+                radiusMeters: Number(radiusMeters)
+              });
+              await handleRefetchLocations();
+              setActiveLocationToEdit(null);
+            } catch (err) {
+              console.error('Failed to save location name:', err);
+              setError(err.message || 'Failed to save location name.');
+            } finally {
+              setIsSavingLocation(false);
+            }
+          }}
+          saving={isSavingLocation}
+          onDelete={() => { }}
+          deleting={false}
+        />
+      )}
     </div>
   );
 }

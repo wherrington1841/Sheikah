@@ -114,7 +114,7 @@ export const compileTimeline = async (data) => {
 };
 
 // Save a display name for a latitude/longitude/address location
-export const saveLocationName = async ({ displayName, latitude, longitude, address }) => {
+export const saveLocationName = async ({ displayName, latitude, longitude, address, radiusMeters }) => {
   const res = await fetch('/journal-api', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -124,6 +124,7 @@ export const saveLocationName = async ({ displayName, latitude, longitude, addre
       latitude,
       longitude,
       address,
+      radiusMeters
     }),
   });
   if (!res.ok) {
@@ -153,3 +154,65 @@ export const saveTimelineToGoogleDocs = async ({ docName, selectedDate }) => {
 
   return await res.json();
 };
+
+// Helper to compute distance in meters between two GPS coordinates
+export function getDistanceMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371e3; // meters
+  const phi1 = lat1 * Math.PI / 180;
+  const phi2 = lat2 * Math.PI / 180;
+  const deltaPhi = (lat2 - lat1) * Math.PI / 180;
+  const deltaLambda = (lon2 - lon1) * Math.PI / 180;
+
+  const a = Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2) +
+    Math.cos(phi1) * Math.cos(phi2) *
+    Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c;
+}
+
+// Find a matching location name entry from list
+export function findLocationNameEntry(loc, locationNames) {
+  for (const named of locationNames) {
+    // Address match (case-insensitive)
+    if (named.address && loc.address) {
+      const a1 = named.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim().toLowerCase();
+      const a2 = loc.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (a1 === a2) return named;
+    }
+    // GPS distance match
+    if (named.latitude != null && named.longitude != null && loc.latitude != null && loc.longitude != null) {
+      const dist = getDistanceMeters(
+        parseFloat(named.latitude), parseFloat(named.longitude),
+        parseFloat(loc.latitude), parseFloat(loc.longitude)
+      );
+      if (dist < (named.radius_meters || 150)) return named;
+    }
+  }
+  return null;
+}
+
+// Filter out already named locations, returning only unknown ones
+export function getUnknownLocations(locations, locationNames) {
+  const unknown = [];
+
+  for (const loc of locations) {
+    if (findLocationNameEntry(loc, locationNames)) continue; // Already known
+
+    const alreadyCaptured = unknown.some(u => {
+      const dist = getDistanceMeters(
+        parseFloat(u.latitude), parseFloat(u.longitude),
+        parseFloat(loc.latitude), parseFloat(loc.longitude)
+      );
+      return dist < 150; // default 150m same-location grouping threshold
+    });
+    if (!alreadyCaptured) {
+      unknown.push({
+        latitude: parseFloat(loc.latitude),
+        longitude: parseFloat(loc.longitude),
+        address: loc.address || null,
+      });
+    }
+  }
+  return unknown;
+}

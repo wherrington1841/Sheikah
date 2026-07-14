@@ -620,8 +620,161 @@ ${dictionaryText}`
   return new Response(JSON.stringify({ text }), { status: 200, headers });
 }
 
+async function handleSuggestLocationName(body, env, headers) {
+  const { address, latitude, longitude } = body;
+  const geminiApiKey = env.GEMINI_API_KEY;
+  if (!geminiApiKey) {
+    return new Response(JSON.stringify({ error: 'Missing GEMINI_API_KEY environment variable on server' }), { status: 500, headers });
+  }
+
+  const systemInstruction = "You are a geocoding naming assistant. Given an address and GPS coordinates, determine if there is a specific business name, office, shop, or landmark at this location (e.g. 'Google Headquarters', 'Starbucks', 'Gold\'s Gym'). Use Google Search grounding to search the web for the address or coordinates to identify the business name. If there is a business or landmark name, return that name. If no business or landmark is found, suggest a friendly name based on the street name (e.g. 'Main St House' or 'Elm St'). Format the output as a simple JSON object containing a single key 'suggestion' with the suggested short string (maximum 3-4 words, ideally 1-2 words). Do not include any markdown styling. Example output: { \"suggestion\": \"Starbucks\" }";
+
+  const contents = [
+    {
+      parts: [
+        {
+          text: `Address: "${address || ''}"\nCoordinates: ${latitude && longitude ? `${latitude}, ${longitude}` : 'Unknown'}`
+        }
+      ]
+    }
+  ];
+
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
+  const startTime = Date.now();
+  const geminiRes = await fetch(geminiUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      contents,
+      systemInstruction: {
+        parts: [{ text: systemInstruction }]
+      },
+      tools: [
+        {
+          googleSearch: {}
+        }
+      ]
+    })
+  });
+
+  const duration = Date.now() - startTime;
+  console.log(`[Timer] Gemini location suggestion API call took ${duration}ms`);
+
+  if (!geminiRes.ok) {
+    const errText = await geminiRes.text();
+    throw new Error(`Gemini API Error: ${geminiRes.statusText} - ${errText}`);
+  }
+
+  const result = await geminiRes.json();
+  const text = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  
+  let suggestion = '';
+  try {
+    const startIdx = text.indexOf('{');
+    const endIdx = text.lastIndexOf('}');
+    if (startIdx !== -1 && endIdx !== -1) {
+      const jsonStr = text.substring(startIdx, endIdx + 1);
+      const parsed = JSON.parse(jsonStr);
+      suggestion = parsed.suggestion || '';
+    } else {
+      const parsed = JSON.parse(text);
+      suggestion = parsed.suggestion || '';
+    }
+  } catch (err) {
+    console.error('Failed to parse Gemini response for location suggestion. Text was:', text);
+    const match = text.match(/"suggestion"\s*:\s*"([^"]+)"/);
+    if (match) {
+      suggestion = match[1];
+    } else {
+      suggestion = text.replace(/[{}"\n\r\t]/g, '').replace('suggestion:', '').trim();
+    }
+  }
+
+  return new Response(JSON.stringify({ suggestion }), { status: 200, headers });
+}
+
+async function handleSuggestBatchLocationNames(body, env, headers) {
+  const { locations } = body;
+  const geminiApiKey = env.GEMINI_API_KEY;
+  if (!geminiApiKey) {
+    return new Response(JSON.stringify({ error: 'Missing GEMINI_API_KEY environment variable on server' }), { status: 500, headers });
+  }
+
+  if (!locations || !Array.isArray(locations) || locations.length === 0) {
+    return new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers });
+  }
+
+  const formattedLocations = locations.map((loc, idx) => ({
+    id: loc.id || String(idx),
+    address: loc.address || 'Unknown Address',
+    latitude: loc.latitude,
+    longitude: loc.longitude
+  }));
+
+  const systemInstruction = "You are a geocoding naming assistant. Given a list of locations, use Google Search grounding to search the web for each address or location to identify if there is a specific business name, office, shop, or landmark at that location. Return the suggestions in a JSON array of objects, where each object has 'id' (corresponding to the input ID) and 'suggestion' (the suggested name, max 3-4 words). Do not include any markdown styling. Example output: [ { \"id\": \"0\", \"suggestion\": \"Starbucks\" } ]";
+
+  const contents = [
+    {
+      parts: [
+        {
+          text: `Locations to check:\n${JSON.stringify(formattedLocations, null, 2)}`
+        }
+      ]
+    }
+  ];
+
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
+  const startTime = Date.now();
+  const geminiRes = await fetch(geminiUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      contents,
+      systemInstruction: {
+        parts: [{ text: systemInstruction }]
+      },
+      tools: [
+        {
+          googleSearch: {}
+        }
+      ]
+    })
+  });
+
+  const duration = Date.now() - startTime;
+  console.log(`[Timer] Gemini suggestBatchLocationNames call took ${duration}ms`);
+
+  if (!geminiRes.ok) {
+    const errText = await geminiRes.text();
+    throw new Error(`Gemini API Error: ${geminiRes.statusText} - ${errText}`);
+  }
+
+  const result = await geminiRes.json();
+  const text = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  
+  let suggestions = [];
+  try {
+    const startIdx = text.indexOf('[');
+    const endIdx = text.lastIndexOf(']');
+    if (startIdx !== -1 && endIdx !== -1) {
+      const jsonStr = text.substring(startIdx, endIdx + 1);
+      suggestions = JSON.parse(jsonStr);
+    } else {
+      suggestions = JSON.parse(text);
+    }
+  } catch (err) {
+    console.error('Failed to parse Gemini response for batch location suggestion. Text was:', text);
+  }
+
+  return new Response(JSON.stringify({ suggestions }), { status: 200, headers });
+}
+
 async function handleSaveLocationName(body, env, pool, headers) {
-  const { displayName, latitude, longitude, address } = body;
+  const { displayName, latitude, longitude, address, radiusMeters } = body;
   if (!env.DATABASE_URL) {
     return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
   }
@@ -630,15 +783,16 @@ async function handleSaveLocationName(body, env, pool, headers) {
     const allNamesRes = await client.query('SELECT * FROM location_names');
     const loc = { latitude, longitude, address };
     const existing = findLocationNameEntry(loc, allNamesRes.rows);
+    const rMeters = typeof radiusMeters === 'number' ? radiusMeters : 150;
     if (existing) {
       await client.query(
-        'UPDATE location_names SET display_name = $1 WHERE id = $2',
-        [displayName || null, existing.id]
+        'UPDATE location_names SET display_name = $1, radius_meters = $2 WHERE id = $3',
+        [displayName || null, rMeters, existing.id]
       );
     } else {
       await client.query(
-        'INSERT INTO location_names (display_name, address, latitude, longitude) VALUES ($1, $2, $3, $4)',
-        [displayName || null, address || null, latitude || null, longitude || null]
+        'INSERT INTO location_names (display_name, address, latitude, longitude, radius_meters) VALUES ($1, $2, $3, $4, $5)',
+        [displayName || null, address || null, latitude || null, longitude || null, rMeters]
       );
     }
     return new Response(JSON.stringify({ success: true }), { status: 200, headers });
@@ -845,6 +999,12 @@ export async function onRequest(context) {
       }
       if (action === 'saveLocationName') {
         return await handleSaveLocationName(body, env, pool, headers);
+      }
+      if (action === 'suggestLocationName') {
+        return await handleSuggestLocationName(body, env, headers);
+      }
+      if (action === 'suggestBatchLocationNames') {
+        return await handleSuggestBatchLocationNames(body, env, headers);
       }
       if (action === 'updateLocationName') {
         return await handleUpdateLocationName(body, env, pool, headers);

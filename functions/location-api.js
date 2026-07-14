@@ -208,6 +208,9 @@ export function buildDailyTimeline(locations, locationNames = []) {
     } else if (LIFECYCLE_EVENT_NAMES.has(name)) {
       // Charger, CarPlay, Alarm — emit inline but don't break location tracking.
       timeline.push({ timestamp: entry.timestamp, label: name });
+      if (currentSegment && isSameLocation(currentSegment.locEntry, entry)) {
+        currentSegment.endTimestamp = entry.timestamp;
+      }
 
     } else {
       // GPS ping or app open — update the current location segment.

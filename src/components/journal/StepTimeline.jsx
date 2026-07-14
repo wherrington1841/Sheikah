@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin } from 'lucide-react';
+import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3 } from 'lucide-react';
 
 function StepTimeline({
   checkingAuth,
@@ -11,7 +11,10 @@ function StepTimeline({
   setTimelineData,
   setMaxVisitedStep,
   sourceStatuses = {},
-  sourceCounts = {}
+  sourceCounts = {},
+  unknownLocationsToName = [],
+  setActiveLocationToEdit,
+  handleCompileTimelineWithCachedData
 }) {
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -156,6 +159,70 @@ function StepTimeline({
           </div>
         )}
 
+        {/* Naming locations */}
+        {timelineStep === 'naming-locations' && (
+          <div className="space-y-4 max-w-2xl mx-auto py-2 w-full min-w-0">
+            <div className="flex items-start space-x-3 border-b border-slate-100 pb-3 mb-2 min-w-0">
+              <div className="p-2 bg-blue-50 rounded-xl flex-shrink-0 mt-0.5">
+                <MapPin className="w-5 h-5 text-blue-600" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-bold text-slate-800">New Locations Found</h3>
+                <p className="text-xs text-slate-500 leading-relaxed whitespace-normal break-words">
+                  These locations appear in today's history but don't have friendly names yet.
+                  Click any location to name it and set its geofence radius.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1 min-w-0">
+              {unknownLocationsToName.map((loc, idx) => {
+                const addr = loc.address
+                  ? loc.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim()
+                  : `${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)}`;
+                return (
+                  <div
+                    key={idx}
+                    onClick={() => {
+                      setActiveLocationToEdit({
+                        id: `temp-${idx}`,
+                        display_name: '',
+                        radius_meters: 150,
+                        latitude: loc.latitude,
+                        longitude: loc.longitude,
+                        address: loc.address
+                      });
+                    }}
+                    className="bg-white border border-slate-200 rounded-xl p-4 hover:border-blue-450 hover:shadow-md cursor-pointer transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 group min-w-0"
+                  >
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <span className="text-xs font-mono text-slate-400 block">Location #{idx + 1}</span>
+                      <p className="text-sm font-semibold text-slate-800 break-words sm:truncate" title={addr}>
+                        {addr}
+                      </p>
+                      <span className="text-[11px] text-slate-500 font-mono block">
+                        {loc.latitude.toFixed(5)}, {loc.longitude.toFixed(5)}
+                      </span>
+                    </div>
+                    <span className="text-xs text-blue-650 font-semibold bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100 group-hover:bg-blue-600 group-hover:text-white group-hover:border-blue-600 transition-colors flex items-center space-x-1 flex-shrink-0 self-start sm:self-auto">
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Configure</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 flex items-center justify-end">
+              <button
+                onClick={() => handleCompileTimelineWithCachedData()}
+                className="w-full sm:w-auto py-2.5 px-5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl text-sm transition-all shadow-sm text-center"
+              >
+                Generate Timeline Anyway
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Timeline preview */}
         {timelineStep === 'review' && timelineData && (

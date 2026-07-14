@@ -119,9 +119,13 @@ function LocationMap({ latitude, longitude, radiusMeters }) {
   );
 }
 
-function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting }) {
+function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting, preFetchedSuggestion = '' }) {
   const [editDisplayName, setEditDisplayName] = useState(entry.display_name ?? '');
   const [editRadiusMeters, setEditRadiusMeters] = useState(entry.radius_meters ?? 150);
+  const [aiSuggestion, setAiSuggestion] = useState('');
+  const [fetchingAi, setFetchingAi] = useState(false);
+  const [aiError, setAiError] = useState('');
+
 
   const formatAddress = (item) => {
     if (item.address) {
@@ -133,9 +137,79 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting 
     return '—';
   };
 
+  const getLocalSuggestions = () => {
+    if (!entry.address) return ['Home', 'Work', 'Gym'];
+    const cleanAddr = entry.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim();
+    const parts = cleanAddr.split(',').map(p => p.trim()).filter(Boolean);
+    const suggestions = [];
+
+    if (parts.length > 0) {
+      const firstPart = parts[0];
+      if (isNaN(firstPart.split(' ')[0])) {
+        suggestions.push(firstPart);
+      } else {
+        suggestions.push(firstPart);
+        const streetName = firstPart.replace(/^\d+\s+/, '');
+        if (streetName && streetName !== firstPart) {
+          suggestions.push(streetName);
+        }
+      }
+    }
+    
+    suggestions.push('Home');
+    suggestions.push('Work');
+    suggestions.push('Gym');
+
+    return Array.from(new Set(suggestions)).filter(s => s && s.toLowerCase() !== editDisplayName.toLowerCase());
+  };
+
+  const handleFetchAiSuggestion = async () => {
+    if (!entry.address && !entry.latitude) return;
+    setFetchingAi(true);
+    setAiError('');
+    try {
+      const res = await fetch('/journal-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'suggestLocationName',
+          address: entry.address,
+          latitude: entry.latitude,
+          longitude: entry.longitude
+        })
+      });
+      if (!res.ok) throw new Error('Failed to fetch suggestion');
+      const data = await res.json();
+      if (data.suggestion) {
+        setAiSuggestion(data.suggestion);
+        if (!editDisplayName.trim()) {
+          setEditDisplayName(data.suggestion);
+        }
+      } else {
+        setAiError('No suggestion returned');
+      }
+    } catch (err) {
+      console.error(err);
+      setAiError('Error getting suggestion');
+    } finally {
+      setFetchingAi(false);
+    }
+  };
+
   const handleSave = () => {
     onSave(entry.id, editDisplayName, editRadiusMeters);
   };
+
+  useEffect(() => {
+    if (preFetchedSuggestion) {
+      setAiSuggestion(preFetchedSuggestion);
+      if (!editDisplayName.trim()) {
+        setEditDisplayName(preFetchedSuggestion);
+      }
+    } else {
+      handleFetchAiSuggestion();
+    }
+  }, [entry.address, entry.latitude, entry.longitude, preFetchedSuggestion]);
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
@@ -160,7 +234,7 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting 
         {/* Modal Content */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
           {/* Display Name Input */}
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
               Display Name
             </label>
@@ -171,6 +245,56 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting 
               placeholder="e.g. Home, Work, Gym (leave blank to use address)"
               className="w-full p-2.5 bg-slate-50 border border-slate-250 rounded-xl text-sm text-slate-800 focus:outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all"
             />
+            {/* Suggestions list */}
+            <div className="flex flex-wrap gap-1.5 pt-1 items-center">
+              <span className="text-xs text-slate-500 mr-1 font-medium">Suggestions:</span>
+              
+              {getLocalSuggestions().map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => setEditDisplayName(suggestion)}
+                  className="px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition-colors"
+                >
+                  {suggestion}
+                </button>
+              ))}
+
+              {aiSuggestion && aiSuggestion.toLowerCase() !== editDisplayName.toLowerCase() && (
+                <button
+                  key={aiSuggestion}
+                  type="button"
+                  onClick={() => setEditDisplayName(aiSuggestion)}
+                  className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg border border-emerald-200 transition-colors flex items-center space-x-1"
+                >
+                  <span>🪄 {aiSuggestion}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleFetchAiSuggestion}
+                disabled={fetchingAi}
+                className="px-2 py-1 text-[11px] font-medium bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg border border-blue-200 transition-colors flex items-center space-x-1 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {fetchingAi ? (
+                  <>
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>Analyzing...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>🪄 Ask AI</span>
+                  </>
+                )}
+              </button>
+
+              {aiError && (
+                <span className="text-xs text-red-500 italic ml-1">
+                  {aiError}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Radius Input / Slider */}
@@ -233,19 +357,23 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting 
 
         {/* Modal Footer */}
         <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={(e) => onDelete(entry.id, e)}
-            disabled={deleting || saving}
-            className="p-2 text-red-600 hover:bg-red-50 rounded-xl transition-colors flex items-center justify-center disabled:opacity-50"
-            title="Delete Location"
-          >
-            {deleting ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
-            ) : (
-              <Trash2 className="w-5 h-5" />
-            )}
-          </button>
+          {entry.id && !String(entry.id).startsWith('temp-') ? (
+            <button
+              type="button"
+              onClick={(e) => onDelete(entry.id, e)}
+              disabled={deleting || saving}
+              className="p-2 text-red-600 hover:bg-red-50 rounded-xl transition-colors flex items-center justify-center disabled:opacity-50"
+              title="Delete Location"
+            >
+              {deleting ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <Trash2 className="w-5 h-5" />
+              )}
+            </button>
+          ) : (
+            <div className="w-9" />
+          )}
           <div className="flex items-center space-x-3">
             <button
               type="button"

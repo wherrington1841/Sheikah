@@ -9,13 +9,11 @@ function WizardSteps({
   handleStepScroll,
   timelineData
 }) {
-  const hasUnknownLocations = !timelineData || (timelineData.unknownLocations && timelineData.unknownLocations.length > 0);
   const steps = [
     { num: 1, label: 'Pick Date' },
     { num: 2, label: 'Timeline' },
-    ...(hasUnknownLocations ? [{ num: 3, label: 'Locations' }] : []),
-    { num: 4, label: 'Record' },
-    { num: 5, label: 'Transcribe' },
+    { num: 3, label: 'Record' },
+    { num: 4, label: 'Transcribe' },
   ];
 
   return (
@@ -24,7 +22,7 @@ function WizardSteps({
         <div
           ref={stepContainerRef}
           onScroll={handleStepScroll}
-          className={`flex md:grid ${steps.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-5'} overflow-x-auto md:overflow-x-visible snap-x snap-mandatory md:snap-none gap-3 md:gap-2 pb-2 md:pb-0 scrollbar-none scroll-smooth relative`}
+          className="flex md:grid md:grid-cols-4 overflow-x-auto md:overflow-x-visible snap-x snap-mandatory md:snap-none gap-3 md:gap-2 pb-2 md:pb-0 scrollbar-none scroll-smooth relative"
         >
           {steps.map((step, idx) => {
             const isActive = currentStep === step.num;
