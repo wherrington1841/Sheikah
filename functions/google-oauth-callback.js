@@ -18,7 +18,12 @@ export async function onRequest(context) {
   const clientId = env.GOOGLE_CLIENT_ID;
   const clientSecret = env.GOOGLE_CLIENT_SECRET;
   
-  const targetPath = stateVal === 'journal' ? '/journal' : '/calendar/manage';
+  let targetPath = '/calendar/manage';
+  if (stateVal === 'journal') {
+    targetPath = '/journal';
+  } else if (stateVal === 'control') {
+    targetPath = '/control';
+  }
 
   if (error) {
     return Response.redirect(`${clientOrigin}${targetPath}?oauth=error&details=${encodeURIComponent(error)}`, 302);

@@ -15,7 +15,7 @@ function Header({
   children,
 }) {
   return (
-    <>
+    <div className="large-ui font-sans sticky top-0 z-30">
       {/* ── Mobile sticky header ─────────────────────────────────────────────── */}
       <header className="md:hidden sticky top-0 bg-slate-50/95 backdrop-blur-md z-30 flex flex-col safe-top -mt-3 border-b border-slate-200 flex-shrink-0 relative">
         <div className="flex flex-row items-center justify-between px-3 py-2">
@@ -104,7 +104,7 @@ function Header({
           </div>
         )}
       </header>
-    </>
+    </div>
   )
 }
 

@@ -1,4 +1,4 @@
-import { getGoogleAccessToken, getUserAccessToken } from './google-auth.js';
+import { getGoogleAccessToken, getUserAccessToken, checkOAuthStatus, disconnectOAuth } from './google-auth.js';
 import { Pool } from '@neondatabase/serverless';
 
 function getPool(env) {
@@ -149,19 +149,15 @@ export async function onRequest(context) {
       }
 
       if (action === 'checkOAuthStatus') {
-        const client = await pool.connect();
         try {
-          const result = await client.query("SELECT created_at FROM google_oauth_tokens WHERE id = 'default'");
-          const connected = result.rows.length > 0;
-          return new Response(JSON.stringify({ connected, createdAt: connected ? result.rows[0].created_at : null }), { status: 200, headers });
+          const status = await checkOAuthStatus(pool);
+          return new Response(JSON.stringify(status), { status: 200, headers });
         } catch (err) {
           console.error('Error checking OAuth status:', err);
           return new Response(JSON.stringify({ error: 'Failed to check OAuth status', details: err.message }), {
             status: 500,
             headers,
           });
-        } finally {
-          client.release();
         }
       }
 
@@ -271,18 +267,15 @@ export async function onRequest(context) {
       }
 
       if (action === 'disconnectOAuth') {
-        const client = await pool.connect();
         try {
-          await client.query("DELETE FROM google_oauth_tokens WHERE id = 'default'");
-          return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+          const result = await disconnectOAuth(pool);
+          return new Response(JSON.stringify(result), { status: 200, headers });
         } catch (err) {
           console.error('Error disconnecting OAuth:', err);
           return new Response(JSON.stringify({ error: 'Failed to disconnect OAuth', details: err.message }), {
             status: 500,
             headers,
           });
-        } finally {
-          client.release();
         }
       }
 

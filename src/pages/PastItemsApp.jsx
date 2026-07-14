@@ -416,7 +416,7 @@ function PastItemsApp() {
       <main className="max-w-3xl w-full mx-auto px-0 sm:px-4 pt-0 pb-6 flex-1 flex flex-col space-y-6">
 
         {/* Items area */}
-        <div className="flex-1 !mt-2">
+        <div className="flex-1 md:!mt-3">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 space-y-3 px-4 sm:px-0">
               <RefreshCw className="h-8 w-8 text-emerald-600 animate-spin" />
@@ -462,134 +462,131 @@ function PastItemsApp() {
                       {groupedAll[category].map((item) => {
                         const isInList = activeItems.some((a) => a.id === item.id)
                         return (
-                        <li
-                          key={item.id}
-                          className={`relative ${openDropdownId === item.id ? '' : 'overflow-hidden'} ${openDropdownId === item.id ? 'z-10' : 'z-0'} sm:rounded-xl sm:border sm:border-slate-200 sm:bg-white sm:shadow-sm`}
-                        >
-                          {/* Swipe action backgrounds (mobile only) */}
-                          <div className="absolute inset-0 pointer-events-none">
-                            {/* Swipe right: add / already-in-list background */}
-                            <div
-                              className={`absolute inset-y-0 left-0 flex items-center pl-4 text-white transition-opacity duration-150 ${
-                                swipeX > 0 && swipingItemId === item.id
-                                  ? 'opacity-100 w-full'
-                                  : 'opacity-0 w-0'
-                              } ${isInList ? 'bg-slate-400' : 'bg-emerald-500'}`}
-                            >
-                              <span className="flex items-center space-x-1.5 font-bold text-xs">
-                                <Plus className="h-4 w-4" />
-                                <span>{isInList ? 'In List' : 'Add'}</span>
-                              </span>
-                            </div>
-
-                            {/* Swipe left: delete background */}
-                            <div
-                              className={`absolute inset-y-0 right-0 flex items-center pr-4 bg-red-500 text-white transition-opacity duration-150 ${
-                                swipeX < 0 && swipingItemId === item.id
-                                  ? 'opacity-100 w-full justify-end'
-                                  : 'opacity-0 w-0'
-                              }`}
-                            >
-                              <span className="flex items-center space-x-1.5 font-bold text-xs">
-                                <Trash2 className="h-4 w-4" />
-                                <span>Delete</span>
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Foreground item row */}
-                          <div
-                            onTouchStart={(e) => handleTouchStart(e, item.id)}
-                            onTouchMove={handleTouchMove}
-                            onTouchEnd={() => handleTouchEnd(item)}
-                            style={{
-                              transform: `translateX(${swipingItemId === item.id ? swipeX : 0}px)`,
-                            }}
-                            className={`py-3 px-4 flex items-center justify-between bg-white select-none group sm:rounded-xl ${
-                              swipingItemId === item.id ? '' : 'transition-transform duration-200'
-                            }`}
+                          <li
+                            key={item.id}
+                            className={`relative ${openDropdownId === item.id ? '' : 'overflow-hidden'} ${openDropdownId === item.id ? 'z-10' : 'z-0'} sm:rounded-xl sm:border sm:border-slate-200 sm:bg-white sm:shadow-sm`}
                           >
-                            <div className="flex items-center space-x-3 flex-1 min-w-0 pr-2">
-                              <div className="flex flex-col min-w-0">
-                                <span className="text-sm text-slate-500 truncate select-none font-medium">
-                                  {item.name}
+                            {/* Swipe action backgrounds (mobile only) */}
+                            <div className="absolute inset-0 pointer-events-none">
+                              {/* Swipe right: add / already-in-list background */}
+                              <div
+                                className={`absolute inset-y-0 left-0 flex items-center pl-4 text-white transition-opacity duration-150 ${swipeX > 0 && swipingItemId === item.id
+                                    ? 'opacity-100 w-full'
+                                    : 'opacity-0 w-0'
+                                  } ${isInList ? 'bg-slate-400' : 'bg-emerald-500'}`}
+                              >
+                                <span className="flex items-center space-x-1.5 font-bold text-xs">
+                                  <Plus className="h-4 w-4" />
+                                  <span>{isInList ? 'In List' : 'Add'}</span>
                                 </span>
-                                {/* Desktop: last purchased date inline */}
-                                {item.last_purchased_at && (
-                                  <span className="hidden sm:block text-[11px] text-slate-400 mt-0.5">
-                                    Last bought: {formatLastPurchased(item.last_purchased_at)}
-                                  </span>
-                                )}
+                              </div>
+
+                              {/* Swipe left: delete background */}
+                              <div
+                                className={`absolute inset-y-0 right-0 flex items-center pr-4 bg-red-500 text-white transition-opacity duration-150 ${swipeX < 0 && swipingItemId === item.id
+                                    ? 'opacity-100 w-full justify-end'
+                                    : 'opacity-0 w-0'
+                                  }`}
+                              >
+                                <span className="flex items-center space-x-1.5 font-bold text-xs">
+                                  <Trash2 className="h-4 w-4" />
+                                  <span>Delete</span>
+                                </span>
                               </div>
                             </div>
 
-                             {/* Category selector + Action buttons */}
-                             <div
-                               className="flex items-center space-x-2"
-                               onTouchStart={(e) => e.stopPropagation()}
-                               onTouchMove={(e) => e.stopPropagation()}
-                               onTouchEnd={(e) => e.stopPropagation()}
-                             >
-                               {/* Mobile: info button for last purchased date */}
-                               {item.last_purchased_at && (
-                                 <button
-                                   className="sm:hidden p-1.5 text-slate-400 hover:text-slate-600 active:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                                   title="Last purchased"
-                                   onClick={() => setPurchasedDialogItem(item)}
-                                 >
-                                   <Calendar className="h-4 w-4" />
-                                 </button>
-                               )}
-                               <CategoryDropdown
-                                 item={item}
-                                 categories={categories}
-                                 openDropdownId={openDropdownId}
-                                 setOpenDropdownId={setOpenDropdownId}
-                                 onUpdateCategory={handleUpdateCategory}
-                               />
-                              {/* Mobile: icon only */}
-                              {isInList ? (
-                                <span className="sm:hidden p-1.5 text-slate-400 bg-slate-100 border border-slate-200 rounded-lg cursor-default">
-                                  <Check className="h-4 w-4" />
-                                </span>
-                              ) : (
-                                <button
-                                  onClick={() => handleReAddItem(item)}
-                                  disabled={submitting}
-                                  className="sm:hidden p-1.5 text-emerald-700 bg-emerald-50 active:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
-                                  title="Add to list"
-                                >
-                                  <Plus className="h-4 w-4" />
-                                </button>
-                              )}
+                            {/* Foreground item row */}
+                            <div
+                              onTouchStart={(e) => handleTouchStart(e, item.id)}
+                              onTouchMove={handleTouchMove}
+                              onTouchEnd={() => handleTouchEnd(item)}
+                              style={{
+                                transform: `translateX(${swipingItemId === item.id ? swipeX : 0}px)`,
+                              }}
+                              className={`py-3 px-4 flex items-center justify-between bg-white select-none group sm:rounded-xl ${swipingItemId === item.id ? '' : 'transition-transform duration-200'
+                                }`}
+                            >
+                              <div className="flex items-center space-x-3 flex-1 min-w-0 pr-2">
+                                <div className="flex flex-col min-w-0">
+                                  <span className="text-sm text-slate-500 truncate select-none font-medium">
+                                    {item.name}
+                                  </span>
+                                  {/* Desktop: last purchased date inline */}
+                                  {item.last_purchased_at && (
+                                    <span className="hidden sm:block text-[11px] text-slate-400 mt-0.5">
+                                      Last bought: {formatLastPurchased(item.last_purchased_at)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
 
-                              {/* Desktop: icon + label */}
-                              {isInList ? (
-                                <span className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-400 bg-slate-100 border border-slate-200 rounded-lg cursor-default">
-                                  <Check className="h-3.5 w-3.5" />
-                                  <span>In List</span>
-                                </span>
-                              ) : (
-                                <button
-                                  onClick={() => handleReAddItem(item)}
-                                  disabled={submitting}
-                                  className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
-                                  title="Add to list"
-                                >
-                                  <Plus className="h-3.5 w-3.5" />
-                                  <span>Add</span>
-                                </button>
-                              )}
-                              <button
-                                onClick={() => requestDeleteItem(item)}
-                                className="hidden sm:block p-1 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-md transition-colors cursor-pointer"
-                                title="Remove from history"
+                              {/* Category selector + Action buttons */}
+                              <div
+                                className="flex items-center space-x-2"
+                                onTouchStart={(e) => e.stopPropagation()}
+                                onTouchMove={(e) => e.stopPropagation()}
+                                onTouchEnd={(e) => e.stopPropagation()}
                               >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
+                                {/* Mobile: info button for last purchased date */}
+                                {item.last_purchased_at && (
+                                  <button
+                                    className="sm:hidden p-1.5 text-slate-400 hover:text-slate-600 active:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                                    title="Last purchased"
+                                    onClick={() => setPurchasedDialogItem(item)}
+                                  >
+                                    <Calendar className="h-4 w-4" />
+                                  </button>
+                                )}
+                                <CategoryDropdown
+                                  item={item}
+                                  categories={categories}
+                                  openDropdownId={openDropdownId}
+                                  setOpenDropdownId={setOpenDropdownId}
+                                  onUpdateCategory={handleUpdateCategory}
+                                />
+                                {/* Mobile: icon only */}
+                                {isInList ? (
+                                  <span className="sm:hidden p-1.5 text-slate-400 bg-slate-100 border border-slate-200 rounded-lg cursor-default">
+                                    <Check className="h-4 w-4" />
+                                  </span>
+                                ) : (
+                                  <button
+                                    onClick={() => handleReAddItem(item)}
+                                    disabled={submitting}
+                                    className="sm:hidden p-1.5 text-emerald-700 bg-emerald-50 active:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                                    title="Add to list"
+                                  >
+                                    <Plus className="h-4 w-4" />
+                                  </button>
+                                )}
+
+                                {/* Desktop: icon + label */}
+                                {isInList ? (
+                                  <span className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-400 bg-slate-100 border border-slate-200 rounded-lg cursor-default">
+                                    <Check className="h-3.5 w-3.5" />
+                                    <span>In List</span>
+                                  </span>
+                                ) : (
+                                  <button
+                                    onClick={() => handleReAddItem(item)}
+                                    disabled={submitting}
+                                    className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                                    title="Add to list"
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    <span>Add</span>
+                                  </button>
+                                )}
+                                <button
+                                  onClick={() => requestDeleteItem(item)}
+                                  className="hidden sm:block p-1 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-md transition-colors cursor-pointer"
+                                  title="Remove from history"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        </li>
+                          </li>
                         )
                       })}
                     </ul>

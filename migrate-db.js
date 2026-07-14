@@ -170,6 +170,14 @@ async function runMigration() {
     `);
 
     await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS journal_dictionary (
+        word VARCHAR(255) PRIMARY KEY,
+        definition TEXT NOT NULL DEFAULT ''
+      );
+    `);
+
+
+    await targetClient.query(`
       CREATE TABLE IF NOT EXISTS shopping_categories (
         id SERIAL PRIMARY KEY,
         name VARCHAR(100) NOT NULL UNIQUE,

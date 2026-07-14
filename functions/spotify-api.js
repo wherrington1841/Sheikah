@@ -254,3 +254,12 @@ export async function getSpotifyHistoryForDay(env, localDate, timezoneOffset, po
 
   return filtered;
 }
+
+export async function syncSpotifyPlaylist(env) {
+  const accessToken = await getSpotifyAccessToken(env);
+  if (!accessToken) {
+    throw new Error('Failed to refresh Spotify access token.');
+  }
+  return await syncLikedSongsPlaylist(env, accessToken);
+}
+

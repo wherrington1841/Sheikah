@@ -453,3 +453,12 @@
 .large-ui .text-pink-400 div.truncate {
   max-width: 140px !important;
 }
+
+/* Scrollbar-none helper utility */
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

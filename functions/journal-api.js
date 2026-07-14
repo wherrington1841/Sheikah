@@ -1,9 +1,9 @@
-import { getUserAccessToken } from './google-auth.js';
+import { getUserAccessToken, checkOAuthStatus } from './google-auth.js';
 import { Pool } from '@neondatabase/serverless';
 import { dictionary } from './journal-transcription-dictionary.js';
 import { getUnknownLocations, getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } from './location-api.js';
 import { generateJournalContent, buildUnifiedTimelineBlocks } from './journal-content.js';
-import { getSpotifyAccessToken, syncLikedSongsPlaylist, getSpotifyHistoryForDay } from './spotify-api.js';
+import { getSpotifyAccessToken, syncLikedSongsPlaylist, getSpotifyHistoryForDay, syncSpotifyPlaylist } from './spotify-api.js';
 import { getFortniteHistoryForDay } from './fortnite-api.js';
 import { getYouTubeLikedVideosForDay } from './youtube-api.js';
 
@@ -159,7 +159,6 @@ export async function saveJournalDoc(accessToken, text, filename, localDate) {
   }
 
   const htmlContent = convertJournalTextToHtml(text);
-  console.log(htmlContent);
 
   // Create a new file in Google Drive converting text/html to a Google Doc (multipart upload)
   const boundary = 'foo_bar_boundary';
@@ -311,17 +310,79 @@ async function handleCheckOAuthStatus(env, pool, headers) {
   if (!env.DATABASE_URL) {
     return new Response(JSON.stringify({ connected: false, error: 'Database not configured' }), { status: 200, headers });
   }
-  const client = await pool.connect();
   try {
-    const result = await client.query("SELECT created_at FROM google_oauth_tokens WHERE id = 'default'");
-    const connected = result.rows.length > 0;
-    return new Response(JSON.stringify({ connected, createdAt: connected ? result.rows[0].created_at : null }), { status: 200, headers });
+    const status = await checkOAuthStatus(pool);
+    return new Response(JSON.stringify(status), { status: 200, headers });
   } catch (err) {
     console.error('Error checking OAuth status:', err);
     return new Response(JSON.stringify({ error: 'Failed to check OAuth status', details: err.message }), { status: 500, headers });
+  }
+}
+
+async function handleFetchTimelineSource(url, env, pool, headers, source) {
+  const localDate = url.searchParams.get('localDate');
+  const timezoneOffset = parseInt(url.searchParams.get('timezoneOffset') || '0', 10);
+  if (!localDate) {
+    return new Response(JSON.stringify({ error: 'Missing localDate parameter' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+
+  const client = await pool.connect();
+  try {
+    if (source === 'spotify') {
+      const spotifyTracks = await getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+      return new Response(JSON.stringify({ spotifyTracks }), { status: 200, headers });
+    }
+    if (source === 'youtube') {
+      let accessToken = null;
+      try {
+        accessToken = await getUserAccessToken(env, pool);
+      } catch (err) {
+        console.warn('Could not get user access token for preview:', err.message);
+      }
+      let ytVideos = [];
+      if (accessToken) {
+        ytVideos = await getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset) || [];
+      }
+      return new Response(JSON.stringify({ ytVideos }), { status: 200, headers });
+    }
+    if (source === 'fortnite') {
+      const fortniteMatches = await getFortniteHistoryForDay(localDate, timezoneOffset, pool) || [];
+      return new Response(JSON.stringify({ fortniteMatches }), { status: 200, headers });
+    }
+    if (source === 'locations') {
+      const locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+      const namesRes = await client.query('SELECT * FROM location_names ORDER BY created_at ASC');
+      const locationNames = namesRes.rows || [];
+      return new Response(JSON.stringify({ locations, locationNames }), { status: 200, headers });
+    }
+    return new Response(JSON.stringify({ error: 'Invalid source parameter' }), { status: 400, headers });
+  } catch (err) {
+    console.error(`Error in handleFetchTimelineSource (${source}):`, err);
+    return new Response(JSON.stringify({ error: err.message }), { status: 500, headers });
   } finally {
     client.release();
   }
+}
+
+async function handleCompileTimeline(body, headers) {
+  const { locations = [], locationNames = [], spotifyTracks = [], ytVideos = [], fortniteMatches = [], timezoneOffset = 0 } = body;
+
+  let timeline = [];
+  try {
+    if (locations.length > 0) {
+      timeline = buildDailyTimeline(locations, locationNames) || [];
+    }
+  } catch (err) {
+    console.error('Error building daily timeline:', err);
+  }
+
+  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset);
+  const unknownLocations = getUnknownLocations(locations, locationNames);
+
+  return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
 }
 
 async function handlePreviewTimeline(url, env, pool, headers) {
@@ -424,15 +485,66 @@ async function handleGetFortniteFriends(env, pool, headers) {
 
 async function handleSyncSpotifyPlaylist(env, headers) {
   console.log('Manually syncing Spotify liked songs playlist via API call...');
-  const accessToken = await getSpotifyAccessToken(env);
-  if (!accessToken) {
-    return new Response(JSON.stringify({ error: 'Failed to refresh Spotify access token.' }), { status: 401, headers });
+  try {
+    await syncSpotifyPlaylist(env);
+    return new Response(JSON.stringify({ success: true, message: 'Spotify playlist synced successfully.' }), { status: 200, headers });
+  } catch (err) {
+    console.error('Spotify playlist sync error:', err);
+    return new Response(JSON.stringify({ error: 'Failed to sync Spotify playlist.', details: err.message }), { status: 500, headers });
   }
-  await syncLikedSongsPlaylist(env, accessToken);
-  return new Response(JSON.stringify({ success: true, message: 'Spotify playlist synced successfully.' }), { status: 200, headers });
 }
 
-async function handleTranscribe(body, env, headers) {
+async function handleGetJournalDictionary(env, pool, headers) {
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    const res = await client.query('SELECT * FROM journal_dictionary ORDER BY word ASC');
+    return new Response(JSON.stringify({ entries: res.rows }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleSaveJournalDictionaryEntry(body, env, pool, headers) {
+  const { word, definition } = body;
+  if (!word || word.trim() === '') {
+    return new Response(JSON.stringify({ error: 'Word/phrase cannot be empty' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query(
+      'INSERT INTO journal_dictionary (word, definition) VALUES ($1, $2) ON CONFLICT (word) DO UPDATE SET definition = EXCLUDED.definition',
+      [word.trim(), (definition || '').trim()]
+    );
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleDeleteJournalDictionaryEntry(body, env, pool, headers) {
+  const { word } = body;
+  if (!word) {
+    return new Response(JSON.stringify({ error: 'Word/phrase is required' }), { status: 400, headers });
+  }
+  if (!env.DATABASE_URL) {
+    return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('DELETE FROM journal_dictionary WHERE word = $1', [word]);
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleTranscribe(body, env, pool, headers) {
   const { audioData, mimeType } = body;
   if (!audioData) {
     return new Response(JSON.stringify({ error: 'Missing audioData parameter' }), { status: 400, headers });
@@ -441,6 +553,28 @@ async function handleTranscribe(body, env, headers) {
   const geminiApiKey = env.GEMINI_API_KEY;
   if (!geminiApiKey) {
     return new Response(JSON.stringify({ error: 'Missing GEMINI_API_KEY environment variable on server' }), { status: 500, headers });
+  }
+
+  let dictionaryText = '';
+  if (env.DATABASE_URL && pool) {
+    const client = await pool.connect();
+    try {
+      const res = await client.query('SELECT word, definition FROM journal_dictionary ORDER BY word ASC');
+      dictionaryText = res.rows.map(row => {
+        if (row.definition && row.definition.trim()) {
+          return `- ${row.word}: ${row.definition.trim()}`;
+        }
+        return `- ${row.word}`;
+      }).join('\n');
+    } catch (err) {
+      console.error('Failed to query journal_dictionary:', err);
+    } finally {
+      client.release();
+    }
+  }
+
+  if (!dictionaryText) {
+    dictionaryText = dictionary.map(word => `- ${word}`).join('\n');
   }
 
   const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${geminiApiKey}`;
@@ -468,7 +602,7 @@ CRITICAL INSTRUCTIONS:
 3. Structure the transcript with clear paragraph breaks when the subject or topic changes (for example, when transitioning from talking about work to other parts of the day, or shifting locations).
 4. Identify any tangential thoughts or aside comments and format them within parentheses.
 5. Correctly recognize, capitalize, and spell the following specific terms/names if they are mentioned:
-${dictionary.map(word => `- ${word}`).join('\n')}`
+${dictionaryText}`
             }
           ]
         }
@@ -486,8 +620,161 @@ ${dictionary.map(word => `- ${word}`).join('\n')}`
   return new Response(JSON.stringify({ text }), { status: 200, headers });
 }
 
+async function handleSuggestLocationName(body, env, headers) {
+  const { address, latitude, longitude } = body;
+  const geminiApiKey = env.GEMINI_API_KEY;
+  if (!geminiApiKey) {
+    return new Response(JSON.stringify({ error: 'Missing GEMINI_API_KEY environment variable on server' }), { status: 500, headers });
+  }
+
+  const systemInstruction = "You are a geocoding naming assistant. Given an address and GPS coordinates, determine if there is a specific business name, office, shop, or landmark at this location (e.g. 'Google Headquarters', 'Starbucks', 'Gold\'s Gym'). Use Google Search grounding to search the web for the address or coordinates to identify the business name. If there is a business or landmark name, return that name. If no business or landmark is found, suggest a friendly name based on the street name (e.g. 'Main St House' or 'Elm St'). Format the output as a simple JSON object containing a single key 'suggestion' with the suggested short string (maximum 3-4 words, ideally 1-2 words). Do not include any markdown styling. Example output: { \"suggestion\": \"Starbucks\" }";
+
+  const contents = [
+    {
+      parts: [
+        {
+          text: `Address: "${address || ''}"\nCoordinates: ${latitude && longitude ? `${latitude}, ${longitude}` : 'Unknown'}`
+        }
+      ]
+    }
+  ];
+
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
+  const startTime = Date.now();
+  const geminiRes = await fetch(geminiUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      contents,
+      systemInstruction: {
+        parts: [{ text: systemInstruction }]
+      },
+      tools: [
+        {
+          googleSearch: {}
+        }
+      ]
+    })
+  });
+
+  const duration = Date.now() - startTime;
+  console.log(`[Timer] Gemini location suggestion API call took ${duration}ms`);
+
+  if (!geminiRes.ok) {
+    const errText = await geminiRes.text();
+    throw new Error(`Gemini API Error: ${geminiRes.statusText} - ${errText}`);
+  }
+
+  const result = await geminiRes.json();
+  const text = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  
+  let suggestion = '';
+  try {
+    const startIdx = text.indexOf('{');
+    const endIdx = text.lastIndexOf('}');
+    if (startIdx !== -1 && endIdx !== -1) {
+      const jsonStr = text.substring(startIdx, endIdx + 1);
+      const parsed = JSON.parse(jsonStr);
+      suggestion = parsed.suggestion || '';
+    } else {
+      const parsed = JSON.parse(text);
+      suggestion = parsed.suggestion || '';
+    }
+  } catch (err) {
+    console.error('Failed to parse Gemini response for location suggestion. Text was:', text);
+    const match = text.match(/"suggestion"\s*:\s*"([^"]+)"/);
+    if (match) {
+      suggestion = match[1];
+    } else {
+      suggestion = text.replace(/[{}"\n\r\t]/g, '').replace('suggestion:', '').trim();
+    }
+  }
+
+  return new Response(JSON.stringify({ suggestion }), { status: 200, headers });
+}
+
+async function handleSuggestBatchLocationNames(body, env, headers) {
+  const { locations } = body;
+  const geminiApiKey = env.GEMINI_API_KEY;
+  if (!geminiApiKey) {
+    return new Response(JSON.stringify({ error: 'Missing GEMINI_API_KEY environment variable on server' }), { status: 500, headers });
+  }
+
+  if (!locations || !Array.isArray(locations) || locations.length === 0) {
+    return new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers });
+  }
+
+  const formattedLocations = locations.map((loc, idx) => ({
+    id: loc.id || String(idx),
+    address: loc.address || 'Unknown Address',
+    latitude: loc.latitude,
+    longitude: loc.longitude
+  }));
+
+  const systemInstruction = "You are a geocoding naming assistant. Given a list of locations, use Google Search grounding to search the web for each address or location to identify if there is a specific business name, office, shop, or landmark at that location. Return the suggestions in a JSON array of objects, where each object has 'id' (corresponding to the input ID) and 'suggestion' (the suggested name, max 3-4 words). Do not include any markdown styling. Example output: [ { \"id\": \"0\", \"suggestion\": \"Starbucks\" } ]";
+
+  const contents = [
+    {
+      parts: [
+        {
+          text: `Locations to check:\n${JSON.stringify(formattedLocations, null, 2)}`
+        }
+      ]
+    }
+  ];
+
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
+  const startTime = Date.now();
+  const geminiRes = await fetch(geminiUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      contents,
+      systemInstruction: {
+        parts: [{ text: systemInstruction }]
+      },
+      tools: [
+        {
+          googleSearch: {}
+        }
+      ]
+    })
+  });
+
+  const duration = Date.now() - startTime;
+  console.log(`[Timer] Gemini suggestBatchLocationNames call took ${duration}ms`);
+
+  if (!geminiRes.ok) {
+    const errText = await geminiRes.text();
+    throw new Error(`Gemini API Error: ${geminiRes.statusText} - ${errText}`);
+  }
+
+  const result = await geminiRes.json();
+  const text = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  
+  let suggestions = [];
+  try {
+    const startIdx = text.indexOf('[');
+    const endIdx = text.lastIndexOf(']');
+    if (startIdx !== -1 && endIdx !== -1) {
+      const jsonStr = text.substring(startIdx, endIdx + 1);
+      suggestions = JSON.parse(jsonStr);
+    } else {
+      suggestions = JSON.parse(text);
+    }
+  } catch (err) {
+    console.error('Failed to parse Gemini response for batch location suggestion. Text was:', text);
+  }
+
+  return new Response(JSON.stringify({ suggestions }), { status: 200, headers });
+}
+
 async function handleSaveLocationName(body, env, pool, headers) {
-  const { displayName, latitude, longitude, address } = body;
+  const { displayName, latitude, longitude, address, radiusMeters } = body;
   if (!env.DATABASE_URL) {
     return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
   }
@@ -496,15 +783,16 @@ async function handleSaveLocationName(body, env, pool, headers) {
     const allNamesRes = await client.query('SELECT * FROM location_names');
     const loc = { latitude, longitude, address };
     const existing = findLocationNameEntry(loc, allNamesRes.rows);
+    const rMeters = typeof radiusMeters === 'number' ? radiusMeters : 150;
     if (existing) {
       await client.query(
-        'UPDATE location_names SET display_name = $1 WHERE id = $2',
-        [displayName || null, existing.id]
+        'UPDATE location_names SET display_name = $1, radius_meters = $2 WHERE id = $3',
+        [displayName || null, rMeters, existing.id]
       );
     } else {
       await client.query(
-        'INSERT INTO location_names (display_name, address, latitude, longitude) VALUES ($1, $2, $3, $4)',
-        [displayName || null, address || null, latitude || null, longitude || null]
+        'INSERT INTO location_names (display_name, address, latitude, longitude, radius_meters) VALUES ($1, $2, $3, $4, $5)',
+        [displayName || null, address || null, latitude || null, longitude || null, rMeters]
       );
     }
     return new Response(JSON.stringify({ success: true }), { status: 200, headers });
@@ -514,7 +802,7 @@ async function handleSaveLocationName(body, env, pool, headers) {
 }
 
 async function handleUpdateLocationName(body, env, pool, headers) {
-  const { id, displayName } = body;
+  const { id, displayName, radiusMeters } = body;
   if (!id) {
     return new Response(JSON.stringify({ error: 'Missing id parameter' }), { status: 400, headers });
   }
@@ -524,8 +812,8 @@ async function handleUpdateLocationName(body, env, pool, headers) {
   const client = await pool.connect();
   try {
     await client.query(
-      'UPDATE location_names SET display_name = $1 WHERE id = $2',
-      [displayName || null, id]
+      'UPDATE location_names SET display_name = $1, radius_meters = $2 WHERE id = $3',
+      [displayName || null, typeof radiusMeters === 'number' ? radiusMeters : 150, id]
     );
     return new Response(JSON.stringify({ success: true }), { status: 200, headers });
   } finally {
@@ -673,6 +961,10 @@ export async function onRequest(context) {
         return await handleCheckOAuthStatus(env, pool, headers);
       }
       if (action === 'previewTimeline') {
+        const source = url.searchParams.get('source');
+        if (source) {
+          return await handleFetchTimelineSource(url, env, pool, headers, source);
+        }
         return await handlePreviewTimeline(url, env, pool, headers);
       }
       if (action === 'getLocationNames') {
@@ -680,6 +972,9 @@ export async function onRequest(context) {
       }
       if (action === 'getFortniteFriends') {
         return await handleGetFortniteFriends(env, pool, headers);
+      }
+      if (action === 'getJournalDictionary') {
+        return await handleGetJournalDictionary(env, pool, headers);
       }
 
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });
@@ -694,10 +989,22 @@ export async function onRequest(context) {
         return await handleSyncSpotifyPlaylist(env, headers);
       }
       if (action === 'transcribe') {
-        return await handleTranscribe(body, env, headers);
+        return await handleTranscribe(body, env, pool, headers);
+      }
+      if (action === 'saveJournalDictionaryEntry') {
+        return await handleSaveJournalDictionaryEntry(body, env, pool, headers);
+      }
+      if (action === 'deleteJournalDictionaryEntry') {
+        return await handleDeleteJournalDictionaryEntry(body, env, pool, headers);
       }
       if (action === 'saveLocationName') {
         return await handleSaveLocationName(body, env, pool, headers);
+      }
+      if (action === 'suggestLocationName') {
+        return await handleSuggestLocationName(body, env, headers);
+      }
+      if (action === 'suggestBatchLocationNames') {
+        return await handleSuggestBatchLocationNames(body, env, headers);
       }
       if (action === 'updateLocationName') {
         return await handleUpdateLocationName(body, env, pool, headers);
@@ -716,6 +1023,9 @@ export async function onRequest(context) {
       }
       if (action === 'saveDoc') {
         return await handleSaveDoc(body, env, pool, headers);
+      }
+      if (action === 'compileTimeline') {
+        return await handleCompileTimeline(body, headers);
       }
 
       return new Response(JSON.stringify({ error: 'Invalid action' }), { status: 400, headers });
