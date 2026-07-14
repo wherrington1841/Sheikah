@@ -129,6 +129,12 @@ export default {
       connectionString: env.DATABASE_URL
     });
     await client.connect();
+    const dummyPool = {
+      connect: async () => ({
+        query: (sql, params) => client.query(sql, params),
+        release: () => {}
+      })
+    };
 
     try {
       if (shouldSyncFortnite) {
@@ -190,7 +196,7 @@ export default {
       console.log(`Current local hour: ${localHour}, minute: ${localMinute} (offset: ${timezoneOffset})`);
       if ((localHour === 3 && localMinute < 5) || event.cron === 'manual' || event.cron === 'force-journal') {
         console.log('It is 3AM local time (or manual/force trigger). Checking if yesterday\'s journal exists...');
-        await checkAndGenerateYesterdayJournal(env, pool, timezoneOffset);
+        await checkAndGenerateYesterdayJournal(env, dummyPool, timezoneOffset);
       }
 
       if (localHour === 3 || event.cron === 'manual' || event.cron === 'force-playlist') {
