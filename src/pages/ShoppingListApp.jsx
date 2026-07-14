@@ -56,15 +56,13 @@ function ShoppingListApp() {
     if (touchStartX === null || swipingItemId === null) return
     const currentX = e.touches[0].clientX
     const deltaX = currentX - touchStartX
-    const clampedDelta = Math.max(-120, Math.min(120, deltaX))
+    const clampedDelta = Math.max(-120, Math.min(0, deltaX))
     setSwipeX(clampedDelta)
   }
 
   const handleTouchEnd = (item) => {
     if (swipingItemId === item.id) {
-      if (swipeX > 75) {
-        handleToggleChecked(item)
-      } else if (swipeX < -75) {
+      if (swipeX < -75) {
         handleDeleteItem(item.id, true)
       }
     }
@@ -445,17 +443,6 @@ function ShoppingListApp() {
                         >
                           {/* Swipe Actions Background Layer */}
                           <div className="absolute inset-0 pointer-events-none">
-                            {/* Left Swipe: Check/Uncheck background */}
-                            <div
-                              className={`absolute inset-y-0 left-0 flex items-center pl-4 bg-emerald-500 text-white transition-opacity duration-150 ${swipeX > 0 && swipingItemId === item.id ? 'opacity-100 w-full' : 'opacity-0 w-0'
-                                }`}
-                            >
-                              <span className="flex items-center space-x-1.5 font-bold text-xs">
-                                <Check className="h-4 w-4" />
-                                <span>{item.checked ? 'Uncheck' : 'Check'}</span>
-                              </span>
-                            </div>
-
                             {/* Right Swipe: Remove background */}
                             <div
                               className={`absolute inset-y-0 right-0 flex items-center pr-4 bg-red-500 text-white transition-opacity duration-150 ${swipeX < 0 && swipingItemId === item.id ? 'opacity-100 w-full justify-end' : 'opacity-0 w-0'
