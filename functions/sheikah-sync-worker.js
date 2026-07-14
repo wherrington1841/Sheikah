@@ -1,4 +1,5 @@
-import { Pool } from '@neondatabase/serverless';
+import pg from 'pg';
+const { Client } = pg;
 import { getUserAccessToken } from './google-auth.js';
 import { generateJournalContent, saveJournalDoc, checkJournalDocExists } from './journal-api.js';
 import {
@@ -124,8 +125,10 @@ export default {
       return;
     }
 
-    const pool = new Pool({ connectionString: env.DATABASE_URL });
-    const client = await pool.connect();
+    const client = new Client({
+      connectionString: env.DATABASE_URL
+    });
+    await client.connect();
 
     try {
       if (shouldSyncFortnite) {
@@ -209,8 +212,7 @@ export default {
     } catch (error) {
       console.error('Error during scheduled sync:', error);
     } finally {
-      client.release();
-      ctx.waitUntil(pool.end());
+      await client.end().catch(() => {});
     }
   },
 
@@ -240,11 +242,20 @@ export default {
 
       if (action === 'checkJournal') {
         const timezoneOffset = parseInt(env.TIMEZONE_OFFSET || '360', 10);
-        const pool = new Pool({ connectionString: env.DATABASE_URL });
+        const client = new Client({
+          connectionString: env.DATABASE_URL
+        });
+        await client.connect();
+        const dummyPool = {
+          connect: async () => ({
+            query: (sql, params) => client.query(sql, params),
+            release: () => {}
+          })
+        };
         try {
-          await checkAndGenerateYesterdayJournal(env, pool, timezoneOffset);
+          await checkAndGenerateYesterdayJournal(env, dummyPool, timezoneOffset);
         } finally {
-          ctx.waitUntil(pool.end());
+          await client.end().catch(() => {});
         }
       } else if (action === 'syncPlaylist') {
         console.log('Manually syncing Spotify liked songs playlist...');

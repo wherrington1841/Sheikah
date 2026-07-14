@@ -1,8 +1,9 @@
-import { Pool } from '@neondatabase/serverless';
+import pg from 'pg';
+const { Client } = pg;
 
-function getPool(env) {
-  return new Pool({
-    connectionString: env.DATABASE_URL,
+function getClient(env) {
+  return new Client({
+    connectionString: env.DATABASE_URL
   });
 }
 
@@ -39,6 +40,7 @@ export async function onRequest(context) {
 
   const redirectUri = `${url.origin}/google-oauth-callback`;
 
+  let dbClient;
   let pool;
   try {
     // Exchange auth code for tokens
@@ -67,7 +69,14 @@ export async function onRequest(context) {
     if (!refreshToken) {
       // Sometimes if prompt=consent is not fully executed or token already exists Google might not return a refresh token.
       // We can try to see if one already exists in the database.
-      pool = getPool(env);
+      dbClient = getClient(env);
+      await dbClient.connect();
+      pool = {
+        connect: async () => ({
+          query: (sql, params) => dbClient.query(sql, params),
+          release: () => {}
+        })
+      };
       const client = await pool.connect();
       try {
         const checkRes = await client.query("SELECT refresh_token FROM google_oauth_tokens WHERE id = 'default'");
@@ -82,7 +91,16 @@ export async function onRequest(context) {
     }
 
     // Save refresh token in database
-    pool = getPool(env);
+    if (!dbClient) {
+      dbClient = getClient(env);
+      await dbClient.connect();
+      pool = {
+        connect: async () => ({
+          query: (sql, params) => dbClient.query(sql, params),
+          release: () => {}
+        })
+      };
+    }
     const client = await pool.connect();
     try {
       await client.query(`
@@ -101,8 +119,8 @@ export async function onRequest(context) {
     console.error('OAuth callback error:', err);
     return Response.redirect(`${clientOrigin}${targetPath}?oauth=error&details=${encodeURIComponent(err.message)}`, 302);
   } finally {
-    if (pool) {
-      context.waitUntil(pool.end());
+    if (dbClient) {
+      await dbClient.end().catch(() => {});
     }
   }
 }

@@ -1,5 +1,6 @@
 import { getUserAccessToken, checkOAuthStatus } from './google-auth.js';
-import { Pool } from '@neondatabase/serverless';
+import pg from 'pg';
+const { Client } = pg;
 import { dictionary } from './journal-transcription-dictionary.js';
 import { getUnknownLocations, getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } from './location-api.js';
 import { generateJournalContent, buildUnifiedTimelineBlocks } from './journal-content.js';
@@ -9,9 +10,9 @@ import { getYouTubeLikedVideosForDay } from './youtube-api.js';
 
 export { generateJournalContent };
 
-function getPool(env) {
-  return new Pool({
-    connectionString: env.DATABASE_URL,
+function getClient(env) {
+  return new Client({
+    connectionString: env.DATABASE_URL
   });
 }
 
@@ -949,13 +950,21 @@ export async function onRequest(context) {
   }
 
   let pool;
+  let dbClient;
   try {
     const url = new URL(request.url);
     const method = request.method;
 
     if (method === 'GET') {
       const action = url.searchParams.get('action');
-      pool = getPool(env);
+      dbClient = getClient(env);
+      await dbClient.connect();
+      pool = {
+        connect: async () => ({
+          query: (sql, params) => dbClient.query(sql, params),
+          release: () => {}
+        })
+      };
 
       if (action === 'checkOAuthStatus') {
         return await handleCheckOAuthStatus(env, pool, headers);
@@ -983,7 +992,14 @@ export async function onRequest(context) {
     if (method === 'POST') {
       const body = await request.json();
       const { action } = body;
-      pool = getPool(env);
+      dbClient = getClient(env);
+      await dbClient.connect();
+      pool = {
+        connect: async () => ({
+          query: (sql, params) => dbClient.query(sql, params),
+          release: () => {}
+        })
+      };
 
       if (action === 'syncSpotifyPlaylist') {
         return await handleSyncSpotifyPlaylist(env, headers);
@@ -1042,8 +1058,8 @@ export async function onRequest(context) {
       headers,
     });
   } finally {
-    if (pool) {
-      context.waitUntil(pool.end());
+    if (dbClient) {
+      await dbClient.end().catch(() => {});
     }
   }
 }

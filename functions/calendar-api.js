@@ -1,9 +1,10 @@
 import { getGoogleAccessToken, getUserAccessToken, checkOAuthStatus, disconnectOAuth } from './google-auth.js';
-import { Pool } from '@neondatabase/serverless';
+import pg from 'pg';
+const { Client } = pg;
 
-function getPool(env) {
-  return new Pool({
-    connectionString: env.DATABASE_URL,
+function getClient(env) {
+  return new Client({
+    connectionString: env.DATABASE_URL
   });
 }
 
@@ -137,10 +138,18 @@ export async function onRequest(context) {
     });
   }
 
+  let dbClient;
   let pool;
   const getLazyPool = async () => {
-    if (!pool) {
-      pool = getPool(env);
+    if (!dbClient) {
+      dbClient = getClient(env);
+      await dbClient.connect();
+      pool = {
+        connect: async () => ({
+          query: (sql, params) => dbClient.query(sql, params),
+          release: () => {}
+        })
+      };
     }
     if (!dbInitialized) {
       await initializeDatabase(pool);
@@ -477,8 +486,8 @@ export async function onRequest(context) {
       headers,
     });
   } finally {
-    if (pool) {
-      context.waitUntil(pool.end());
+    if (dbClient) {
+      await dbClient.end().catch(() => {});
     }
   }
 }

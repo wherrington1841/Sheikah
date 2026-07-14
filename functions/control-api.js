@@ -1,10 +1,12 @@
-import { Pool } from '@neondatabase/serverless';
+import pg from 'pg';
 import { checkOAuthStatus, disconnectOAuth } from './google-auth.js';
 import { syncSpotifyPlaylist } from './spotify-api.js';
 
-function getPool(env) {
-  return new Pool({
-    connectionString: env.DATABASE_URL,
+const { Client } = pg;
+
+function getClient(env) {
+  return new Client({
+    connectionString: env.DATABASE_URL
   });
 }
 
@@ -24,12 +26,19 @@ export async function onRequest(context) {
     return new Response(null, { status: 204, headers });
   }
 
-  let pool;
+  let dbClient;
   try {
     if (!env.DATABASE_URL) {
       return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
     }
-    pool = getPool(env);
+    dbClient = getClient(env);
+    await dbClient.connect();
+    const pool = {
+      connect: async () => ({
+        query: (sql, params) => dbClient.query(sql, params),
+        release: () => {}
+      })
+    };
 
     if (request.method === 'GET') {
       if (action === 'checkOAuthStatus') {
@@ -58,8 +67,8 @@ export async function onRequest(context) {
     console.error('Control API error:', err);
     return new Response(JSON.stringify({ error: err.message || 'An error occurred.' }), { status: 500, headers });
   } finally {
-    if (pool) {
-      context.waitUntil(pool.end());
+    if (dbClient) {
+      await dbClient.end().catch(() => {});
     }
   }
 }
