@@ -69,6 +69,7 @@ function PastItemsApp() {
   const [swipingItemId, setSwipingItemId] = useState(null)
   const [swipeX, setSwipeX] = useState(0)
   const [touchStartX, setTouchStartX] = useState(null)
+  const [touchStartY, setTouchStartY] = useState(null)
 
   const { pullOffset, pullState, mainContainerRef } = usePullToRefresh({
     onRefresh: fetchItems,
@@ -272,25 +273,35 @@ function PastItemsApp() {
   const handleTouchStart = (e, itemId) => {
     if (e.touches.length !== 1) return
     setTouchStartX(e.touches[0].clientX)
+    setTouchStartY(e.touches[0].clientY)
     setSwipingItemId(itemId)
   }
 
   const handleTouchMove = (e) => {
-    if (touchStartX === null || swipingItemId === null) return
-    const deltaX = e.touches[0].clientX - touchStartX
-    setSwipeX(Math.max(-120, Math.min(120, deltaX)))
+    if (touchStartX === null || touchStartY === null || swipingItemId === null) return
+    const currentX = e.touches[0].clientX
+    const currentY = e.touches[0].clientY
+    const deltaX = currentX - touchStartX
+    const deltaY = currentY - touchStartY
+
+    // If vertical movement is dominant, ignore/cancel the swipe gesture (likely list scrolling)
+    if (Math.abs(deltaY) > Math.abs(deltaX) && Math.abs(swipeX) < 5) {
+      setSwipingItemId(null)
+      return
+    }
+
+    const clampedDelta = Math.max(-120, Math.min(0, deltaX))
+    setSwipeX(clampedDelta)
   }
 
   const handleTouchEnd = (item) => {
-    const isInList = activeItems.some((a) => a.id === item.id)
     if (swipingItemId === item.id) {
-      if (swipeX > 75 && !isInList) {
-        handleReAddItem(item)
-      } else if (swipeX < -75) {
+      if (swipeX < -95) {
         requestDeleteItem(item)
       }
     }
     setTouchStartX(null)
+    setTouchStartY(null)
     setSwipingItemId(null)
     setSwipeX(0)
   }
@@ -468,19 +479,6 @@ function PastItemsApp() {
                           >
                             {/* Swipe action backgrounds (mobile only) */}
                             <div className="absolute inset-0 pointer-events-none">
-                              {/* Swipe right: add / already-in-list background */}
-                              <div
-                                className={`absolute inset-y-0 left-0 flex items-center pl-4 text-white transition-opacity duration-150 ${swipeX > 0 && swipingItemId === item.id
-                                    ? 'opacity-100 w-full'
-                                    : 'opacity-0 w-0'
-                                  } ${isInList ? 'bg-slate-400' : 'bg-emerald-500'}`}
-                              >
-                                <span className="flex items-center space-x-1.5 font-bold text-xs">
-                                  <Plus className="h-4 w-4" />
-                                  <span>{isInList ? 'In List' : 'Add'}</span>
-                                </span>
-                              </div>
-
                               {/* Swipe left: delete background */}
                               <div
                                 className={`absolute inset-y-0 right-0 flex items-center pr-4 bg-red-500 text-white transition-opacity duration-150 ${swipeX < 0 && swipingItemId === item.id

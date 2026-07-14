@@ -37,6 +37,7 @@ function ShoppingListApp() {
   const [swipingItemId, setSwipingItemId] = useState(null)
   const [swipeX, setSwipeX] = useState(0)
   const [touchStartX, setTouchStartX] = useState(null)
+  const [touchStartY, setTouchStartY] = useState(null)
 
   const { pullOffset, pullState, mainContainerRef } = usePullToRefresh({
     onRefresh: fetchItems,
@@ -48,25 +49,36 @@ function ShoppingListApp() {
   const handleTouchStart = (e, itemId) => {
     if (e.touches.length !== 1) return
     setTouchStartX(e.touches[0].clientX)
+    setTouchStartY(e.touches[0].clientY)
     setSwipingItemId(itemId)
     setOpenDropdownId(null)
   }
 
   const handleTouchMove = (e) => {
-    if (touchStartX === null || swipingItemId === null) return
+    if (touchStartX === null || touchStartY === null || swipingItemId === null) return
     const currentX = e.touches[0].clientX
+    const currentY = e.touches[0].clientY
     const deltaX = currentX - touchStartX
+    const deltaY = currentY - touchStartY
+
+    // If vertical movement is dominant, ignore/cancel the swipe gesture (likely list scrolling)
+    if (Math.abs(deltaY) > Math.abs(deltaX) && Math.abs(swipeX) < 5) {
+      setSwipingItemId(null)
+      return
+    }
+
     const clampedDelta = Math.max(-120, Math.min(0, deltaX))
     setSwipeX(clampedDelta)
   }
 
   const handleTouchEnd = (item) => {
     if (swipingItemId === item.id) {
-      if (swipeX < -75) {
+      if (swipeX < -95) {
         handleDeleteItem(item.id, true)
       }
     }
     setTouchStartX(null)
+    setTouchStartY(null)
     setSwipingItemId(null)
     setSwipeX(0)
   }
