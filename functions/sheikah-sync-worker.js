@@ -61,16 +61,79 @@ export default {
       return;
     }
 
+    const now = new Date();
+    const minutes = now.getUTCMinutes();
+    const isHourly = minutes < 5 || event.cron === 'manual';
+
+    const timezoneOffset = parseInt(env.TIMEZONE_OFFSET || '360', 10);
+    const offsetMs = timezoneOffset * 60 * 1000;
+    const localNow = new Date(Date.now() - offsetMs);
+    const localHour = localNow.getUTCHours();
+    const localMinute = localNow.getUTCMinutes();
+
+    const isDailyJournalTime = (localHour === 3 && localMinute < 5) || event.cron === 'manual' || event.cron === 'force-journal';
+    const isDailyPlaylistTime = localHour === 3 || event.cron === 'manual' || event.cron === 'force-playlist';
+    const isDailyPushTime = (localHour === 18 && localMinute < 5) || event.cron === 'manual' || event.cron === 'force-push';
+
+    // We only skip DB connection if this is a regular 5-minute sync, NOT hourly or daily
+    const isRegularRun = !isHourly && !isDailyJournalTime && !isDailyPlaylistTime && !isDailyPushTime;
+
+    let shouldSyncFortnite = true;
+    const apiKey = env.FORTNITE_API_KEY;
+    const username = env.FORTNITE_USERNAME;
+    const accountId = env.FORTNITE_ACCOUNT_ID;
+
+    if (isRegularRun && apiKey && username) {
+      try {
+        const cache = caches.default;
+        const cacheKey = `https://local-cache.internal/fortnite-match-count/${accountId || username}`;
+        const cachedResponse = await cache.match(cacheKey);
+
+        if (cachedResponse) {
+          let url = 'https://fortnite-api.com/v2/stats/br/v2';
+          if (accountId) {
+            url += `/${accountId}`;
+          } else {
+            url += `?name=${encodeURIComponent(username)}`;
+          }
+
+          console.log(`Pre-check: Fetching Fortnite stats from: ${url}`);
+          const response = await fetch(url, {
+            headers: { 'Authorization': apiKey }
+          });
+
+          if (response.ok) {
+            const json = await response.json();
+            const stats = json.data?.stats?.all || {};
+            const mainPlayerMatches = stats.overall?.matches || 0;
+
+            const cachedCount = parseInt(await cachedResponse.text(), 10);
+            if (cachedCount === mainPlayerMatches) {
+              console.log(`Fortnite match count (${mainPlayerMatches}) has not changed. Skipping DB connection.`);
+              shouldSyncFortnite = false;
+            }
+          }
+        }
+      } catch (cacheErr) {
+        console.warn('Error checking cached Fortnite stats, falling back to full sync:', cacheErr.message);
+      }
+    }
+
+    if (!shouldSyncFortnite && isRegularRun) {
+      console.log('Skipping sync run as nothing needs updating and database can remain suspended.');
+      return;
+    }
+
     const pool = new Pool({ connectionString: env.DATABASE_URL });
     const client = await pool.connect();
 
     try {
-      console.log('Syncing Fortnite stats...');
-      await syncFortniteStats(env, client);
-
-      const now = new Date();
-      const minutes = now.getUTCMinutes();
-      const isHourly = minutes < 5 || event.cron === 'manual';
+      if (shouldSyncFortnite) {
+        console.log('Syncing Fortnite stats...');
+        await syncFortniteStats(env, client);
+      } else {
+        console.log('Skipping Fortnite stats sync (already verified no change).');
+      }
 
       if (isHourly) {
         console.log('Hourly trigger: Syncing Spotify recently played tracks...');

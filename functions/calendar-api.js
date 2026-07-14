@@ -89,6 +89,26 @@ async function getCalendar(accessToken) {
   };
 }
 
+let dbInitialized = false;
+
+async function invalidateCalendarsCache() {
+  try {
+    const cache = caches.default;
+    await cache.delete('https://local-cache.internal/google-calendars-list');
+  } catch (err) {
+    console.error('Failed to invalidate calendars list cache:', err);
+  }
+}
+
+async function invalidateTokenCache() {
+  try {
+    const cache = caches.default;
+    await cache.delete('https://local-cache.internal/google-access-token');
+  } catch (err) {
+    console.error('Failed to invalidate access token cache:', err);
+  }
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
 
@@ -118,6 +138,17 @@ export async function onRequest(context) {
   }
 
   let pool;
+  const getLazyPool = async () => {
+    if (!pool) {
+      pool = getPool(env);
+    }
+    if (!dbInitialized) {
+      await initializeDatabase(pool);
+      dbInitialized = true;
+    }
+    return pool;
+  };
+
   try {
     if (!env.DATABASE_URL) {
       return new Response(JSON.stringify({ error: 'Database connection string not configured' }), {
@@ -126,15 +157,26 @@ export async function onRequest(context) {
       });
     }
 
-    pool = getPool(env);
-    await initializeDatabase(pool);
-    
     let token;
-    try {
-      token = await getUserAccessToken(env, pool);
-    } catch (e) {
-      token = await getGoogleAccessToken(privateKey, clientEmail, ['https://www.googleapis.com/auth/calendar']);
+    const cache = caches.default;
+    const tokenCacheKey = 'https://local-cache.internal/google-access-token';
+    const cachedTokenRes = await cache.match(tokenCacheKey);
+
+    if (cachedTokenRes) {
+      token = await cachedTokenRes.text();
+    } else {
+      const activePool = await getLazyPool();
+      try {
+        token = await getUserAccessToken(env, activePool);
+      } catch (e) {
+        token = await getGoogleAccessToken(privateKey, clientEmail, ['https://www.googleapis.com/auth/calendar']);
+      }
+      // Cache token for 50 minutes (3000 seconds)
+      await cache.put(tokenCacheKey, new Response(token, {
+        headers: { 'Cache-Control': 'max-age=3000' }
+      }));
     }
+
     const calendar = await getCalendar(token);
 
     const url = new URL(request.url);
@@ -150,7 +192,8 @@ export async function onRequest(context) {
 
       if (action === 'checkOAuthStatus') {
         try {
-          const status = await checkOAuthStatus(pool);
+          const activePool = await getLazyPool();
+          const status = await checkOAuthStatus(activePool);
           return new Response(JSON.stringify(status), { status: 200, headers });
         } catch (err) {
           console.error('Error checking OAuth status:', err);
@@ -162,10 +205,21 @@ export async function onRequest(context) {
       }
 
       if (action === 'listCalendars') {
-        const client = await pool.connect();
+        const calendarsCacheKey = 'https://local-cache.internal/google-calendars-list';
+        const cachedCalsRes = await cache.match(calendarsCacheKey);
+        if (cachedCalsRes) {
+          return new Response(await cachedCalsRes.text(), { status: 200, headers });
+        }
+
+        const activePool = await getLazyPool();
+        const client = await activePool.connect();
         try {
           const result = await client.query('SELECT * FROM google_calendars ORDER BY name ASC');
-          return new Response(JSON.stringify({ calendars: result.rows }), { status: 200, headers });
+          const responseBody = JSON.stringify({ calendars: result.rows });
+          await cache.put(calendarsCacheKey, new Response(responseBody, {
+            headers: { 'Cache-Control': 'max-age=86400' }
+          }));
+          return new Response(responseBody, { status: 200, headers });
         } catch (err) {
           console.error('Error listing calendars:', err);
           return new Response(JSON.stringify({ error: 'Failed to list calendars', details: err.message }), {
@@ -227,7 +281,8 @@ export async function onRequest(context) {
       const { action, calendarId, event: eventData } = body;
 
       if (action === 'importOAuthCalendars') {
-        const client = await pool.connect();
+        const activePool = await getLazyPool();
+        const client = await activePool.connect();
         try {
           const res = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
             headers: { Authorization: `Bearer ${token}` }
@@ -254,6 +309,7 @@ export async function onRequest(context) {
             imported.push(result.rows[0]);
           }
           
+          await invalidateCalendarsCache();
           return new Response(JSON.stringify({ success: true, calendars: imported }), { status: 200, headers });
         } catch (err) {
           console.error('Error importing OAuth calendars:', err);
@@ -268,7 +324,10 @@ export async function onRequest(context) {
 
       if (action === 'disconnectOAuth') {
         try {
-          const result = await disconnectOAuth(pool);
+          const activePool = await getLazyPool();
+          const result = await disconnectOAuth(activePool);
+          await invalidateCalendarsCache();
+          await invalidateTokenCache();
           return new Response(JSON.stringify(result), { status: 200, headers });
         } catch (err) {
           console.error('Error disconnecting OAuth:', err);
@@ -287,7 +346,8 @@ export async function onRequest(context) {
             headers,
           });
         }
-        const client = await pool.connect();
+        const activePool = await getLazyPool();
+        const client = await activePool.connect();
         try {
           const result = await client.query(`
             INSERT INTO google_calendars (id, name, color, active)
@@ -299,6 +359,7 @@ export async function onRequest(context) {
               active = EXCLUDED.active
             RETURNING *
           `, [id, name, color, active !== undefined ? active : true]);
+          await invalidateCalendarsCache();
           return new Response(JSON.stringify({ calendar: result.rows[0] }), { status: 200, headers });
         } catch (err) {
           console.error('Error saving calendar:', err);
@@ -369,9 +430,11 @@ export async function onRequest(context) {
             headers,
           });
         }
-        const client = await pool.connect();
+        const activePool = await getLazyPool();
+        const client = await activePool.connect();
         try {
           await client.query('DELETE FROM google_calendars WHERE id = $1', [calendarId]);
+          await invalidateCalendarsCache();
           return new Response(JSON.stringify({ success: true }), { status: 200, headers });
         } catch (err) {
           console.error('Error deleting calendar:', err);
