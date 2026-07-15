@@ -148,6 +148,12 @@ async function runMigration() {
         endpoint TEXT PRIMARY KEY,
         keys_p256dh TEXT NOT NULL,
         keys_auth TEXT NOT NULL,
+        due_time_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        due_time_assignee VARCHAR(50) NOT NULL DEFAULT 'all',
+        due_time_offset_minutes INTEGER NOT NULL DEFAULT 15,
+        digest_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        digest_times TEXT[] NOT NULL DEFAULT '{ "09:00", "18:00" }',
+        digest_assignee VARCHAR(50) NOT NULL DEFAULT 'all',
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
@@ -224,6 +230,12 @@ async function runMigration() {
       ALTER TABLE todos ADD COLUMN IF NOT EXISTS completed_at TIMESTAMP WITH TIME ZONE;
     `).catch(err => {
       console.log('Note: ALTER TABLE todos ADD COLUMN completed_at failed/skipped:', err.message);
+    });
+
+    await targetClient.query(`
+      ALTER TABLE todos ADD COLUMN IF NOT EXISTS due_time VARCHAR(5);
+    `).catch(err => {
+      console.log('Note: ALTER TABLE todos ADD COLUMN due_time failed/skipped:', err.message);
     });
 
     // Populate completed_at if it's null and completed is true
@@ -309,6 +321,22 @@ async function runMigration() {
       ALTER TABLE fortnite_friends ADD COLUMN IF NOT EXISTS nickname VARCHAR(255);
     `).catch(err => {
       console.log('Note: Adding nickname column to fortnite_friends failed/skipped:', err.message);
+    });
+
+    // 8. Add notification settings columns to push_subscriptions table
+    await targetClient.query(`
+      ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS due_time_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS due_time_assignee VARCHAR(50) NOT NULL DEFAULT 'all';
+      ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS due_time_offset_minutes INTEGER NOT NULL DEFAULT 15;
+      ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS digest_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS digest_times TEXT[] NOT NULL DEFAULT '{ "09:00", "18:00" }';
+      ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS digest_assignee VARCHAR(50) NOT NULL DEFAULT 'all';
+      ALTER TABLE push_subscriptions DROP COLUMN IF EXISTS morning_enabled;
+      ALTER TABLE push_subscriptions DROP COLUMN IF EXISTS morning_assignee;
+      ALTER TABLE push_subscriptions DROP COLUMN IF EXISTS evening_enabled;
+      ALTER TABLE push_subscriptions DROP COLUMN IF EXISTS evening_assignee;
+    `).catch(err => {
+      console.log('Note: Altering push_subscriptions columns failed/skipped:', err.message);
     });
 
     console.log('Schema initialization complete.');

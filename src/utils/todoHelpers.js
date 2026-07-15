@@ -129,5 +129,20 @@ export const formatGroupDate = (dateStr) => {
   return dateObj.toLocaleDateString(undefined, options)
 }
 
+/**
+ * Formats HH:MM time string to 12-hour AM/PM format (e.g. 14:30 to 2:30 PM)
+ */
+export const formatTimeStr = (timeStr) => {
+  if (!timeStr) return ''
+  const parts = timeStr.split(':')
+  if (parts.length < 2) return timeStr
+  let hour = parseInt(parts[0], 10)
+  const minute = parts[1]
+  const ampm = hour >= 12 ? 'PM' : 'AM'
+  hour = hour % 12
+  if (hour === 0) hour = 12
+  return `${hour}:${minute} ${ampm}`
+}
+
 
 

@@ -8,7 +8,7 @@ import {
   syncLikedSongsPlaylist
 } from './spotify-api.js';
 import { syncFortniteStats } from './fortnite-api.js';
-import { sendPendingTasksReminders } from './push-api.js';
+import { sendDailyDigestReminders, sendDueTimeAlerts } from './push-api.js';
 
 async function checkAndGenerateYesterdayJournal(env, pool, timezoneOffset) {
   let accessToken;
@@ -74,10 +74,9 @@ export default {
 
     const isDailyJournalTime = (localHour === 3 && localMinute < 5) || event.cron === 'manual' || event.cron === 'force-journal';
     const isDailyPlaylistTime = localHour === 3 || event.cron === 'manual' || event.cron === 'force-playlist';
-    const isDailyPushTime = (localHour === 18 && localMinute < 5) || event.cron === 'manual' || event.cron === 'force-push';
 
-    // We only skip DB connection if this is a regular 5-minute sync, NOT hourly or daily
-    const isRegularRun = !isHourly && !isDailyJournalTime && !isDailyPlaylistTime && !isDailyPushTime;
+    // We only skip DB connection if this is a regular 5-minute sync, NOT hourly, daily, or playlist times
+    const isRegularRun = !isHourly && !isDailyJournalTime && !isDailyPlaylistTime;
 
     let shouldSyncFortnite = true;
     const apiKey = env.FORTNITE_API_KEY;
@@ -110,7 +109,7 @@ export default {
 
             const cachedCount = parseInt(await cachedResponse.text(), 10);
             if (cachedCount === mainPlayerMatches) {
-              console.log(`Fortnite match count (${mainPlayerMatches}) has not changed. Skipping DB connection.`);
+              console.log(`Fortnite match count (${mainPlayerMatches}) has not changed. Skipping DB connection pre-check.`);
               shouldSyncFortnite = false;
             }
           }
@@ -120,19 +119,30 @@ export default {
       }
     }
 
-    if (!shouldSyncFortnite && isRegularRun) {
-      console.log('Skipping sync run as nothing needs updating and database can remain suspended.');
-      return;
-    }
-
     const client = new Client({
       connectionString: env.DATABASE_URL
     });
     await client.connect();
+
+    // Check if we can skip further execution on a regular run if no due time alerts are enabled
+    if (!shouldSyncFortnite && isRegularRun) {
+      try {
+        const activeAlertsRes = await client.query('SELECT EXISTS(SELECT 1 FROM push_subscriptions WHERE due_time_enabled = TRUE OR digest_enabled = TRUE)');
+        const hasActiveAlerts = activeAlertsRes.rows[0]?.exists;
+        if (!hasActiveAlerts) {
+          console.log('Skipping sync run: no Fortnite changes and no active due-time or daily digest notifications.');
+          await client.end().catch(() => { });
+          return;
+        }
+      } catch (err) {
+        console.error('Error checking active alerts, continuing execution:', err.message);
+      }
+    }
+
     const dummyPool = {
       connect: async () => ({
         query: (sql, params) => client.query(sql, params),
-        release: () => {}
+        release: () => { }
       })
     };
 
@@ -209,16 +219,18 @@ export default {
         }
       }
 
-      // Check if it's 6:00 PM local time (18:00) to send push notifications for incomplete daily tasks
-      console.log(`Checking if it is 6PM local time (Hour: ${localHour}, Minute: ${localMinute})...`);
-      if ((localHour === 18 && localMinute < 5) || event.cron === 'manual' || event.cron === 'force-push') {
-        console.log('It is 6PM local time (or manual/force push). Checking for incomplete tasks...');
-        await sendPendingTasksReminders(env, client, localNow);
-      }
+      // Check daily digest reminders (dynamically handled based on custom user times)
+      const isManualPush = event.cron === 'manual' || event.cron === 'force-push' || event.cron === 'force-push-morning';
+      console.log(`Checking daily digest reminders for local time: ${localHour}:${String(localMinute).padStart(2, '0')} (Manual trigger: ${isManualPush})`);
+      await sendDailyDigestReminders(env, client, localNow, isManualPush);
+
+      // Always check for due time alerts
+      console.log('Sending due time alerts');
+      await sendDueTimeAlerts(env, client, localNow);
     } catch (error) {
       console.error('Error during scheduled sync:', error);
     } finally {
-      await client.end().catch(() => {});
+      await client.end().catch(() => { });
     }
   },
 
@@ -255,13 +267,13 @@ export default {
         const dummyPool = {
           connect: async () => ({
             query: (sql, params) => client.query(sql, params),
-            release: () => {}
+            release: () => { }
           })
         };
         try {
           await checkAndGenerateYesterdayJournal(env, dummyPool, timezoneOffset);
         } finally {
-          await client.end().catch(() => {});
+          await client.end().catch(() => { });
         }
       } else if (action === 'syncPlaylist') {
         console.log('Manually syncing Spotify liked songs playlist...');

@@ -2,7 +2,16 @@ import React, { useState, useEffect } from 'react'
 import { X, Trash2 } from 'lucide-react'
 import { getAssigneeColor } from '../../utils/todoHelpers'
 import { setModalOpenState } from '../../App'
-import { DatePicker } from '../common/DateTimePickers'
+import { DatePicker, TimePicker } from '../common/DateTimePickers'
+import Dropdown from '../common/Dropdown'
+
+const repeatTypeOptions = [
+  { value: 'one-time', label: 'One-time only' },
+  { value: 'days', label: 'Days' },
+  { value: 'weeks', label: 'Weeks' },
+  { value: 'months', label: 'Months' },
+  { value: 'years', label: 'Years' }
+]
 
 function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee = '', defaultDueDate = '' }) {
   const [title, setTitle] = useState('')
@@ -10,6 +19,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
   const [repeatType, setRepeatType] = useState('one-time')
   const [repeatValue, setRepeatValue] = useState(1)
   const [dueDate, setDueDate] = useState('')
+  const [dueTime, setDueTime] = useState('')
 
   useEffect(() => {
     setModalOpenState(isOpen)
@@ -23,12 +33,14 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       setRepeatType(todo.repeat_type || 'one-time')
       setRepeatValue(todo.repeat_value || 1)
       setDueDate(todo.due_date || '')
+      setDueTime(todo.due_time || '')
     } else {
       setTitle('')
       setAssignedTo(defaultAssignee)
       setRepeatType('one-time')
       setRepeatValue(1)
       setDueDate(defaultDueDate)
+      setDueTime('')
     }
   }, [todo, isOpen, defaultAssignee, defaultDueDate])
 
@@ -41,7 +53,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       assigned_to: assignedTo,
       repeat_type: repeatType,
       repeat_value: parseInt(repeatValue, 10) || 1,
-      due_date: dueDate || null
+      due_date: dueDate || null,
+      due_time: dueTime || null
     })
   }
 
@@ -93,7 +106,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               placeholder="Enter task details..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full p-3 bg-white border border-slate-200 rounded-lg text-base md:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full p-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             />
           </div>
 
@@ -105,7 +118,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 <button
                   type="button"
                   onClick={() => setAssignedTo('')}
-                  className={`flex-1 py-2.5 text-xs font-medium transition-colors ${!assignedTo ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                  className={`flex-1 py-2 text-xs font-medium transition-colors ${!assignedTo ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
                   style={!assignedTo ? { backgroundColor: getAssigneeColor('') } : {}}
                 >
                   None
@@ -113,7 +126,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 <button
                   type="button"
                   onClick={() => setAssignedTo('Will')}
-                  className={`flex-1 py-2.5 text-xs font-medium transition-colors ${assignedTo === 'Will' ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                  className={`flex-1 py-2 text-xs font-medium transition-colors ${assignedTo === 'Will' ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
                   style={assignedTo === 'Will' ? { backgroundColor: getAssigneeColor('Will') } : {}}
                 >
                   Will
@@ -121,7 +134,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 <button
                   type="button"
                   onClick={() => setAssignedTo('Jonathon')}
-                  className={`flex-1 py-2.5 text-xs font-medium transition-colors ${assignedTo === 'Jonathon' ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                  className={`flex-1 py-2 text-xs font-medium transition-colors ${assignedTo === 'Jonathon' ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
                   style={assignedTo === 'Jonathon' ? { backgroundColor: getAssigneeColor('Jonathon') } : {}}
                 >
                   Jonathon
@@ -129,32 +142,43 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               </div>
             </div>
 
-            {/* Due Date */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Due Date</label>
-              <DatePicker
-                value={dueDate || ''}
-                onChange={(v) => setDueDate(v)}
-                inputCls="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-base md:text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-              />
+            {/* Due Date & Time */}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Due Date</label>
+                <DatePicker
+                  value={dueDate || ''}
+                  onChange={(v) => {
+                    setDueDate(v)
+                    if (!v) setDueTime('')
+                  }}
+                  inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Due Time</label>
+                <TimePicker
+                  value={dueTime || ''}
+                  onChange={(v) => setDueTime(v)}
+                  disabled={!dueDate}
+                  align="right"
+                  inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-400"
+                />
+              </div>
             </div>
 
             {/* Repeat Row */}
             <div className="grid grid-cols-2 gap-4">
               {/* Interval Type */}
               <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Interval type</label>
-                <select
+                <Dropdown
+                  label="Interval type"
+                  labelCls="block text-xs font-semibold text-slate-500 uppercase tracking-wider"
                   value={repeatType}
-                  onChange={(e) => setRepeatType(e.target.value)}
-                  className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-base md:text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                >
-                  <option value="one-time">One-time only</option>
-                  <option value="days">Days</option>
-                  <option value="weeks">Weeks</option>
-                  <option value="months">Months</option>
-                  <option value="years">Years</option>
-                </select>
+                  onChange={(val) => setRepeatType(val)}
+                  options={repeatTypeOptions}
+                  triggerCls="w-full flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 hover:bg-slate-50 transition-all text-left shadow-sm"
+                />
               </div>
 
               {/* Repeat Interval */}
@@ -170,7 +194,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                     const val = e.target.value;
                     setRepeatValue(val === '' ? '' : parseInt(val, 10));
                   }}
-                  className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-base md:text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                  className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                 />
               </div>
             </div>
