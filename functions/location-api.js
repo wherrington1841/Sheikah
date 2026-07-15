@@ -80,14 +80,6 @@ const LIFECYCLE_EVENT_NAMES = new Set([
   'Alarm Stopped',
 ]);
 
-// Events that imply "Home" — we omit the location label for these.
-const HOME_EVENTS = new Set(['Left Home', 'Arrived Home']);
-
-// App-open events (e.g. "Snapchat Opened") carry location context while away.
-function isAppOpenEvent(name) {
-  return /^.+ Opened$/.test(name.trim());
-}
-
 /**
  * Searches the location_names table rows for one that matches `loc` by address or GPS.
  * Returns the matching row (display_name may be null — meaning "use address forever"),
@@ -190,9 +182,9 @@ export function buildDailyTimeline(locations, locationNames = []) {
   function flushSegment() {
     if (!currentSegment) return;
     timeline.push({
-      timestamp:    currentSegment.startTimestamp,
+      timestamp: currentSegment.startTimestamp,
       endTimestamp: currentSegment.endTimestamp,
-      label:        currentSegment.locLabel,
+      label: currentSegment.locLabel,
     });
     currentSegment = null;
   }
@@ -217,20 +209,20 @@ export function buildDailyTimeline(locations, locationNames = []) {
       const locLabel = getLocationLabel(entry, locationNames);
       if (!currentSegment) {
         currentSegment = {
-          locEntry:       entry,
+          locEntry: entry,
           locLabel,
           startTimestamp: entry.timestamp,
-          endTimestamp:   entry.timestamp,
+          endTimestamp: entry.timestamp,
         };
       } else if (isSameLocation(currentSegment.locEntry, entry)) {
         currentSegment.endTimestamp = entry.timestamp;
       } else {
         flushSegment();
         currentSegment = {
-          locEntry:       entry,
+          locEntry: entry,
           locLabel,
           startTimestamp: entry.timestamp,
-          endTimestamp:   entry.timestamp,
+          endTimestamp: entry.timestamp,
         };
       }
     }

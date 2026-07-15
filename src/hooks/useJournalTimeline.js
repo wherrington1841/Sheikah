@@ -23,7 +23,8 @@ export function useJournalTimeline({
     fortnite: 'idle',
     locations: 'idle',
     todos: 'idle',
-    calendar: 'idle'
+    calendar: 'idle',
+    notes: 'idle'
   });
   const [sourceCounts, setSourceCounts] = useState(() => journalAppStateCache?.sourceCounts ?? {
     spotify: null,
@@ -31,7 +32,8 @@ export function useJournalTimeline({
     fortnite: null,
     locations: null,
     todos: null,
-    calendar: null
+    calendar: null,
+    notes: null
   });
   const [isSavingTimeline, setIsSavingTimeline] = useState(false);
   const [savedTimelineDoc, setSavedTimelineDoc] = useState(() => journalAppStateCache?.savedTimelineDoc ?? null);
@@ -43,6 +45,7 @@ export function useJournalTimeline({
   const [rawLocationsData, setRawLocationsData] = useState(() => journalAppStateCache?.rawLocationsData ?? null);
   const [rawTodosData, setRawTodosData] = useState(() => journalAppStateCache?.rawTodosData ?? null);
   const [rawCalendarData, setRawCalendarData] = useState(() => journalAppStateCache?.rawCalendarData ?? null);
+  const [rawNotesData, setRawNotesData] = useState(() => journalAppStateCache?.rawNotesData ?? null);
   const [unknownLocationsToName, setUnknownLocationsToName] = useState(() => journalAppStateCache?.unknownLocationsToName ?? []);
 
   // Step 1: fetch the timeline preview and surface unknown locations
@@ -61,7 +64,8 @@ export function useJournalTimeline({
       fortnite: 'loading',
       locations: 'loading',
       todos: 'loading',
-      calendar: 'loading'
+      calendar: 'loading',
+      notes: 'loading'
     };
     setSourceStatuses(initialStatuses);
     setSourceCounts({
@@ -70,7 +74,8 @@ export function useJournalTimeline({
       fortnite: null,
       locations: null,
       todos: null,
-      calendar: null
+      calendar: null,
+      notes: null
     });
 
     let spotifyData = null;
@@ -79,6 +84,7 @@ export function useJournalTimeline({
     let locationsData = null;
     let todosData = null;
     let calendarData = null;
+    let notesData = null;
 
     const fetchWithMinTime = async (source, minMs) => {
       const start = Date.now();
@@ -163,6 +169,17 @@ export function useJournalTimeline({
           console.error('Calendar fetch error:', err);
           setSourceStatuses(prev => ({ ...prev, calendar: 'error' }));
         }
+      })(),
+      (async () => {
+        try {
+          const res = await fetchWithMinTime('notes', 2400);
+          notesData = res;
+          setSourceStatuses(prev => ({ ...prev, notes: 'success' }));
+          setSourceCounts(prev => ({ ...prev, notes: res.notes?.length || 0 }));
+        } catch (err) {
+          console.error('Notes fetch error:', err);
+          setSourceStatuses(prev => ({ ...prev, notes: 'error' }));
+        }
       })()
     ];
 
@@ -176,6 +193,7 @@ export function useJournalTimeline({
       setRawLocationsData(locationsData);
       setRawTodosData(todosData);
       setRawCalendarData(calendarData);
+      setRawNotesData(notesData);
 
       const unknowns = getUnknownLocations(locationsData?.locations || [], locationsData?.locationNames || []);
 
@@ -195,6 +213,7 @@ export function useJournalTimeline({
           calendarEvents: calendarData?.calendarEvents || [],
           locations: locationsData?.locations || [],
           locationNames: locationsData?.locationNames || [],
+          notes: notesData?.notes || [],
           timezoneOffset: new Date().getTimezoneOffset()
         };
         const finalTimeline = await compileTimeline(compileData);
@@ -220,6 +239,7 @@ export function useJournalTimeline({
         calendarEvents: rawCalendarData?.calendarEvents || [],
         locations: locData?.locations || [],
         locationNames: locData?.locationNames || [],
+        notes: rawNotesData?.notes || [],
         timezoneOffset: new Date().getTimezoneOffset()
       };
       const finalTimeline = await compileTimeline(compileData);
@@ -292,6 +312,8 @@ export function useJournalTimeline({
     setRawTodosData,
     rawCalendarData,
     setRawCalendarData,
+    rawNotesData,
+    setRawNotesData,
     unknownLocationsToName,
     setUnknownLocationsToName,
 

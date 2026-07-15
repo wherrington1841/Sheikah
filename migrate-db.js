@@ -220,6 +220,17 @@ async function runMigration() {
     });
 
     await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS notes (
+        id SERIAL PRIMARY KEY,
+        timestamp TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        note TEXT NOT NULL,
+        latitude DOUBLE PRECISION,
+        longitude DOUBLE PRECISION
+      );
+    `);
+
+
+    await targetClient.query(`
       ALTER TABLE todos ALTER COLUMN due_date DROP NOT NULL;
     `).catch(err => {
       console.log('Note: ALTER COLUMN due_date DROP NOT NULL failed/skipped:', err.message);

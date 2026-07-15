@@ -43,9 +43,30 @@ export async function getCompletedTodosForDay(localDate, timezoneOffset, pool) {
   }
 }
 
+export async function getNotesForDay(localDate, timezoneOffset, pool) {
+  if (!pool) return [];
+  const client = await pool.connect();
+  try {
+    const startLocalMs = new Date(`${localDate}T03:00:00Z`).getTime();
+    const endLocalMs = startLocalMs + 24 * 60 * 60 * 1000 - 1;
+    const startUtc = new Date(startLocalMs + timezoneOffset * 60 * 1000);
+    const endUtc = new Date(endLocalMs + timezoneOffset * 60 * 1000);
+
+    const res = await client.query(
+      'SELECT * FROM notes WHERE timestamp >= $1 AND timestamp <= $2 ORDER BY timestamp ASC',
+      [startUtc.toISOString(), endUtc.toISOString()]
+    );
+    return res.rows || [];
+  } finally {
+    client.release();
+  }
+}
+
+
 export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, options = {}) {
   const transitions = [];
   const completedTodos = options.completedTodos || [];
+  const notes = options.notes || [];
 
   // Helper to resolve the location label for a given timestamp
   function getLocationLabelForTime(timeMs, locationsList, locationNamesList) {
@@ -205,7 +226,8 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
       ...ytVideos.map(y => new Date(y.snippet.publishedAt).getTime()),
       ...fortniteMatches.map(f => new Date(f.timestamp).getTime()),
       ...completedTodos.map(t => new Date(t.completed_at).getTime()),
-      ...calendarEvents.map(c => c.start?.dateTime ? new Date(c.start.dateTime).getTime() : 0)
+      ...calendarEvents.map(c => c.start?.dateTime ? new Date(c.start.dateTime).getTime() : 0),
+      ...notes.map(n => new Date(n.timestamp).getTime())
     ].filter(t => !isNaN(t) && t > 0);
 
     if (allTimes.length > 0) {
@@ -230,7 +252,8 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
       ...ytVideos.map(y => new Date(y.snippet.publishedAt).getTime()),
       ...fortniteMatches.map(f => new Date(f.timestamp).getTime()),
       ...completedTodos.map(t => new Date(t.completed_at).getTime()),
-      ...calendarEvents.map(c => c.start?.dateTime ? new Date(c.start.dateTime).getTime() : 0)
+      ...calendarEvents.map(c => c.start?.dateTime ? new Date(c.start.dateTime).getTime() : 0),
+      ...notes.map(n => new Date(n.timestamp).getTime())
     ].filter(t => !isNaN(t) && t > 0);
 
     const start = allTimes.length > 0 ? Math.min(...allTimes) : new Date().getTime();
@@ -287,6 +310,15 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
     events.push({
       time: timeMs,
       text: `- [${timeStr}] ✅ Completed Task: ${item.title}`
+    });
+  });
+
+  notes.forEach(item => {
+    const timeMs = new Date(item.timestamp).getTime();
+    const timeStr = formatLocalTimeWithOffset(item.timestamp, timezoneOffset);
+    events.push({
+      time: timeMs,
+      text: `- [${timeStr}] 📝 Note: ${item.note}`
     });
   });
 
@@ -479,6 +511,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     let locations = [];
     let locationNames = [];
     let googlePhotos = [];
+    let notes = [];
 
     // 1. Fetch Spotify history
     try {
@@ -515,6 +548,13 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
       console.error('Error fetching calendar events:', err);
     }
 
+    // Fetch Personal Notes
+    try {
+      notes = await getNotesForDay(localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching personal notes:', err);
+    }
+
     // 4. Fetch locations and names
     try {
       locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
@@ -543,10 +583,10 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
 
     // 6. Generate the unified timeline content
     let timelineSectionContent = '';
-    if (timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0) {
+    if (timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0) {
       timelineSectionContent = 'No events or location history recorded for this day.';
     } else {
-      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents });
+      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents, notes });
       blocks.forEach((block, idx) => {
         const icon = block.label === 'In Transit' ? '🚙' : (block.label === 'Home' ? '🏠' : '📍');
         if (idx > 0) {

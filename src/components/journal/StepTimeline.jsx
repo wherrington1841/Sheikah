@@ -79,6 +79,12 @@ function StepTimeline({
       label: 'Calendar Events',
       icon: Calendar,
       colorClass: 'text-rose-500 bg-rose-50 border-rose-100 hover:border-rose-200',
+    },
+    {
+      id: 'notes',
+      label: 'Personal Notes',
+      icon: FileText,
+      colorClass: 'text-amber-500 bg-amber-50 border-amber-100 hover:border-amber-200',
     }
   ];
 

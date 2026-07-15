@@ -126,6 +126,8 @@ function JournalApp() {
     setRawFortniteData,
     rawLocationsData,
     setRawLocationsData,
+    rawNotesData,
+    setRawNotesData,
     unknownLocationsToName,
     setUnknownLocationsToName,
 
@@ -165,13 +167,19 @@ function JournalApp() {
         spotify: 'idle',
         youtube: 'idle',
         fortnite: 'idle',
-        locations: 'idle'
+        locations: 'idle',
+        todos: 'idle',
+        calendar: 'idle',
+        notes: 'idle'
       });
       setSourceCounts({
         spotify: null,
         youtube: null,
         fortnite: null,
-        locations: null
+        locations: null,
+        todos: null,
+        calendar: null,
+        notes: null
       });
       setLocationNameDrafts({});
       setSavedDoc(null);
@@ -213,6 +221,7 @@ function JournalApp() {
       rawYoutubeData,
       rawFortniteData,
       rawLocationsData,
+      rawNotesData,
       unknownLocationsToName
     };
   }, [
@@ -235,6 +244,7 @@ function JournalApp() {
     rawYoutubeData,
     rawFortniteData,
     rawLocationsData,
+    rawNotesData,
     unknownLocationsToName
   ]);
 

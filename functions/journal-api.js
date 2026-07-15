@@ -1,9 +1,8 @@
 import { getUserAccessToken, checkOAuthStatus } from './google-auth.js';
 import pg from 'pg';
 const { Client } = pg;
-import { dictionary } from './journal-transcription-dictionary.js';
 import { getUnknownLocations, getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } from './location-api.js';
-import { generateJournalContent, buildUnifiedTimelineBlocks, getCompletedTodosForDay } from './journal-content.js';
+import { generateJournalContent, buildUnifiedTimelineBlocks, getCompletedTodosForDay, getNotesForDay } from './journal-content.js';
 import { getSpotifyAccessToken, syncLikedSongsPlaylist, getSpotifyHistoryForDay, syncSpotifyPlaylist } from './spotify-api.js';
 import { getFortniteHistoryForDay } from './fortnite-api.js';
 import { getYouTubeLikedVideosForDay } from './youtube-api.js';
@@ -368,6 +367,10 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
       const calendarEvents = await getCalendarEventsForDay(env, localDate, timezoneOffset, pool) || [];
       return new Response(JSON.stringify({ calendarEvents }), { status: 200, headers });
     }
+    if (source === 'notes') {
+      const notes = await getNotesForDay(localDate, timezoneOffset, pool) || [];
+      return new Response(JSON.stringify({ notes }), { status: 200, headers });
+    }
     return new Response(JSON.stringify({ error: 'Invalid source parameter' }), { status: 400, headers });
   } catch (err) {
     console.error(`Error in handleFetchTimelineSource (${source}):`, err);
@@ -378,7 +381,7 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
 }
 
 async function handleCompileTimeline(body, headers) {
-  const { locations = [], locationNames = [], spotifyTracks = [], ytVideos = [], fortniteMatches = [], completedTodos = [], calendarEvents = [], timezoneOffset = 0 } = body;
+  const { locations = [], locationNames = [], spotifyTracks = [], ytVideos = [], fortniteMatches = [], completedTodos = [], calendarEvents = [], notes = [], timezoneOffset = 0 } = body;
 
   let timeline = [];
   try {
@@ -389,7 +392,7 @@ async function handleCompileTimeline(body, headers) {
     console.error('Error building daily timeline:', err);
   }
 
-  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents });
+  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes });
   const unknownLocations = getUnknownLocations(locations, locationNames);
 
   return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
@@ -454,6 +457,13 @@ async function handlePreviewTimeline(url, env, pool, headers) {
       console.error('Error fetching calendar events:', err);
     }
 
+    let notes = [];
+    try {
+      notes = await getNotesForDay(localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching personal notes:', err);
+    }
+
     try {
       locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
     } catch (err) {
@@ -472,7 +482,7 @@ async function handlePreviewTimeline(url, env, pool, headers) {
       console.error('Error building daily timeline:', err);
     }
 
-    const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents });
+    const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes });
     const unknownLocations = getUnknownLocations(locations, locationNames);
 
     return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
@@ -597,10 +607,6 @@ async function handleTranscribe(body, env, pool, headers) {
     }
   }
 
-  if (!dictionaryText) {
-    dictionaryText = dictionary.map(word => `- ${word}`).join('\n');
-  }
-
   const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${geminiApiKey}`;
   const geminiRes = await fetch(geminiUrl, {
     method: 'POST',
@@ -693,7 +699,7 @@ async function handleSuggestLocationName(body, env, headers) {
 
   const result = await geminiRes.json();
   const text = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  
+
   let suggestion = '';
   try {
     const startIdx = text.indexOf('{');
@@ -779,7 +785,7 @@ async function handleSuggestBatchLocationNames(body, env, headers) {
 
   const result = await geminiRes.json();
   const text = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  
+
   let suggestions = [];
   try {
     const startIdx = text.indexOf('[');
@@ -991,7 +997,7 @@ export async function onRequest(context) {
       pool = {
         connect: async () => ({
           query: (sql, params) => dbClient.query(sql, params),
-          release: () => {}
+          release: () => { }
         })
       };
 
@@ -1026,7 +1032,7 @@ export async function onRequest(context) {
       pool = {
         connect: async () => ({
           query: (sql, params) => dbClient.query(sql, params),
-          release: () => {}
+          release: () => { }
         })
       };
 
@@ -1088,7 +1094,7 @@ export async function onRequest(context) {
     });
   } finally {
     if (dbClient) {
-      await dbClient.end().catch(() => {});
+      await dbClient.end().catch(() => { });
     }
   }
 }
