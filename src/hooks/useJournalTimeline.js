@@ -21,13 +21,15 @@ export function useJournalTimeline({
     spotify: 'idle',
     youtube: 'idle',
     fortnite: 'idle',
-    locations: 'idle'
+    locations: 'idle',
+    todos: 'idle'
   });
   const [sourceCounts, setSourceCounts] = useState(() => journalAppStateCache?.sourceCounts ?? {
     spotify: null,
     youtube: null,
     fortnite: null,
-    locations: null
+    locations: null,
+    todos: null
   });
   const [isSavingTimeline, setIsSavingTimeline] = useState(false);
   const [savedTimelineDoc, setSavedTimelineDoc] = useState(() => journalAppStateCache?.savedTimelineDoc ?? null);
@@ -37,6 +39,7 @@ export function useJournalTimeline({
   const [rawYoutubeData, setRawYoutubeData] = useState(() => journalAppStateCache?.rawYoutubeData ?? null);
   const [rawFortniteData, setRawFortniteData] = useState(() => journalAppStateCache?.rawFortniteData ?? null);
   const [rawLocationsData, setRawLocationsData] = useState(() => journalAppStateCache?.rawLocationsData ?? null);
+  const [rawTodosData, setRawTodosData] = useState(() => journalAppStateCache?.rawTodosData ?? null);
   const [unknownLocationsToName, setUnknownLocationsToName] = useState(() => journalAppStateCache?.unknownLocationsToName ?? []);
 
   // Step 1: fetch the timeline preview and surface unknown locations
@@ -53,20 +56,23 @@ export function useJournalTimeline({
       spotify: 'loading',
       youtube: 'loading',
       fortnite: 'loading',
-      locations: 'loading'
+      locations: 'loading',
+      todos: 'loading'
     };
     setSourceStatuses(initialStatuses);
     setSourceCounts({
       spotify: null,
       youtube: null,
       fortnite: null,
-      locations: null
+      locations: null,
+      todos: null
     });
 
     let spotifyData = null;
     let youtubeData = null;
     let fortniteData = null;
     let locationsData = null;
+    let todosData = null;
 
     const fetchWithMinTime = async (source, minMs) => {
       const start = Date.now();
@@ -129,6 +135,17 @@ export function useJournalTimeline({
           console.error('Locations fetch error:', err);
           setSourceStatuses(prev => ({ ...prev, locations: 'error' }));
         }
+      })(),
+      (async () => {
+        try {
+          const res = await fetchWithMinTime('todos', 2400);
+          todosData = res;
+          setSourceStatuses(prev => ({ ...prev, todos: 'success' }));
+          setSourceCounts(prev => ({ ...prev, todos: res.completedTodos?.length || 0 }));
+        } catch (err) {
+          console.error('Todos fetch error:', err);
+          setSourceStatuses(prev => ({ ...prev, todos: 'error' }));
+        }
       })()
     ];
 
@@ -140,6 +157,7 @@ export function useJournalTimeline({
       setRawYoutubeData(youtubeData);
       setRawFortniteData(fortniteData);
       setRawLocationsData(locationsData);
+      setRawTodosData(todosData);
 
       const unknowns = getUnknownLocations(locationsData?.locations || [], locationsData?.locationNames || []);
 
@@ -155,6 +173,7 @@ export function useJournalTimeline({
           spotifyTracks: spotifyData?.spotifyTracks || [],
           ytVideos: youtubeData?.ytVideos || [],
           fortniteMatches: fortniteData?.fortniteMatches || [],
+          completedTodos: todosData?.completedTodos || [],
           locations: locationsData?.locations || [],
           locationNames: locationsData?.locationNames || [],
           timezoneOffset: new Date().getTimezoneOffset()
@@ -178,6 +197,7 @@ export function useJournalTimeline({
         spotifyTracks: rawSpotifyData?.spotifyTracks || [],
         ytVideos: rawYoutubeData?.ytVideos || [],
         fortniteMatches: rawFortniteData?.fortniteMatches || [],
+        completedTodos: rawTodosData?.completedTodos || [],
         locations: locData?.locations || [],
         locationNames: locData?.locationNames || [],
         timezoneOffset: new Date().getTimezoneOffset()
@@ -248,6 +268,8 @@ export function useJournalTimeline({
     setRawFortniteData,
     rawLocationsData,
     setRawLocationsData,
+    rawTodosData,
+    setRawTodosData,
     unknownLocationsToName,
     setUnknownLocationsToName,
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3 } from 'lucide-react';
+import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3, CheckCircle2 } from 'lucide-react';
 import LocationEditModal from './LocationEditModal';
 import { saveLocationName, locationKey, fetchBatchLocationSuggestions } from '../../utils/journalUtils';
 
@@ -43,31 +43,97 @@ function StepTimeline({
     }
   }, [unknownLocationsToName]);
 
+  const sources = [
+    {
+      id: 'spotify',
+      label: 'Spotify Listens',
+      icon: Music,
+      colorClass: 'text-emerald-500 bg-emerald-50 border-emerald-100 hover:border-emerald-200',
+    },
+    {
+      id: 'youtube',
+      label: 'YouTube Likes',
+      icon: Play,
+      colorClass: 'text-red-500 bg-red-50 border-red-100 hover:border-red-200',
+    },
+    {
+      id: 'fortnite',
+      label: 'Fortnite Matches',
+      icon: Gamepad2,
+      colorClass: 'text-indigo-500 bg-indigo-50 border-indigo-100 hover:border-indigo-200',
+    },
+    {
+      id: 'locations',
+      label: 'iPhone Shortcuts',
+      icon: MapPin,
+      colorClass: 'text-blue-500 bg-blue-50 border-blue-100 hover:border-blue-200',
+    },
+    {
+      id: 'todos',
+      label: 'Tasks Completed',
+      icon: CheckCircle2,
+      colorClass: 'text-purple-500 bg-purple-50 border-purple-100 hover:border-purple-200',
+    }
+  ];
+
+  const renderSourcesGrid = () => (
+    <div className="w-full max-w-md mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {sources.map(source => {
+        const status = sourceStatuses[source.id] || 'idle';
+        const count = sourceCounts[source.id];
+        const IconComponent = source.icon;
+
+        // Determine status styles
+        let statusIcon = null;
+        let cardStyle = 'border-slate-100 bg-slate-50/50';
+        let subtext = '';
+
+        if (timelineStep !== null) {
+          if (status === 'loading') {
+            statusIcon = <Loader2 className="w-4 h-4 animate-spin text-blue-500" />;
+            cardStyle = 'border-blue-200 bg-blue-50/20 shadow-sm shadow-blue-50/30 animate-pulse';
+            subtext = 'Fetching history...';
+          } else if (status === 'success') {
+            statusIcon = <div className="bg-emerald-500 text-white rounded-full p-0.5"><Check className="w-3 h-3 stroke-[3]" /></div>;
+            cardStyle = 'border-slate-200 bg-white hover:shadow-md hover:scale-[1.01]';
+            subtext = count !== null ? (count === 1 ? '1 item found' : `${count} items found`) : 'Loaded';
+          } else if (status === 'error') {
+            statusIcon = <div className="bg-amber-500 text-white rounded-full p-0.5"><AlertTriangle className="w-3 h-3" /></div>;
+            cardStyle = 'border-amber-200 bg-amber-50/10';
+            subtext = 'Failed to load';
+          } else {
+            subtext = 'Waiting...';
+          }
+        }
+
+        return (
+          <div
+            key={source.id}
+            className={`flex items-center justify-between p-3.5 border rounded-xl transition-all duration-300 ${cardStyle}`}
+          >
+            <div className="flex items-center space-x-3">
+              <div className={`p-2 rounded-xl border flex-shrink-0 transition-transform ${source.colorClass}`}>
+                <IconComponent className="w-4.5 h-4.5" />
+              </div>
+              <div className="text-left">
+                <span className="font-medium text-sm text-slate-800 block leading-tight">{source.label}</span>
+                {subtext && (
+                  <span className="text-[11px] text-slate-500 font-medium block mt-0.5">{subtext}</span>
+                )}
+              </div>
+            </div>
+            <div className="flex-shrink-0 ml-2">
+              {statusIcon}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div className="flex flex-col flex-1 min-h-0 space-y-4">
-        {/* App integration icons row */}
-        {timelineStep === null && (
-          <div className="flex items-center justify-center space-x-6 py-5 flex-shrink-0 bg-slate-50 border border-slate-100 rounded-2xl mb-2">
-            {[
-              { icon: Music, label: 'Spotify', color: 'text-emerald-500 bg-emerald-50 border-emerald-100' },
-              { icon: Play, label: 'YouTube', color: 'text-red-500 bg-red-50 border-red-100' },
-              { icon: Gamepad2, label: 'Fortnite', color: 'text-indigo-500 bg-indigo-50 border-indigo-100' },
-              { icon: MapPin, label: 'Shortcuts', color: 'text-blue-500 bg-blue-50 border-blue-100' }
-            ].map((app, idx) => {
-              const Icon = app.icon;
-              return (
-                <div key={idx} className="flex flex-col items-center space-y-1.5 group">
-                  <div className={`p-3 rounded-2xl border flex items-center justify-center transition-all duration-300 hover:scale-105 hover:shadow-sm ${app.color}`}>
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{app.label}</span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
         {/* Google OAuth warning banner */}
         {!checkingAuth && !isGoogleConnected && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-800 text-sm mb-5 flex flex-col space-y-2 flex-shrink-0">
@@ -88,20 +154,26 @@ function StepTimeline({
           </div>
         )}
 
-        {/* Generate button */}
+        {/* Step 1: Initial state (Button + Grid) */}
         {timelineStep === null && (
-          <button
-            id="generate-daily-history-btn"
-            onClick={generateDailyHistory}
-            disabled={!isGoogleConnected}
-            className="w-full py-3 px-6 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-400 font-semibold text-white rounded-lg transition-all flex items-center justify-center shadow-sm flex-shrink-0"
-          >
-            <FileText className="w-5 h-5 mr-2" />
-            <span>Generate Daily History</span>
-          </button>
+          <div className="flex flex-col space-y-4">
+            <div className="py-6 flex flex-col justify-center items-center">
+              <button
+                id="generate-daily-history-btn"
+                onClick={generateDailyHistory}
+                disabled={!isGoogleConnected}
+                className="w-full max-w-xs py-3 px-6 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-400 font-semibold text-white rounded-xl transition-all flex items-center justify-center shadow-sm"
+              >
+                <FileText className="w-5 h-5 mr-2" />
+                <span>Generate Daily History</span>
+              </button>
+            </div>
+
+            {renderSourcesGrid()}
+          </div>
         )}
 
-        {/* Step 1 loading */}
+        {/* Step 1 loading: Loader/Title + Grid */}
         {timelineStep === 'generating' && (
           <div className="py-6 flex flex-col flex-1 min-h-0 justify-center items-center space-y-6">
             <div className="text-center space-y-1.5 flex-shrink-0">
@@ -112,77 +184,7 @@ function StepTimeline({
               <p className="text-xs text-slate-500 max-w-sm">Fetching and processing data from your connected accounts...</p>
             </div>
 
-            <div className="w-full max-w-md grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[
-                {
-                  id: 'spotify',
-                  label: 'Spotify Listens',
-                  icon: Music,
-                  colorClass: 'text-emerald-500 bg-emerald-50 border-emerald-100 hover:border-emerald-200',
-                },
-                {
-                  id: 'youtube',
-                  label: 'YouTube Likes',
-                  icon: Play,
-                  colorClass: 'text-red-500 bg-red-50 border-red-100 hover:border-red-200',
-                },
-                {
-                  id: 'fortnite',
-                  label: 'Fortnite Matches',
-                  icon: Gamepad2,
-                  colorClass: 'text-indigo-500 bg-indigo-50 border-indigo-100 hover:border-indigo-200',
-                },
-                {
-                  id: 'locations',
-                  label: 'iPhone Shortcuts',
-                  icon: MapPin,
-                  colorClass: 'text-blue-500 bg-blue-50 border-blue-100 hover:border-blue-200',
-                }
-              ].map(source => {
-                const status = sourceStatuses[source.id] || 'idle';
-                const count = sourceCounts[source.id];
-                const IconComponent = source.icon;
-
-                // Determine status styles
-                let statusIcon = null;
-                let cardStyle = 'border-slate-100 bg-slate-50/50';
-                let subtext = 'Waiting...';
-
-                if (status === 'loading') {
-                  statusIcon = <Loader2 className="w-4 h-4 animate-spin text-blue-500" />;
-                  cardStyle = 'border-blue-200 bg-blue-50/20 shadow-sm shadow-blue-50/30 animate-pulse';
-                  subtext = 'Fetching history...';
-                } else if (status === 'success') {
-                  statusIcon = <div className="bg-emerald-500 text-white rounded-full p-0.5"><Check className="w-3 h-3 stroke-[3]" /></div>;
-                  cardStyle = 'border-slate-200 bg-white hover:shadow-md hover:scale-[1.01]';
-                  subtext = count !== null ? (count === 1 ? '1 item found' : `${count} items found`) : 'Loaded';
-                } else if (status === 'error') {
-                  statusIcon = <div className="bg-amber-500 text-white rounded-full p-0.5"><AlertTriangle className="w-3 h-3" /></div>;
-                  cardStyle = 'border-amber-200 bg-amber-50/10';
-                  subtext = 'Failed to load';
-                }
-
-                return (
-                  <div
-                    key={source.id}
-                    className={`flex items-center justify-between p-3.5 border rounded-xl transition-all duration-300 ${cardStyle}`}
-                  >
-                    <div className="flex items-center space-x-3">
-                      <div className={`p-2 rounded-xl border flex-shrink-0 transition-transform ${source.colorClass}`}>
-                        <IconComponent className="w-4.5 h-4.5" />
-                      </div>
-                      <div className="text-left">
-                        <span className="font-medium text-sm text-slate-800 block leading-tight">{source.label}</span>
-                        <span className="text-[11px] text-slate-500 font-medium block mt-0.5">{subtext}</span>
-                      </div>
-                    </div>
-                    <div className="flex-shrink-0 ml-2">
-                      {statusIcon}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            {renderSourcesGrid()}
           </div>
         )}
 

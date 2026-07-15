@@ -3,7 +3,7 @@ import pg from 'pg';
 const { Client } = pg;
 import { dictionary } from './journal-transcription-dictionary.js';
 import { getUnknownLocations, getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } from './location-api.js';
-import { generateJournalContent, buildUnifiedTimelineBlocks } from './journal-content.js';
+import { generateJournalContent, buildUnifiedTimelineBlocks, getCompletedTodosForDay } from './journal-content.js';
 import { getSpotifyAccessToken, syncLikedSongsPlaylist, getSpotifyHistoryForDay, syncSpotifyPlaylist } from './spotify-api.js';
 import { getFortniteHistoryForDay } from './fortnite-api.js';
 import { getYouTubeLikedVideosForDay } from './youtube-api.js';
@@ -359,6 +359,10 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
       const locationNames = namesRes.rows || [];
       return new Response(JSON.stringify({ locations, locationNames }), { status: 200, headers });
     }
+    if (source === 'todos') {
+      const completedTodos = await getCompletedTodosForDay(localDate, timezoneOffset, pool) || [];
+      return new Response(JSON.stringify({ completedTodos }), { status: 200, headers });
+    }
     return new Response(JSON.stringify({ error: 'Invalid source parameter' }), { status: 400, headers });
   } catch (err) {
     console.error(`Error in handleFetchTimelineSource (${source}):`, err);
@@ -369,7 +373,7 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
 }
 
 async function handleCompileTimeline(body, headers) {
-  const { locations = [], locationNames = [], spotifyTracks = [], ytVideos = [], fortniteMatches = [], timezoneOffset = 0 } = body;
+  const { locations = [], locationNames = [], spotifyTracks = [], ytVideos = [], fortniteMatches = [], completedTodos = [], timezoneOffset = 0 } = body;
 
   let timeline = [];
   try {
@@ -380,7 +384,7 @@ async function handleCompileTimeline(body, headers) {
     console.error('Error building daily timeline:', err);
   }
 
-  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset);
+  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos });
   const unknownLocations = getUnknownLocations(locations, locationNames);
 
   return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
@@ -431,6 +435,13 @@ async function handlePreviewTimeline(url, env, pool, headers) {
       console.error('Error fetching Fortnite history:', err);
     }
 
+    let completedTodos = [];
+    try {
+      completedTodos = await getCompletedTodosForDay(localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching completed todos:', err);
+    }
+
     try {
       locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
     } catch (err) {
@@ -449,7 +460,7 @@ async function handlePreviewTimeline(url, env, pool, headers) {
       console.error('Error building daily timeline:', err);
     }
 
-    const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset);
+    const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos });
     const unknownLocations = getUnknownLocations(locations, locationNames);
 
     return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
