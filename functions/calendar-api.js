@@ -485,9 +485,110 @@ export async function onRequest(context) {
       status: 500,
       headers,
     });
-  } finally {
+    } finally {
     if (dbClient) {
       await dbClient.end().catch(() => {});
     }
   }
 }
+
+export async function getCalendarEventsForDay(env, localDate, timezoneOffset, pool) {
+  if (!pool) return [];
+  const client = await pool.connect();
+  try {
+    const calRes = await client.query('SELECT id, name FROM google_calendars WHERE active = true');
+    const activeCals = calRes.rows || [];
+    if (activeCals.length === 0) return [];
+
+    let token;
+    try {
+      token = await getUserAccessToken(env, pool);
+    } catch (err) {
+      const privateKey = env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+      const clientEmail = env.GOOGLE_CLIENT_EMAIL;
+      if (!privateKey || !clientEmail) {
+        throw new Error('Google OAuth is not connected and service account key is missing.');
+      }
+      token = await getGoogleAccessToken(privateKey, clientEmail, ['https://www.googleapis.com/auth/calendar']);
+    }
+
+    const startLocalMs = new Date(`${localDate}T03:00:00Z`).getTime();
+    const endLocalMs = startLocalMs + 24 * 60 * 60 * 1000 - 1;
+    const startUtc = new Date(startLocalMs + timezoneOffset * 60 * 1000);
+    const endUtc = new Date(endLocalMs + timezoneOffset * 60 * 1000);
+
+    const timeMin = startUtc.toISOString();
+    const timeMax = endUtc.toISOString();
+
+    const allEvents = [];
+    for (const cal of activeCals) {
+      try {
+        const query = new URLSearchParams();
+        query.set('timeMin', timeMin);
+        query.set('timeMax', timeMax);
+        query.set('singleEvents', 'true');
+        query.set('orderBy', 'startTime');
+
+        const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events?${query.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) {
+          console.error(`Google Calendar API error for calendar ${cal.id}: ${res.statusText}`);
+          continue;
+        }
+        const data = await res.json();
+        let items = data.items || [];
+
+        if (cal.id !== 'addressbook#contacts@group.v.calendar.google.com') {
+          items = items.filter(evt => !evt.id?.startsWith('gcontacts_'));
+        }
+        items = items.map(evt => ({
+          ...evt,
+          calendarId: cal.id,
+          calendarName: cal.name
+        }));
+        allEvents.push(...items);
+      } catch (err) {
+        console.error(`Failed to fetch events for calendar ${cal.id}:`, err);
+      }
+    }
+
+    const contactBirthdayKeys = new Set(
+      allEvents
+        .filter(evt => evt.calendarId === 'addressbook#contacts@group.v.calendar.google.com')
+        .map(evt => {
+          const dateStr = evt.start?.dateTime ? evt.start.dateTime.split('T')[0] : evt.start?.date;
+          return `${evt.summary?.trim().toLowerCase()}_${dateStr}`;
+        })
+    );
+
+    const deduplicatedEvents = allEvents.filter(evt => {
+      if (evt.calendarId === 'addressbook#contacts@group.v.calendar.google.com') return true;
+      const dateStr = evt.start?.dateTime ? evt.start.dateTime.split('T')[0] : evt.start?.date;
+      const key = `${evt.summary?.trim().toLowerCase()}_${dateStr}`;
+      return !contactBirthdayKeys.has(key);
+    });
+
+    const filteredEvents = [];
+    for (const item of deduplicatedEvents) {
+      if (item.start && item.start.dateTime) {
+        const playTimeMs = new Date(item.start.dateTime).getTime();
+        const localTimeMs = playTimeMs - (timezoneOffset * 60 * 1000);
+        const effectiveLocalTimeMs = localTimeMs - (3 * 60 * 60 * 1000);
+        const eventLocalDate = new Date(effectiveLocalTimeMs).toISOString().split('T')[0];
+        if (eventLocalDate === localDate) {
+          filteredEvents.push(item);
+        }
+      } else if (item.start && item.start.date) {
+        if (item.start.date === localDate) {
+          filteredEvents.push(item);
+        }
+      }
+    }
+
+    return filteredEvents;
+  } finally {
+    client.release();
+  }
+}
+

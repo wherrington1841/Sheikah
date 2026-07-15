@@ -22,14 +22,16 @@ export function useJournalTimeline({
     youtube: 'idle',
     fortnite: 'idle',
     locations: 'idle',
-    todos: 'idle'
+    todos: 'idle',
+    calendar: 'idle'
   });
   const [sourceCounts, setSourceCounts] = useState(() => journalAppStateCache?.sourceCounts ?? {
     spotify: null,
     youtube: null,
     fortnite: null,
     locations: null,
-    todos: null
+    todos: null,
+    calendar: null
   });
   const [isSavingTimeline, setIsSavingTimeline] = useState(false);
   const [savedTimelineDoc, setSavedTimelineDoc] = useState(() => journalAppStateCache?.savedTimelineDoc ?? null);
@@ -40,6 +42,7 @@ export function useJournalTimeline({
   const [rawFortniteData, setRawFortniteData] = useState(() => journalAppStateCache?.rawFortniteData ?? null);
   const [rawLocationsData, setRawLocationsData] = useState(() => journalAppStateCache?.rawLocationsData ?? null);
   const [rawTodosData, setRawTodosData] = useState(() => journalAppStateCache?.rawTodosData ?? null);
+  const [rawCalendarData, setRawCalendarData] = useState(() => journalAppStateCache?.rawCalendarData ?? null);
   const [unknownLocationsToName, setUnknownLocationsToName] = useState(() => journalAppStateCache?.unknownLocationsToName ?? []);
 
   // Step 1: fetch the timeline preview and surface unknown locations
@@ -57,7 +60,8 @@ export function useJournalTimeline({
       youtube: 'loading',
       fortnite: 'loading',
       locations: 'loading',
-      todos: 'loading'
+      todos: 'loading',
+      calendar: 'loading'
     };
     setSourceStatuses(initialStatuses);
     setSourceCounts({
@@ -65,7 +69,8 @@ export function useJournalTimeline({
       youtube: null,
       fortnite: null,
       locations: null,
-      todos: null
+      todos: null,
+      calendar: null
     });
 
     let spotifyData = null;
@@ -73,6 +78,7 @@ export function useJournalTimeline({
     let fortniteData = null;
     let locationsData = null;
     let todosData = null;
+    let calendarData = null;
 
     const fetchWithMinTime = async (source, minMs) => {
       const start = Date.now();
@@ -146,6 +152,17 @@ export function useJournalTimeline({
           console.error('Todos fetch error:', err);
           setSourceStatuses(prev => ({ ...prev, todos: 'error' }));
         }
+      })(),
+      (async () => {
+        try {
+          const res = await fetchWithMinTime('calendar', 2400);
+          calendarData = res;
+          setSourceStatuses(prev => ({ ...prev, calendar: 'success' }));
+          setSourceCounts(prev => ({ ...prev, calendar: res.calendarEvents?.length || 0 }));
+        } catch (err) {
+          console.error('Calendar fetch error:', err);
+          setSourceStatuses(prev => ({ ...prev, calendar: 'error' }));
+        }
       })()
     ];
 
@@ -158,6 +175,7 @@ export function useJournalTimeline({
       setRawFortniteData(fortniteData);
       setRawLocationsData(locationsData);
       setRawTodosData(todosData);
+      setRawCalendarData(calendarData);
 
       const unknowns = getUnknownLocations(locationsData?.locations || [], locationsData?.locationNames || []);
 
@@ -174,6 +192,7 @@ export function useJournalTimeline({
           ytVideos: youtubeData?.ytVideos || [],
           fortniteMatches: fortniteData?.fortniteMatches || [],
           completedTodos: todosData?.completedTodos || [],
+          calendarEvents: calendarData?.calendarEvents || [],
           locations: locationsData?.locations || [],
           locationNames: locationsData?.locationNames || [],
           timezoneOffset: new Date().getTimezoneOffset()
@@ -198,6 +217,7 @@ export function useJournalTimeline({
         ytVideos: rawYoutubeData?.ytVideos || [],
         fortniteMatches: rawFortniteData?.fortniteMatches || [],
         completedTodos: rawTodosData?.completedTodos || [],
+        calendarEvents: rawCalendarData?.calendarEvents || [],
         locations: locData?.locations || [],
         locationNames: locData?.locationNames || [],
         timezoneOffset: new Date().getTimezoneOffset()
@@ -270,6 +290,8 @@ export function useJournalTimeline({
     setRawLocationsData,
     rawTodosData,
     setRawTodosData,
+    rawCalendarData,
+    setRawCalendarData,
     unknownLocationsToName,
     setUnknownLocationsToName,
 

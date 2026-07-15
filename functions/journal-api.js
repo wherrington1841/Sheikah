@@ -7,6 +7,7 @@ import { generateJournalContent, buildUnifiedTimelineBlocks, getCompletedTodosFo
 import { getSpotifyAccessToken, syncLikedSongsPlaylist, getSpotifyHistoryForDay, syncSpotifyPlaylist } from './spotify-api.js';
 import { getFortniteHistoryForDay } from './fortnite-api.js';
 import { getYouTubeLikedVideosForDay } from './youtube-api.js';
+import { getCalendarEventsForDay } from './calendar-api.js';
 
 export { generateJournalContent };
 
@@ -363,6 +364,10 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
       const completedTodos = await getCompletedTodosForDay(localDate, timezoneOffset, pool) || [];
       return new Response(JSON.stringify({ completedTodos }), { status: 200, headers });
     }
+    if (source === 'calendar') {
+      const calendarEvents = await getCalendarEventsForDay(env, localDate, timezoneOffset, pool) || [];
+      return new Response(JSON.stringify({ calendarEvents }), { status: 200, headers });
+    }
     return new Response(JSON.stringify({ error: 'Invalid source parameter' }), { status: 400, headers });
   } catch (err) {
     console.error(`Error in handleFetchTimelineSource (${source}):`, err);
@@ -373,7 +378,7 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
 }
 
 async function handleCompileTimeline(body, headers) {
-  const { locations = [], locationNames = [], spotifyTracks = [], ytVideos = [], fortniteMatches = [], completedTodos = [], timezoneOffset = 0 } = body;
+  const { locations = [], locationNames = [], spotifyTracks = [], ytVideos = [], fortniteMatches = [], completedTodos = [], calendarEvents = [], timezoneOffset = 0 } = body;
 
   let timeline = [];
   try {
@@ -384,7 +389,7 @@ async function handleCompileTimeline(body, headers) {
     console.error('Error building daily timeline:', err);
   }
 
-  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos });
+  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents });
   const unknownLocations = getUnknownLocations(locations, locationNames);
 
   return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
@@ -413,6 +418,7 @@ async function handlePreviewTimeline(url, env, pool, headers) {
     let fortniteMatches = [];
     let locations = [];
     let locationNames = [];
+    let calendarEvents = [];
 
     // Parallel fetch just like generateJournalContent
     try {
@@ -443,6 +449,12 @@ async function handlePreviewTimeline(url, env, pool, headers) {
     }
 
     try {
+      calendarEvents = await getCalendarEventsForDay(env, localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching calendar events:', err);
+    }
+
+    try {
       locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
     } catch (err) {
       console.error('Error fetching locations:', err);
@@ -460,7 +472,7 @@ async function handlePreviewTimeline(url, env, pool, headers) {
       console.error('Error building daily timeline:', err);
     }
 
-    const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos });
+    const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents });
     const unknownLocations = getUnknownLocations(locations, locationNames);
 
     return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });

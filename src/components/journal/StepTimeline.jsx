@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3, CheckCircle2, Calendar } from 'lucide-react';
 import LocationEditModal from './LocationEditModal';
 import { saveLocationName, locationKey, fetchBatchLocationSuggestions } from '../../utils/journalUtils';
 
@@ -73,11 +73,17 @@ function StepTimeline({
       label: 'Tasks Completed',
       icon: CheckCircle2,
       colorClass: 'text-purple-500 bg-purple-50 border-purple-100 hover:border-purple-200',
+    },
+    {
+      id: 'calendar',
+      label: 'Calendar Events',
+      icon: Calendar,
+      colorClass: 'text-rose-500 bg-rose-50 border-rose-100 hover:border-rose-200',
     }
   ];
 
   const renderSourcesGrid = () => (
-    <div className="w-full max-w-md mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div className="w-full max-w-md mx-auto grid grid-cols-1 sm:grid-cols-2 auto-rows-fr gap-2 sm:gap-4 flex-1 min-h-0">
       {sources.map(source => {
         const status = sourceStatuses[source.id] || 'idle';
         const count = sourceCounts[source.id];
@@ -109,16 +115,16 @@ function StepTimeline({
         return (
           <div
             key={source.id}
-            className={`flex items-center justify-between p-3.5 border rounded-xl transition-all duration-300 ${cardStyle}`}
+            className={`flex items-center justify-between p-2 sm:p-3 border rounded-xl transition-all duration-300 ${cardStyle}`}
           >
             <div className="flex items-center space-x-3">
-              <div className={`p-2 rounded-xl border flex-shrink-0 transition-transform ${source.colorClass}`}>
-                <IconComponent className="w-4.5 h-4.5" />
+              <div className={`p-1.5 sm:p-2 rounded-xl border flex-shrink-0 transition-transform ${source.colorClass}`}>
+                <IconComponent className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
               </div>
               <div className="text-left">
-                <span className="font-medium text-sm text-slate-800 block leading-tight">{source.label}</span>
+                <span className="font-medium text-xs sm:text-sm text-slate-800 block leading-tight">{source.label}</span>
                 {subtext && (
-                  <span className="text-[11px] text-slate-500 font-medium block mt-0.5">{subtext}</span>
+                  <span className="text-[10px] sm:text-[11px] text-slate-500 font-medium block mt-0.5">{subtext}</span>
                 )}
               </div>
             </div>
@@ -156,15 +162,15 @@ function StepTimeline({
 
         {/* Step 1: Initial state (Button + Grid) */}
         {timelineStep === null && (
-          <div className="flex flex-col space-y-4">
-            <div className="py-6 flex flex-col justify-center items-center">
+          <div className="flex flex-col flex-1 min-h-0 space-y-4">
+            <div className="h-[120px] flex flex-col justify-center items-center flex-shrink-0">
               <button
                 id="generate-daily-history-btn"
                 onClick={generateDailyHistory}
                 disabled={!isGoogleConnected}
-                className="w-full max-w-xs py-3 px-6 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-400 font-semibold text-white rounded-xl transition-all flex items-center justify-center shadow-sm"
+                className="w-full max-w-xs py-2.5 sm:py-3 px-6 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-400 font-semibold text-white rounded-xl transition-all flex items-center justify-center shadow-sm text-sm sm:text-base"
               >
-                <FileText className="w-5 h-5 mr-2" />
+                <FileText className="w-4.5 h-4.5 sm:w-5 sm:h-5 mr-2" />
                 <span>Generate Daily History</span>
               </button>
             </div>
@@ -175,13 +181,13 @@ function StepTimeline({
 
         {/* Step 1 loading: Loader/Title + Grid */}
         {timelineStep === 'generating' && (
-          <div className="py-6 flex flex-col flex-1 min-h-0 justify-center items-center space-y-6">
-            <div className="text-center space-y-1.5 flex-shrink-0">
-              <div className="inline-flex items-center justify-center p-2.5 bg-blue-50 text-blue-600 rounded-full animate-bounce shadow-sm">
-                <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
+          <div className="flex flex-col flex-1 min-h-0 space-y-4">
+            <div className="h-[120px] flex flex-col justify-center items-center text-center flex-shrink-0 space-y-1 sm:space-y-1.5">
+              <div className="inline-flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-full animate-bounce shadow-sm mb-1">
+                <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
               </div>
-              <h3 className="text-base font-semibold text-slate-800">Building Your Daily Timeline</h3>
-              <p className="text-xs text-slate-500 max-w-sm">Fetching and processing data from your connected accounts...</p>
+              <h3 className="text-sm sm:text-base font-semibold text-slate-800">Building Your Daily Timeline</h3>
+              <p className="text-[10px] sm:text-xs text-slate-500 max-w-sm">Fetching and processing data from your connected accounts...</p>
             </div>
 
             {renderSourcesGrid()}
