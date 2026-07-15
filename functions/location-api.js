@@ -8,7 +8,7 @@ export async function getLocationHistoryForDay(env, localDate, timezoneOffset, p
   let client;
   try {
     client = await pool.connect();
-    const startLocalMs = new Date(`${localDate}T00:00:00Z`).getTime();
+    const startLocalMs = new Date(`${localDate}T03:00:00Z`).getTime();
     const endLocalMs = startLocalMs + 24 * 60 * 60 * 1000 - 1;
     const startUtc = new Date(startLocalMs + timezoneOffset * 60 * 1000);
     const endUtc = new Date(endLocalMs + timezoneOffset * 60 * 1000);
@@ -79,14 +79,6 @@ const LIFECYCLE_EVENT_NAMES = new Set([
   'CarPlay Disconnected',
   'Alarm Stopped',
 ]);
-
-// Events that imply "Home" — we omit the location label for these.
-const HOME_EVENTS = new Set(['Left Home', 'Arrived Home']);
-
-// App-open events (e.g. "Snapchat Opened") carry location context while away.
-function isAppOpenEvent(name) {
-  return /^.+ Opened$/.test(name.trim());
-}
 
 /**
  * Searches the location_names table rows for one that matches `loc` by address or GPS.
@@ -190,9 +182,9 @@ export function buildDailyTimeline(locations, locationNames = []) {
   function flushSegment() {
     if (!currentSegment) return;
     timeline.push({
-      timestamp:    currentSegment.startTimestamp,
+      timestamp: currentSegment.startTimestamp,
       endTimestamp: currentSegment.endTimestamp,
-      label:        currentSegment.locLabel,
+      label: currentSegment.locLabel,
     });
     currentSegment = null;
   }
@@ -217,20 +209,20 @@ export function buildDailyTimeline(locations, locationNames = []) {
       const locLabel = getLocationLabel(entry, locationNames);
       if (!currentSegment) {
         currentSegment = {
-          locEntry:       entry,
+          locEntry: entry,
           locLabel,
           startTimestamp: entry.timestamp,
-          endTimestamp:   entry.timestamp,
+          endTimestamp: entry.timestamp,
         };
       } else if (isSameLocation(currentSegment.locEntry, entry)) {
         currentSegment.endTimestamp = entry.timestamp;
       } else {
         flushSegment();
         currentSegment = {
-          locEntry:       entry,
+          locEntry: entry,
           locLabel,
           startTimestamp: entry.timestamp,
-          endTimestamp:   entry.timestamp,
+          endTimestamp: entry.timestamp,
         };
       }
     }

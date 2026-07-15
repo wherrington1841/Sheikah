@@ -1,203 +1,53 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   MapPin,
-  Check,
   X,
   Loader2,
   Navigation,
   Trash2,
 } from 'lucide-react';
-
-// Self-contained dynamic Leaflet map component to prevent SSR/compilation issues in React 19
-function LocationMap({ latitude, longitude, radiusMeters }) {
-  const mapContainerRef = useRef(null);
-  const mapRef = useRef(null);
-  const markerRef = useRef(null);
-  const circleRef = useRef(null);
-  const [leafletLoaded, setLeafletLoaded] = useState(!!window.L);
-
-  useEffect(() => {
-    if (window.L) {
-      setLeafletLoaded(true);
-      return;
-    }
-
-    // Inject Leaflet CSS
-    let link = document.getElementById('leaflet-css');
-    if (!link) {
-      link = document.createElement('link');
-      link.id = 'leaflet-css';
-      link.rel = 'stylesheet';
-      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-      document.head.appendChild(link);
-    }
-
-    // Inject Leaflet JS
-    let script = document.getElementById('leaflet-js');
-    if (!script) {
-      script = document.createElement('script');
-      script.id = 'leaflet-js';
-      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-      document.body.appendChild(script);
-    }
-
-    const handleScriptLoad = () => {
-      setLeafletLoaded(true);
-    };
-
-    script.addEventListener('load', handleScriptLoad);
-    return () => {
-      script.removeEventListener('load', handleScriptLoad);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!leafletLoaded || !mapContainerRef.current) return;
-
-    const L = window.L;
-    if (!L) return;
-
-    // Destroy existing instance to avoid duplicate containers
-    if (mapRef.current) {
-      mapRef.current.remove();
-      mapRef.current = null;
-    }
-
-    const map = L.map(mapContainerRef.current).setView([latitude, longitude], 15);
-    mapRef.current = map;
-
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
-    }).addTo(map);
-
-    // Create marker
-    const marker = L.marker([latitude, longitude]).addTo(map);
-    markerRef.current = marker;
-
-    // Create radius circle
-    const circle = L.circle([latitude, longitude], {
-      color: '#3b82f6',
-      fillColor: '#3b82f6',
-      fillOpacity: 0.15,
-      radius: radiusMeters
-    }).addTo(map);
-    circleRef.current = circle;
-
-    // Fit map bounds to the circle area
-    const bounds = circle.getBounds();
-    map.fitBounds(bounds, { padding: [20, 20] });
-
-    return () => {
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-      }
-    };
-  }, [leafletLoaded, latitude, longitude]);
-
-  // Dynamically update circle radius and bounds when radius changes
-  useEffect(() => {
-    if (circleRef.current && window.L) {
-      circleRef.current.setRadius(radiusMeters);
-      if (mapRef.current) {
-        const bounds = circleRef.current.getBounds();
-        mapRef.current.fitBounds(bounds, { padding: [20, 20] });
-      }
-    }
-  }, [radiusMeters]);
-
-  return (
-    <div className="relative w-full h-64 rounded-xl overflow-hidden border border-slate-200 shadow-inner bg-slate-100 z-10">
-      {!leafletLoaded && (
-        <div className="absolute inset-0 flex items-center justify-center space-x-2 text-slate-500 bg-slate-50">
-          <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
-          <span className="text-sm font-medium">Loading Map...</span>
-        </div>
-      )}
-      <div ref={mapContainerRef} className="w-full h-full" />
-    </div>
-  );
-}
+import LocationMap from './LocationMap';
 
 function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting, preFetchedSuggestion = '' }) {
   const [editDisplayName, setEditDisplayName] = useState(entry.display_name ?? '');
   const [editRadiusMeters, setEditRadiusMeters] = useState(entry.radius_meters ?? 150);
+  const [editLatitude, setEditLatitude] = useState(entry.latitude);
+  const [editLongitude, setEditLongitude] = useState(entry.longitude);
   const [aiSuggestion, setAiSuggestion] = useState('');
-  const [fetchingAi, setFetchingAi] = useState(false);
-  const [aiError, setAiError] = useState('');
 
+  useEffect(() => {
+    setEditLatitude(entry.latitude);
+    setEditLongitude(entry.longitude);
+  }, [entry.latitude, entry.longitude]);
 
   const formatAddress = (item) => {
     if (item.address) {
       return item.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim();
     }
-    if (item.latitude != null && item.longitude != null) {
-      return `${item.latitude}, ${item.longitude}`;
+    if (editLatitude != null && editLongitude != null) {
+      return `${editLatitude}, ${editLongitude}`;
     }
     return '—';
   };
 
   const getLocalSuggestions = () => {
-    if (!entry.address) return ['Home', 'Work', 'Gym'];
+    if (!entry.address) return [];
     const cleanAddr = entry.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim();
     const parts = cleanAddr.split(',').map(p => p.trim()).filter(Boolean);
     const suggestions = [];
 
     if (parts.length > 0) {
-      const firstPart = parts[0];
-      if (isNaN(firstPart.split(' ')[0])) {
-        suggestions.push(firstPart);
-      } else {
-        suggestions.push(firstPart);
-        const streetName = firstPart.replace(/^\d+\s+/, '');
-        if (streetName && streetName !== firstPart) {
-          suggestions.push(streetName);
-        }
-      }
+      suggestions.push(parts[0]);
     }
-    
-    suggestions.push('Home');
-    suggestions.push('Work');
-    suggestions.push('Gym');
 
     return Array.from(new Set(suggestions)).filter(s => s && s.toLowerCase() !== editDisplayName.toLowerCase());
   };
 
-  const handleFetchAiSuggestion = async () => {
-    if (!entry.address && !entry.latitude) return;
-    setFetchingAi(true);
-    setAiError('');
-    try {
-      const res = await fetch('/journal-api', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'suggestLocationName',
-          address: entry.address,
-          latitude: entry.latitude,
-          longitude: entry.longitude
-        })
-      });
-      if (!res.ok) throw new Error('Failed to fetch suggestion');
-      const data = await res.json();
-      if (data.suggestion) {
-        setAiSuggestion(data.suggestion);
-        if (!editDisplayName.trim()) {
-          setEditDisplayName(data.suggestion);
-        }
-      } else {
-        setAiError('No suggestion returned');
-      }
-    } catch (err) {
-      console.error(err);
-      setAiError('Error getting suggestion');
-    } finally {
-      setFetchingAi(false);
-    }
-  };
-
   const handleSave = () => {
-    onSave(entry.id, editDisplayName, editRadiusMeters);
+    const finalRadius = editRadiusMeters === '' || isNaN(Number(editRadiusMeters))
+      ? 150
+      : Math.max(10, Number(editRadiusMeters));
+    onSave(entry.id, editDisplayName, finalRadius, editLatitude, editLongitude);
   };
 
   useEffect(() => {
@@ -206,8 +56,6 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
       if (!editDisplayName.trim()) {
         setEditDisplayName(preFetchedSuggestion);
       }
-    } else {
-      handleFetchAiSuggestion();
     }
   }, [entry.address, entry.latitude, entry.longitude, preFetchedSuggestion]);
 
@@ -248,7 +96,7 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
             {/* Suggestions list */}
             <div className="flex flex-wrap gap-1.5 pt-1 items-center">
               <span className="text-xs text-slate-500 mr-1 font-medium">Suggestions:</span>
-              
+
               {getLocalSuggestions().map((suggestion) => (
                 <button
                   key={suggestion}
@@ -270,30 +118,6 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
                   <span>🪄 {aiSuggestion}</span>
                 </button>
               )}
-
-              <button
-                type="button"
-                onClick={handleFetchAiSuggestion}
-                disabled={fetchingAi}
-                className="px-2 py-1 text-[11px] font-medium bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg border border-blue-200 transition-colors flex items-center space-x-1 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {fetchingAi ? (
-                  <>
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    <span>Analyzing...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>🪄 Ask AI</span>
-                  </>
-                )}
-              </button>
-
-              {aiError && (
-                <span className="text-xs text-red-500 italic ml-1">
-                  {aiError}
-                </span>
-              )}
             </div>
           </div>
 
@@ -304,7 +128,7 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
                 Geofence Radius
               </label>
               <span className="text-sm font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-100 font-mono">
-                {editRadiusMeters} meters
+                {editRadiusMeters || 0} meters
               </span>
             </div>
             <div className="flex items-center space-x-4">
@@ -313,16 +137,22 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
                 min="10"
                 max="1000"
                 step="10"
-                value={editRadiusMeters}
+                value={editRadiusMeters || 10}
                 onChange={(e) => setEditRadiusMeters(Number(e.target.value))}
                 className="flex-1 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
               />
               <input
                 type="number"
-                min="10"
-                max="5000"
+                step="10"
                 value={editRadiusMeters}
-                onChange={(e) => setEditRadiusMeters(Math.max(10, Number(e.target.value)))}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '') {
+                    setEditRadiusMeters('');
+                  } else {
+                    setEditRadiusMeters(Number(val));
+                  }
+                }}
                 className="w-20 p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-center text-xs font-semibold focus:outline-none focus:border-blue-500 font-mono"
               />
             </div>
@@ -332,20 +162,24 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
           </div>
 
           {/* Map View */}
-          {entry.latitude && entry.longitude && (
+          {editLatitude && editLongitude && (
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
                 Location Preview
               </label>
               <LocationMap
-                latitude={entry.latitude}
-                longitude={entry.longitude}
+                latitude={editLatitude}
+                longitude={editLongitude}
                 radiusMeters={editRadiusMeters}
+                onChangeCoords={(lat, lng) => {
+                  setEditLatitude(lat);
+                  setEditLongitude(lng);
+                }}
               />
               <div className="flex items-center justify-between text-[11px] text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-200/50 font-sans">
                 <span className="flex items-center space-x-1">
                   <Navigation className="w-3.5 h-3.5 text-blue-500" />
-                  <span className="font-mono">{entry.latitude.toFixed(6)}, {entry.longitude.toFixed(6)}</span>
+                  <span className="font-mono">{editLatitude.toFixed(6)}, {editLongitude.toFixed(6)}</span>
                 </span>
                 <span className="truncate max-w-[200px]" title={formatAddress(entry)}>
                   {formatAddress(entry)}

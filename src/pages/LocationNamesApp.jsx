@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import {
-  MapPin,
   Pencil,
   Loader2,
   AlertTriangle,
@@ -51,7 +49,7 @@ function LocationNamesApp() {
     setActiveEntry(null);
   };
 
-  const saveEdit = async (id, displayName, radiusMeters) => {
+  const saveEdit = async (id, displayName, radiusMeters, latitude, longitude) => {
     setSavingId(id);
     try {
       const res = await fetch('/journal-api', {
@@ -62,6 +60,8 @@ function LocationNamesApp() {
           id,
           displayName: displayName.trim() || null,
           radiusMeters: Number(radiusMeters),
+          latitude: latitude != null ? Number(latitude) : undefined,
+          longitude: longitude != null ? Number(longitude) : undefined,
         }),
       });
       if (!res.ok) throw new Error('Failed to update location name.');
@@ -70,7 +70,13 @@ function LocationNamesApp() {
       setLocationNames(prev =>
         prev.map(n =>
           n.id === id
-            ? { ...n, display_name: displayName.trim() || null, radius_meters: Number(radiusMeters) }
+            ? {
+              ...n,
+              display_name: displayName.trim() || null,
+              radius_meters: Number(radiusMeters),
+              latitude: latitude != null ? Number(latitude) : n.latitude,
+              longitude: longitude != null ? Number(longitude) : n.longitude,
+            }
             : n
         )
       );
@@ -149,46 +155,46 @@ function LocationNamesApp() {
                 return nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: 'base' });
               })
               .map((entry) => {
-              const addr = formatAddress(entry);
-              return (
-                <div
-                  key={entry.id}
-                  onClick={() => openEditModal(entry)}
-                  className="bg-white border border-slate-200 rounded-xl p-5 hover:border-blue-400 hover:shadow-md cursor-pointer transition-all duration-200 flex flex-col justify-between space-y-4 group relative"
-                >
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-start">
-                      <h3 className={`text-base font-semibold truncate pr-6 ${entry.display_name ? 'text-slate-800' : 'text-slate-400 italic'}`}>
-                        {entry.display_name || 'Use exact address'}
-                      </h3>
-                      <span className="text-xs px-2 py-1 bg-slate-100 text-slate-600 font-medium rounded-full flex items-center space-x-1 flex-shrink-0">
-                        <Compass className="w-3.5 h-3.5 text-blue-500" />
-                        <span>{entry.radius_meters ?? 150}m</span>
-                      </span>
+                const addr = formatAddress(entry);
+                return (
+                  <div
+                    key={entry.id}
+                    onClick={() => openEditModal(entry)}
+                    className="bg-white border border-slate-200 rounded-xl p-5 hover:border-blue-400 hover:shadow-md cursor-pointer transition-all duration-200 flex flex-col justify-between space-y-4 group relative"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex justify-between items-start">
+                        <h3 className={`text-base font-semibold truncate pr-6 ${entry.display_name ? 'text-slate-800' : 'text-slate-400 italic'}`}>
+                          {entry.display_name || 'Use exact address'}
+                        </h3>
+                        <span className="text-xs px-2 py-1 bg-slate-100 text-slate-600 font-medium rounded-full flex items-center space-x-1 flex-shrink-0">
+                          <Compass className="w-3.5 h-3.5 text-blue-500" />
+                          <span>{entry.radius_meters ?? 150}m</span>
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-500 line-clamp-2" title={addr}>
+                        {addr}
+                      </p>
                     </div>
 
-                    <p className="text-xs text-slate-500 line-clamp-2" title={addr}>
-                      {addr}
-                    </p>
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-400">
+                      <div className="flex items-center space-x-2">
+                        <span className="bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200/60 font-mono">
+                          {entry.latitude ? entry.latitude.toFixed(5) : '0'}, {entry.longitude ? entry.longitude.toFixed(5) : '0'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center space-x-2">
+                        <span className="opacity-0 group-hover:opacity-100 text-blue-600 font-medium transition-opacity duration-200 flex items-center space-x-1">
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </span>
+                      </div>
+                    </div>
                   </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-400">
-                    <div className="flex items-center space-x-2">
-                      <span className="bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200/60 font-mono">
-                        {entry.latitude ? entry.latitude.toFixed(5) : '0'}, {entry.longitude ? entry.longitude.toFixed(5) : '0'}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center space-x-2">
-                      <span className="opacity-0 group-hover:opacity-100 text-blue-600 font-medium transition-opacity duration-200 flex items-center space-x-1">
-                        <Pencil className="w-3.5 h-3.5" />
-                        <span>Edit</span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
           </div>
         )}
       </main>
