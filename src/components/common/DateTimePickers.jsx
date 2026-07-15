@@ -71,7 +71,7 @@ export function DatePicker({ value, onChange, inputCls, required }) {
     setOpen(false)
   }
 
-  const displayValue = validSelected ? format(validSelected, 'EEE, MMM d, yyyy') : ''
+  const displayValue = validSelected ? format(validSelected, 'MMM d, yyyy') : ''
 
   return (
     <div ref={ref} className="relative">
@@ -80,7 +80,7 @@ export function DatePicker({ value, onChange, inputCls, required }) {
         onClick={() => setOpen((o) => !o)}
         className={`${inputCls} flex items-center gap-2 text-left cursor-pointer`}
       >
-        <span className={`flex-1 ${displayValue ? '' : 'text-slate-400'}`}>
+        <span className={`flex-1 truncate whitespace-nowrap ${displayValue ? '' : 'text-slate-400'}`}>
           {displayValue || 'Select date…'}
         </span>
         {value && !required && (
@@ -230,7 +230,7 @@ function ScrollColumn({ items, selected, onSelect, format: fmt }) {
   return (
     <div
       ref={containerRef}
-      className="flex flex-col overflow-y-auto h-44 scroll-smooth"
+      className="flex flex-col overflow-y-auto overflow-x-hidden h-44 scroll-smooth"
       style={{ scrollbarWidth: 'none' }}
     >
       {/* Spacer so the first item can center */}
@@ -261,7 +261,7 @@ function ScrollColumn({ items, selected, onSelect, format: fmt }) {
   )
 }
 
-export function TimePicker({ value, onChange, inputCls, required }) {
+export function TimePicker({ value, onChange, inputCls, required, disabled, align = 'left', position = 'bottom' }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
   const close = useCallback(() => setOpen(false), [])
@@ -294,8 +294,9 @@ export function TimePicker({ value, onChange, inputCls, required }) {
     <div ref={ref} className="relative">
       <button
         type="button"
+        disabled={disabled}
         onClick={() => setOpen((o) => !o)}
-        className={`${inputCls} flex items-center gap-2 text-left cursor-pointer`}
+        className={`${inputCls} flex items-center gap-2 text-left cursor-pointer disabled:cursor-not-allowed`}
       >
         <span className={`flex-1 ${displayValue ? 'text-slate-900' : 'text-slate-400'}`}>
           {displayValue || 'Select time…'}
@@ -304,10 +305,10 @@ export function TimePicker({ value, onChange, inputCls, required }) {
           className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
         />
       </button>
-      <input type="hidden" value={value || ''} required={required} />
+      <input type="hidden" value={value || ''} required={required} disabled={disabled} />
 
       {open && (
-        <div className="absolute z-[60] mt-1.5 left-0 bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-56 animate-fade-in">
+        <div className={`absolute z-[60] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-56 animate-fade-in`}>
           {/* Label row */}
           <div className="grid grid-cols-3 text-[9px] font-bold uppercase tracking-widest text-slate-400 px-3 pt-3 pb-1">
             <div className="text-center">Hour</div>

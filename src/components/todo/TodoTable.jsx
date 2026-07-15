@@ -5,7 +5,8 @@ import {
   getRepeatLabel,
   formatCompletedAt,
   formatGroupDate,
-  getLocalDateString
+  getLocalDateString,
+  formatTimeStr
 } from '../../utils/todoHelpers'
 
 function TodoTable({
@@ -65,7 +66,7 @@ function TodoTable({
                     {/* Date */}
                     <td className="py-3 px-3">
                       <span className="text-xs font-semibold text-slate-600 block">
-                        {formatGroupDate(displayDate)}
+                        {formatGroupDate(displayDate)}{viewFilter === 'future' && todo.due_time ? ` @ ${formatTimeStr(todo.due_time)}` : ''}
                       </span>
                     </td>
                     

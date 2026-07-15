@@ -1,6 +1,6 @@
 import React from 'react'
 import { Check, User, RefreshCw, Calendar, Clock } from 'lucide-react'
-import { getAssigneeColor, getOverdueStatus, getRepeatLabel, formatCompletedAt, getDaysExisted } from '../../utils/todoHelpers'
+import { getAssigneeColor, getOverdueStatus, getRepeatLabel, formatCompletedAt, getDaysExisted, formatTimeStr } from '../../utils/todoHelpers'
 
 function TodoItem({ todo, onToggleComplete, onEdit }) {
   const isOverdue = getOverdueStatus(todo.due_date, todo.completed_at)
@@ -111,7 +111,7 @@ function TodoItem({ todo, onToggleComplete, onEdit }) {
                 }`}
               >
                 <Calendar className="h-2.5 w-2.5" />
-                <span>{todo.due_date}</span>
+                <span>{todo.due_date}{todo.due_time ? ` @ ${formatTimeStr(todo.due_time)}` : ''}</span>
                 {isOverdue && <span className="font-bold text-[8px] uppercase ml-1 animate-pulse">Overdue</span>}
               </span>
             )}

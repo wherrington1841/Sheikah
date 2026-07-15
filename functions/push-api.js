@@ -1,27 +1,30 @@
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 
-export async function sendPendingTasksReminders(env, client, localNow) {
+function getAssigneeFilterSql(assigneeSetting) {
+  if (assigneeSetting === 'Will') {
+    return "AND (assigned_to = 'Will' OR assigned_to = 'me')";
+  } else if (assigneeSetting === 'Jonathon') {
+    return "AND assigned_to = 'Jonathon'";
+  }
+  // 'all' includes everyone (unassigned as well)
+  return "";
+}
+
+export async function sendDailyDigestReminders(env, client, localNow, isManual = false) {
   try {
     const year = localNow.getUTCFullYear();
     const month = String(localNow.getUTCMonth() + 1).padStart(2, '0');
     const day = String(localNow.getUTCDate()).padStart(2, '0');
     const todayLocalDateStr = `${year}-${month}-${day}`;
 
-    const incompleteRes = await client.query(`
-      SELECT COUNT(*) FROM todos 
-      WHERE due_date <= $1 AND completed_at IS NULL
-    `, [todayLocalDateStr]);
+    // Get current local minutes since midnight
+    const localHour = localNow.getUTCHours();
+    const localMinute = localNow.getUTCMinutes();
+    const currentLocalMinutes = localHour * 60 + localMinute;
 
-    const count = parseInt(incompleteRes.rows[0].count, 10);
-    console.log(`Found ${count} incomplete task(s) due today (${todayLocalDateStr}).`);
-
-    if (count === 0) {
-      return;
-    }
-
-    console.log('Fetching push subscriptions...');
-    const subsRes = await client.query('SELECT * FROM push_subscriptions');
-    console.log(`Found ${subsRes.rows.length} push subscription(s).`);
+    console.log('Fetching push subscriptions for daily digest reminders...');
+    const subsRes = await client.query('SELECT * FROM push_subscriptions WHERE digest_enabled = TRUE');
+    console.log(`Found ${subsRes.rows.length} push subscription(s) for daily digests.`);
 
     if (subsRes.rows.length === 0) {
       return;
@@ -33,39 +36,180 @@ export async function sendPendingTasksReminders(env, client, localNow) {
       privateKey: env.VAPID_PRIVATE_KEY
     };
 
-    const message = {
-      data: JSON.stringify({
-        title: 'Pending Tasks Reminder',
-        body: `You have ${count} pending or overdue task${count > 1 ? 's' : ''} that ${count > 1 ? 'are' : 'is'} not done yet!`,
-        url: '/todo'
-      }),
-      options: {
-        ttl: 60 * 60 * 4 // 4 hours TTL
-      }
-    };
-
     for (const row of subsRes.rows) {
       try {
-        const subscription = {
-          endpoint: row.endpoint,
-          keys: {
-            p256dh: row.keys_p256dh,
-            auth: row.keys_auth
-          }
-        };
+        let shouldTrigger = isManual;
+        if (!shouldTrigger && row.digest_times) {
+          for (const timeStr of row.digest_times) {
+            const parts = timeStr.split(':');
+            if (parts.length !== 2) continue;
+            const hour = parseInt(parts[0], 10);
+            const minute = parseInt(parts[1], 10);
+            if (isNaN(hour) || isNaN(minute)) continue;
 
-        const payload = await buildPushPayload(message, subscription, vapid);
-        const res = await fetch(subscription.endpoint, payload);
-        console.log(`Sent push to ${row.endpoint.substring(0, 40)}... - Status: ${res.status}`);
-        if (res.status === 410 || res.status === 404) {
-          console.log(`Deleting invalid subscription: ${row.endpoint.substring(0, 40)}...`);
-          await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [row.endpoint]);
+            const targetMinutes = hour * 60 + minute;
+            const diff = targetMinutes - currentLocalMinutes;
+            if (diff >= 0 && diff < 5) {
+              shouldTrigger = true;
+              break;
+            }
+          }
+        }
+
+        if (!shouldTrigger) {
+          continue;
+        }
+
+        console.log(`Triggering daily digest for subscription ${row.endpoint.substring(0, 30)}...`);
+        const assigneeFilterSql = getAssigneeFilterSql(row.digest_assignee);
+        const tasksRes = await client.query(`
+          SELECT title FROM todos 
+          WHERE due_date <= $1 AND completed_at IS NULL ${assigneeFilterSql}
+        `, [todayLocalDateStr]);
+
+        for (const task of tasksRes.rows) {
+          const message = {
+            data: JSON.stringify({
+              title: 'Daily Task Reminder',
+              body: `Reminder: "${task.title}" is due today`,
+              url: '/todo'
+            }),
+            options: {
+              ttl: 60 * 60 * 4 // 4 hours TTL
+            }
+          };
+
+          const subscription = {
+            endpoint: row.endpoint,
+            keys: {
+              p256dh: row.keys_p256dh,
+              auth: row.keys_auth
+            }
+          };
+
+          const payload = await buildPushPayload(message, subscription, vapid);
+          const res = await fetch(subscription.endpoint, payload);
+          console.log(`Sent daily digest push for task "${task.title}" to ${row.endpoint.substring(0, 40)}... - Status: ${res.status}`);
+          if (res.status === 410 || res.status === 404) {
+            console.log(`Deleting invalid subscription: ${row.endpoint.substring(0, 40)}...`);
+            await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [row.endpoint]);
+            break;
+          }
         }
       } catch (err) {
-        console.error(`Failed to send push to ${row.endpoint.substring(0, 40)}...:`, err.message);
+        console.error(`Failed to send daily digest push to ${row.endpoint.substring(0, 40)}...:`, err.message);
       }
     }
   } catch (pushErr) {
-    console.error('Error sending push notifications:', pushErr);
+    console.error('Error sending daily digest reminders:', pushErr);
+  }
+}
+
+export async function sendDueTimeAlerts(env, client, localNow) {
+  try {
+    const year = localNow.getUTCFullYear();
+    const month = String(localNow.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(localNow.getUTCDate()).padStart(2, '0');
+    const todayLocalDateStr = `${year}-${month}-${day}`;
+
+    // Get current local minutes since midnight
+    const localHour = localNow.getUTCHours();
+    const localMinute = localNow.getUTCMinutes();
+    const currentLocalMinutes = localHour * 60 + localMinute;
+
+    // Query active due_time subscriptions
+    const subsRes = await client.query('SELECT * FROM push_subscriptions WHERE due_time_enabled = TRUE');
+    if (subsRes.rows.length === 0) {
+      return;
+    }
+
+    // Query incomplete tasks with due_time for today
+    const tasksRes = await client.query(`
+      SELECT id, title, assigned_to, due_time 
+      FROM todos 
+      WHERE due_date = $1 AND completed_at IS NULL AND due_time IS NOT NULL AND due_time != ''
+    `, [todayLocalDateStr]);
+
+    if (tasksRes.rows.length === 0) {
+      return;
+    }
+
+    const vapid = {
+      subject: env.VAPID_SUBJECT || 'mailto:will@example.com',
+      publicKey: env.VAPID_PUBLIC_KEY,
+      privateKey: env.VAPID_PRIVATE_KEY
+    };
+
+    for (const sub of subsRes.rows) {
+      for (const task of tasksRes.rows) {
+        // Filter by assignee
+        const isAssigneeMatch =
+          sub.due_time_assignee === 'all' ||
+          (sub.due_time_assignee === 'Will' && (task.assigned_to === 'Will' || task.assigned_to === 'me')) ||
+          (sub.due_time_assignee === 'Jonathon' && task.assigned_to === 'Jonathon');
+
+        if (!isAssigneeMatch) {
+          continue;
+        }
+
+        // Parse due_time: HH:MM
+        const parts = task.due_time.split(':');
+        if (parts.length !== 2) continue;
+        const taskHour = parseInt(parts[0], 10);
+        const taskMinute = parseInt(parts[1], 10);
+        if (isNaN(taskHour) || isNaN(taskMinute)) continue;
+
+        const taskDueMinutes = taskHour * 60 + taskMinute;
+        const alertMinutes = taskDueMinutes - sub.due_time_offset_minutes;
+
+        // Check if alertMinutes falls into the current 5-minute window [currentLocalMinutes, currentLocalMinutes + 5)
+        const diff = alertMinutes - currentLocalMinutes;
+        if (diff >= 0 && diff < 5) {
+          console.log(`Alert triggered! Task "${task.title}" (due at ${task.due_time}) matches offset ${sub.due_time_offset_minutes} min for subscription ${sub.endpoint.substring(0, 30)}...`);
+          try {
+            let offsetText = sub.due_time_offset_minutes === 0
+              ? 'now'
+              : `in ${sub.due_time_offset_minutes} minutes`;
+            if (sub.due_time_offset_minutes === 60) offsetText = 'in 1 hour';
+
+            let displayTime = task.due_time;
+            const hour12 = taskHour % 12 || 12;
+            const ampm = taskHour >= 12 ? 'PM' : 'AM';
+            displayTime = `${hour12}:${String(taskMinute).padStart(2, '0')} ${ampm}`;
+
+            const message = {
+              data: JSON.stringify({
+                title: 'Task Reminder',
+                body: `Reminder: "${task.title}" is due ${offsetText} (at ${displayTime})`,
+                url: '/todo'
+              }),
+              options: {
+                ttl: 60 * 60 // 1 hour TTL
+              }
+            };
+
+            const subscription = {
+              endpoint: sub.endpoint,
+              keys: {
+                p256dh: sub.keys_p256dh,
+                auth: sub.keys_auth
+              }
+            };
+
+            const payload = await buildPushPayload(message, subscription, vapid);
+            const res = await fetch(sub.endpoint, payload);
+            console.log(`Sent due time push for task ${task.id} to ${sub.endpoint.substring(0, 40)}... - Status: ${res.status}`);
+            if (res.status === 410 || res.status === 404) {
+              console.log(`Deleting invalid subscription: ${sub.endpoint.substring(0, 40)}...`);
+              await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint]);
+            }
+          } catch (err) {
+            console.error(`Failed to send due time alert to ${sub.endpoint.substring(0, 40)}...:`, err.message);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.error('Error sending due time alerts:', err);
   }
 }

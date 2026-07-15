@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { formatTime } from './calendarHelpers'
 import { DatePicker, TimePicker } from '../common/DateTimePickers'
+import Dropdown from '../common/Dropdown'
 
 /**
  * Event detail / create / edit modal.
@@ -34,85 +35,25 @@ import { DatePicker, TimePicker } from '../common/DateTimePickers'
  * and is limited to calendars that are currently visible (active === true).
  */
 function CalendarDropdown({ calendars, value, onChange, disabled, inputCls, labelCls }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef(null)
-
-  // Only show calendars the user has set to visible, excluding read-only group calendars
   const visibleCals = calendars.filter(c => c.active && !c.id?.endsWith('@group.v.calendar.google.com'))
-
-  const selectedCal = visibleCals.find(c => c.id === value) || visibleCals[0]
-  const calColor = selectedCal?.color || '#0d6efd'
-
-  // Close when clicking outside
-  useEffect(() => {
-    if (!open) return
-    const handler = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open])
+  const options = visibleCals.map(cal => ({
+    value: cal.id,
+    label: cal.name,
+    color: cal.color || '#0d6efd'
+  }))
 
   return (
-    <div className="space-y-1.5">
-      <label className={labelCls}>Calendar</label>
-      <div ref={ref} className="relative">
-        {/* Trigger button */}
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => !disabled && setOpen(o => !o)}
-          className={`${inputCls} flex items-center gap-2.5 text-left cursor-pointer disabled:cursor-default disabled:bg-slate-50 disabled:opacity-75`}
-        >
-          <span
-            className="w-3 h-3 rounded-full border border-black/10 shadow-sm flex-shrink-0"
-            style={{ backgroundColor: calColor }}
-          />
-          <span className="flex-grow truncate">{selectedCal?.name || 'Select calendar…'}</span>
-          {!disabled && (
-            <ChevronDown
-              className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-            />
-          )}
-        </button>
-
-        {/* Dropdown panel */}
-        {open && (
-          <div className="absolute z-50 mt-1.5 w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden animate-fade-in">
-            {visibleCals.length === 0 ? (
-              <div className="px-4 py-3 text-xs text-slate-400 italic">No visible calendars</div>
-            ) : (
-              <ul className="py-1 max-h-48 overflow-y-auto">
-                {visibleCals.map(cal => (
-                  <li key={cal.id}>
-                    <button
-                      type="button"
-                      onClick={() => { onChange(cal.id); setOpen(false) }}
-                      className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-left transition-colors
-                        ${cal.id === value
-                          ? 'bg-slate-50 font-semibold text-slate-900'
-                          : 'hover:bg-slate-50 text-slate-700 font-medium'
-                        }`}
-                    >
-                      <span
-                        className="w-3 h-3 rounded-full border border-black/10 shadow-sm flex-shrink-0"
-                        style={{ backgroundColor: cal.color || '#0d6efd' }}
-                      />
-                      <span className="truncate">{cal.name}</span>
-                      {cal.id === value && (
-                        <span className="ml-auto text-[10px] font-bold uppercase tracking-wider" style={{ color: cal.color || '#0d6efd' }}>
-                          ✓
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+    <Dropdown
+      value={value}
+      onChange={onChange}
+      options={options}
+      disabled={disabled}
+      label="Calendar"
+      labelCls={labelCls}
+      triggerCls={`${inputCls} flex items-center gap-2.5 text-left cursor-pointer`}
+      listCls="absolute z-50 mt-1.5 w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden animate-fade-in"
+      itemCls="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-left transition-colors"
+    />
   )
 }
 

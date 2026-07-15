@@ -90,16 +90,16 @@ export async function onRequest(context) {
       }
 
       case 'create-todo': {
-        const { title, assigned_to, repeat_type, repeat_value, due_date } = data;
+        const { title, assigned_to, repeat_type, repeat_value, due_date, due_time } = data;
         if (!title) {
           return new Response(JSON.stringify({ error: 'Missing required fields' }), { status: 400, headers });
         }
 
         const res = await client.query(
-          `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, completed_at)
-           VALUES ($1, $2, $3, $4, $5, NULL)
+          `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at)
+           VALUES ($1, $2, $3, $4, $5, $6, NULL)
            RETURNING *`,
-          [title, assigned_to || null, repeat_type || 'one-time', repeat_value || 1, due_date || null]
+          [title, assigned_to || null, repeat_type || 'one-time', repeat_value || 1, due_date || null, due_time || null]
         );
 
         const newTodo = res.rows[0];
@@ -113,7 +113,7 @@ export async function onRequest(context) {
       }
 
       case 'update-todo': {
-        const { id, title, assigned_to, repeat_type, repeat_value, due_date, completed } = data;
+        const { id, title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed } = data;
         if (!id) {
           return new Response(JSON.stringify({ error: 'Missing todo ID' }), { status: 400, headers });
         }
@@ -131,6 +131,7 @@ export async function onRequest(context) {
         }
 
         let targetDueDate = due_date !== undefined ? (due_date || null) : (currentTodo.due_date instanceof Date ? currentTodo.due_date.toISOString().split('T')[0] : currentTodo.due_date);
+        let targetDueTime = due_time !== undefined ? (due_time || null) : currentTodo.due_time;
 
         // If transitioning to completed, check if repeating
         const isTransitioningToCompleted = (completed === true) && (currentTodo.completed_at === null);
@@ -142,15 +143,16 @@ export async function onRequest(context) {
           // It is a repeating task: Keep original task completed at targetCompletedAt, and spawn a new uncompleted task with advanced due date
           const nextDueDate = advanceDueDate(targetDueDate, currentRepeatType, currentRepeatValue);
           const newRes = await client.query(
-            `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, completed_at)
-             VALUES ($1, $2, $3, $4, $5, NULL)
+            `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, NULL)
              RETURNING *`,
             [
               title !== undefined ? title : currentTodo.title,
               data.hasOwnProperty('assigned_to') ? (assigned_to || null) : currentTodo.assigned_to,
               repeat_type !== undefined ? repeat_type : currentTodo.repeat_type,
               repeat_value !== undefined ? repeat_value : currentTodo.repeat_value,
-              nextDueDate
+              nextDueDate,
+              targetDueTime
             ]
           );
           spawnedTodo = newRes.rows[0];
@@ -185,6 +187,10 @@ export async function onRequest(context) {
         if (targetDueDate !== undefined) {
           updates.push(`due_date = $${idx++}`);
           values.push(targetDueDate);
+        }
+        if (targetDueTime !== undefined) {
+          updates.push(`due_time = $${idx++}`);
+          values.push(targetDueTime);
         }
         if (completed !== undefined) {
           updates.push(`completed_at = $${idx++}`);
@@ -256,6 +262,60 @@ export async function onRequest(context) {
       case 'get-vapid-public-key': {
         const publicKey = env.VAPID_PUBLIC_KEY;
         return new Response(JSON.stringify({ publicKey }), { status: 200, headers });
+      }
+
+      case 'get-push-settings': {
+        const { endpoint } = data;
+        if (!endpoint) {
+          return new Response(JSON.stringify({ error: 'Missing endpoint' }), { status: 400, headers });
+        }
+        const res = await client.query('SELECT due_time_enabled, due_time_assignee, due_time_offset_minutes, digest_enabled, digest_times, digest_assignee FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+        if (res.rows.length === 0) {
+          return new Response(JSON.stringify({
+            due_time_enabled: false,
+            due_time_assignee: 'all',
+            due_time_offset_minutes: 15,
+            digest_enabled: false,
+            digest_times: ['09:00', '18:00'],
+            digest_assignee: 'all'
+          }), { status: 200, headers });
+        }
+        return new Response(JSON.stringify(res.rows[0]), { status: 200, headers });
+      }
+
+      case 'update-push-settings': {
+        const {
+          endpoint,
+          due_time_enabled,
+          due_time_assignee,
+          due_time_offset_minutes,
+          digest_enabled,
+          digest_times,
+          digest_assignee
+        } = data;
+        if (!endpoint) {
+          return new Response(JSON.stringify({ error: 'Missing endpoint' }), { status: 400, headers });
+        }
+        await client.query(
+          `UPDATE push_subscriptions SET
+            due_time_enabled = $2,
+            due_time_assignee = $3,
+            due_time_offset_minutes = $4,
+            digest_enabled = $5,
+            digest_times = $6,
+            digest_assignee = $7
+           WHERE endpoint = $1`,
+          [
+            endpoint,
+            due_time_enabled ?? false,
+            due_time_assignee ?? 'all',
+            due_time_offset_minutes ?? 15,
+            digest_enabled ?? false,
+            digest_times ?? ['09:00', '18:00'],
+            digest_assignee ?? 'all'
+          ]
+        );
+        return new Response(JSON.stringify({ success: true }), { status: 200, headers });
       }
 
       default:
