@@ -216,3 +216,54 @@ export function getUnknownLocations(locations, locationNames) {
   }
   return unknown;
 }
+
+// Get journal date based on a 3:00 AM cutoff
+export const getJournalDate = () => {
+  const now = new Date();
+  if (now.getHours() < 3) {
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    return yesterday;
+  }
+  return now;
+};
+
+// Generate a unique location key for storage and tracking
+export const locationKey = (loc) =>
+  loc.address
+    ? loc.address.replace(/\s+/g, ' ').trim().toLowerCase()
+    : `${loc.latitude},${loc.longitude}`;
+
+// Fetch batch location suggestions from the AI endpoint
+export const fetchBatchLocationSuggestions = async (unknownsList) => {
+  const locationsPayload = unknownsList.map((loc) => ({
+    id: locationKey(loc),
+    address: loc.address,
+    latitude: loc.latitude,
+    longitude: loc.longitude
+  }));
+
+  const res = await fetch('/journal-api', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'suggestBatchLocationNames',
+      locations: locationsPayload
+    })
+  });
+
+  if (!res.ok) {
+    const data = await res.json();
+    throw new Error(data.message || data.error || 'Failed to fetch suggestions');
+  }
+
+  const data = await res.json();
+  const suggestionsMap = {};
+  if (data.suggestions) {
+    data.suggestions.forEach(item => {
+      suggestionsMap[item.id] = item.suggestion;
+    });
+  }
+  return suggestionsMap;
+};
+

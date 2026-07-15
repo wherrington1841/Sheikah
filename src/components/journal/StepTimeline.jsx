@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3 } from 'lucide-react';
+import LocationEditModal from './LocationEditModal';
+import { saveLocationName, locationKey, fetchBatchLocationSuggestions } from '../../utils/journalUtils';
 
 function StepTimeline({
   checkingAuth,
@@ -7,15 +9,40 @@ function StepTimeline({
   timelineStep,
   timelineData,
   generateDailyHistory,
-  setTimelineStep,
-  setTimelineData,
-  setMaxVisitedStep,
   sourceStatuses = {},
   sourceCounts = {},
   unknownLocationsToName = [],
-  setActiveLocationToEdit,
-  handleCompileTimelineWithCachedData
+  handleCompileTimelineWithCachedData,
+  handleRefetchLocations,
+  setError
 }) {
+  const [activeLocationToEdit, setActiveLocationToEdit] = useState(null);
+  const [isSavingLocation, setIsSavingLocation] = useState(false);
+  const [aiSuggestions, setAiSuggestions] = useState({});
+  const [fetchingAiSuggestions, setFetchingAiSuggestions] = useState(false);
+
+  const fetchBatchSuggestions = async (unknownsList) => {
+    if (!unknownsList || unknownsList.length === 0) return;
+    setFetchingAiSuggestions(true);
+    try {
+      const suggestionsMap = await fetchBatchLocationSuggestions(unknownsList);
+      setAiSuggestions(prev => ({ ...prev, ...suggestionsMap }));
+    } catch (err) {
+      console.error('Error fetching batch AI suggestions:', err);
+    } finally {
+      setFetchingAiSuggestions(false);
+    }
+  };
+
+  useEffect(() => {
+    if (unknownLocationsToName && unknownLocationsToName.length > 0) {
+      const missing = unknownLocationsToName.filter(loc => !aiSuggestions[locationKey(loc)]);
+      if (missing.length > 0) {
+        fetchBatchSuggestions(missing);
+      }
+    }
+  }, [unknownLocationsToName]);
+
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div className="flex flex-col flex-1 min-h-0 space-y-4">
@@ -261,6 +288,37 @@ function StepTimeline({
           </div>
         )}
       </div>
+
+      {/* Location Edit Modal */}
+      {activeLocationToEdit && (
+        <LocationEditModal
+          entry={activeLocationToEdit}
+          preFetchedSuggestion={aiSuggestions[locationKey(activeLocationToEdit)] || ''}
+          onClose={() => setActiveLocationToEdit(null)}
+          onSave={async (id, displayName, radiusMeters, latitude, longitude) => {
+            setIsSavingLocation(true);
+            try {
+              await saveLocationName({
+                displayName,
+                latitude: latitude != null ? Number(latitude) : activeLocationToEdit.latitude,
+                longitude: longitude != null ? Number(longitude) : activeLocationToEdit.longitude,
+                address: activeLocationToEdit.address,
+                radiusMeters: Number(radiusMeters)
+              });
+              await handleRefetchLocations();
+              setActiveLocationToEdit(null);
+            } catch (err) {
+              console.error('Failed to save location name:', err);
+              setError(err.message || 'Failed to save location name.');
+            } finally {
+              setIsSavingLocation(false);
+            }
+          }}
+          saving={isSavingLocation}
+          onDelete={() => { }}
+          deleting={false}
+        />
+      )}
     </div>
   );
 }

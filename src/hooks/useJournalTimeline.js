@@ -1,0 +1,259 @@
+import { useState } from 'react';
+import {
+  fetchTimelineSource,
+  compileTimeline,
+  saveTimelineToGoogleDocs,
+  getUnknownLocations
+} from '../utils/journalUtils';
+
+export function useJournalTimeline({
+  selectedDate,
+  docName,
+  isGoogleConnected,
+  setError,
+  setMaxVisitedStep,
+  setShowSuccessDialog,
+  journalAppStateCache
+}) {
+  const [timelineStep, setTimelineStep] = useState(() => journalAppStateCache?.timelineStep ?? null);
+  const [timelineData, setTimelineData] = useState(() => journalAppStateCache?.timelineData ?? null);
+  const [sourceStatuses, setSourceStatuses] = useState(() => journalAppStateCache?.sourceStatuses ?? {
+    spotify: 'idle',
+    youtube: 'idle',
+    fortnite: 'idle',
+    locations: 'idle'
+  });
+  const [sourceCounts, setSourceCounts] = useState(() => journalAppStateCache?.sourceCounts ?? {
+    spotify: null,
+    youtube: null,
+    fortnite: null,
+    locations: null
+  });
+  const [isSavingTimeline, setIsSavingTimeline] = useState(false);
+  const [savedTimelineDoc, setSavedTimelineDoc] = useState(() => journalAppStateCache?.savedTimelineDoc ?? null);
+
+  // Raw data caching for geofence radius changes and timeline recompiling
+  const [rawSpotifyData, setRawSpotifyData] = useState(() => journalAppStateCache?.rawSpotifyData ?? null);
+  const [rawYoutubeData, setRawYoutubeData] = useState(() => journalAppStateCache?.rawYoutubeData ?? null);
+  const [rawFortniteData, setRawFortniteData] = useState(() => journalAppStateCache?.rawFortniteData ?? null);
+  const [rawLocationsData, setRawLocationsData] = useState(() => journalAppStateCache?.rawLocationsData ?? null);
+  const [unknownLocationsToName, setUnknownLocationsToName] = useState(() => journalAppStateCache?.unknownLocationsToName ?? []);
+
+  // Step 1: fetch the timeline preview and surface unknown locations
+  const handleGenerateDailyHistory = async () => {
+    setTimelineStep('generating');
+    setTimelineData(null);
+    setError(null);
+    setSavedTimelineDoc(null);
+    setShowSuccessDialog(false);
+    setMaxVisitedStep(2);
+    setUnknownLocationsToName([]);
+
+    const initialStatuses = {
+      spotify: 'loading',
+      youtube: 'loading',
+      fortnite: 'loading',
+      locations: 'loading'
+    };
+    setSourceStatuses(initialStatuses);
+    setSourceCounts({
+      spotify: null,
+      youtube: null,
+      fortnite: null,
+      locations: null
+    });
+
+    let spotifyData = null;
+    let youtubeData = null;
+    let fortniteData = null;
+    let locationsData = null;
+
+    const fetchWithMinTime = async (source, minMs) => {
+      const start = Date.now();
+      let data = null;
+      let error = null;
+      try {
+        data = await fetchTimelineSource({ source, selectedDate });
+      } catch (err) {
+        error = err;
+      }
+      const elapsed = Date.now() - start;
+      if (elapsed < minMs) {
+        await new Promise(resolve => setTimeout(resolve, minMs - elapsed));
+      }
+      if (error) throw error;
+      return data;
+    };
+
+    const fetchPromises = [
+      (async () => {
+        try {
+          const res = await fetchWithMinTime('spotify', 600);
+          spotifyData = res;
+          setSourceStatuses(prev => ({ ...prev, spotify: 'success' }));
+          setSourceCounts(prev => ({ ...prev, spotify: res.spotifyTracks?.length || 0 }));
+        } catch (err) {
+          console.error('Spotify fetch error:', err);
+          setSourceStatuses(prev => ({ ...prev, spotify: 'error' }));
+        }
+      })(),
+      (async () => {
+        try {
+          const res = await fetchWithMinTime('youtube', 1200);
+          youtubeData = res;
+          setSourceStatuses(prev => ({ ...prev, youtube: 'success' }));
+          setSourceCounts(prev => ({ ...prev, youtube: res.ytVideos?.length || 0 }));
+        } catch (err) {
+          console.error('YouTube fetch error:', err);
+          setSourceStatuses(prev => ({ ...prev, youtube: 'error' }));
+        }
+      })(),
+      (async () => {
+        try {
+          const res = await fetchWithMinTime('fortnite', 1800);
+          fortniteData = res;
+          setSourceStatuses(prev => ({ ...prev, fortnite: 'success' }));
+          setSourceCounts(prev => ({ ...prev, fortnite: res.fortniteMatches?.length || 0 }));
+        } catch (err) {
+          console.error('Fortnite fetch error:', err);
+          setSourceStatuses(prev => ({ ...prev, fortnite: 'error' }));
+        }
+      })(),
+      (async () => {
+        try {
+          const res = await fetchWithMinTime('locations', 2400);
+          locationsData = res;
+          setSourceStatuses(prev => ({ ...prev, locations: 'success' }));
+          setSourceCounts(prev => ({ ...prev, locations: res.locations?.length || 0 }));
+        } catch (err) {
+          console.error('Locations fetch error:', err);
+          setSourceStatuses(prev => ({ ...prev, locations: 'error' }));
+        }
+      })()
+    ];
+
+    try {
+      await Promise.all(fetchPromises);
+
+      // Cache raw data in state
+      setRawSpotifyData(spotifyData);
+      setRawYoutubeData(youtubeData);
+      setRawFortniteData(fortniteData);
+      setRawLocationsData(locationsData);
+
+      const unknowns = getUnknownLocations(locationsData?.locations || [], locationsData?.locationNames || []);
+
+      await new Promise(resolve => setTimeout(resolve, 400));
+
+      if (unknowns.length > 0) {
+        setUnknownLocationsToName(unknowns);
+        setTimelineStep('naming-locations');
+        setMaxVisitedStep(2);
+      } else {
+        // Compile the timeline immediately
+        const compileData = {
+          spotifyTracks: spotifyData?.spotifyTracks || [],
+          ytVideos: youtubeData?.ytVideos || [],
+          fortniteMatches: fortniteData?.fortniteMatches || [],
+          locations: locationsData?.locations || [],
+          locationNames: locationsData?.locationNames || [],
+          timezoneOffset: new Date().getTimezoneOffset()
+        };
+        const finalTimeline = await compileTimeline(compileData);
+        setTimelineData(finalTimeline);
+        setTimelineStep('review');
+        setMaxVisitedStep(3); // Lock next step to Step 3 (Record Audio)
+      }
+    } catch (err) {
+      console.error('Timeline preview error:', err);
+      setError(err.message || 'An error occurred while generating the timeline.');
+      setTimelineStep(null);
+    }
+  };
+
+  const handleCompileTimelineWithCachedData = async (locData = rawLocationsData) => {
+    setTimelineStep('generating');
+    try {
+      const compileData = {
+        spotifyTracks: rawSpotifyData?.spotifyTracks || [],
+        ytVideos: rawYoutubeData?.ytVideos || [],
+        fortniteMatches: rawFortniteData?.fortniteMatches || [],
+        locations: locData?.locations || [],
+        locationNames: locData?.locationNames || [],
+        timezoneOffset: new Date().getTimezoneOffset()
+      };
+      const finalTimeline = await compileTimeline(compileData);
+      setTimelineData(finalTimeline);
+      setTimelineStep('review');
+      setMaxVisitedStep(3); // Unlock next step to Step 3 (Record Audio)
+    } catch (err) {
+      console.error('Timeline compile error:', err);
+      setError(err.message || 'An error occurred while compiling the timeline.');
+      setTimelineStep(null);
+    }
+  };
+
+  const handleRefetchLocations = async (dateParam = selectedDate) => {
+    try {
+      const res = await fetchTimelineSource({ source: 'locations', selectedDate: dateParam });
+      setRawLocationsData(res);
+      const unknowns = getUnknownLocations(res?.locations || [], res?.locationNames || []);
+      setUnknownLocationsToName(unknowns);
+
+      if (unknowns.length === 0) {
+        await handleCompileTimelineWithCachedData(res);
+      }
+    } catch (err) {
+      console.error('Error refetching locations:', err);
+      setError(err.message || 'An error occurred while refetching locations.');
+    }
+  };
+
+  // Step 3: save timeline doc to Google Drive
+  const handleSaveTimelineToGoogleDocs = async () => {
+    setIsSavingTimeline(true);
+    setError(null);
+    setSavedTimelineDoc(null);
+    setShowSuccessDialog(false);
+
+    try {
+      const data = await saveTimelineToGoogleDocs({ docName, selectedDate });
+      setSavedTimelineDoc(data);
+      setShowSuccessDialog(true);
+    } catch (err) {
+      console.error('Save timeline doc error:', err);
+      setError(err.message || 'An error occurred while saving timeline to Google Docs.');
+    } finally {
+      setIsSavingTimeline(false);
+    }
+  };
+
+  return {
+    timelineStep,
+    setTimelineStep,
+    timelineData,
+    setTimelineData,
+    sourceStatuses,
+    setSourceStatuses,
+    sourceCounts,
+    setSourceCounts,
+    isSavingTimeline,
+    savedTimelineDoc,
+    setSavedTimelineDoc,
+    rawSpotifyData,
+    setRawSpotifyData,
+    rawYoutubeData,
+    setRawYoutubeData,
+    rawFortniteData,
+    setRawFortniteData,
+    rawLocationsData,
+    setRawLocationsData,
+    unknownLocationsToName,
+    setUnknownLocationsToName,
+
+    handleGenerateDailyHistory,
+    handleCompileTimelineWithCachedData,
+    handleRefetchLocations,
+    handleSaveTimelineToGoogleDocs
+  };
+}
