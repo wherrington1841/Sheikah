@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3, CheckCircle2, Calendar } from 'lucide-react';
+import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3, CheckCircle2, Calendar, Globe } from 'lucide-react';
 import LocationEditModal from './LocationEditModal';
+import TimelinePreview from './TimelinePreview';
 import { saveLocationName, locationKey, fetchBatchLocationSuggestions } from '../../utils/journalUtils';
 
 function StepTimeline({
@@ -85,6 +86,12 @@ function StepTimeline({
       label: 'Personal Notes',
       icon: FileText,
       colorClass: 'text-amber-500 bg-amber-50 border-amber-100 hover:border-amber-200',
+    },
+    {
+      id: 'chrome',
+      label: 'Chrome History',
+      icon: Globe,
+      colorClass: 'text-sky-500 bg-sky-50 border-sky-100 hover:border-sky-200',
     }
   ];
 
@@ -268,37 +275,7 @@ function StepTimeline({
         {/* Timeline preview */}
         {timelineStep === 'review' && timelineData && (
           <div className="flex flex-col flex-1 min-h-0 space-y-4">
-
-            {timelineData.timeline.length > 0 ? (
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 flex-1 min-h-0 overflow-y-auto">
-                <div className="space-y-3 font-mono text-xs">
-                  {timelineData.timeline.map((block, i) => {
-                    const icon = block.label === 'In Transit' ? '🚙' : (block.label === 'Home' ? '🏠' : '📍');
-                    return (
-                      <div key={i} className="space-y-1">
-                        <div className="text-slate-800 font-semibold">
-                          - {icon} {block.label} [{block.startStr} - {block.endStr}] [{block.durationStr}]
-                        </div>
-                        {block.events && block.events.length > 0 ? (
-                          <ul className="pl-4 space-y-0.5 text-slate-600">
-                            {block.events.map((event, j) => (
-                              <li key={j} className="whitespace-pre-wrap">{event}</li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <div className="pl-4 text-slate-400 italic">*(No events recorded)*</div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-center text-sm text-slate-500 flex-shrink-0">
-                No events or locations recorded for this day.
-              </div>
-            )}
-
+            <TimelinePreview timelineData={timelineData} />
           </div>
         )}
       </div>

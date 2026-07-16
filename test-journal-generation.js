@@ -18,19 +18,19 @@ import readline from 'readline';
 import pg from 'pg';
 const { Pool } = pg;
 import { getUserAccessToken } from './functions/google-auth.js';
-import { generateJournalContent } from './functions/journal-api.js';
+import { generateJournalContent } from './functions/journal-content.js';
 import {
   getLocationHistoryForDay,
   findLocationNameEntry,
   getUnknownLocations
-} from './functions/location-api.js';
+} from './functions/location-utils.js';
 
 // ---------------------------------------------------------------------------
 // Parse CLI arguments
 // ---------------------------------------------------------------------------
 const args = process.argv.slice(2);
-const dateArg  = args.find(a => /^\d{4}-\d{2}-\d{2}$/.test(a));
-const isDebug  = args.includes('--debug') || args.includes('-d');
+const dateArg = args.find(a => /^\d{4}-\d{2}-\d{2}$/.test(a));
+const isDebug = args.includes('--debug') || args.includes('-d');
 
 if (!dateArg) {
   console.error('❌  Please provide a date in YYYY-MM-DD format.');
@@ -42,19 +42,19 @@ if (!dateArg) {
 // Build a fake "env" object that mirrors what Cloudflare Workers inject
 // ---------------------------------------------------------------------------
 const env = {
-  DATABASE_URL:          process.env.DATABASE_URL,
-  GOOGLE_CLIENT_ID:      process.env.GOOGLE_CLIENT_ID,
-  GOOGLE_CLIENT_SECRET:  process.env.GOOGLE_CLIENT_SECRET,
-  GOOGLE_CLIENT_EMAIL:   process.env.GOOGLE_CLIENT_EMAIL,
-  GOOGLE_PRIVATE_KEY:    process.env.GOOGLE_PRIVATE_KEY,
-  GEMINI_API_KEY:        process.env.GEMINI_API_KEY,
-  SPOTIFY_CLIENT_ID:     process.env.SPOTIFY_CLIENT_ID,
+  DATABASE_URL: process.env.DATABASE_URL,
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+  GOOGLE_CLIENT_EMAIL: process.env.GOOGLE_CLIENT_EMAIL,
+  GOOGLE_PRIVATE_KEY: process.env.GOOGLE_PRIVATE_KEY,
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+  SPOTIFY_CLIENT_ID: process.env.SPOTIFY_CLIENT_ID,
   SPOTIFY_CLIENT_SECRET: process.env.SPOTIFY_CLIENT_SECRET,
   SPOTIFY_REFRESH_TOKEN: process.env.SPOTIFY_REFRESH_TOKEN,
-  FORTNITE_API_KEY:      process.env.FORTNITE_API_KEY,
-  FORTNITE_USERNAME:     process.env.FORTNITE_USERNAME,
-  FORTNITE_ACCOUNT_ID:   process.env.FORTNITE_ACCOUNT_ID,
-  TIMEZONE_OFFSET:       process.env.TIMEZONE_OFFSET || '360',
+  FORTNITE_API_KEY: process.env.FORTNITE_API_KEY,
+  FORTNITE_USERNAME: process.env.FORTNITE_USERNAME,
+  FORTNITE_ACCOUNT_ID: process.env.FORTNITE_ACCOUNT_ID,
+  TIMEZONE_OFFSET: process.env.TIMEZONE_OFFSET || '360',
 };
 
 // ---------------------------------------------------------------------------
@@ -94,15 +94,15 @@ async function saveLocationName(pool, { displayName, latitude, longitude, addres
 // Main
 // ---------------------------------------------------------------------------
 async function main() {
-  const localDate      = dateArg;
+  const localDate = dateArg;
   const timezoneOffset = parseInt(env.TIMEZONE_OFFSET, 10);
 
   // Derive the friendly filename the same way the worker does
-  const parts   = localDate.split('-');
+  const parts = localDate.split('-');
   const dateObj = new Date(Date.UTC(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2])));
-  const monthName        = dateObj.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
-  const dayNum           = dateObj.getUTCDate();
-  const yearNum          = dateObj.getUTCFullYear();
+  const monthName = dateObj.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  const dayNum = dateObj.getUTCDate();
+  const yearNum = dateObj.getUTCFullYear();
   const expectedFilename = `${monthName} ${dayNum} ${yearNum}`;
 
   console.log(`\n📅  Date:      ${localDate}`);
@@ -169,9 +169,9 @@ async function main() {
 
         await saveLocationName(pool, {
           displayName: name || null,
-          latitude:    loc.latitude,
-          longitude:   loc.longitude,
-          address:     loc.address,
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          address: loc.address,
         });
         console.log(name
           ? `  ✅  Saved as "${name}"\n`

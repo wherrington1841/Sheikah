@@ -111,7 +111,7 @@ function ShoppingListApp() {
     setLoading(true)
     setError(null)
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'get-items' })
@@ -140,7 +140,7 @@ function ShoppingListApp() {
     setError(null)
 
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -186,7 +186,7 @@ function ShoppingListApp() {
 
   const triggerBackgroundClassification = async (item) => {
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -223,7 +223,7 @@ function ShoppingListApp() {
     setActiveItems(prev => prev.map(i => i.id === item.id ? { ...i, checked: nextChecked } : i))
 
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -255,7 +255,7 @@ function ShoppingListApp() {
     )
 
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -278,7 +278,7 @@ function ShoppingListApp() {
     if (checkedCount === 0) return
 
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'clear-completed' })
@@ -309,7 +309,7 @@ function ShoppingListApp() {
   const handleDeleteItem = async (itemId, isActive) => {
     try {
       const action = isActive ? 'deactivate-item' : 'delete-item'
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -1,8 +1,10 @@
 import { getSpotifyHistoryForDay } from './spotify-api.js';
-import { getFortniteHistoryForDay } from './fortnite-api.js';
+import { getFortniteHistoryForDay } from './fortnite-utils.js';
 import { getYouTubeLikedVideosForDay } from './youtube-api.js';
-import { getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } from './location-api.js';
+import { getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } from './location-utils.js';
 import { getCalendarEventsForDay } from './calendar-api.js';
+import { getChromeHistoryForDay, clusterChromeHistory, populateChromeHistorySummaries } from './chrome-history-utils.js';
+
 
 function formatLocalTimeWithOffset(playedAt, timezoneOffset) {
   const playTimeMs = new Date(playedAt).getTime();
@@ -15,13 +17,6 @@ function formatLocalTimeWithOffset(playedAt, timezoneOffset) {
   hours = hours % 12;
   hours = hours ? hours : 12;
   return `${hours}:${minutes} ${ampm}`;
-}
-
-function formatDuration(ms) {
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = String(totalSeconds % 60).padStart(2, '0');
-  return `${minutes}:${seconds}`;
 }
 
 export async function getCompletedTodosForDay(localDate, timezoneOffset, pool) {
@@ -62,11 +57,11 @@ export async function getNotesForDay(localDate, timezoneOffset, pool) {
   }
 }
 
-
 export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, options = {}) {
   const transitions = [];
   const completedTodos = options.completedTodos || [];
   const notes = options.notes || [];
+  const chromeHistory = options.chromeHistory || [];
 
   // Helper to resolve the location label for a given timestamp
   function getLocationLabelForTime(timeMs, locationsList, locationNamesList) {
@@ -227,7 +222,9 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
       ...fortniteMatches.map(f => new Date(f.timestamp).getTime()),
       ...completedTodos.map(t => new Date(t.completed_at).getTime()),
       ...calendarEvents.map(c => c.start?.dateTime ? new Date(c.start.dateTime).getTime() : 0),
-      ...notes.map(n => new Date(n.timestamp).getTime())
+      ...notes.map(n => new Date(n.timestamp).getTime()),
+      ...chromeHistory.map(c => new Date(c.visit_time).getTime()),
+      ...chromeHistory.map(c => c.end_time ? new Date(c.end_time).getTime() : 0)
     ].filter(t => !isNaN(t) && t > 0);
 
     if (allTimes.length > 0) {
@@ -253,7 +250,9 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
       ...fortniteMatches.map(f => new Date(f.timestamp).getTime()),
       ...completedTodos.map(t => new Date(t.completed_at).getTime()),
       ...calendarEvents.map(c => c.start?.dateTime ? new Date(c.start.dateTime).getTime() : 0),
-      ...notes.map(n => new Date(n.timestamp).getTime())
+      ...notes.map(n => new Date(n.timestamp).getTime()),
+      ...chromeHistory.map(c => new Date(c.visit_time).getTime()),
+      ...chromeHistory.map(c => c.end_time ? new Date(c.end_time).getTime() : 0)
     ].filter(t => !isNaN(t) && t > 0);
 
     const start = allTimes.length > 0 ? Math.min(...allTimes) : new Date().getTime();
@@ -321,6 +320,23 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
       text: `- [${timeStr}] 📝 Note: ${item.note}`
     });
   });
+
+  const chromeGroups = options.chromeGroups || clusterChromeHistory(chromeHistory, timezoneOffset);
+  chromeGroups.forEach(group => {
+    events.push({
+      time: group.start,
+      start: group.start,
+      end: group.end,
+      type: 'chrome-summary-group',
+      isLocal: group.isLocal,
+      startTimeStr: group.startTimeStr,
+      endTimeStr: group.endTimeStr,
+      count: group.count,
+      pages: group.pages,
+      summary: group.summary
+    });
+  });
+
 
   const calendarEvents = options.calendarEvents || [];
   calendarEvents.forEach(item => {
@@ -455,6 +471,7 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
 
   events.forEach(event => {
     let assigned = false;
+    const val = event.type === 'chrome-summary-group' ? event : event.text;
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i];
       const isLast = i === blocks.length - 1;
@@ -463,7 +480,7 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
         : (event.time >= block.start && event.time < block.end);
 
       if (match) {
-        block.events.push(event.text);
+        block.events.push(val);
         assigned = true;
         break;
       }
@@ -471,12 +488,14 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
 
     if (!assigned) {
       if (event.time < blocks[0].start) {
-        blocks[0].events.push(event.text);
+        blocks[0].events.push(val);
       } else {
-        blocks[blocks.length - 1].events.push(event.text);
+        blocks[blocks.length - 1].events.push(val);
       }
     }
   });
+
+
 
   // Attach formatted fields to each block
   blocks.forEach(block => {
@@ -512,6 +531,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     let locationNames = [];
     let googlePhotos = [];
     let notes = [];
+    let chromeHistory = [];
 
     // 1. Fetch Spotify history
     try {
@@ -555,6 +575,13 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
       console.error('Error fetching personal notes:', err);
     }
 
+    // Fetch Chrome History
+    try {
+      chromeHistory = await getChromeHistoryForDay(localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching Chrome history:', err);
+    }
+
     // 4. Fetch locations and names
     try {
       locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
@@ -583,10 +610,22 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
 
     // 6. Generate the unified timeline content
     let timelineSectionContent = '';
-    if (timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0) {
+    if (timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0 && chromeHistory.length === 0) {
       timelineSectionContent = 'No events or location history recorded for this day.';
     } else {
-      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents, notes });
+      let chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
+      if (env) {
+        try {
+          await populateChromeHistorySummaries(env, chromeGroups);
+        } catch (err) {
+          console.error('Error populating Chrome history summaries:', err);
+        }
+      }
+
+      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents, notes, chromeHistory, chromeGroups });
+      const chromeDetails = [];
+      let chromeDetailCounter = 0;
+
       blocks.forEach((block, idx) => {
         const icon = block.label === 'In Transit' ? '🚙' : (block.label === 'Home' ? '🏠' : '📍');
         if (idx > 0) {
@@ -594,12 +633,45 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
         }
         timelineSectionContent += `- ${icon} ${block.label} [${block.startStr} - ${block.endStr}] [${block.durationStr}]`;
         if (block.events.length > 0) {
-          const indentedEvents = block.events.map(ev => '\t' + ev);
+          const indentedEvents = [];
+          block.events.forEach(ev => {
+            if (typeof ev === 'object' && ev.type === 'chrome-summary-group') {
+              chromeDetailCounter++;
+              const timeRange = ev.endTimeStr ? `${ev.startTimeStr} - ${ev.endTimeStr}` : ev.startTimeStr;
+
+              const deviceIcon = ev.isLocal === false ? '📱' : '💻';
+
+              // Timeline event line with anchor link
+              const summaryPart = ev.summary 
+                ? `${ev.summary} (${ev.count} ${ev.count === 1 ? 'page' : 'pages'})` 
+                : `${ev.count} ${ev.count === 1 ? 'page' : 'pages'} browsed`;
+              const linkText = `<a name="chrome-back-${chromeDetailCounter}"></a><a href="#chrome-detail-${chromeDetailCounter}" style="color: #0284c7; text-decoration: underline;">${summaryPart}</a>`;
+              indentedEvents.push(`\t- [${timeRange}] ${deviceIcon} ${linkText}`);
+
+              // Build detail list for the bottom of the document
+              const detailsTitle = ev.summary 
+                ? `${deviceIcon} ${ev.summary}` 
+                : `${deviceIcon} Web Browsing Details - ${block.label}`;
+
+              let detailText = `<a name="chrome-detail-${chromeDetailCounter}"></a>\n`;
+              detailText += `#### ${detailsTitle} (${timeRange})\n`;
+              ev.pages.forEach(p => {
+                detailText += `\t- [${p.timeStr}] <a href="${p.url}" style="color: #0284c7; text-decoration: underline;">${p.title || 'Page'}</a>\n`;
+              });
+              detailText += `<a href="#chrome-back-${chromeDetailCounter}" style="color: #0284c7; text-decoration: underline; font-size: 10pt;">[Back to Timeline]</a>\n`;
+              chromeDetails.push(detailText);
+            } else {
+              indentedEvents.push('\t' + ev);
+            }
+          });
           timelineSectionContent += '\n' + indentedEvents.join('\n');
         }
       });
       if (fortniteMatches.length > 0) {
         timelineSectionContent += `\n\nTotal Fortnite Matches: ${fortniteMatches.length}`;
+      }
+      if (chromeDetails.length > 0) {
+        timelineSectionContent += '\n\n<div style="page-break-before: always;"></div>\n\n---\n\n' + chromeDetails.join('\n');
       }
     }
 

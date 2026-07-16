@@ -13,7 +13,7 @@ export const blobToBase64 = (blob) => {
 
 // Check Google OAuth connection status
 export const checkGoogleOAuth = async () => {
-  const res = await fetch('/journal-api?action=checkOAuthStatus');
+  const res = await fetch('/control-api?action=checkOAuthStatus');
   if (!res.ok) throw new Error('Failed to check Google Auth status');
   const data = await res.json();
   return data.connected;
@@ -24,7 +24,7 @@ export const transcribeAudio = async (audioBlob) => {
   const base64Data = await blobToBase64(audioBlob);
   const mimeType = audioBlob.type;
 
-  const res = await fetch('/journal-api', {
+  const res = await fetch('/api/journal-api', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -52,7 +52,7 @@ export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, a
     mimeType = audioBlob.type;
   }
 
-  const res = await fetch('/journal-api', {
+  const res = await fetch('/api/journal-api', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -77,7 +77,7 @@ export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, a
 // Generate daily history timeline
 export const generateDailyHistory = async ({ selectedDate }) => {
   const tz = new Date().getTimezoneOffset();
-  const res = await fetch(`/journal-api?action=previewTimeline&localDate=${selectedDate}&timezoneOffset=${tz}`);
+  const res = await fetch(`/api/journal-api?action=previewTimeline&localDate=${selectedDate}&timezoneOffset=${tz}`);
   if (!res.ok) {
     const data = await res.json();
     throw new Error(data.message || data.error || 'Failed to generate timeline.');
@@ -88,7 +88,7 @@ export const generateDailyHistory = async ({ selectedDate }) => {
 // Fetch a single daily history timeline source
 export const fetchTimelineSource = async ({ source, selectedDate }) => {
   const tz = new Date().getTimezoneOffset();
-  const res = await fetch(`/journal-api?action=previewTimeline&source=${source}&localDate=${selectedDate}&timezoneOffset=${tz}`);
+  const res = await fetch(`/api/journal-api?action=previewTimeline&source=${source}&localDate=${selectedDate}&timezoneOffset=${tz}`);
   if (!res.ok) {
     const data = await res.json();
     throw new Error(data.message || data.error || `Failed to generate timeline for ${source}.`);
@@ -98,7 +98,7 @@ export const fetchTimelineSource = async ({ source, selectedDate }) => {
 
 // Compile separate sources into a unified timeline
 export const compileTimeline = async (data) => {
-  const res = await fetch('/journal-api', {
+  const res = await fetch('/api/journal-api', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -115,7 +115,7 @@ export const compileTimeline = async (data) => {
 
 // Save a display name for a latitude/longitude/address location
 export const saveLocationName = async ({ displayName, latitude, longitude, address, radiusMeters }) => {
-  const res = await fetch('/journal-api', {
+  const res = await fetch('/api/location-names-api', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -135,7 +135,7 @@ export const saveLocationName = async ({ displayName, latitude, longitude, addre
 
 // Save timeline document to Google Docs
 export const saveTimelineToGoogleDocs = async ({ docName, selectedDate }) => {
-  const res = await fetch('/journal-api', {
+  const res = await fetch('/api/journal-api', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -243,7 +243,7 @@ export const fetchBatchLocationSuggestions = async (unknownsList) => {
     longitude: loc.longitude
   }));
 
-  const res = await fetch('/journal-api', {
+  const res = await fetch('/api/location-names-api', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

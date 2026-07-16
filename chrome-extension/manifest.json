@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Journal History Sync",
+  "version": "1.0",
+  "description": "Stream your Chrome history to your personal Journal App",
+  "permissions": [
+    "history",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  }
+}

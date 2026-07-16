@@ -37,7 +37,7 @@ function JournalDictionaryApp() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/journal-api?action=getJournalDictionary');
+      const res = await fetch('/api/journal-dictionary-api?action=getJournalDictionary');
       if (!res.ok) throw new Error('Failed to fetch dictionary entries.');
       const data = await res.json();
       setEntries(data.entries || []);
@@ -57,7 +57,7 @@ function JournalDictionaryApp() {
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch('/journal-api', {
+      const res = await fetch('/api/journal-dictionary-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -96,7 +96,7 @@ function JournalDictionaryApp() {
     const definition = editDrafts[word] || '';
     setSavingWord(word);
     try {
-      const res = await fetch('/journal-api', {
+      const res = await fetch('/api/journal-dictionary-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -122,7 +122,7 @@ function JournalDictionaryApp() {
     if (!window.confirm(`Delete "${word}" from dictionary?`)) return;
     setDeletingWord(word);
     try {
-      const res = await fetch('/journal-api', {
+      const res = await fetch('/api/journal-dictionary-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

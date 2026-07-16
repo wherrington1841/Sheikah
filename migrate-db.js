@@ -229,6 +229,26 @@ async function runMigration() {
       );
     `);
 
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS chrome_history (
+        id SERIAL PRIMARY KEY,
+        url TEXT NOT NULL,
+        title TEXT,
+        visit_time TIMESTAMP WITH TIME ZONE NOT NULL,
+        typed_count INTEGER DEFAULT 0,
+        visit_count INTEGER DEFAULT 0,
+        is_local BOOLEAN DEFAULT TRUE,
+        UNIQUE (visit_time, url)
+      );
+    `);
+
+    await targetClient.query(`
+      ALTER TABLE chrome_history ADD COLUMN IF NOT EXISTS is_local BOOLEAN DEFAULT TRUE;
+    `).catch(err => {
+      console.log('Note: ALTER TABLE chrome_history ADD COLUMN is_local failed/skipped:', err.message);
+    });
+
+
 
     await targetClient.query(`
       ALTER TABLE todos ALTER COLUMN due_date DROP NOT NULL;

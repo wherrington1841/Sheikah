@@ -7,7 +7,7 @@
  */
 async function callApi(action, data = {}) {
   try {
-    const response = await fetch('/research-api', {
+    const response = await fetch('/api/research-api', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -20,7 +20,7 @@ async function callApi(action, data = {}) {
 
     const text = await response.text();
     let result = {};
-    
+
     try {
       result = text ? JSON.parse(text) : {};
     } catch {
