@@ -24,7 +24,8 @@ export function useJournalTimeline({
     locations: 'idle',
     todos: 'idle',
     calendar: 'idle',
-    notes: 'idle'
+    notes: 'idle',
+    chrome: 'idle'
   });
   const [sourceCounts, setSourceCounts] = useState(() => journalAppStateCache?.sourceCounts ?? {
     spotify: null,
@@ -33,7 +34,8 @@ export function useJournalTimeline({
     locations: null,
     todos: null,
     calendar: null,
-    notes: null
+    notes: null,
+    chrome: null
   });
   const [isSavingTimeline, setIsSavingTimeline] = useState(false);
   const [savedTimelineDoc, setSavedTimelineDoc] = useState(() => journalAppStateCache?.savedTimelineDoc ?? null);
@@ -46,6 +48,7 @@ export function useJournalTimeline({
   const [rawTodosData, setRawTodosData] = useState(() => journalAppStateCache?.rawTodosData ?? null);
   const [rawCalendarData, setRawCalendarData] = useState(() => journalAppStateCache?.rawCalendarData ?? null);
   const [rawNotesData, setRawNotesData] = useState(() => journalAppStateCache?.rawNotesData ?? null);
+  const [rawChromeData, setRawChromeData] = useState(() => journalAppStateCache?.rawChromeData ?? null);
   const [unknownLocationsToName, setUnknownLocationsToName] = useState(() => journalAppStateCache?.unknownLocationsToName ?? []);
 
   // Step 1: fetch the timeline preview and surface unknown locations
@@ -65,7 +68,8 @@ export function useJournalTimeline({
       locations: 'loading',
       todos: 'loading',
       calendar: 'loading',
-      notes: 'loading'
+      notes: 'loading',
+      chrome: 'loading'
     };
     setSourceStatuses(initialStatuses);
     setSourceCounts({
@@ -75,7 +79,8 @@ export function useJournalTimeline({
       locations: null,
       todos: null,
       calendar: null,
-      notes: null
+      notes: null,
+      chrome: null
     });
 
     let spotifyData = null;
@@ -85,6 +90,7 @@ export function useJournalTimeline({
     let todosData = null;
     let calendarData = null;
     let notesData = null;
+    let chromeData = null;
 
     const fetchWithMinTime = async (source, minMs) => {
       const start = Date.now();
@@ -180,6 +186,17 @@ export function useJournalTimeline({
           console.error('Notes fetch error:', err);
           setSourceStatuses(prev => ({ ...prev, notes: 'error' }));
         }
+      })(),
+      (async () => {
+        try {
+          const res = await fetchWithMinTime('chrome', 2400);
+          chromeData = res;
+          setSourceStatuses(prev => ({ ...prev, chrome: 'success' }));
+          setSourceCounts(prev => ({ ...prev, chrome: res.chromeHistory?.length || 0 }));
+        } catch (err) {
+          console.error('Chrome history fetch error:', err);
+          setSourceStatuses(prev => ({ ...prev, chrome: 'error' }));
+        }
       })()
     ];
 
@@ -194,6 +211,7 @@ export function useJournalTimeline({
       setRawTodosData(todosData);
       setRawCalendarData(calendarData);
       setRawNotesData(notesData);
+      setRawChromeData(chromeData);
 
       const unknowns = getUnknownLocations(locationsData?.locations || [], locationsData?.locationNames || []);
 
@@ -214,6 +232,7 @@ export function useJournalTimeline({
           locations: locationsData?.locations || [],
           locationNames: locationsData?.locationNames || [],
           notes: notesData?.notes || [],
+          chromeHistory: chromeData?.chromeHistory || [],
           timezoneOffset: new Date().getTimezoneOffset()
         };
         const finalTimeline = await compileTimeline(compileData);
@@ -240,6 +259,7 @@ export function useJournalTimeline({
         locations: locData?.locations || [],
         locationNames: locData?.locationNames || [],
         notes: rawNotesData?.notes || [],
+        chromeHistory: rawChromeData?.chromeHistory || [],
         timezoneOffset: new Date().getTimezoneOffset()
       };
       const finalTimeline = await compileTimeline(compileData);

@@ -30,7 +30,7 @@ function LocationNamesApp() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/journal-api?action=getLocationNames');
+      const res = await fetch('/api/location-names-api?action=getLocationNames');
       if (!res.ok) throw new Error('Failed to fetch location names.');
       const data = await res.json();
       setLocationNames(data.locationNames || []);
@@ -52,7 +52,7 @@ function LocationNamesApp() {
   const saveEdit = async (id, displayName, radiusMeters, latitude, longitude) => {
     setSavingId(id);
     try {
-      const res = await fetch('/journal-api', {
+      const res = await fetch('/api/location-names-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -94,7 +94,7 @@ function LocationNamesApp() {
     if (!window.confirm('Delete this location name?')) return;
     setDeletingId(id);
     try {
-      const res = await fetch('/journal-api', {
+      const res = await fetch('/api/location-names-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'deleteLocationName', id }),

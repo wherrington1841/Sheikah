@@ -51,7 +51,7 @@ function ManageCategories() {
     setLoading(true)
     setError(null)
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'get-categories' })
@@ -82,7 +82,7 @@ function ManageCategories() {
     const isEdit = !!catId
 
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -127,7 +127,7 @@ function ManageCategories() {
     setError(null)
 
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -102,7 +102,7 @@ function PastItemsApp() {
     setLoading(true)
     setError(null)
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'get-items' }),
@@ -131,7 +131,7 @@ function PastItemsApp() {
     setError(null)
 
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'add-item', data: { name: nameToAdd } }),
@@ -159,7 +159,7 @@ function PastItemsApp() {
 
   const triggerBackgroundClassification = async (item) => {
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -187,7 +187,7 @@ function PastItemsApp() {
     if (submitting) return
     setSubmitCount((c) => c + 1)
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -215,7 +215,7 @@ function PastItemsApp() {
 
   const handleDeleteItem = async (itemId) => {
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -251,7 +251,7 @@ function PastItemsApp() {
     setInactiveItems((prev) => updateList(prev))
 
     try {
-      const response = await fetch('/shopping-api', {
+      const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -482,8 +482,8 @@ function PastItemsApp() {
                               {/* Swipe left: delete background */}
                               <div
                                 className={`absolute inset-y-0 right-0 flex items-center pr-4 bg-red-500 text-white transition-opacity duration-150 ${swipeX < 0 && swipingItemId === item.id
-                                    ? 'opacity-100 w-full justify-end'
-                                    : 'opacity-0 w-0'
+                                  ? 'opacity-100 w-full justify-end'
+                                  : 'opacity-0 w-0'
                                   }`}
                               >
                                 <span className="flex items-center space-x-1.5 font-bold text-xs">

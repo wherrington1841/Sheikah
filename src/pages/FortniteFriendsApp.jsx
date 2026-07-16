@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Users,
   Trash2,
@@ -37,7 +36,7 @@ function FortniteFriendsApp() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/journal-api?action=getFortniteFriends');
+      const res = await fetch('/api/fortnite-friends-api?action=getFortniteFriends');
       if (!res.ok) throw new Error('Failed to fetch Fortnite friends.');
       const data = await res.json();
       setFriends(data.friends || []);
@@ -57,7 +56,7 @@ function FortniteFriendsApp() {
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch('/journal-api', {
+      const res = await fetch('/api/fortnite-friends-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -95,7 +94,7 @@ function FortniteFriendsApp() {
   const saveEdit = async (friend) => {
     setSavingUsername(friend.username);
     try {
-      const res = await fetch('/journal-api', {
+      const res = await fetch('/api/fortnite-friends-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -126,7 +125,7 @@ function FortniteFriendsApp() {
     setDeletingUsername(username);
     setError(null);
     try {
-      const res = await fetch('/journal-api', {
+      const res = await fetch('/api/fortnite-friends-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'deleteFortniteFriend', username }),
