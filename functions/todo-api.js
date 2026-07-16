@@ -141,7 +141,10 @@ export async function onRequest(context) {
         let spawnedTodo = null;
         if (isTransitioningToCompleted && currentRepeatType !== 'one-time') {
           // It is a repeating task: Keep original task completed at targetCompletedAt, and spawn a new uncompleted task with advanced due date
-          const nextDueDate = advanceDueDate(targetDueDate, currentRepeatType, currentRepeatValue);
+          const completionDateStr = targetCompletedAt ? targetCompletedAt.split('T')[0] : new Date().toISOString().split('T')[0];
+          const parsedDueDate = targetDueDate ? targetDueDate.split('T')[0] : null;
+          const baseDateForAdvance = (parsedDueDate && parsedDueDate < completionDateStr) ? completionDateStr : targetDueDate;
+          const nextDueDate = advanceDueDate(baseDateForAdvance, currentRepeatType, currentRepeatValue);
           const newRes = await client.query(
             `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at)
              VALUES ($1, $2, $3, $4, $5, $6, NULL)

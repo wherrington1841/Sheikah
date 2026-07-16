@@ -46,6 +46,31 @@ export const getOverdueStatus = (dueDateStr, completedAt) => {
 }
 
 /**
+ * Calculates the number of days a task is late relative to local today
+ */
+export const getDaysLate = (dueDateStr, completedAt) => {
+  if (completedAt || !dueDateStr) return 0
+  const todayStr = getLocalDateString()
+  if (dueDateStr >= todayStr) return 0
+  
+  const parts = dueDateStr.split('-')
+  if (parts.length !== 3) return 0
+  const year = parseInt(parts[0], 10)
+  const month = parseInt(parts[1], 10) - 1
+  const day = parseInt(parts[2], 10)
+  
+  const dueObj = new Date(year, month, day)
+  const todayObj = new Date()
+  
+  const d1 = Date.UTC(dueObj.getFullYear(), dueObj.getMonth(), dueObj.getDate())
+  const d2 = Date.UTC(todayObj.getFullYear(), todayObj.getMonth(), todayObj.getDate())
+  
+  const diffTime = d2 - d1
+  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+  return diffDays >= 0 ? diffDays : 0
+}
+
+/**
  * Returns user-friendly repeating interval description
  */
 export const getRepeatLabel = (type, value) => {
@@ -68,9 +93,11 @@ export const formatCompletedAt = (completedAtStr) => {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
+  const dateStr = `${year}-${month}-${day}`
+  const formattedDate = formatDueDate(dateStr)
   const hours = String(date.getHours()).padStart(2, '0')
   const minutes = String(date.getMinutes()).padStart(2, '0')
-  return `${year}-${month}-${day} ${hours}:${minutes}`
+  return `${formattedDate} ${hours}:${minutes}`
 }
 
 /**
@@ -142,6 +169,34 @@ export const formatTimeStr = (timeStr) => {
   hour = hour % 12
   if (hour === 0) hour = 12
   return `${hour}:${minute} ${ampm}`
+}
+
+/**
+ * Formats due dates as days of the week unless they are more than a week away.
+ */
+export const formatDueDate = (dueDateStr) => {
+  if (!dueDateStr) return ''
+  const parts = dueDateStr.split('-')
+  if (parts.length !== 3) return dueDateStr
+  const year = parseInt(parts[0], 10)
+  const month = parseInt(parts[1], 10) - 1
+  const day = parseInt(parts[2], 10)
+  const dateObj = new Date(year, month, day)
+
+  const todayObj = new Date()
+  const d1 = Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate())
+  const d2 = Date.UTC(todayObj.getFullYear(), todayObj.getMonth(), todayObj.getDate())
+  const diffDays = Math.floor((d1 - d2) / (1000 * 60 * 60 * 24))
+
+  if (diffDays === 0) return 'Today'
+  if (diffDays === 1) return 'Tomorrow'
+  if (diffDays === -1) return 'Yesterday'
+
+  if (Math.abs(diffDays) < 7) {
+    return dateObj.toLocaleDateString(undefined, { weekday: 'long' })
+  }
+
+  return dueDateStr
 }
 
 
