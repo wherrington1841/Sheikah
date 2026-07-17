@@ -96,7 +96,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       due_time: dueTime || null,
       depends_on_id: dependsOnId ? parseInt(dependsOnId, 10) : null,
       completed_at: newCompletedAt,
-      completed_date_local: completedDate || null
+      completed_date_local: completedDate || null,
+      last_completed_at: todo ? todo.last_completed_at : null
     })
   }
 
@@ -184,7 +185,18 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               </div>
             </div>
 
-
+            {/* Last Completed Date & Time (for recurring tasks) */}
+            {todo && todo.last_completed_at && (
+              <div className="bg-slate-50 border border-slate-200/80 rounded-lg p-2.5 flex items-center justify-between text-xs text-slate-700">
+                <span className="font-semibold text-slate-500 uppercase tracking-wider text-[10px]">Last Completed</span>
+                <span className="font-semibold text-slate-800">
+                  {new Date(todo.last_completed_at).toLocaleString(undefined, {
+                    dateStyle: 'medium',
+                    timeStyle: 'short'
+                  })}
+                </span>
+              </div>
+            )}
 
             {/* Due Date & Time */}
             <div className="grid grid-cols-2 gap-4">

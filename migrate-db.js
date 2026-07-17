@@ -142,6 +142,7 @@ async function runMigration() {
         due_date DATE,
         due_time VARCHAR(5),
         depends_on_id INTEGER REFERENCES todos(id) ON DELETE SET NULL,
+        last_completed_at TIMESTAMP WITH TIME ZONE,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
@@ -275,6 +276,12 @@ async function runMigration() {
       ALTER TABLE todos ADD COLUMN IF NOT EXISTS depends_on_id INTEGER REFERENCES todos(id) ON DELETE SET NULL;
     `).catch(err => {
       console.log('Note: ALTER TABLE todos ADD COLUMN depends_on_id failed/skipped:', err.message);
+    });
+
+    await targetClient.query(`
+      ALTER TABLE todos ADD COLUMN IF NOT EXISTS last_completed_at TIMESTAMP WITH TIME ZONE;
+    `).catch(err => {
+      console.log('Note: ALTER TABLE todos ADD COLUMN last_completed_at failed/skipped:', err.message);
     });
 
     // Populate completed_at if it's null and completed is true
