@@ -17,6 +17,8 @@ function TodoHeader({
   setAssigneeFilter,
   viewFilter,
   setViewFilter,
+  dependencyFilter,
+  setDependencyFilter,
   isViewDropdownOpen,
   setIsViewDropdownOpen,
   onOpenCreateModal,
@@ -29,7 +31,7 @@ function TodoHeader({
     <button
       onClick={onOpenFilterModal}
       className={`flex items-center justify-center p-2 border rounded-lg transition-all shadow-sm ${
-        assigneeFilter !== 'all' || viewFilter !== 'current' || filterDate
+        assigneeFilter !== 'all' || viewFilter !== 'current' || filterDate || (dependencyFilter && dependencyFilter !== 'all')
           ? 'border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 hover:border-blue-300'
           : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:border-slate-300'
       }`}
@@ -59,20 +61,45 @@ function TodoHeader({
   )
 
   const desktopLeft = (
-    <div className="flex items-center bg-white border border-slate-200 p-1 rounded-lg shadow-sm gap-1">
-      {['all', 'Will', 'Jonathon'].map((filter) => (
-        <button
-          key={filter}
-          onClick={() => setAssigneeFilter(filter)}
-          className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-            assigneeFilter === filter
-              ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
-              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'
-          }`}
-        >
-          {filter === 'all' ? 'All' : filter}
-        </button>
-      ))}
+    <div className="flex items-center gap-3">
+      {/* Assignee Filter */}
+      <div className="flex items-center bg-white border border-slate-200 p-1 rounded-lg shadow-sm gap-1">
+        {['all', 'Will', 'Jonathon'].map((filter) => (
+          <button
+            key={filter}
+            onClick={() => setAssigneeFilter(filter)}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+              assigneeFilter === filter
+                ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'
+            }`}
+          >
+            {filter === 'all' ? 'All' : filter}
+          </button>
+        ))}
+      </div>
+
+      {/* Dependencies Filter (Only visible when viewFilter is current) */}
+      {viewFilter === 'current' && (
+        <div className="flex items-center bg-white border border-slate-200 p-1 rounded-lg shadow-sm gap-1">
+          {[
+            { value: 'all', label: 'Flat View' },
+            { value: 'grouped', label: 'Grouped View' }
+          ].map((filter) => (
+            <button
+              key={filter.value}
+              onClick={() => setDependencyFilter(filter.value)}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                dependencyFilter === filter.value
+                  ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'
+              }`}
+            >
+              {filter.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 

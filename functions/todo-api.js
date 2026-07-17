@@ -90,16 +90,16 @@ export async function onRequest(context) {
       }
 
       case 'create-todo': {
-        const { title, assigned_to, repeat_type, repeat_value, due_date, due_time } = data;
+        const { title, assigned_to, repeat_type, repeat_value, due_date, due_time, depends_on_id } = data;
         if (!title) {
           return new Response(JSON.stringify({ error: 'Missing required fields' }), { status: 400, headers });
         }
 
         const res = await client.query(
-          `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at)
-           VALUES ($1, $2, $3, $4, $5, $6, NULL)
+          `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, depends_on_id, completed_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
            RETURNING *`,
-          [title, assigned_to || null, repeat_type || 'one-time', repeat_value || 1, due_date || null, due_time || null]
+          [title, assigned_to || null, repeat_type || 'one-time', repeat_value || 1, due_date || null, due_time || null, depends_on_id || null]
         );
 
         const newTodo = res.rows[0];
@@ -113,7 +113,7 @@ export async function onRequest(context) {
       }
 
       case 'update-todo': {
-        const { id, title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed } = data;
+        const { id, title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed, completed_at, depends_on_id } = data;
         if (!id) {
           return new Response(JSON.stringify({ error: 'Missing todo ID' }), { status: 400, headers });
         }
@@ -128,6 +128,8 @@ export async function onRequest(context) {
         let targetCompletedAt = currentTodo.completed_at;
         if (completed !== undefined) {
           targetCompletedAt = completed ? new Date().toISOString() : null;
+        } else if (completed_at !== undefined) {
+          targetCompletedAt = completed_at;
         }
 
         let targetDueDate = due_date !== undefined ? (due_date || null) : (currentTodo.due_date instanceof Date ? currentTodo.due_date.toISOString().split('T')[0] : currentTodo.due_date);
@@ -195,9 +197,13 @@ export async function onRequest(context) {
           updates.push(`due_time = $${idx++}`);
           values.push(targetDueTime);
         }
-        if (completed !== undefined) {
+        if (completed !== undefined || completed_at !== undefined) {
           updates.push(`completed_at = $${idx++}`);
           values.push(targetCompletedAt);
+        }
+        if (data.hasOwnProperty('depends_on_id')) {
+          updates.push(`depends_on_id = $${idx++}`);
+          values.push(depends_on_id || null);
         }
 
         let res;

@@ -9,6 +9,8 @@ function TodoFilterModal({
   setAssigneeFilter,
   viewFilter,
   setViewFilter,
+  dependencyFilter,
+  setDependencyFilter,
   filterDate,
   onDateChange
 }) {
@@ -76,6 +78,30 @@ function TodoFilterModal({
               ))}
             </div>
           </div>
+
+          {/* Dependencies Filter */}
+          {viewFilter === 'current' && (
+            <div className="space-y-2">
+              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Dependencies</label>
+              <div className="flex bg-slate-50 border border-slate-200 p-1 rounded-lg gap-1">
+                {[
+                  { value: 'all', label: 'Off' },
+                  { value: 'grouped', label: 'Grouped' }
+                ].map((filter) => (
+                  <button
+                    key={filter.value}
+                    onClick={() => setDependencyFilter(filter.value)}
+                    className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all ${dependencyFilter === filter.value
+                        ? 'bg-white text-blue-700 border border-slate-200/50 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/50 border border-transparent'
+                      }`}
+                  >
+                    {filter.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Date Filter */}
           <div className="space-y-2 pt-1">

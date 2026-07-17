@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react'
-import { X, Trash2 } from 'lucide-react'
+import { X, Trash2, BookDown, BookUp, Lock } from 'lucide-react'
 import { getAssigneeColor } from '../../utils/todoHelpers'
 import { setModalOpenState } from '../../App'
 import { DatePicker, TimePicker } from '../common/DateTimePickers'
 import Dropdown from '../common/Dropdown'
+import Autocomplete from '../common/Autocomplete'
 
 const repeatTypeOptions = [
   { value: 'one-time', label: 'One-time only' },
@@ -13,13 +14,17 @@ const repeatTypeOptions = [
   { value: 'years', label: 'Years' }
 ]
 
-function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee = '', defaultDueDate = '' }) {
+function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee = '', defaultDueDate = '', defaultDependsOnId = null, todos = [], onAddFollowUp }) {
   const [title, setTitle] = useState('')
   const [assignedTo, setAssignedTo] = useState('')
   const [repeatType, setRepeatType] = useState('one-time')
   const [repeatValue, setRepeatValue] = useState(1)
   const [dueDate, setDueDate] = useState('')
   const [dueTime, setDueTime] = useState('')
+  const [dependsOnId, setDependsOnId] = useState('')
+  const [completedDate, setCompletedDate] = useState('')
+  const [completedTime, setCompletedTime] = useState('')
+  const [showDependencySelector, setShowDependencySelector] = useState(false)
 
   useEffect(() => {
     setModalOpenState(isOpen)
@@ -34,6 +39,21 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       setRepeatValue(todo.repeat_value || 1)
       setDueDate(todo.due_date || '')
       setDueTime(todo.due_time || '')
+      setDependsOnId(todo.depends_on_id || '')
+
+      if (todo.completed_at) {
+        const date = new Date(todo.completed_at)
+        const year = date.getFullYear()
+        const month = String(date.getMonth() + 1).padStart(2, '0')
+        const day = String(date.getDate()).padStart(2, '0')
+        setCompletedDate(`${year}-${month}-${day}`)
+        const hours = String(date.getHours()).padStart(2, '0')
+        const minutes = String(date.getMinutes()).padStart(2, '0')
+        setCompletedTime(`${hours}:${minutes}`)
+      } else {
+        setCompletedDate('')
+        setCompletedTime('')
+      }
     } else {
       setTitle('')
       setAssignedTo(defaultAssignee)
@@ -41,20 +61,43 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       setRepeatValue(1)
       setDueDate(defaultDueDate)
       setDueTime('')
+      setDependsOnId(defaultDependsOnId || '')
+      setCompletedDate('')
+      setCompletedTime('')
     }
-  }, [todo, isOpen, defaultAssignee, defaultDueDate])
+    setShowDependencySelector(false)
+  }, [todo, isOpen, defaultAssignee, defaultDueDate, defaultDependsOnId])
 
   if (!isOpen) return null
 
   const handleSubmit = (e) => {
     e.preventDefault()
+
+    let newCompletedAt = null
+    if (todo && todo.completed_at) {
+      if (completedDate) {
+        const [year, month, day] = completedDate.split('-').map(Number)
+        let hours = 0
+        let minutes = 0
+        if (completedTime) {
+          const [h, m] = completedTime.split(':').map(Number)
+          hours = h
+          minutes = m
+        }
+        const dateObj = new Date(year, month - 1, day, hours, minutes)
+        newCompletedAt = dateObj.toISOString()
+      }
+    }
+
     onSubmit({
       title: title.trim(),
       assigned_to: assignedTo,
       repeat_type: repeatType,
       repeat_value: parseInt(repeatValue, 10) || 1,
       due_date: dueDate || null,
-      due_time: dueTime || null
+      due_time: dueTime || null,
+      depends_on_id: dependsOnId ? parseInt(dependsOnId, 10) : null,
+      ...(todo && todo.completed_at ? { completed_at: newCompletedAt } : {})
     })
   }
 
@@ -142,6 +185,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               </div>
             </div>
 
+
+
             {/* Due Date & Time */}
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -166,6 +211,33 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 />
               </div>
             </div>
+
+            {/* Completion Date & Time (Only for completed tasks) */}
+            {todo && todo.completed_at && (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Completion Date</label>
+                  <DatePicker
+                    value={completedDate || ''}
+                    onChange={(v) => {
+                      setCompletedDate(v)
+                      if (!v) setCompletedTime('')
+                    }}
+                    inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Completion Time</label>
+                  <TimePicker
+                    value={completedTime || ''}
+                    onChange={(v) => setCompletedTime(v)}
+                    disabled={!completedDate}
+                    align="right"
+                    inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-400"
+                  />
+                </div>
+              </div>
+            )}
 
             {/* Repeat Row */}
             <div className="grid grid-cols-2 gap-4">
@@ -198,19 +270,88 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 />
               </div>
             </div>
+
+            {/* Depends On (Display Only if Populated) */}
+            {dependsOnId && !isNaN(parseInt(dependsOnId, 10)) && (
+              <div className="bg-slate-50 border border-slate-200/80 rounded-lg p-2.5 flex items-center justify-between text-xs text-slate-700 mt-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Lock className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+                  <span className="truncate">
+                    Depends on: <strong className="font-semibold text-slate-800">{todos.find(t => t.id === parseInt(dependsOnId, 10))?.title || 'Unknown Task'}</strong>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDependsOnId('')}
+                  className="text-slate-400 hover:text-red-500 font-semibold px-1.5 py-0.5 rounded hover:bg-slate-200/50 transition-all text-[10px] uppercase tracking-wider"
+                  title="Remove dependency"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+
+            {/* Depends On Selector (Display if BookUp was clicked and not already populated) */}
+            {showDependencySelector && !dependsOnId && (
+              <div className="bg-slate-50 border border-slate-200/80 rounded-lg p-2.5 space-y-2 mt-2">
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">Depends On</label>
+                <Autocomplete
+                  options={todos
+                    .filter(t => !t.completed_at && (!todo || t.id !== todo.id))
+                    .map(t => ({
+                      value: t.id,
+                      label: `${t.title}${t.assigned_to ? ` (${t.assigned_to})` : ''}`
+                    }))
+                  }
+                  value={dependsOnId}
+                  onChange={(val) => {
+                    setDependsOnId(val)
+                    setShowDependencySelector(false)
+                  }}
+                  placeholder="Search for a task..."
+                />
+              </div>
+            )}
           </div>
 
           <div className="pt-4 border-t border-slate-100 flex justify-between items-center">
-            <div>
+            <div className="flex items-center space-x-2">
               {todo && (
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  className="p-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors"
-                  title="Delete Task"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    className="p-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors"
+                    title="Delete Task"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                  {onAddFollowUp && !todo.completed_at && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onAddFollowUp(todo.id)}
+                        className="p-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg transition-colors flex items-center justify-center"
+                        title="Add follow-up task"
+                      >
+                        <BookDown className="h-4 w-4" />
+                      </button>
+                      {!dependsOnId && (
+                        <button
+                          type="button"
+                          onClick={() => setShowDependencySelector(prev => !prev)}
+                          className={`p-2 rounded-lg transition-colors flex items-center justify-center ${showDependencySelector
+                            ? 'bg-blue-600 text-white hover:bg-blue-700'
+                            : 'bg-blue-50 hover:bg-blue-100 text-blue-600'
+                            }`}
+                          title="Set parent dependency"
+                        >
+                          <BookUp className="h-4 w-4" />
+                        </button>
+                      )}
+                    </>
+                  )}
+                </>
               )}
             </div>
             <div className="flex space-x-2">

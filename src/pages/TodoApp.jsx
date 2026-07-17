@@ -18,6 +18,60 @@ import TodoHeader from '../components/todo/TodoHeader'
 import TodoGroupedList from '../components/todo/TodoGroupedList'
 import { useInactivityRedirect } from '../hooks/useInactivityRedirect'
 
+const DependencyTreeItem = ({ todo, childrenMap, onToggleComplete, onEdit }) => {
+  const children = childrenMap[todo.id] || []
+  return (
+    <div className="space-y-2">
+      <TodoItem
+        todo={todo}
+        onToggleComplete={onToggleComplete}
+        onEdit={onEdit}
+      />
+      {children.length > 0 && (
+        <div className="pl-6 border-l-2 border-slate-200/80 ml-4 space-y-3 mt-2">
+          {children.map(child => (
+            <DependencyTreeItem
+              key={child.id}
+              todo={child}
+              childrenMap={childrenMap}
+              onToggleComplete={onToggleComplete}
+              onEdit={onEdit}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const buildDependencyTrees = (list) => {
+  const inChainIds = new Set()
+  list.forEach(t => {
+    if (t.depends_on_id) {
+      inChainIds.add(t.id)
+      inChainIds.add(t.depends_on_id)
+    }
+  })
+
+  const chainTasks = list.filter(t => inChainIds.has(t.id))
+
+  const childrenMap = {}
+  chainTasks.forEach(t => {
+    if (t.depends_on_id) {
+      if (!childrenMap[t.depends_on_id]) {
+        childrenMap[t.depends_on_id] = []
+      }
+      childrenMap[t.depends_on_id].push(t)
+    }
+  })
+
+  const roots = chainTasks.filter(t => {
+    return !t.depends_on_id || !chainTasks.some(parent => parent.id === t.depends_on_id)
+  })
+
+  return { roots, childrenMap }
+}
+
 function TodoApp() {
   const [viewportHeight, setViewportHeight] = useState(typeof window !== 'undefined' ? window.innerHeight : 800)
 
@@ -46,13 +100,22 @@ function TodoApp() {
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
 
+  const [dependencyFilter, setDependencyFilter] = useState('all') // 'all', 'has_dependencies', 'are_dependencies'
+
   useEffect(() => {
     setCurrentPage(1)
-  }, [viewFilter, assigneeFilter, filterDate])
+  }, [viewFilter, assigneeFilter, filterDate, dependencyFilter])
+
+  useEffect(() => {
+    if (viewFilter !== 'current' && dependencyFilter === 'grouped') {
+      setDependencyFilter('all')
+    }
+  }, [viewFilter, dependencyFilter])
 
   // Modal/Form State
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingTodo, setEditingTodo] = useState(null)
+  const [defaultDependsOnId, setDefaultDependsOnId] = useState(null)
 
 
 
@@ -88,8 +151,10 @@ function TodoApp() {
     }
   }
 
-  const handleOpenCreateModal = () => {
+  const handleOpenCreateModal = (defaultDependsOnId = null) => {
     setEditingTodo(null)
+    const sanitizedId = typeof defaultDependsOnId === 'number' || (typeof defaultDependsOnId === 'string' && !isNaN(defaultDependsOnId)) ? parseInt(defaultDependsOnId, 10) : null
+    setDefaultDependsOnId(sanitizedId)
     setIsFormOpen(true)
   }
 
@@ -101,6 +166,7 @@ function TodoApp() {
   const handleCloseForm = () => {
     setIsFormOpen(false)
     setEditingTodo(null)
+    setDefaultDependsOnId(null)
   }
 
   const handleModalSubmit = async (formData) => {
@@ -238,7 +304,19 @@ function TodoApp() {
   // Filter lists by assignee first, then by view category
   const today = getLocalDateString()
 
-  const assigneeFilteredTodos = todos.filter(todo => {
+  const enrichedTodos = todos.map(todo => {
+    const parentTodo = todo.depends_on_id ? todos.find(t => t.id === todo.depends_on_id) : null
+    const isBlocked = !!(parentTodo && !parentTodo.completed_at)
+    return {
+      ...todo,
+      isBlocked,
+      parentTodo
+    }
+  })
+
+  const dependencyFilteredTodos = enrichedTodos
+
+  const assigneeFilteredTodos = dependencyFilteredTodos.filter(todo => {
     if (assigneeFilter === 'all') {
       return true
     } else {
@@ -255,12 +333,14 @@ function TodoApp() {
         if (isCompleted) {
           return completedDay === today
         } else {
+          if (todo.isBlocked) return false
           return !todo.due_date || todo.due_date <= today
         }
       } else if (viewName === 'future') {
         if (isCompleted) {
           return false
         } else {
+          if (todo.isBlocked) return true
           return todo.due_date && todo.due_date > today
         }
       } else if (viewName === 'past') {
@@ -361,6 +441,8 @@ function TodoApp() {
         setAssigneeFilter={setAssigneeFilter}
         viewFilter={viewFilter}
         setViewFilter={setViewFilter}
+        dependencyFilter={dependencyFilter}
+        setDependencyFilter={setDependencyFilter}
         isViewDropdownOpen={isViewDropdownOpen}
         setIsViewDropdownOpen={setIsViewDropdownOpen}
         onOpenCreateModal={handleOpenCreateModal}
@@ -406,6 +488,28 @@ function TodoApp() {
           ) : filteredTodos.length === 0 ? (
             <div className="text-center py-12 text-slate-400 text-sm border border-dashed border-slate-200 rounded-xl bg-white md:bg-transparent p-5 md:p-0 shadow-sm md:shadow-none">
               No tasks found matching criteria.
+            </div>
+          ) : dependencyFilter === 'grouped' ? (
+            <div className="space-y-4">
+              {(() => {
+                const { roots, childrenMap } = buildDependencyTrees(assigneeFilteredTodos)
+                if (roots.length === 0) {
+                  return (
+                    <div className="text-center py-12 text-slate-400 text-sm border border-dashed border-slate-200 rounded-xl bg-white p-5 shadow-sm">
+                      No dependent tasks found.
+                    </div>
+                  )
+                }
+                return roots.map(root => (
+                  <DependencyTreeItem
+                    key={root.id}
+                    todo={root}
+                    childrenMap={childrenMap}
+                    onToggleComplete={handleToggleComplete}
+                    onEdit={handleOpenEditModal}
+                  />
+                ))
+              })()}
             </div>
           ) : isCurrentViewNoFilter ? (
             <TodoGroupedList
@@ -469,6 +573,9 @@ function TodoApp() {
         onDelete={handleDeleteTodo}
         defaultAssignee={assigneeFilter === 'all' ? '' : assigneeFilter}
         defaultDueDate={filterDate || ''}
+        defaultDependsOnId={defaultDependsOnId}
+        todos={todos}
+        onAddFollowUp={handleOpenCreateModal}
       />
 
       {/* Filter Modal */}
@@ -479,6 +586,8 @@ function TodoApp() {
         setAssigneeFilter={setAssigneeFilter}
         viewFilter={viewFilter}
         setViewFilter={setViewFilter}
+        dependencyFilter={dependencyFilter}
+        setDependencyFilter={setDependencyFilter}
         filterDate={filterDate}
         onDateChange={(dateStr) => {
           const nextParams = new URLSearchParams(searchParams)

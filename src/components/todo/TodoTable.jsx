@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, RefreshCw } from 'lucide-react'
+import { Check, RefreshCw, Lock, Plus } from 'lucide-react'
 import {
   getAssigneeColor,
   getRepeatLabel,
@@ -46,20 +46,30 @@ function TodoTable({
                   <tr
                     key={todo.id}
                     onClick={() => onEdit(todo)}
-                    className="hover:bg-slate-50/50 border-b border-slate-100/80 cursor-pointer group transition-colors"
+                    className={`hover:bg-slate-50/50 border-b border-slate-100/80 cursor-pointer group transition-colors ${
+                      todo.isBlocked ? 'bg-slate-50/40 opacity-75' : ''
+                    }`}
                   >
                     {/* Checkbox */}
                     <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
                       <button
-                        onClick={() => onToggleComplete(todo)}
-                        className="w-6 h-6 mx-auto rounded-md flex items-center justify-center border transition-all hover:scale-95 active:scale-90"
+                        onClick={() => {
+                          if (todo.isBlocked) {
+                            alert(`This task is blocked by "${todo.parentTodo?.title}". Please complete that task first.`)
+                            return
+                          }
+                          onToggleComplete(todo)
+                        }}
+                        className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center border transition-all ${
+                          todo.isBlocked ? 'cursor-not-allowed text-slate-400' : 'hover:scale-95 active:scale-90'
+                        }`}
                         style={{
-                          borderColor: todo.completed_at ? 'transparent' : `${assigneeColor}30`,
-                          backgroundColor: todo.completed_at ? assigneeColor : `${assigneeColor}08`,
-                          color: todo.completed_at ? '#ffffff' : 'transparent'
+                          borderColor: todo.completed_at ? 'transparent' : todo.isBlocked ? '#cbd5e1' : `${assigneeColor}30`,
+                          backgroundColor: todo.completed_at ? assigneeColor : todo.isBlocked ? '#f1f5f9' : `${assigneeColor}08`,
+                          color: todo.completed_at ? '#ffffff' : todo.isBlocked ? '#94a3b8' : 'transparent'
                         }}
                       >
-                        <Check className="h-3 w-3 stroke-[3px]" />
+                        {todo.isBlocked ? <Lock className="h-3 w-3 text-slate-400" /> : <Check className="h-3 w-3 stroke-[3px]" />}
                       </button>
                     </td>
                     
@@ -72,9 +82,22 @@ function TodoTable({
                     
                     {/* Title */}
                     <td className="py-3 px-3 break-words">
-                      <span className={`text-sm font-medium ${todo.completed_at ? 'line-through text-slate-400 font-normal' : 'text-slate-800'}`}>
-                        {todo.title}
-                      </span>
+                      <div className="min-w-0">
+                        <span className={`text-sm font-medium ${todo.completed_at ? 'line-through text-slate-400 font-normal' : todo.isBlocked ? 'text-slate-500 font-medium' : 'text-slate-800'}`}>
+                          {todo.title}
+                        </span>
+                        {todo.isBlocked && todo.parentTodo && (
+                          <span className="ml-2 inline-flex items-center space-x-0.5 bg-amber-50 border border-amber-100 text-amber-700 px-1.5 py-0.25 rounded text-[9px] font-mono font-medium">
+                            <Lock className="h-2 w-2 text-amber-500" />
+                            <span>Blocked by: {todo.parentTodo.title}</span>
+                          </span>
+                        )}
+                        {todo.depends_on_id && todo.parentTodo && !todo.isBlocked && (
+                          <span className="ml-2 inline-flex items-center space-x-0.5 bg-slate-100 border border-slate-200 text-slate-500 px-1.5 py-0.25 rounded text-[9px] font-mono">
+                            <span>Depends on: {todo.parentTodo.title} (Done)</span>
+                          </span>
+                        )}
+                      </div>
                     </td>
                     
                     {/* Assignee */}

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, User, RefreshCw, Calendar, Clock } from 'lucide-react'
+import { Check, User, RefreshCw, Calendar, Clock, Lock, Plus } from 'lucide-react'
 import { getAssigneeColor, getOverdueStatus, getDaysLate, getRepeatLabel, formatCompletedAt, getDaysExisted, formatTimeStr, formatDueDate } from '../../utils/todoHelpers'
 
 function TodoItem({ todo, onToggleComplete, onEdit }) {
@@ -38,32 +38,40 @@ function TodoItem({ todo, onToggleComplete, onEdit }) {
       className={`cursor-pointer border border-l-4 rounded-xl p-3 transition-all duration-200 flex flex-row items-stretch gap-3 ${
         todo.completed_at
           ? 'bg-slate-50 border-slate-200/60 opacity-60'
-          : isOverdue
-            ? 'bg-red-50/50 border-red-200 hover:bg-red-50/80'
-            : 'bg-white border-slate-200 hover:bg-slate-50/30'
+          : todo.isBlocked
+            ? 'bg-slate-100/60 border-slate-350 opacity-70 hover:bg-slate-100/80'
+            : isOverdue
+              ? 'bg-red-50/50 border-red-200 hover:bg-red-50/80'
+              : 'bg-white border-slate-200 hover:bg-slate-50/30'
       }`}
-      style={{ borderLeftColor: assigneeColor }}
+      style={{ borderLeftColor: todo.isBlocked ? '#cbd5e1' : assigneeColor }}
     >
       {/* Checkbox button - centered rounded square */}
       <button
         onClick={(e) => {
           e.stopPropagation()
+          if (todo.isBlocked) {
+            alert(`This task is blocked by "${todo.parentTodo?.title}". Please complete that task first.`)
+            return
+          }
           onToggleComplete(todo)
         }}
-        className="flex-shrink-0 w-9 h-9 self-center rounded-lg flex items-center justify-center border transition-all hover:scale-95 active:scale-90 duration-150"
+        className={`flex-shrink-0 w-9 h-9 self-center rounded-lg flex items-center justify-center border transition-all ${
+          todo.isBlocked ? 'cursor-not-allowed' : 'hover:scale-95 active:scale-90 duration-150'
+        }`}
         style={{
-          borderColor: todo.completed_at ? 'transparent' : `${assigneeColor}30`,
-          backgroundColor: todo.completed_at ? assigneeColor : `${assigneeColor}08`,
-          color: todo.completed_at ? '#ffffff' : 'transparent'
+          borderColor: todo.completed_at ? 'transparent' : todo.isBlocked ? '#cbd5e1' : `${assigneeColor}30`,
+          backgroundColor: todo.completed_at ? assigneeColor : todo.isBlocked ? '#f1f5f9' : `${assigneeColor}08`,
+          color: todo.completed_at ? '#ffffff' : todo.isBlocked ? '#94a3b8' : 'transparent'
         }}
       >
-        <Check className="h-4 w-4 stroke-[3px]" />
+        {todo.isBlocked ? <Lock className="h-3.5 w-3.5 text-slate-400" /> : <Check className="h-4 w-4 stroke-[3px]" />}
       </button>
 
       {/* Content Column */}
       <div className="flex-1 min-w-0 flex flex-col justify-center gap-1.5">
         <div className="flex items-center justify-between gap-3 w-full">
-          <p className={`text-sm font-semibold break-words ${todo.completed_at ? 'line-through text-slate-400 font-medium' : 'text-slate-800'}`}>
+          <p className={`text-sm font-semibold break-words ${todo.completed_at ? 'line-through text-slate-400 font-medium' : todo.isBlocked ? 'text-slate-500 font-medium' : 'text-slate-800'}`}>
             {todo.title}
           </p>
 
@@ -72,9 +80,9 @@ function TodoItem({ todo, onToggleComplete, onEdit }) {
             <span
               className="flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-bold uppercase shadow-sm border flex-shrink-0"
               style={{
-                backgroundColor: `${assigneeColor}15`,
-                color: assigneeColor,
-                borderColor: `${assigneeColor}30`
+                backgroundColor: todo.isBlocked ? '#f1f5f9' : `${assigneeColor}15`,
+                color: todo.isBlocked ? '#94a3b8' : assigneeColor,
+                borderColor: todo.isBlocked ? '#e2e8f0' : `${assigneeColor}30`
               }}
               title={
                 todo.assigned_to === 'me' || todo.assigned_to === 'Will'
@@ -89,14 +97,29 @@ function TodoItem({ todo, onToggleComplete, onEdit }) {
           )}
         </div>
 
-        {/* Bottom row: badges (due date, repeat, completed status, age) */}
-        {(todo.due_date || todo.repeat_type !== 'one-time' || todo.completed_at || isFloating) && (
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Bottom row: badges (due date, repeat, completed status, age, dependencies) */}
+        {(todo.due_date || todo.repeat_type !== 'one-time' || todo.completed_at || isFloating || todo.depends_on_id) && (
+          <div className="flex flex-wrap items-center gap-1.5 w-full">
             {/* Repeat Interval Badge */}
             {todo.repeat_type !== 'one-time' && (
               <span className="flex items-center space-x-1 bg-slate-50 px-2 py-0.5 rounded text-[10px] text-slate-500 border border-slate-200 font-mono">
                 <RefreshCw className="h-2.5 w-2.5" />
                 <span>{getRepeatLabel(todo.repeat_type, todo.repeat_value)}</span>
+              </span>
+            )}
+
+            {/* Blocked by Badge */}
+            {todo.isBlocked && todo.parentTodo && (
+              <span className="flex items-center space-x-1 bg-amber-50 border border-amber-200 text-amber-700 px-2 py-0.5 rounded text-[10px] font-medium font-mono">
+                <Lock className="h-2.5 w-2.5 text-amber-500" />
+                <span>Blocked by: {todo.parentTodo.title}</span>
+              </span>
+            )}
+
+            {/* Completed Dependency Badge */}
+            {todo.depends_on_id && todo.parentTodo && !todo.isBlocked && (
+              <span className="flex items-center space-x-1 bg-slate-100 border border-slate-200 text-slate-500 px-2 py-0.5 rounded text-[10px] font-mono">
+                <span>Depends on: {todo.parentTodo.title} (Done)</span>
               </span>
             )}
 
