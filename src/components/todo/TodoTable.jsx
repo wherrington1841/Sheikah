@@ -32,7 +32,7 @@ function TodoTable({
                 <th className="py-2 px-3">Task</th>
                 <th className="py-2 px-3 w-24 text-center">Assignee</th>
                 <th className="py-2 px-3 w-44">Repetition</th>
-                {viewFilter !== 'future' && <th className="py-2 px-3 w-40">Completed</th>}
+                {viewFilter !== 'future' && <th className="py-2 px-3 w-48">Completed</th>}
               </tr>
             </thead>
             <tbody>
