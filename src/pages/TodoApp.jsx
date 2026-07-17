@@ -192,7 +192,18 @@ function TodoApp() {
         throw new Error(data.error || 'Failed to create task')
       }
 
-      setTodos(prev => [data.todo, ...prev].sort(todoComparator))
+      setTodos(prev => {
+        let nextList = [data.todo, ...prev]
+        if (data.newTodo) {
+          nextList.push(data.newTodo)
+        }
+        return nextList.sort(todoComparator)
+      })
+
+      if (data.wasRepeatingAdvanced && data.newTodo) {
+        showFeedback(`Repeating task advanced to ${data.newTodo.due_date}!`)
+      }
+
       handleCloseForm()
     } catch (err) {
       setError(err.message)
@@ -219,7 +230,18 @@ function TodoApp() {
         throw new Error(data.error || 'Failed to save changes')
       }
 
-      setTodos(prev => prev.map(t => t.id === editingTodo.id ? data.todo : t).sort(todoComparator))
+      setTodos(prev => {
+        let nextList = prev.map(t => t.id === editingTodo.id ? data.todo : t)
+        if (data.newTodo) {
+          nextList.push(data.newTodo)
+        }
+        return nextList.sort(todoComparator)
+      })
+
+      if (data.wasRepeatingAdvanced && data.newTodo) {
+        showFeedback(`Repeating task advanced to ${data.newTodo.due_date}!`)
+      }
+
       handleCloseForm()
     } catch (err) {
       setError(err.message)
@@ -236,6 +258,12 @@ function TodoApp() {
     }
 
     try {
+      const now = new Date()
+      const year = now.getFullYear()
+      const month = String(now.getMonth() + 1).padStart(2, '0')
+      const day = String(now.getDate()).padStart(2, '0')
+      const localDateStr = `${year}-${month}-${day}`
+
       const response = await fetch('/todo-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -243,7 +271,8 @@ function TodoApp() {
           action: 'update-todo',
           data: {
             id: todo.id,
-            completed: nextCompletedVal
+            completed: nextCompletedVal,
+            completed_date_local: nextCompletedVal ? localDateStr : null
           }
         })
       })

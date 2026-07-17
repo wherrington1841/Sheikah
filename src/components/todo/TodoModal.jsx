@@ -74,19 +74,17 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
     e.preventDefault()
 
     let newCompletedAt = null
-    if (todo && todo.completed_at) {
-      if (completedDate) {
-        const [year, month, day] = completedDate.split('-').map(Number)
-        let hours = 0
-        let minutes = 0
-        if (completedTime) {
-          const [h, m] = completedTime.split(':').map(Number)
-          hours = h
-          minutes = m
-        }
-        const dateObj = new Date(year, month - 1, day, hours, minutes)
-        newCompletedAt = dateObj.toISOString()
+    if (completedDate) {
+      const [year, month, day] = completedDate.split('-').map(Number)
+      let hours = 0
+      let minutes = 0
+      if (completedTime) {
+        const [h, m] = completedTime.split(':').map(Number)
+        hours = h
+        minutes = m
       }
+      const dateObj = new Date(year, month - 1, day, hours, minutes)
+      newCompletedAt = dateObj.toISOString()
     }
 
     onSubmit({
@@ -97,7 +95,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       due_date: dueDate || null,
       due_time: dueTime || null,
       depends_on_id: dependsOnId ? parseInt(dependsOnId, 10) : null,
-      ...(todo && todo.completed_at ? { completed_at: newCompletedAt } : {})
+      completed_at: newCompletedAt,
+      completed_date_local: completedDate || null
     })
   }
 
@@ -212,32 +211,30 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               </div>
             </div>
 
-            {/* Completion Date & Time (Only for completed tasks) */}
-            {todo && todo.completed_at && (
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Completion Date</label>
-                  <DatePicker
-                    value={completedDate || ''}
-                    onChange={(v) => {
-                      setCompletedDate(v)
-                      if (!v) setCompletedTime('')
-                    }}
-                    inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Completion Time</label>
-                  <TimePicker
-                    value={completedTime || ''}
-                    onChange={(v) => setCompletedTime(v)}
-                    disabled={!completedDate}
-                    align="right"
-                    inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-400"
-                  />
-                </div>
+            {/* Completion Date & Time */}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Completion Date</label>
+                <DatePicker
+                  value={completedDate || ''}
+                  onChange={(v) => {
+                    setCompletedDate(v)
+                    if (!v) setCompletedTime('')
+                  }}
+                  inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                />
               </div>
-            )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Completion Time</label>
+                <TimePicker
+                  value={completedTime || ''}
+                  onChange={(v) => setCompletedTime(v)}
+                  disabled={!completedDate}
+                  align="right"
+                  inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-400"
+                />
+              </div>
+            </div>
 
             {/* Repeat Row */}
             <div className="grid grid-cols-2 gap-4">

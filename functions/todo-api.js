@@ -90,16 +90,16 @@ export async function onRequest(context) {
       }
 
       case 'create-todo': {
-        const { title, assigned_to, repeat_type, repeat_value, due_date, due_time, depends_on_id } = data;
+        const { title, assigned_to, repeat_type, repeat_value, due_date, due_time, depends_on_id, completed_at, completed_date_local } = data;
         if (!title) {
           return new Response(JSON.stringify({ error: 'Missing required fields' }), { status: 400, headers });
         }
 
         const res = await client.query(
           `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, depends_on_id, completed_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            RETURNING *`,
-          [title, assigned_to || null, repeat_type || 'one-time', repeat_value || 1, due_date || null, due_time || null, depends_on_id || null]
+          [title, assigned_to || null, repeat_type || 'one-time', repeat_value || 1, due_date || null, due_time || null, depends_on_id || null, completed_at || null]
         );
 
         const newTodo = res.rows[0];
@@ -109,11 +109,43 @@ export async function onRequest(context) {
           newTodo.due_date = newTodo.due_date.split('T')[0];
         }
 
-        return new Response(JSON.stringify({ todo: newTodo }), { status: 201, headers });
+        const isCompleted = completed_at !== undefined && completed_at !== null;
+        let spawnedTodo = null;
+        if (isCompleted && (repeat_type || 'one-time') !== 'one-time') {
+          const completionDateStr = completed_date_local || (completed_at ? completed_at.split('T')[0] : new Date().toISOString().split('T')[0]);
+          const parsedDueDate = due_date ? due_date.split('T')[0] : null;
+          const baseDateForAdvance = (parsedDueDate && parsedDueDate < completionDateStr) ? completionDateStr : due_date;
+          const nextDueDate = advanceDueDate(baseDateForAdvance, repeat_type, repeat_value || 1);
+          const newRes = await client.query(
+            `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, NULL)
+             RETURNING *`,
+            [
+              title,
+              assigned_to || null,
+              repeat_type,
+              repeat_value || 1,
+              nextDueDate,
+              due_time || null
+            ]
+          );
+          spawnedTodo = newRes.rows[0];
+          if (spawnedTodo.due_date instanceof Date) {
+            spawnedTodo.due_date = spawnedTodo.due_date.toISOString().split('T')[0];
+          } else if (typeof spawnedTodo.due_date === 'string') {
+            spawnedTodo.due_date = spawnedTodo.due_date.split('T')[0];
+          }
+        }
+
+        return new Response(JSON.stringify({
+          todo: newTodo,
+          newTodo: spawnedTodo,
+          wasRepeatingAdvanced: (isCompleted && (repeat_type || 'one-time') !== 'one-time')
+        }), { status: 201, headers });
       }
 
       case 'update-todo': {
-        const { id, title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed, completed_at, depends_on_id } = data;
+        const { id, title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed, completed_at, completed_date_local, depends_on_id } = data;
         if (!id) {
           return new Response(JSON.stringify({ error: 'Missing todo ID' }), { status: 400, headers });
         }
@@ -136,14 +168,16 @@ export async function onRequest(context) {
         let targetDueTime = due_time !== undefined ? (due_time || null) : currentTodo.due_time;
 
         // If transitioning to completed, check if repeating
-        const isTransitioningToCompleted = (completed === true) && (currentTodo.completed_at === null);
+        const isTransitioningToCompleted =
+          ((completed === true) && (currentTodo.completed_at === null)) ||
+          ((completed_at !== undefined && completed_at !== null) && (currentTodo.completed_at === null));
         const currentRepeatType = repeat_type || currentTodo.repeat_type;
         const currentRepeatValue = repeat_value !== undefined ? repeat_value : currentTodo.repeat_value;
 
         let spawnedTodo = null;
         if (isTransitioningToCompleted && currentRepeatType !== 'one-time') {
           // It is a repeating task: Keep original task completed at targetCompletedAt, and spawn a new uncompleted task with advanced due date
-          const completionDateStr = targetCompletedAt ? targetCompletedAt.split('T')[0] : new Date().toISOString().split('T')[0];
+          const completionDateStr = completed_date_local || (targetCompletedAt ? targetCompletedAt.split('T')[0] : new Date().toISOString().split('T')[0]);
           const parsedDueDate = targetDueDate ? targetDueDate.split('T')[0] : null;
           const baseDateForAdvance = (parsedDueDate && parsedDueDate < completionDateStr) ? completionDateStr : targetDueDate;
           const nextDueDate = advanceDueDate(baseDateForAdvance, currentRepeatType, currentRepeatValue);
