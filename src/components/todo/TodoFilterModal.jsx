@@ -109,7 +109,8 @@ function TodoFilterModal({
             <DatePicker
               value={filterDate || ''}
               onChange={onDateChange}
-              inputCls="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-base md:text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              popoverPlacement="top"
+              inputCls="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             />
           </div>
         </div>

@@ -77,7 +77,7 @@ export default function EventModal({
     onChange: (e) => setEventForm({ ...eventForm, [key]: e.target.value }),
   })
 
-  const inputCls = 'w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-base md:text-sm shadow-sm placeholder:text-slate-400'
+  const inputCls = 'w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm shadow-sm placeholder:text-slate-400'
   const inputSmCls = inputCls.replace('text-sm', 'text-xs')
   const labelCls = 'block text-[10px] font-bold text-slate-400 uppercase tracking-widest'
 
@@ -110,7 +110,7 @@ export default function EventModal({
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+          <h3 className="text-sm md:text-base font-bold text-slate-800 flex items-center gap-2">
             <CalendarIcon className="w-4.5 h-4.5" style={{ color: activeCalColor }} />
             <span>{selectedEvent ? (isEditing ? 'Edit Event' : 'Event Details') : 'New Calendar Event'}</span>
           </h3>
@@ -123,15 +123,14 @@ export default function EventModal({
         </div>
 
         <form onSubmit={onSave}>
-          <div className="p-6 space-y-5 max-h-[70vh] overflow-y-auto">
+          <div className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
 
             {/* ── VIEW MODE ──────────────────────────────────────────────── */}
             {!isEditing && selectedEvent && (
               <div className="space-y-5">
                 <div className="space-y-3">
-                  <h4 className="text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">
-                    {eventForm.summary || '(No Title)'}
-                  </h4>
+                  <h4 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">
+                    {eventForm.summary || '(No Title)'}</h4>
 
                   {/* Calendar & Time badge */}
                   <div className="flex flex-wrap gap-2 items-center">
@@ -299,18 +298,20 @@ export default function EventModal({
                   />
                 </div>
 
-                {/* All Day */}
-                <div className="flex items-center gap-2 py-0.5">
-                  <input
-                    type="checkbox"
-                    id="allDay"
-                    checked={eventForm.allDay}
-                    onChange={(e) => setEventForm({ ...eventForm, allDay: e.target.checked })}
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
-                  />
-                  <label htmlFor="allDay" className="text-xs font-bold text-slate-500 uppercase select-none cursor-pointer tracking-wider">
+                {/* All Day Toggle Button */}
+                <div className="py-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setEventForm({ ...eventForm, allDay: !eventForm.allDay })}
+                    className={`w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold border transition-all active:scale-95 ${
+                      eventForm.allDay
+                        ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Clock className="h-3.5 w-3.5" />
                     All Day Event
-                  </label>
+                  </button>
                 </div>
 
                 {/* Start Date & Time */}
@@ -331,6 +332,7 @@ export default function EventModal({
                         value={eventForm.startTime}
                         onChange={(v) => setEventForm({ ...eventForm, startTime: v })}
                         inputCls={inputSmCls}
+                        align="right"
                         required
                       />
                     </div>
@@ -355,6 +357,7 @@ export default function EventModal({
                         value={eventForm.endTime}
                         onChange={(v) => setEventForm({ ...eventForm, endTime: v })}
                         inputCls={inputSmCls}
+                        align="right"
                         required
                       />
                     </div>
