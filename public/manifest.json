@@ -1,7 +1,7 @@
 {
-  "name": "Sheikah Budgeting",
-  "short_name": "Sheikah Budget",
-  "description": "A budgeting application with a Zelda theme",
+  "name": "Sheikah",
+  "short_name": "Sheikah",
+  "description": "A personal suite of applications with a Zelda theme",
   "start_url": "/",
   "display": "fullscreen",
   "background_color": "#1a1a1a",
