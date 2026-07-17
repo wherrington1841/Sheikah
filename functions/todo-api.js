@@ -1,5 +1,7 @@
 import pg from 'pg';
+import { transcribeAndParseTodo } from './gemini-utils.js';
 const { Client } = pg;
+
 
 function getClient(env) {
   return new Client({
@@ -75,6 +77,19 @@ export async function onRequest(context) {
     const { action, data } = body;
 
     switch (action) {
+      case 'parse-todo-audio': {
+        const { audioData, mimeType, currentLocalDateStr } = data;
+        if (!audioData) {
+          return new Response(JSON.stringify({ error: 'Missing audioData' }), { status: 400, headers });
+        }
+        try {
+          const parsedTodo = await transcribeAndParseTodo(env, audioData, mimeType, currentLocalDateStr);
+          return new Response(JSON.stringify({ todo: parsedTodo }), { status: 200, headers });
+        } catch (err) {
+          return new Response(JSON.stringify({ error: err.message }), { status: 500, headers });
+        }
+      }
+
       case 'get-todos': {
         const res = await client.query('SELECT * FROM todos ORDER BY (completed_at IS NOT NULL) ASC, due_date ASC NULLS LAST, id ASC');
         // Format dates as YYYY-MM-DD

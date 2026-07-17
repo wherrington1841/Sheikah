@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react'
-import { X, Trash2, BookDown, BookUp, Lock, Repeat, CheckCircle } from 'lucide-react'
+import { X, Trash2, BookDown, BookUp, Lock, Repeat, CheckCircle, Mic, MicOff, RefreshCw } from 'lucide-react'
 import { getAssigneeColor, formatCompletedAt } from '../../utils/todoHelpers'
 import { setModalOpenState } from '../../App'
 import { DatePicker, TimePicker } from '../common/DateTimePickers'
 import Dropdown from '../common/Dropdown'
 import Autocomplete from '../common/Autocomplete'
+import { useAudioRecorder } from '../../hooks/useAudioRecorder'
 
 const repeatTypeOptions = [
   { value: 'one-time', label: 'One-time only' },
@@ -32,6 +33,109 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
     setModalOpenState(isOpen)
     return () => setModalOpenState(false)
   }, [isOpen])
+
+  const {
+    isRecording,
+    audioBlob,
+    startRecording,
+    stopRecording,
+    handleRetake
+  } = useAudioRecorder()
+
+  const [isProcessingAudio, setIsProcessingAudio] = useState(false)
+  const [recordingError, setRecordingError] = useState(null)
+
+  useEffect(() => {
+    if (!isOpen) {
+      if (isRecording) {
+        stopRecording()
+      }
+      setIsProcessingAudio(false)
+      setRecordingError(null)
+      handleRetake()
+    }
+  }, [isOpen, isRecording])
+
+  useEffect(() => {
+    if (audioBlob) {
+      processAudio(audioBlob)
+      handleRetake()
+    }
+  }, [audioBlob])
+
+  const blobToBase64 = (blob) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onloadend = () => {
+        const base64data = reader.result.split(',')[1]
+        resolve(base64data)
+      }
+      reader.onerror = reject
+      reader.readAsDataURL(blob)
+    })
+  }
+
+  const handleStartRecording = () => {
+    setRecordingError(null)
+    startRecording(setRecordingError)
+  }
+
+  const processAudio = async (blob) => {
+    setIsProcessingAudio(true)
+    setRecordingError(null)
+    try {
+      const base64Audio = await blobToBase64(blob)
+      
+      const getLocalDateString = (date = new Date()) => {
+        const year = date.getFullYear()
+        const month = String(date.getMonth() + 1).padStart(2, '0')
+        const day = String(date.getDate()).padStart(2, '0')
+        return `${year}-${month}-${day}`
+      }
+      const todayStr = getLocalDateString(new Date())
+
+      const response = await fetch('/todo-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'parse-todo-audio',
+          data: {
+            audioData: base64Audio,
+            mimeType: 'audio/webm',
+            currentLocalDateStr: todayStr
+          }
+        })
+      })
+
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to transcribe audio')
+      }
+
+      if (data.todo) {
+        setTitle(data.todo.title || '')
+        setAssignedTo(data.todo.assigned_to || '')
+        setDueDate(data.todo.due_date || '')
+        setDueTime(data.todo.due_time || '')
+        if (data.todo.repeat_type && data.todo.repeat_type !== 'one-time') {
+          setIsRecurring(true)
+          setRepeatType(data.todo.repeat_type)
+          setRepeatValue(data.todo.repeat_value || 1)
+        } else {
+          setIsRecurring(false)
+          setRepeatType('one-time')
+          setRepeatValue(1)
+        }
+      } else {
+        throw new Error('No task parsed from the audio')
+      }
+    } catch (err) {
+      setRecordingError(err.message)
+    } finally {
+      setIsProcessingAudio(false)
+    }
+  }
+
 
   useEffect(() => {
     if (todo) {
@@ -135,6 +239,29 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
         }}
       >
         <div className="relative flex items-center justify-center border-b border-slate-100 pb-3 mb-4">
+          {!todo && (
+            <button
+              type="button"
+              onClick={isRecording ? stopRecording : handleStartRecording}
+              disabled={isProcessingAudio}
+              className={`absolute left-0 top-0 p-1.5 rounded-lg transition-all ${
+                isRecording 
+                  ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse' 
+                  : isProcessingAudio 
+                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed' 
+                    : 'text-blue-600 hover:bg-blue-50 hover:text-blue-700'
+              }`}
+              title={isRecording ? 'Stop Recording' : isProcessingAudio ? 'Processing Audio...' : 'Record Voice Task'}
+            >
+              {isProcessingAudio ? (
+                <RefreshCw className="h-5 w-5 animate-spin" />
+              ) : isRecording ? (
+                <MicOff className="h-5 w-5" />
+              ) : (
+                <Mic className="h-5 w-5" />
+              )}
+            </button>
+          )}
           <h3 className="text-lg font-bold text-slate-950 text-center">
             {todo ? 'Edit Task' : 'Create New Task'}
           </h3>
@@ -145,6 +272,13 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        {recordingError && (
+          <div className="text-xs text-red-500 text-center mb-3 bg-red-50 border border-red-100 rounded p-1.5 animate-in fade-in">
+            {recordingError}
+          </div>
+        )}
+
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
