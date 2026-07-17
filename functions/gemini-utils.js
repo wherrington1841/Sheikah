@@ -7,6 +7,8 @@ import getChatLearnPrompt from './prompts/chat-learn.js';
 import getGenerateQuizPrompt from './prompts/generate-quiz.js';
 import getGradeQuizPrompt from './prompts/grade-quiz.js';
 import getClassifyItemPrompt from './prompts/classify-item.js';
+import getTranscribeTodoPrompt from './prompts/transcribe-todo.js';
+
 
 /**
  * Validates that GEMINI_API_KEY is present in the environment.
@@ -68,6 +70,67 @@ export async function transcribeAudio(env, audioData, mimeType, dictionaryText) 
   const result = await geminiRes.json();
   return result.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
+
+/**
+ * Transcribes audio and parses task details into a structured JSON object using Gemini.
+ * 
+ * @param {object} env - Environment config.
+ * @param {string} audioData - Base64 encoded audio.
+ * @param {string} mimeType - Audio mime type.
+ * @param {string} currentLocalDateStr - Current local date (e.g. YYYY-MM-DD).
+ * @returns {Promise<object>} The parsed todo JSON object.
+ */
+export async function transcribeAndParseTodo(env, audioData, mimeType, currentLocalDateStr) {
+  const apiKey = getGeminiApiKey(env);
+  const systemInstruction = getTranscribeTodoPrompt(currentLocalDateStr);
+
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`;
+  const response = await fetch(geminiUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            {
+              inlineData: {
+                mimeType: mimeType || 'audio/webm',
+                data: audioData
+              }
+            }
+          ]
+        }
+      ],
+      systemInstruction: {
+        parts: [{ text: systemInstruction }]
+      },
+      generationConfig: {
+        responseMimeType: 'application/json'
+      }
+    })
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.error?.message || `Gemini API error (${response.status})`);
+  }
+
+  const responseText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!responseText) {
+    throw new Error('Gemini API returned an empty response');
+  }
+
+  try {
+    return JSON.parse(cleanJsonResponse(responseText));
+  } catch (err) {
+    console.error('Failed to parse Gemini todo JSON response. Text was:', responseText);
+    throw new Error('LLM did not return valid JSON content for todo task');
+  }
+}
+
 
 /**
  * Suggests batch location names using Gemini model.

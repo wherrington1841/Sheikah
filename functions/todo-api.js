@@ -1,5 +1,7 @@
 import pg from 'pg';
+import { transcribeAndParseTodo } from './gemini-utils.js';
 const { Client } = pg;
+
 
 function getClient(env) {
   return new Client({
@@ -75,6 +77,19 @@ export async function onRequest(context) {
     const { action, data } = body;
 
     switch (action) {
+      case 'parse-todo-audio': {
+        const { audioData, mimeType, currentLocalDateStr } = data;
+        if (!audioData) {
+          return new Response(JSON.stringify({ error: 'Missing audioData' }), { status: 400, headers });
+        }
+        try {
+          const parsedTodo = await transcribeAndParseTodo(env, audioData, mimeType, currentLocalDateStr);
+          return new Response(JSON.stringify({ todo: parsedTodo }), { status: 200, headers });
+        } catch (err) {
+          return new Response(JSON.stringify({ error: err.message }), { status: 500, headers });
+        }
+      }
+
       case 'get-todos': {
         const res = await client.query('SELECT * FROM todos ORDER BY (completed_at IS NOT NULL) ASC, due_date ASC NULLS LAST, id ASC');
         // Format dates as YYYY-MM-DD
@@ -90,16 +105,16 @@ export async function onRequest(context) {
       }
 
       case 'create-todo': {
-        const { title, assigned_to, repeat_type, repeat_value, due_date, due_time } = data;
+        const { title, assigned_to, repeat_type, repeat_value, due_date, due_time, depends_on_id, completed_at, completed_date_local, last_completed_at } = data;
         if (!title) {
           return new Response(JSON.stringify({ error: 'Missing required fields' }), { status: 400, headers });
         }
 
         const res = await client.query(
-          `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at)
-           VALUES ($1, $2, $3, $4, $5, $6, NULL)
+          `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, depends_on_id, completed_at, last_completed_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            RETURNING *`,
-          [title, assigned_to || null, repeat_type || 'one-time', repeat_value || 1, due_date || null, due_time || null]
+          [title, assigned_to || null, repeat_type || 'one-time', repeat_value || 1, due_date || null, due_time || null, depends_on_id || null, completed_at || null, last_completed_at || null]
         );
 
         const newTodo = res.rows[0];
@@ -109,11 +124,44 @@ export async function onRequest(context) {
           newTodo.due_date = newTodo.due_date.split('T')[0];
         }
 
-        return new Response(JSON.stringify({ todo: newTodo }), { status: 201, headers });
+        const isCompleted = completed_at !== undefined && completed_at !== null;
+        let spawnedTodo = null;
+        if (isCompleted && (repeat_type || 'one-time') !== 'one-time') {
+          const completionDateStr = completed_date_local || (completed_at ? completed_at.split('T')[0] : new Date().toISOString().split('T')[0]);
+          const parsedDueDate = due_date ? due_date.split('T')[0] : null;
+          const baseDateForAdvance = (parsedDueDate && parsedDueDate < completionDateStr) ? completionDateStr : due_date;
+          const nextDueDate = advanceDueDate(baseDateForAdvance, repeat_type, repeat_value || 1);
+          const newRes = await client.query(
+            `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at, last_completed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, NULL, $7)
+             RETURNING *`,
+            [
+              title,
+              assigned_to || null,
+              repeat_type,
+              repeat_value || 1,
+              nextDueDate,
+              due_time || null,
+              completed_at
+            ]
+          );
+          spawnedTodo = newRes.rows[0];
+          if (spawnedTodo.due_date instanceof Date) {
+            spawnedTodo.due_date = spawnedTodo.due_date.toISOString().split('T')[0];
+          } else if (typeof spawnedTodo.due_date === 'string') {
+            spawnedTodo.due_date = spawnedTodo.due_date.split('T')[0];
+          }
+        }
+
+        return new Response(JSON.stringify({
+          todo: newTodo,
+          newTodo: spawnedTodo,
+          wasRepeatingAdvanced: (isCompleted && (repeat_type || 'one-time') !== 'one-time')
+        }), { status: 201, headers });
       }
 
       case 'update-todo': {
-        const { id, title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed } = data;
+        const { id, title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed, completed_at, completed_date_local, depends_on_id, last_completed_at } = data;
         if (!id) {
           return new Response(JSON.stringify({ error: 'Missing todo ID' }), { status: 400, headers });
         }
@@ -128,23 +176,30 @@ export async function onRequest(context) {
         let targetCompletedAt = currentTodo.completed_at;
         if (completed !== undefined) {
           targetCompletedAt = completed ? new Date().toISOString() : null;
+        } else if (completed_at !== undefined) {
+          targetCompletedAt = completed_at;
         }
 
         let targetDueDate = due_date !== undefined ? (due_date || null) : (currentTodo.due_date instanceof Date ? currentTodo.due_date.toISOString().split('T')[0] : currentTodo.due_date);
         let targetDueTime = due_time !== undefined ? (due_time || null) : currentTodo.due_time;
 
         // If transitioning to completed, check if repeating
-        const isTransitioningToCompleted = (completed === true) && (currentTodo.completed_at === null);
+        const isTransitioningToCompleted =
+          ((completed === true) && (currentTodo.completed_at === null)) ||
+          ((completed_at !== undefined && completed_at !== null) && (currentTodo.completed_at === null));
         const currentRepeatType = repeat_type || currentTodo.repeat_type;
         const currentRepeatValue = repeat_value !== undefined ? repeat_value : currentTodo.repeat_value;
 
         let spawnedTodo = null;
         if (isTransitioningToCompleted && currentRepeatType !== 'one-time') {
           // It is a repeating task: Keep original task completed at targetCompletedAt, and spawn a new uncompleted task with advanced due date
-          const nextDueDate = advanceDueDate(targetDueDate, currentRepeatType, currentRepeatValue);
+          const completionDateStr = completed_date_local || (targetCompletedAt ? targetCompletedAt.split('T')[0] : new Date().toISOString().split('T')[0]);
+          const parsedDueDate = targetDueDate ? targetDueDate.split('T')[0] : null;
+          const baseDateForAdvance = (parsedDueDate && parsedDueDate < completionDateStr) ? completionDateStr : targetDueDate;
+          const nextDueDate = advanceDueDate(baseDateForAdvance, currentRepeatType, currentRepeatValue);
           const newRes = await client.query(
-            `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at)
-             VALUES ($1, $2, $3, $4, $5, $6, NULL)
+            `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at, last_completed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, NULL, $7)
              RETURNING *`,
             [
               title !== undefined ? title : currentTodo.title,
@@ -152,7 +207,8 @@ export async function onRequest(context) {
               repeat_type !== undefined ? repeat_type : currentTodo.repeat_type,
               repeat_value !== undefined ? repeat_value : currentTodo.repeat_value,
               nextDueDate,
-              targetDueTime
+              targetDueTime,
+              targetCompletedAt
             ]
           );
           spawnedTodo = newRes.rows[0];
@@ -192,9 +248,17 @@ export async function onRequest(context) {
           updates.push(`due_time = $${idx++}`);
           values.push(targetDueTime);
         }
-        if (completed !== undefined) {
+        if (completed !== undefined || completed_at !== undefined) {
           updates.push(`completed_at = $${idx++}`);
           values.push(targetCompletedAt);
+        }
+        if (data.hasOwnProperty('depends_on_id')) {
+          updates.push(`depends_on_id = $${idx++}`);
+          values.push(depends_on_id || null);
+        }
+        if (data.hasOwnProperty('last_completed_at')) {
+          updates.push(`last_completed_at = $${idx++}`);
+          values.push(last_completed_at || null);
         }
 
         let res;
