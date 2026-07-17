@@ -12,7 +12,10 @@ function TodoFilterModal({
   dependencyFilter,
   setDependencyFilter,
   filterDate,
-  onDateChange
+  onDateChange,
+  selectedTagsFilter = [],
+  setSelectedTagsFilter,
+  allExistingTags = []
 }) {
   if (!isOpen) return null
 
@@ -102,6 +105,47 @@ function TodoFilterModal({
               </div>
             </div>
           )}
+
+          {/* Tags Filter */}
+          <div className="space-y-2 pt-1">
+            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Filter by Tag</label>
+            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-1.5 bg-slate-50 border border-slate-200 rounded-lg">
+              {allExistingTags.length === 0 ? (
+                <span className="text-xs text-slate-400 italic py-1 px-1">No tags found</span>
+              ) : (
+                allExistingTags.map(tag => {
+                  const isSelected = selectedTagsFilter.includes(tag)
+                  return (
+                    <button
+                      key={tag}
+                      onClick={() => {
+                        if (isSelected) {
+                          setSelectedTagsFilter(selectedTagsFilter.filter(t => t !== tag))
+                        } else {
+                          setSelectedTagsFilter([...selectedTagsFilter, tag])
+                        }
+                      }}
+                      className={`px-2 py-0.75 rounded-full text-[10px] font-semibold border transition-all ${
+                        isSelected
+                          ? 'bg-blue-50 text-blue-700 border-blue-300 shadow-sm'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  )
+                })
+              )}
+            </div>
+            {selectedTagsFilter.length > 0 && (
+              <button
+                onClick={() => setSelectedTagsFilter([])}
+                className="text-[10px] text-blue-600 hover:underline font-semibold block"
+              >
+                Clear tags filter
+              </button>
+            )}
+          </div>
 
           {/* Date Filter */}
           <div className="space-y-2 pt-1">

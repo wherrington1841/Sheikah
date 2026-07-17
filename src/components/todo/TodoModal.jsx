@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { X, Trash2, BookDown, BookUp, Lock, Repeat, CheckCircle, Mic, MicOff, RefreshCw } from 'lucide-react'
+import { X, Trash2, BookDown, BookUp, Lock, Repeat, CheckCircle, Mic, MicOff, RefreshCw, Plus, Tag } from 'lucide-react'
 import { getAssigneeColor, formatCompletedAt } from '../../utils/todoHelpers'
 import { setModalOpenState } from '../../App'
 import { DatePicker, TimePicker } from '../common/DateTimePickers'
@@ -28,6 +28,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
   const [showDependencySelector, setShowDependencySelector] = useState(false)
   const [isRecurring, setIsRecurring] = useState(false)
   const [isCompleted, setIsCompleted] = useState(false)
+  const [tags, setTags] = useState([])
+  const [showTags, setShowTags] = useState(false)
 
   useEffect(() => {
     setModalOpenState(isOpen)
@@ -148,6 +150,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       setDependsOnId(todo.depends_on_id || '')
       setIsRecurring(todo.repeat_type && todo.repeat_type !== 'one-time')
       setIsCompleted(!!todo.completed_at)
+      setTags(todo.tags || [])
+      setShowTags(!!(todo.tags && todo.tags.length > 0))
 
       if (todo.completed_at) {
         const date = new Date(todo.completed_at)
@@ -174,6 +178,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       setCompletedTime('')
       setIsRecurring(false)
       setIsCompleted(false)
+      setTags([])
+      setShowTags(false)
     }
     setShowDependencySelector(false)
   }, [todo, isOpen, defaultAssignee, defaultDueDate, defaultDependsOnId])
@@ -207,7 +213,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       depends_on_id: dependsOnId ? parseInt(dependsOnId, 10) : null,
       completed_at: isCompleted ? newCompletedAt : null,
       completed_date_local: (isCompleted && completedDate) ? completedDate : null,
-      last_completed_at: (isRecurring && todo) ? todo.last_completed_at : null
+      last_completed_at: (isRecurring && todo) ? todo.last_completed_at : null,
+      tags: tags
     })
   }
 
@@ -289,7 +296,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               placeholder="Enter task details..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full p-2 bg-white border border-slate-200 rounded-lg text-base md:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             />
           </div>
 
@@ -351,7 +358,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
             </div>
 
             {/* Toggle Buttons Row */}
-            <div className="flex gap-4 py-1">
+            <div className="flex gap-2 py-0.5">
               <button
                 type="button"
                 onClick={() => {
@@ -361,7 +368,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                     setRepeatType('days')
                   }
                 }}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold border transition-all ${
+                className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-semibold border transition-all ${
                   isRecurring
                     ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm'
                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -373,7 +380,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               <button
                 type="button"
                 onClick={() => setIsCompleted(!isCompleted)}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold border transition-all ${
+                className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-semibold border transition-all ${
                   isCompleted
                     ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm'
                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -381,6 +388,18 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               >
                 <CheckCircle className="h-3.5 w-3.5" />
                 Completed
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTags(!showTags)}
+                className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-semibold border transition-all ${
+                  showTags
+                    ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Tag className="h-3.5 w-3.5" />
+                Tags
               </button>
             </div>
 
@@ -450,8 +469,44 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                     onChange={(v) => setCompletedTime(v)}
                     disabled={!completedDate}
                     align="right"
-                    inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-400"
+                    inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-550 disabled:bg-slate-50 disabled:text-slate-400"
                   />
+                </div>
+              </div>
+            )}
+
+            {/* Tags Settings Section */}
+            {showTags && (
+              <div className="space-y-3 border-t border-slate-100 pt-4 animate-in fade-in duration-200">
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">Tags</label>
+                <div className="flex flex-wrap gap-1">
+                  {[
+                    { name: 'Errand', color: 'bg-blue-50 text-blue-700 border-blue-300' },
+                    { name: 'High Priority', color: 'bg-rose-50 text-rose-700 border-rose-300' },
+                    { name: 'Low Priority', color: 'bg-slate-100 text-slate-700 border-slate-300' }
+                  ].map(predefined => {
+                    const isSelected = tags.includes(predefined.name)
+                    return (
+                      <button
+                        key={predefined.name}
+                        type="button"
+                        onClick={() => {
+                          if (isSelected) {
+                            setTags(tags.filter(t => t !== predefined.name))
+                          } else {
+                            setTags([...tags, predefined.name])
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-all ${
+                          isSelected 
+                            ? `${predefined.color} border-slate-400 shadow-sm scale-95` 
+                            : 'bg-slate-55 text-slate-500 border-slate-200 hover:bg-slate-100 hover:text-slate-700'
+                        }`}
+                      >
+                        {predefined.name}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             )}

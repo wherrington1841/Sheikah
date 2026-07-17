@@ -6,7 +6,8 @@ import {
   formatCompletedAt,
   formatGroupDate,
   getLocalDateString,
-  formatTimeStr
+  formatTimeStr,
+  getTagBadgeStyle
 } from '../../utils/todoHelpers'
 
 function TodoTable({
@@ -30,6 +31,7 @@ function TodoTable({
                 <th className="py-2 px-3 w-20 text-center">Status</th>
                 <th className="py-2 px-3 w-40">Date</th>
                 <th className="py-2 px-3">Task</th>
+                <th className="py-2 px-3 w-32">Tags</th>
                 <th className="py-2 px-3 w-24 text-center">Assignee</th>
                 <th className="py-2 px-3 w-44">Repetition</th>
                 {viewFilter !== 'future' && <th className="py-2 px-3 w-48">Completed</th>}
@@ -83,19 +85,36 @@ function TodoTable({
                     {/* Title */}
                     <td className="py-3 px-3 break-words">
                       <div className="min-w-0">
-                        <span className={`text-sm font-medium ${todo.completed_at ? 'line-through text-slate-400 font-normal' : todo.isBlocked ? 'text-slate-500 font-medium' : 'text-slate-800'}`}>
-                          {todo.title}
-                        </span>
+                        <div className="flex items-center flex-wrap gap-1.5 mb-1">
+                          <span className={`text-sm font-medium ${todo.completed_at ? 'line-through text-slate-400 font-normal' : todo.isBlocked ? 'text-slate-500 font-medium' : 'text-slate-800'}`}>
+                            {todo.title}
+                          </span>
+                        </div>
                         {todo.isBlocked && todo.parentTodo && (
-                          <span className="ml-2 inline-flex items-center space-x-0.5 bg-amber-50 border border-amber-100 text-amber-700 px-1.5 py-0.25 rounded text-[9px] font-mono font-medium">
+                          <span className="inline-flex items-center space-x-0.5 bg-amber-50 border border-amber-100 text-amber-700 px-1.5 py-0.25 rounded text-[9px] font-mono font-medium">
                             <Lock className="h-2 w-2 text-amber-500" />
                             <span>Blocked by: {todo.parentTodo.title}</span>
                           </span>
                         )}
                         {todo.depends_on_id && todo.parentTodo && !todo.isBlocked && (
-                          <span className="ml-2 inline-flex items-center space-x-0.5 bg-slate-100 border border-slate-200 text-slate-500 px-1.5 py-0.25 rounded text-[9px] font-mono">
+                          <span className="inline-flex items-center space-x-0.5 bg-slate-100 border border-slate-200 text-slate-500 px-1.5 py-0.25 rounded text-[9px] font-mono">
                             <span>Depends on: {todo.parentTodo.title} (Done)</span>
                           </span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Tags */}
+                    <td className="py-3 px-3">
+                      <div className="flex flex-wrap gap-1">
+                        {todo.tags && todo.tags.length > 0 ? (
+                          todo.tags.map(tag => (
+                            <span key={tag} className={`inline-flex items-center px-1.5 py-0.25 rounded text-[9px] font-semibold font-mono border ${getTagBadgeStyle(tag)}`}>
+                              {tag}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[10px] text-slate-400">-</span>
                         )}
                       </div>
                     </td>
@@ -148,6 +167,7 @@ function TodoTable({
               })}
               {Array.from({ length: Math.max(0, itemsPerPage - paginatedTodos.length) }).map((_, index) => (
                 <tr key={`empty-${index}`} className="border-b border-slate-100/40 h-[49px]">
+                  <td className="py-3 px-3">&nbsp;</td>
                   <td className="py-3 px-3">&nbsp;</td>
                   <td className="py-3 px-3">&nbsp;</td>
                   <td className="py-3 px-3">&nbsp;</td>
