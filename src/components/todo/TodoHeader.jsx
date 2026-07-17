@@ -1,13 +1,16 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Plus,
   Settings,
   ChevronDown,
   ListFilter,
-  X
+  X,
+  Search
 } from 'lucide-react'
 import Header from '../common/Header'
+import Autocomplete from '../common/Autocomplete'
+import TodoSearchModal from './TodoSearchModal'
 
 function TodoHeader({
   loading,
@@ -25,8 +28,84 @@ function TodoHeader({
   onOpenFilterModal,
   currentTodosCount,
   futureTodosCount,
-  pastTodosCount
+  pastTodosCount,
+  todos = [],
+  onEditTodo
 }) {
+  const [isSearchModalOpen, setIsSearchModalOpen] = useState(false)
+
+  // Helper to get local date string
+  const getLocalDateString = (date = new Date()) => {
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }
+  const today = getLocalDateString()
+
+  // Enrich todos to check if they are blocked
+  const enrichedTodos = todos.map(t => {
+    const parentTodo = t.depends_on_id ? todos.find(p => p.id === t.depends_on_id) : null
+    const isBlocked = !!(parentTodo && !parentTodo.completed_at)
+    return { ...t, isBlocked }
+  })
+
+  const getTodoStatus = (t) => {
+    const isCompleted = !!t.completed_at
+    let completedDay = null
+    if (isCompleted) {
+      const d = new Date(t.completed_at)
+      const year = d.getFullYear()
+      const month = String(d.getMonth() + 1).padStart(2, '0')
+      const day = String(d.getDate()).padStart(2, '0')
+      completedDay = `${year}-${month}-${day}`
+    }
+    
+    if (isCompleted) {
+      return completedDay === today ? 'current' : 'past'
+    } else {
+      if (t.isBlocked) return 'future'
+      return (!t.due_date || t.due_date <= today) ? 'current' : 'future'
+    }
+  }
+
+  const rankTodo = (t) => {
+    const status = getTodoStatus(t)
+    if (status === 'current') return 3
+    if (status === 'future') return 2
+    return 1 // past
+  }
+
+  // Filter and group todos for search autocomplete
+  const searchTodos = (() => {
+    // Separate non-recurring and recurring
+    const nonRecurring = enrichedTodos.filter(t => !t.repeat_type || t.repeat_type === 'one-time')
+    const recurring = enrichedTodos.filter(t => t.repeat_type && t.repeat_type !== 'one-time')
+
+    // Group recurring by title (case-insensitive and trimmed)
+    const recurringGroups = {}
+    recurring.forEach(t => {
+      const titleKey = t.title.toLowerCase().trim()
+      if (!recurringGroups[titleKey]) {
+        recurringGroups[titleKey] = []
+      }
+      recurringGroups[titleKey].push(t)
+    })
+
+    const selectedRecurring = Object.values(recurringGroups).map(group => {
+      // Sort group: higher rank first, then higher id first
+      const sorted = [...group].sort((a, b) => {
+        const rankA = rankTodo(a)
+        const rankB = rankTodo(b)
+        if (rankA !== rankB) return rankB - rankA
+        // fallback to ID
+        return b.id - a.id
+      })
+      return sorted[0]
+    })
+
+    return [...nonRecurring, ...selectedRecurring]
+  })()
   const mobileLeft = (
     <button
       onClick={onOpenFilterModal}
@@ -43,6 +122,13 @@ function TodoHeader({
 
   const mobileRight = (
     <>
+      <button
+        onClick={() => setIsSearchModalOpen(true)}
+        className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+        title="Search Tasks"
+      >
+        <Search className="w-4 h-4" />
+      </button>
       <button
         onClick={onOpenCreateModal}
         className="flex items-center justify-center p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm transition-colors"
@@ -118,6 +204,21 @@ function TodoHeader({
 
   const desktopRight = (
     <>
+      {/* Search Bar */}
+      <div className="w-64">
+        <Autocomplete
+          options={searchTodos.map(todo => ({ value: todo.id.toString(), label: todo.title }))}
+          onChange={(val) => {
+            const selectedTodo = todos.find(t => t.id.toString() === val)
+            if (selectedTodo) {
+              onEditTodo(selectedTodo)
+            }
+          }}
+          placeholder="Search all tasks..."
+          inputCls="w-full px-3 py-[9px] bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
+        />
+      </div>
+
       {/* View Filter Dropdown */}
       <div className="relative">
         <button
@@ -176,15 +277,25 @@ function TodoHeader({
   )
 
   return (
-    <Header
-      title="Todo"
-      loading={loading}
-      mobileLeft={mobileLeft}
-      mobileRight={mobileRight}
-      desktopLeft={desktopLeft}
-      desktopCenter={desktopCenter}
-      desktopRight={desktopRight}
-    />
+    <>
+      <Header
+        title="Todo"
+        loading={loading}
+        mobileLeft={mobileLeft}
+        mobileRight={mobileRight}
+        desktopLeft={desktopLeft}
+        desktopCenter={desktopCenter}
+        desktopRight={desktopRight}
+      />
+
+      <TodoSearchModal
+        isOpen={isSearchModalOpen}
+        onClose={() => setIsSearchModalOpen(false)}
+        todos={todos}
+        searchTodos={searchTodos}
+        onEditTodo={onEditTodo}
+      />
+    </>
   )
 }
 

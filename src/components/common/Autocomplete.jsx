@@ -7,7 +7,8 @@ function Autocomplete({
   placeholder = 'Search...',
   inputCls = '',
   dropdownCls = '',
-  optionCls = ''
+  optionCls = '',
+  ...props
 }) {
   const [query, setQuery] = useState('')
   const [isOpen, setIsOpen] = useState(false)
@@ -62,6 +63,7 @@ function Autocomplete({
         onFocus={() => setIsOpen(true)}
         placeholder={placeholder}
         className={inputCls || "w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"}
+        {...props}
       />
       {isOpen && (
         <div 

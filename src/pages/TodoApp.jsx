@@ -479,6 +479,8 @@ function TodoApp() {
         currentTodosCount={currentTodosCount}
         futureTodosCount={futureTodosCount}
         pastTodosCount={pastTodosCount}
+        todos={todos}
+        onEditTodo={handleOpenEditModal}
       />
 
       {/* Main Container */}
