@@ -38,6 +38,7 @@ export async function transcribeAudio(env, audioData, mimeType, dictionaryText) 
   const apiKey = getGeminiApiKey(env);
 
   const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`;
+  const startTime = Date.now();
   const geminiRes = await fetch(geminiUrl, {
     method: 'POST',
     headers: {
@@ -61,6 +62,7 @@ export async function transcribeAudio(env, audioData, mimeType, dictionaryText) 
       ]
     })
   });
+  console.log(`[Gemini] transcribeAudio took ${Date.now() - startTime}ms`);
 
   if (!geminiRes.ok) {
     const errText = await geminiRes.text();
@@ -85,6 +87,7 @@ export async function transcribeAndParseTodo(env, audioData, mimeType, currentLo
   const systemInstruction = getTranscribeTodoPrompt(currentLocalDateStr);
 
   const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`;
+  const startTime = Date.now();
   const response = await fetch(geminiUrl, {
     method: 'POST',
     headers: {
@@ -111,6 +114,7 @@ export async function transcribeAndParseTodo(env, audioData, mimeType, currentLo
       }
     })
   });
+  console.log(`[Gemini] transcribeAndParseTodo took ${Date.now() - startTime}ms`);
 
   const result = await response.json();
 
@@ -126,6 +130,16 @@ export async function transcribeAndParseTodo(env, audioData, mimeType, currentLo
   try {
     return JSON.parse(cleanJsonResponse(responseText));
   } catch (err) {
+    // Fallback: try to extract the JSON object manually in case of surrounding whitespace or stray characters
+    try {
+      const startIdx = responseText.indexOf('{');
+      const endIdx = responseText.lastIndexOf('}');
+      if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+        return JSON.parse(responseText.substring(startIdx, endIdx + 1));
+      }
+    } catch {
+      // fall through to throw below
+    }
     console.error('Failed to parse Gemini todo JSON response. Text was:', responseText);
     throw new Error('LLM did not return valid JSON content for todo task');
   }
@@ -240,6 +254,7 @@ export async function callGemini(apiKey, systemInstruction, contents, expectJson
     };
   }
 
+  const startTime = Date.now();
   const response = await fetch(url, {
     method: 'POST',
     headers: {
@@ -247,6 +262,7 @@ export async function callGemini(apiKey, systemInstruction, contents, expectJson
     },
     body: JSON.stringify(requestBody)
   });
+  console.log(`[Gemini] callGemini took ${Date.now() - startTime}ms`);
 
   const result = await response.json();
 
