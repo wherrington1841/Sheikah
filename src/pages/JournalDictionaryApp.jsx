@@ -175,7 +175,7 @@ function JournalDictionaryApp() {
                   value={newWord}
                   onChange={(e) => setNewWord(e.target.value)}
                   placeholder="e.g. Jonathon"
-                  className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                  className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-base md:text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
                   required
                 />
               </div>
@@ -188,7 +188,7 @@ function JournalDictionaryApp() {
                   value={newDefinition}
                   onChange={(e) => setNewDefinition(e.target.value)}
                   placeholder="e.g. my partner and roommate"
-                  className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                  className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-base md:text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
                 />
               </div>
             </div>
@@ -247,7 +247,7 @@ function JournalDictionaryApp() {
                             setEditDrafts(prev => ({ ...prev, [entry.word]: e.target.value }))
                           }
                           placeholder="Definition/Description (leave blank if none)"
-                          className="flex-1 p-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
+                          className="flex-1 p-2 bg-white border border-slate-200 rounded-lg text-base md:text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                           autoFocus
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') saveEdit(entry.word);

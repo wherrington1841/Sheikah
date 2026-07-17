@@ -289,7 +289,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               placeholder="Enter task details..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full p-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full p-2 bg-white border border-slate-200 rounded-lg text-base md:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             />
           </div>
 
@@ -406,7 +406,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                       value={repeatType === 'one-time' ? 'days' : repeatType}
                       onChange={(val) => setRepeatType(val)}
                       options={repeatTypeOptions.filter(o => o.value !== 'one-time')}
-                      triggerCls="w-full flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 hover:bg-slate-50 transition-all text-left shadow-sm"
+                      triggerCls="w-full flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 hover:bg-slate-50 transition-all text-left shadow-sm"
                     />
                   </div>
 

@@ -38,7 +38,7 @@ function useClickOutside(ref, onClose) {
 //   inputCls – class string for the trigger
 //   required – bool
 // ─────────────────────────────────────────────────────────────────────────────
-export function DatePicker({ value, onChange, inputCls, required }) {
+export function DatePicker({ value, onChange, inputCls, required, popoverPlacement = 'bottom' }) {
   const [open, setOpen] = useState(false)
   const [viewDate, setViewDate] = useState(() => {
     const d = value ? parse(value, 'yyyy-MM-dd', new Date()) : new Date()
@@ -106,7 +106,7 @@ export function DatePicker({ value, onChange, inputCls, required }) {
       />
 
       {open && (
-        <div className="absolute z-[60] mt-1.5 left-0 bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-72 animate-fade-in">
+        <div className={`absolute z-[60] left-0 bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-72 animate-fade-in ${popoverPlacement === 'top' ? 'bottom-full mb-1.5' : 'mt-1.5'}`}>
           {/* Month navigation */}
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
             <button

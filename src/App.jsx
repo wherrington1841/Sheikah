@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { useEffect } from 'react'
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import PortalPage from './pages/PortalPage'
 import BudgetApp from './pages/BudgetApp'
 import ResearchApp from './pages/ResearchApp'
@@ -31,9 +32,39 @@ export const getModalOpenState = () => {
   return isAnyModalOpen
 }
 
+const ROUTE_TITLES = {
+  '/': 'Portal',
+  '/budget': 'Budget',
+  '/research': 'Research',
+  '/calendar': 'Calendar',
+  '/calendar/manage': 'Manage Calendars',
+  '/journal': 'Journal',
+  '/journal/locations': 'Locations',
+  '/journal/friends': 'Fortnite Friends',
+  '/journal/dictionary': 'Journal Dictionary',
+  '/todo': 'Todo',
+  '/todo/settings': 'Todo Settings',
+  '/shopping': 'Shopping List',
+  '/shopping/past': 'Past Items',
+  '/shopping/categories': 'Manage Categories',
+  '/control': 'Control Panel',
+}
+
+function TitleUpdater() {
+  const location = useLocation()
+
+  useEffect(() => {
+    const pageTitle = ROUTE_TITLES[location.pathname] || 'Budgeting'
+    document.title = `Sheikah | ${pageTitle}`
+  }, [location.pathname])
+
+  return null
+}
+
 function App() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <TitleUpdater />
       <Routes>
         <Route path="/" element={<PortalPage />} />
         <Route path="/budget" element={<BudgetApp />} />
