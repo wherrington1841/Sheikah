@@ -1,6 +1,6 @@
 import React from 'react'
 import { Check, User, RefreshCw, Calendar, Clock, Lock, Plus } from 'lucide-react'
-import { getAssigneeColor, getOverdueStatus, getDaysLate, getRepeatLabel, formatCompletedAt, getDaysExisted, formatTimeStr, formatDueDate } from '../../utils/todoHelpers'
+import { getAssigneeColor, getOverdueStatus, getDaysLate, getRepeatLabel, formatCompletedAt, formatTimeStr, formatDueDate, getTagBadgeStyle, getAgeBadgeInfo } from '../../utils/todoHelpers'
 
 function TodoItem({ todo, onToggleComplete, onEdit }) {
   const isOverdue = getOverdueStatus(todo.due_date, todo.completed_at)
@@ -8,42 +8,23 @@ function TodoItem({ todo, onToggleComplete, onEdit }) {
   const assigneeColor = getAssigneeColor(todo.assigned_to)
 
   const isFloating = !todo.due_date && !todo.completed_at
-  const daysExisted = isFloating ? getDaysExisted(todo.created_at) : 0
+  const { style: ageBadgeStyle, text: ageBadgeText } = isFloating
+    ? getAgeBadgeInfo(todo.created_at)
+    : { style: '', text: '' }
 
-  let ageBadgeStyle = ''
-  let ageBadgeText = ''
-
-  if (isFloating) {
-    if (daysExisted === 0) {
-      ageBadgeStyle = 'bg-slate-50 border-slate-200 text-slate-500'
-      ageBadgeText = 'created today'
-    } else if (daysExisted === 1) {
-      ageBadgeStyle = 'bg-blue-50/50 border-blue-100 text-blue-600'
-      ageBadgeText = '1 day old'
-    } else if (daysExisted < 7) {
-      ageBadgeStyle = 'bg-blue-50/50 border-blue-100 text-blue-600'
-      ageBadgeText = `${daysExisted} days old`
-    } else if (daysExisted < 30) {
-      ageBadgeStyle = 'bg-amber-50 border-amber-100 text-amber-700 font-medium'
-      ageBadgeText = `${daysExisted} days old`
-    } else {
-      ageBadgeStyle = 'bg-red-50 border-red-100 text-red-600 font-semibold'
-      ageBadgeText = `${daysExisted} days old`
-    }
-  }
+  const hasBadges = todo.due_date || todo.repeat_type !== 'one-time' || todo.completed_at || isFloating || todo.depends_on_id || (todo.tags && todo.tags.length > 0)
 
   return (
     <div
       onClick={() => onEdit(todo)}
-      className={`cursor-pointer border border-l-4 rounded-xl p-3 transition-all duration-200 flex flex-row items-stretch gap-3 ${
-        todo.completed_at
+      className={`cursor-pointer border border-l-4 rounded-xl p-3 transition-all duration-200 flex flex-row items-stretch gap-3 ${todo.completed_at
           ? 'bg-slate-50 border-slate-200/60 opacity-60'
           : todo.isBlocked
             ? 'bg-slate-100/60 border-slate-350 opacity-70 hover:bg-slate-100/80'
             : isOverdue
               ? 'bg-red-50/50 border-red-200 hover:bg-red-50/80'
-              : 'bg-white border-slate-200 hover:bg-slate-50/30'
-      }`}
+              : 'bg-white border-slate-200 hover:bg-slate-55/30'
+        }`}
       style={{ borderLeftColor: todo.isBlocked ? '#cbd5e1' : assigneeColor }}
     >
       {/* Checkbox button - centered rounded square */}
@@ -56,9 +37,8 @@ function TodoItem({ todo, onToggleComplete, onEdit }) {
           }
           onToggleComplete(todo)
         }}
-        className={`flex-shrink-0 w-9 h-9 self-center rounded-lg flex items-center justify-center border transition-all ${
-          todo.isBlocked ? 'cursor-not-allowed' : 'hover:scale-95 active:scale-90 duration-150'
-        }`}
+        className={`flex-shrink-0 w-9 h-9 self-center rounded-lg flex items-center justify-center border transition-all ${todo.isBlocked ? 'cursor-not-allowed' : 'hover:scale-95 active:scale-90 duration-150'
+          }`}
         style={{
           borderColor: todo.completed_at ? 'transparent' : todo.isBlocked ? '#cbd5e1' : `${assigneeColor}30`,
           backgroundColor: todo.completed_at ? assigneeColor : todo.isBlocked ? '#f1f5f9' : `${assigneeColor}08`,
@@ -98,8 +78,15 @@ function TodoItem({ todo, onToggleComplete, onEdit }) {
         </div>
 
         {/* Bottom row: badges (due date, repeat, completed status, age, dependencies) */}
-        {(todo.due_date || todo.repeat_type !== 'one-time' || todo.completed_at || isFloating || todo.depends_on_id) && (
+        {hasBadges && (
           <div className="flex flex-wrap items-center gap-1.5 w-full">
+            {/* Tags Badges */}
+            {todo.tags && todo.tags.map(tag => (
+              <span key={tag} className={`px-2 py-0.5 rounded text-[10px] font-semibold font-mono border ${getTagBadgeStyle(tag)}`}>
+                {tag}
+              </span>
+            ))}
+
             {/* Repeat Interval Badge */}
             {todo.repeat_type !== 'one-time' && (
               <span className="flex items-center space-x-1 bg-slate-50 px-2 py-0.5 rounded text-[10px] text-slate-500 border border-slate-200 font-mono">
@@ -126,13 +113,12 @@ function TodoItem({ todo, onToggleComplete, onEdit }) {
             {/* Due Date Badge */}
             {todo.due_date && (
               <span
-                className={`flex items-center space-x-1 px-2 py-0.5 rounded border text-[10px] font-mono ${
-                  isOverdue
+                className={`flex items-center space-x-1 px-2 py-0.5 rounded border text-[10px] font-mono ${isOverdue
                     ? 'bg-red-50 border-red-100 text-red-600 font-semibold'
                     : todo.completed_at
                       ? 'bg-slate-100 border-slate-200 text-slate-400'
                       : 'bg-slate-100 border-slate-200/50 text-slate-600'
-                }`}
+                  }`}
               >
                 <Calendar className="h-2.5 w-2.5" />
                 <span>{formatDueDate(todo.due_date)}{todo.due_time ? ` @ ${formatTimeStr(todo.due_time)}` : ''}</span>

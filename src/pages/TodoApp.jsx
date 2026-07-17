@@ -99,12 +99,13 @@ function TodoApp() {
   const [isViewDropdownOpen, setIsViewDropdownOpen] = useState(false)
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
+  const [selectedTagsFilter, setSelectedTagsFilter] = useState([])
 
   const [dependencyFilter, setDependencyFilter] = useState('all') // 'all', 'has_dependencies', 'are_dependencies'
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [viewFilter, assigneeFilter, filterDate, dependencyFilter])
+  }, [viewFilter, assigneeFilter, filterDate, dependencyFilter, selectedTagsFilter])
 
   useEffect(() => {
     if (viewFilter !== 'current' && dependencyFilter === 'grouped') {
@@ -383,12 +384,24 @@ function TodoApp() {
     })
   }
 
-  const currentTodosCount = getTasksForView('current', assigneeFilteredTodos).length
-  const futureTodosCount = getTasksForView('future', assigneeFilteredTodos).length
-  const pastTodosCount = getTasksForView('past', assigneeFilteredTodos).length
+  const tagFilteredTodos = assigneeFilteredTodos.filter(todo => {
+    if (selectedTagsFilter.length === 0) return true
+    return todo.tags && todo.tags.some(tag => selectedTagsFilter.includes(tag))
+  })
+
+  const allExistingTags = Array.from(
+    new Set([
+      'Errand', 'High Priority', 'Low Priority',
+      ...todos.flatMap(t => t.tags || [])
+    ])
+  ).sort()
+
+  const currentTodosCount = getTasksForView('current', tagFilteredTodos).length
+  const futureTodosCount = getTasksForView('future', tagFilteredTodos).length
+  const pastTodosCount = getTasksForView('past', tagFilteredTodos).length
 
   const baseFilteredTodos = filterDate
-    ? assigneeFilteredTodos.filter(todo => {
+    ? tagFilteredTodos.filter(todo => {
       const isCompleted = !!todo.completed_at
       const completedDay = isCompleted ? getLocalDateString(new Date(todo.completed_at)) : null
 
@@ -398,14 +411,24 @@ function TodoApp() {
         return todo.due_date === filterDate
       }
     })
-    : getTasksForView(viewFilter, assigneeFilteredTodos)
+    : getTasksForView(viewFilter, tagFilteredTodos)
 
   const filteredTodos = [...baseFilteredTodos].sort((a, b) => {
     if (viewFilter === 'current') {
-      const getTaskRank = (todo) => {
-        const isCompleted = !!todo.completed_at
-        if (isCompleted) return 100
+      const aCompleted = !!a.completed_at
+      const bCompleted = !!b.completed_at
+      if (aCompleted !== bCompleted) return aCompleted ? 1 : -1
 
+      const getPriorityScore = (todo) => {
+        if (todo.tags?.includes('High Priority')) return -1
+        if (todo.tags?.includes('Low Priority')) return 1
+        return 0
+      }
+      const priorityA = getPriorityScore(a)
+      const priorityB = getPriorityScore(b)
+      if (priorityA !== priorityB) return priorityA - priorityB
+
+      const getTaskRank = (todo) => {
         const isOverdue = todo.due_date && todo.due_date < today
         const hasTargetAssignee = assigneeFilter === 'all' ? !!todo.assigned_to : todo.assigned_to === assigneeFilter
         const isUnassigned = !todo.assigned_to
@@ -523,7 +546,7 @@ function TodoApp() {
           ) : dependencyFilter === 'grouped' ? (
             <div className="space-y-4">
               {(() => {
-                const { roots, childrenMap } = buildDependencyTrees(assigneeFilteredTodos)
+                const { roots, childrenMap } = buildDependencyTrees(tagFilteredTodos)
                 if (roots.length === 0) {
                   return (
                     <div className="text-center py-12 text-slate-400 text-sm border border-dashed border-slate-200 rounded-xl bg-white p-5 shadow-sm">
@@ -629,6 +652,9 @@ function TodoApp() {
           }
           setSearchParams(nextParams)
         }}
+        selectedTagsFilter={selectedTagsFilter}
+        setSelectedTagsFilter={setSelectedTagsFilter}
+        allExistingTags={allExistingTags}
       />
     </div>
   )

@@ -52,19 +52,19 @@ export const getDaysLate = (dueDateStr, completedAt) => {
   if (completedAt || !dueDateStr) return 0
   const todayStr = getLocalDateString()
   if (dueDateStr >= todayStr) return 0
-  
+
   const parts = dueDateStr.split('-')
   if (parts.length !== 3) return 0
   const year = parseInt(parts[0], 10)
   const month = parseInt(parts[1], 10) - 1
   const day = parseInt(parts[2], 10)
-  
+
   const dueObj = new Date(year, month, day)
   const todayObj = new Date()
-  
+
   const d1 = Date.UTC(dueObj.getFullYear(), dueObj.getMonth(), dueObj.getDate())
   const d2 = Date.UTC(todayObj.getFullYear(), todayObj.getMonth(), todayObj.getDate())
-  
+
   const diffTime = d2 - d1
   const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
   return diffDays >= 0 ? diffDays : 0
@@ -107,11 +107,11 @@ export const getDaysExisted = (createdAtStr) => {
   if (!createdAtStr) return 0
   const createdDate = new Date(createdAtStr)
   const today = new Date()
-  
+
   // Normalize to UTC midnight of local dates to calculate calendar days diff accurately
   const d1 = Date.UTC(createdDate.getFullYear(), createdDate.getMonth(), createdDate.getDate())
   const d2 = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
-  
+
   const diffTime = d2 - d1
   const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
   return diffDays >= 0 ? diffDays : 0
@@ -123,7 +123,7 @@ export const getDaysExisted = (createdAtStr) => {
 export const formatGroupDate = (dateStr) => {
   if (!dateStr) return 'No Date'
   const todayStr = getLocalDateString()
-  
+
   // Parse the date in local timezone to avoid off-by-one shifts
   const parts = dateStr.split('-')
   if (parts.length !== 3) return dateStr
@@ -131,16 +131,16 @@ export const formatGroupDate = (dateStr) => {
   const month = parseInt(parts[1], 10) - 1
   const day = parseInt(parts[2], 10)
   const dateObj = new Date(year, month, day)
-  
+
   // Check for Yesterday, Today, Tomorrow
   const yesterdayObj = new Date()
   yesterdayObj.setDate(yesterdayObj.getDate() - 1)
   const yesterdayStr = getLocalDateString(yesterdayObj)
-  
+
   const tomorrowObj = new Date()
   tomorrowObj.setDate(tomorrowObj.getDate() + 1)
   const tomorrowStr = getLocalDateString(tomorrowObj)
-  
+
   if (dateStr === todayStr) {
     return `Today, ${dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
   } else if (dateStr === yesterdayStr) {
@@ -148,7 +148,7 @@ export const formatGroupDate = (dateStr) => {
   } else if (dateStr === tomorrowStr) {
     return `Tomorrow, ${dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
   }
-  
+
   const options = { weekday: 'short', month: 'short', day: 'numeric' }
   if (dateObj.getFullYear() !== new Date().getFullYear()) {
     options.year = 'numeric'
@@ -198,6 +198,52 @@ export const formatDueDate = (dueDateStr) => {
 
   return dueDateStr
 }
+
+/**
+ * Returns Tailwind CSS class names for a tag badge style
+ */
+export const getTagBadgeStyle = (tag) => {
+  switch (tag) {
+    case 'Errand':
+      return 'bg-blue-50 text-blue-700 border-blue-200'
+    case 'High Priority':
+      return 'bg-rose-50 text-rose-700 border-rose-250 font-medium'
+    case 'Low Priority':
+      return 'bg-slate-100 text-slate-600 border-slate-200'
+    default:
+      return 'bg-slate-50 text-slate-500 border-slate-200'
+  }
+}
+
+/**
+ * Returns style and text for the age badge of a floating todo item
+ */
+export const getAgeBadgeInfo = (createdAtStr) => {
+  const daysExisted = getDaysExisted(createdAtStr)
+  let style = ''
+  let text = ''
+
+  if (daysExisted === 0) {
+    style = 'bg-slate-55 border-slate-200 text-slate-500'
+    text = 'created today'
+  } else if (daysExisted === 1) {
+    style = 'bg-slate-55 border-slate-200 text-slate-500'
+    text = '1 day old'
+  } else if (daysExisted < 7) {
+    style = 'bg-slate-55 border-slate-200 text-slate-500'
+    text = `${daysExisted} days old`
+  } else if (daysExisted < 30) {
+    style = 'bg-amber-50 border-amber-100 text-amber-700 font-medium'
+    text = `${daysExisted} days old`
+  } else {
+    style = 'bg-red-50 border-red-100 text-red-600 font-semibold'
+    text = `${daysExisted} days old`
+  }
+
+  return { style, text }
+}
+
+
 
 
 

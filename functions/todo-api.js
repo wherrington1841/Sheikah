@@ -105,16 +105,16 @@ export async function onRequest(context) {
       }
 
       case 'create-todo': {
-        const { title, assigned_to, repeat_type, repeat_value, due_date, due_time, depends_on_id, completed_at, completed_date_local, last_completed_at } = data;
+        const { title, assigned_to, repeat_type, repeat_value, due_date, due_time, depends_on_id, completed_at, completed_date_local, last_completed_at, tags } = data;
         if (!title) {
           return new Response(JSON.stringify({ error: 'Missing required fields' }), { status: 400, headers });
         }
 
         const res = await client.query(
-          `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, depends_on_id, completed_at, last_completed_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, depends_on_id, completed_at, last_completed_at, tags)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            RETURNING *`,
-          [title, assigned_to || null, repeat_type || 'one-time', repeat_value || 1, due_date || null, due_time || null, depends_on_id || null, completed_at || null, last_completed_at || null]
+          [title, assigned_to || null, repeat_type || 'one-time', repeat_value || 1, due_date || null, due_time || null, depends_on_id || null, completed_at || null, last_completed_at || null, tags || []]
         );
 
         const newTodo = res.rows[0];
@@ -132,8 +132,8 @@ export async function onRequest(context) {
           const baseDateForAdvance = (parsedDueDate && parsedDueDate < completionDateStr) ? completionDateStr : due_date;
           const nextDueDate = advanceDueDate(baseDateForAdvance, repeat_type, repeat_value || 1);
           const newRes = await client.query(
-            `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at, last_completed_at)
-             VALUES ($1, $2, $3, $4, $5, $6, NULL, $7)
+            `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at, last_completed_at, tags)
+             VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8)
              RETURNING *`,
             [
               title,
@@ -142,7 +142,8 @@ export async function onRequest(context) {
               repeat_value || 1,
               nextDueDate,
               due_time || null,
-              completed_at
+              completed_at,
+              tags || []
             ]
           );
           spawnedTodo = newRes.rows[0];
@@ -161,7 +162,7 @@ export async function onRequest(context) {
       }
 
       case 'update-todo': {
-        const { id, title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed, completed_at, completed_date_local, depends_on_id, last_completed_at } = data;
+        const { id, title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed, completed_at, completed_date_local, depends_on_id, last_completed_at, tags } = data;
         if (!id) {
           return new Response(JSON.stringify({ error: 'Missing todo ID' }), { status: 400, headers });
         }
@@ -198,8 +199,8 @@ export async function onRequest(context) {
           const baseDateForAdvance = (parsedDueDate && parsedDueDate < completionDateStr) ? completionDateStr : targetDueDate;
           const nextDueDate = advanceDueDate(baseDateForAdvance, currentRepeatType, currentRepeatValue);
           const newRes = await client.query(
-            `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at, last_completed_at)
-             VALUES ($1, $2, $3, $4, $5, $6, NULL, $7)
+            `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at, last_completed_at, tags)
+             VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8)
              RETURNING *`,
             [
               title !== undefined ? title : currentTodo.title,
@@ -208,7 +209,8 @@ export async function onRequest(context) {
               repeat_value !== undefined ? repeat_value : currentTodo.repeat_value,
               nextDueDate,
               targetDueTime,
-              targetCompletedAt
+              targetCompletedAt,
+              tags !== undefined ? tags : (currentTodo.tags || [])
             ]
           );
           spawnedTodo = newRes.rows[0];
@@ -259,6 +261,10 @@ export async function onRequest(context) {
         if (data.hasOwnProperty('last_completed_at')) {
           updates.push(`last_completed_at = $${idx++}`);
           values.push(last_completed_at || null);
+        }
+        if (tags !== undefined) {
+          updates.push(`tags = $${idx++}`);
+          values.push(tags || []);
         }
 
         let res;
