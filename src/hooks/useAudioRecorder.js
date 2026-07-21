@@ -102,16 +102,23 @@ export function useAudioRecorder() {
     audioChunksRef.current = [];
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          sampleRate: 16000,
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+        }
+      });
       streamRef.current = stream;
 
-      // Setup MediaRecorder
-      let options = { mimeType: 'audio/webm' };
+      // Setup MediaRecorder – cap bitrate to keep payload small
+      let options = { mimeType: 'audio/webm', bitsPerSecond: 32000 };
       if (!MediaRecorder.isTypeSupported('audio/webm')) {
-        options = { mimeType: 'audio/ogg' };
+        options = { mimeType: 'audio/ogg', bitsPerSecond: 32000 };
       }
       if (!MediaRecorder.isTypeSupported('audio/ogg')) {
-        options = {}; // browser default
+        options = { bitsPerSecond: 32000 }; // browser default mime
       }
 
       const mediaRecorder = new MediaRecorder(stream, options);
@@ -126,6 +133,7 @@ export function useAudioRecorder() {
       mediaRecorder.onstop = () => {
         const mimeType = mediaRecorder.mimeType || 'audio/webm';
         const blob = new Blob(audioChunksRef.current, { type: mimeType });
+        console.log(`[useAudioRecorder] blob size: ${(blob.size / 1024).toFixed(1)} KB`);
         const url = URL.createObjectURL(blob);
         setAudioBlob(blob);
         setAudioUrl(url);
