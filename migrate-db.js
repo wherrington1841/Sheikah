@@ -252,6 +252,15 @@ async function runMigration() {
       console.log('Note: ALTER TABLE chrome_history ADD COLUMN is_local failed/skipped:', err.message);
     });
 
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS stremio_shuffler_playlists (
+        id VARCHAR(255) PRIMARY KEY,
+        playlists JSONB NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
 
 
     await targetClient.query(`

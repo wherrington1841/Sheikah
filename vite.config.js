@@ -10,6 +10,7 @@ export default defineConfig({
       '/google-auth': 'http://localhost:8788',
       '/plaid-api': 'http://localhost:8788',
       '/api/research-api': 'http://localhost:8788',
+      '/api/stremio': 'http://localhost:8788',
       '/todo-api': 'http://localhost:8788',
       '/sheets-api': 'http://localhost:8788',
       '/api/journal-api': 'http://localhost:8788',
