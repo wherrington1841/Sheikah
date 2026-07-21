@@ -50,6 +50,12 @@ function PortalPage() {
           >
             Control Panel
           </Link>
+          <Link
+            to="/stremio"
+            className="w-full py-4 bg-purple-950/40 border border-purple-500/50 text-purple-400 font-medium rounded-lg hover:bg-purple-900/60 hover:text-purple-200 transition-all duration-300 text-center text-lg glow-button"
+          >
+            Stremio Addon
+          </Link>
         </div>
       </div>
     </div>
