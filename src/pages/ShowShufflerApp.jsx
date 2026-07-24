@@ -1,21 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import Header from '../components/common/Header';
-import { ListVideo, SquareChartGantt, Files, ChevronDown } from 'lucide-react';
+import SeasonModal from '../components/show-shuffler/SeasonModal';
+import ShowAutocomplete from '../components/show-shuffler/ShowAutocomplete';
+import ShowCard from '../components/show-shuffler/ShowCard';
+import { ListVideo, SquareChartGantt, Files, ChevronDown, Shuffle, ListRestart } from 'lucide-react';
 
 function ShowShufflerApp() {
   const [playlists, setPlaylists] = useState([
     { id: 'default', name: 'My Playlist', shows: [] }
   ]);
   const [activeId, setActiveId] = useState('default');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
-  const [searching, setSearching] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
   const [addonVersion, setAddonVersion] = useState('');
   const [activeTab, setActiveTab] = useState('playlists'); // 'playlists' or 'addons'
-  const [showDropdown, setShowDropdown] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [seasonModal, setSeasonModal] = useState(null); // { showId, showName, poster, allSeasons, seasons }
 
   useEffect(() => {
     document.documentElement.classList.add('theme-research');
@@ -49,7 +49,8 @@ function ShowShufflerApp() {
           id: idToUse,
           playlists: playlistsToSave.map(p => ({
             name: p.name,
-            shows: p.shows.map(s => s.id)
+            shows: p.shows.map(s => ({ id: s.id, seasons: s.seasons || null })),
+            shuffleMode: p.shuffleMode || false
           }))
         })
       });
@@ -78,12 +79,19 @@ function ShowShufflerApp() {
           const loadedPlaylists = data.playlists.map((p, idx) => ({
             id: 'playlist_' + Date.now() + '_' + idx,
             name: p.name,
-            shows: p.shows.map((showId) => ({
-              id: showId,
-              name: 'Loading...',
-              poster: '/stremio-roll-poster.png',
-              description: 'Loading details from Cinemeta...'
-            }))
+            shuffleMode: p.shuffleMode || false,
+            shows: p.shows.map((showEntry) => {
+              // Support both legacy string IDs and new {id, seasons} objects
+              const showId = typeof showEntry === 'string' ? showEntry : showEntry.id;
+              const seasons = typeof showEntry === 'string' ? null : (showEntry.seasons || null);
+              return {
+                id: showId,
+                seasons,
+                name: 'Loading...',
+                poster: '/stremio-roll-poster.png',
+                description: 'Loading details from Cinemeta...'
+              };
+            })
           }));
 
           setPlaylists(loadedPlaylists);
@@ -113,17 +121,22 @@ function ShowShufflerApp() {
           if (res.ok) {
             const data = await res.json();
             if (data && data.meta) {
+              const videos = data.meta.videos || [];
+              const seasonNums = [...new Set(videos.map(v => v.season).filter(n => n > 0))].sort((a, b) => a - b);
+              const seasonCount = seasonNums.length;
               setPlaylists(currentPlaylists => currentPlaylists.map(p => {
                 return {
                   ...p,
                   shows: p.shows.map(s => {
                     if (s.id === show.id) {
                       return {
-                        id: s.id,
+                        ...s,
                         name: data.meta.name,
                         poster: data.meta.poster || '/stremio-roll-poster.png',
                         description: data.meta.description || '',
-                        year: data.meta.year || 'N/A'
+                        year: data.meta.year || 'N/A',
+                        seasonCount,
+                        allSeasons: seasonNums,
                       };
                     }
                     return s;
@@ -246,6 +259,7 @@ function ShowShufflerApp() {
     const newPlaylist = {
       id: newId,
       name: 'New Playlist ' + (playlists.length + 1),
+      shuffleMode: false,
       shows: []
     };
     setPlaylists([...playlists, newPlaylist]);
@@ -266,38 +280,6 @@ function ShowShufflerApp() {
     }
   };
 
-  // Autocomplete search trigger with 300ms debounce
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSearchResults([]);
-      setShowDropdown(false);
-      return;
-    }
-
-    const delayDebounceFn = setTimeout(async () => {
-      setSearching(true);
-      setShowDropdown(true);
-      try {
-        const response = await fetch(
-          `https://v3-cinemeta.strem.io/catalog/series/top/search=${encodeURIComponent(searchQuery)}.json`
-        );
-        if (response.ok) {
-          const data = await response.json();
-          setSearchResults(data.metas || []);
-        } else {
-          setSearchResults([]);
-        }
-      } catch (err) {
-        console.error('Search error:', err);
-        setSearchResults([]);
-      } finally {
-        setSearching(false);
-      }
-    }, 300);
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchQuery]);
-
   const addShow = (show) => {
     if (activePlaylist.shows.some((s) => s.id === show.id)) return;
     const updatedShows = [...activePlaylist.shows, {
@@ -305,9 +287,55 @@ function ShowShufflerApp() {
       name: show.name,
       poster: show.poster,
       description: show.description,
-      year: show.year || show.releaseInfo || 'N/A'
+      year: show.year || show.releaseInfo || 'N/A',
+      seasons: null, // null = all seasons
+      seasonCount: null,
+      allSeasons: [],
     }];
     updateActivePlaylist({ shows: updatedShows });
+  };
+
+  // Set seasons directly from an array (null = all seasons)
+  const setShowSeasons = (showId, seasonsArray) => {
+    const updatedShows = activePlaylist.shows.map(s =>
+      s.id === showId ? { ...s, seasons: seasonsArray } : s
+    );
+    updateActivePlaylist({ shows: updatedShows });
+  };
+
+  const openSeasonModal = (show) => {
+    if (!show.allSeasons || show.allSeasons.length === 0) return;
+    setSeasonModal({
+      showId: show.id,
+      showName: show.name,
+      poster: show.poster,
+      year: show.year,
+      allSeasons: show.allSeasons,
+      // active selection: null means all; copy to local modal state as a Set for toggling
+      selected: show.seasons ? new Set(show.seasons) : new Set(show.allSeasons),
+    });
+  };
+
+  const toggleModalSeason = (season) => {
+    setSeasonModal(prev => {
+      const next = new Set(prev.selected);
+      if (next.has(season)) {
+        if (next.size === 1) return prev; // must keep at least one
+        next.delete(season);
+      } else {
+        next.add(season);
+      }
+      return { ...prev, selected: next };
+    });
+  };
+
+  const commitSeasonModal = () => {
+    if (!seasonModal) return;
+    const { showId, allSeasons, selected } = seasonModal;
+    // If all seasons are selected, store null (= all)
+    const isAll = allSeasons.every(s => selected.has(s));
+    setShowSeasons(showId, isAll ? null : [...selected].sort((a, b) => a - b));
+    setSeasonModal(null);
   };
 
   const removeShow = (showId) => {
@@ -418,10 +446,10 @@ function ShowShufflerApp() {
         }
       />
 
-      <main className="max-w-6xl w-full mx-auto space-y-4 md:space-y-6 px-4 md:px-6 pt-8 md:pt-6 pb-8 md:pb-20">
+      <main className="max-w-6xl w-full mx-auto px-4 md:px-6 pt-4 md:pt-3 pb-8 md:pb-20 flex flex-col flex-1">
         {activeTab === 'playlists' ? (
           /* Dashboard 2-column layout */
-          <div className="space-y-4">
+          <div className="space-y-4 flex flex-col flex-1">
 
             {/* Mobile Playlist Selector Dropdown (Only visible on mobile) */}
             <div className="lg:hidden flex items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm relative">
@@ -454,7 +482,10 @@ function ShowShufflerApp() {
                             : 'text-slate-600 hover:bg-slate-50 hover:text-slate-850'
                             }`}
                         >
-                          <span className="truncate">{playlist.name}</span>
+                          <span className="truncate flex items-center gap-1.5">
+                            {playlist.name}
+                            {playlist.shuffleMode && <Shuffle className="w-3 h-3 text-violet-500 flex-shrink-0" />}
+                          </span>
                           <span className="text-[10px] text-slate-400 font-normal">({playlist.shows.length})</span>
                         </button>
                       ))}
@@ -479,7 +510,7 @@ function ShowShufflerApp() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-8 flex-1 items-stretch">
 
               {/* Column 1: Playlist Navigator (3 cols) - Hidden on mobile */}
               <div className="hidden lg:flex lg:col-span-3 bg-white border border-slate-200 p-5 rounded-xl shadow-sm flex-col justify-between min-h-[400px]">
@@ -505,7 +536,14 @@ function ShowShufflerApp() {
                           }`}
                       >
                         <div className="truncate pr-2">
-                          <div className="truncate text-sm font-semibold">{playlist.name}</div>
+                          <div className="truncate text-sm font-semibold flex items-center gap-1.5">
+                            {playlist.name}
+                            {playlist.shuffleMode && (
+                              <span title="Shuffle Mode" className="inline-flex items-center">
+                                <Shuffle className="w-3 h-3 text-violet-500 flex-shrink-0" />
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[10px] text-slate-400 font-medium">{playlist.shows.length} shows</div>
                         </div>
                         <button
@@ -525,135 +563,53 @@ function ShowShufflerApp() {
               </div>
 
               {/* Column 2: Active Playlist Editor (9 cols) */}
-              <div className="lg:col-span-9 bg-white border border-slate-200 p-6 rounded-xl shadow-sm flex flex-col w-full">
+              <div className="lg:col-span-9 bg-white border border-slate-200 p-6 rounded-xl shadow-sm flex flex-col w-full flex-1 min-h-0">
                 <div className="space-y-6 flex-1 flex flex-col">
-                  <div className="space-y-2">
-                    <label className="block text-xs font-semibold text-slate-500">Playlist Name</label>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-medium text-slate-400">Playlist Name</label>
+                      <button
+                        onClick={() => updateActivePlaylist({ shuffleMode: !activePlaylist.shuffleMode })}
+                        title={activePlaylist.shuffleMode ? 'Switch to Roll' : 'Switch to Shuffle All'}
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-semibold border transition-all ${activePlaylist.shuffleMode
+                          ? 'bg-violet-50 border-violet-200 text-violet-600 hover:bg-violet-100'
+                          : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                          }`}
+                      >
+                        {activePlaylist.shuffleMode
+                          ? <Shuffle className="w-3.5 h-3.5" />
+                          : <ListRestart className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
                     <input
                       type="text"
                       value={activePlaylist.name}
                       onChange={(e) => updateActivePlaylist({ name: e.target.value })}
-                      className="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
+                      className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
                       placeholder="Playlist Name"
                     />
                   </div>
 
                   {/* Inline Autocomplete Search Box */}
-                  <div className="space-y-2 relative">
-                    <label className="block text-xs font-semibold text-slate-500">Add TV Show</label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => {
-                          setSearchQuery(e.target.value);
-                          setShowDropdown(true);
-                        }}
-                        onFocus={() => setShowDropdown(true)}
-                        placeholder="Search and add series (e.g. Simpsons...)"
-                        className="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
-                      />
-                      {searchQuery && (
-                        <button
-                          onClick={() => {
-                            setSearchQuery('');
-                            setShowDropdown(false);
-                          }}
-                          className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 text-sm font-semibold"
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </div>
+                  <ShowAutocomplete
+                    addedShowIds={activePlaylist.shows.map(s => s.id)}
+                    onAdd={addShow}
+                  />
 
-                    {/* Autocomplete Dropdown List */}
-                    {showDropdown && searchQuery && (
-                      <>
-                        <div
-                          className="fixed inset-0 z-10"
-                          onClick={() => setShowDropdown(false)}
-                        />
-                        <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-20 max-h-[300px] overflow-y-auto p-2 space-y-2">
-                          {searching ? (
-                            <div className="text-center text-slate-400 py-6 flex justify-center items-center space-x-2 text-xs">
-                              <div className="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                              <span>Searching Cinemeta...</span>
-                            </div>
-                          ) : searchResults.length === 0 ? (
-                            <div className="text-center text-slate-400 py-6 text-xs font-medium">
-                              No shows found.
-                            </div>
-                          ) : (
-                            searchResults.map((show) => {
-                              const isAdded = activePlaylist.shows.some((s) => s.id === show.id);
-                              return (
-                                <div
-                                  key={show.id}
-                                  onClick={() => {
-                                    if (!isAdded) {
-                                      addShow(show);
-                                      setSearchQuery('');
-                                      setShowDropdown(false);
-                                    }
-                                  }}
-                                  className={`flex bg-slate-50 border border-slate-200/60 rounded-xl p-2 justify-between items-center gap-3 hover:bg-blue-50/40 hover:border-blue-100 transition-colors cursor-pointer ${isAdded ? 'opacity-60 cursor-default' : ''
-                                    }`}
-                                >
-                                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                                    <img
-                                      src={show.poster || '/stremio-roll-poster.png'}
-                                      alt={show.name}
-                                      className="w-8 h-12 object-cover rounded shadow-sm flex-shrink-0"
-                                      onError={(e) => { e.target.src = '/stremio-roll-poster.png'; }}
-                                    />
-                                    <div className="min-w-0">
-                                      <h4 className="font-bold text-slate-800 text-xs truncate">{show.name}</h4>
-                                      <div className="text-[9px] text-slate-500 font-mono">{show.id} • {show.year || show.releaseInfo || 'N/A'}</div>
-                                    </div>
-                                  </div>
-                                  <span className={`text-[10px] px-2 py-1 rounded-md font-semibold ${isAdded ? 'text-slate-400 bg-slate-100' : 'text-blue-600 bg-blue-50'
-                                    }`}>
-                                    {isAdded ? 'Added' : '+ Add'}
-                                  </span>
-                                </div>
-                              );
-                            })
-                          )}
-                        </div>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="space-y-4 flex-1 flex flex-col min-h-[250px]">
-                    <label className="block text-xs font-semibold text-slate-500">Selected Shows ({activePlaylist.shows.length})</label>
-
+                  <div className="space-y-2 flex-1 flex flex-col min-h-0">
                     {activePlaylist.shows.length === 0 ? (
-                      <div className="border border-dashed border-slate-200 rounded-xl p-8 text-center text-slate-400 flex-1 flex items-center justify-center bg-slate-50/50 text-sm">
+                      <div className="border border-dashed border-slate-200 rounded-xl p-8 text-center text-slate-400 flex items-center justify-center bg-slate-50/50 text-sm">
                         No shows added yet. Search above to add TV shows.
                       </div>
                     ) : (
-                      <div className="space-y-2 overflow-y-auto max-h-[350px] flex-1 pr-1">
+                      <div className="space-y-2 flex-1 overflow-y-auto min-h-0">
                         {activePlaylist.shows.map((show) => (
-                          <div key={show.id} className="flex items-center justify-between bg-slate-50 p-2.5 border border-slate-200/60 rounded-xl hover:bg-slate-100/50 transition-colors">
-                            <div className="flex items-center space-x-3">
-                              <img
-                                src={show.poster || '/stremio-roll-poster.png'}
-                                alt={show.name}
-                                className="w-8 h-12 object-cover rounded"
-                                onError={(e) => { e.target.src = '/stremio-roll-poster.png'; }}
-                              />
-                              <div>
-                                <div className="font-semibold text-slate-800 text-xs line-clamp-1">{show.name}</div>
-                                <div className="text-[10px] text-slate-500 font-mono">{show.id} • {show.year || show.releaseInfo || 'N/A'}</div>
-                              </div>
-                            </div>
-                            <button
-                              onClick={() => removeShow(show.id)}
-                              className="text-red-500 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition-all text-xs font-semibold"
-                            >
-                              ✕
-                            </button>
-                          </div>
+                          <ShowCard
+                            key={show.id}
+                            show={show}
+                            onSelect={openSeasonModal}
+                            onRemove={removeShow}
+                          />
                         ))}
                       </div>
                     )}
@@ -662,7 +618,18 @@ function ShowShufflerApp() {
               </div>
             </div>
           </div>
-        ) : (
+        ) : null}
+
+        {/* Season Picker Modal */}
+        <SeasonModal
+          seasonModal={seasonModal}
+          onClose={() => setSeasonModal(null)}
+          onToggle={toggleModalSeason}
+          onSelectAll={() => setSeasonModal(prev => ({ ...prev, selected: new Set(prev.allSeasons) }))}
+          onCommit={commitSeasonModal}
+        />
+
+        {activeTab === 'addons' ? (
           /* Addon Manager (Reordering Tool) Layout */
           <div className="bg-white border border-slate-200 p-6 rounded-xl shadow-sm space-y-6">
             <h2 className="text-xl font-bold text-slate-800 border-b border-slate-100 pb-2">Stremio Addon Manager</h2>
@@ -736,7 +703,7 @@ function ShowShufflerApp() {
               </div>
             )}
           </div>
-        )}
+        ) : null}
       </main>
     </div>
   );
