@@ -10,7 +10,7 @@ function StepDateAndName({
 }) {
   return (
     <div>
-      <div className="space-y-4 max-w-md">
+      <div className="space-y-4 w-full">
         <div>
           <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold mb-1 block">
             Journal Date
