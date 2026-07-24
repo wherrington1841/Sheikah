@@ -33,6 +33,7 @@ function JournalApp() {
   // Audio Recorder Hook
   const {
     isRecording,
+    isPaused,
     recordingTime,
     audioBlob,
     audioUrl,
@@ -40,6 +41,8 @@ function JournalApp() {
     canvasRef,
     audioPlaybackRef,
     startRecording,
+    pauseRecording,
+    resumeRecording,
     stopRecording,
     togglePlayAudio,
     handleAudioEnded,
@@ -503,12 +506,15 @@ function JournalApp() {
             {currentStep === 3 && (
               <StepRecording
                 isRecording={isRecording}
+                isPaused={isPaused}
                 recordingTime={recordingTime}
                 audioUrl={audioUrl}
                 isPlaying={isPlaying}
                 canvasRef={canvasRef}
                 audioPlaybackRef={audioPlaybackRef}
                 startRecording={() => startRecording(setError)}
+                pauseRecording={pauseRecording}
+                resumeRecording={resumeRecording}
                 stopRecording={stopRecording}
                 togglePlayAudio={togglePlayAudio}
                 handleRetake={onRetake}

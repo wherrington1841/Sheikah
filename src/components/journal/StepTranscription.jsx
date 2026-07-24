@@ -10,7 +10,7 @@ function StepTranscription({
 }) {
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      <div className="flex flex-col flex-1 min-h-0 space-y-4 max-w-xl">
+      <div className="flex flex-col flex-1 min-h-0 space-y-4 w-full">
         {audioBlob ? (
           <div className="flex flex-col flex-1 min-h-0 space-y-4">
             {!transcription && (
