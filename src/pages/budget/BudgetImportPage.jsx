@@ -7,7 +7,7 @@ function BudgetImportPage() {
   const importCSV = async (csvData) => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
+      const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'importCSV', data: csvData }),
@@ -31,8 +31,8 @@ function BudgetImportPage() {
     }
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
-        method: 'DELETE',
+      const response = await fetch('/budget-api', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'deleteAllTransactions' }),
       })

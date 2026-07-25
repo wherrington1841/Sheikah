@@ -12,7 +12,7 @@ export default defineConfig({
       '/api/research-api': 'http://localhost:8788',
       '/api/stremio': 'http://localhost:8788',
       '/todo-api': 'http://localhost:8788',
-      '/sheets-api': 'http://localhost:8788',
+      '/budget-api': 'http://localhost:8788',
       '/api/journal-api': 'http://localhost:8788',
       '/api/fortnite-friends-api': 'http://localhost:8788',
       '/api/location-names-api': 'http://localhost:8788',

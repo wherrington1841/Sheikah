@@ -27,7 +27,7 @@ function BudgetTransactionsPage() {
   const loadData = async () => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', { method: 'GET' })
+      const response = await fetch('/budget-api', { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
         setTransactions(data.transactions || [])
@@ -43,7 +43,7 @@ function BudgetTransactionsPage() {
   const addTransaction = async (transaction) => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
+      const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'addTransaction', data: transaction }),
@@ -61,8 +61,8 @@ function BudgetTransactionsPage() {
   const updateTransaction = async (transaction, shouldReloadData = true) => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
-        method: 'PUT',
+      const response = await fetch('/budget-api', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
       })
@@ -86,8 +86,8 @@ function BudgetTransactionsPage() {
   const updateTransactionOptimistically = async (transaction) => {
     optimisticUpdateTransaction(transaction)
     try {
-      const response = await fetch('/sheets-api', {
-        method: 'PUT',
+      const response = await fetch('/budget-api', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
       })
@@ -102,8 +102,8 @@ function BudgetTransactionsPage() {
   const deleteTransaction = async (id) => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
-        method: 'DELETE',
+      const response = await fetch('/budget-api', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'deleteTransaction', id }),
       })

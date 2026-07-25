@@ -25,7 +25,7 @@ function BudgetDashboardPage() {
   const loadData = async () => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', { method: 'GET' })
+      const response = await fetch('/budget-api', { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
         setTransactions(data.transactions || [])
@@ -41,8 +41,8 @@ function BudgetDashboardPage() {
   const updateTransaction = async (transaction, shouldReloadData = true) => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
-        method: 'PUT',
+      const response = await fetch('/budget-api', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
       })
@@ -66,8 +66,8 @@ function BudgetDashboardPage() {
   const updateTransactionOptimistically = async (transaction) => {
     optimisticUpdateTransaction(transaction)
     try {
-      const response = await fetch('/sheets-api', {
-        method: 'PUT',
+      const response = await fetch('/budget-api', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
       })
@@ -82,8 +82,8 @@ function BudgetDashboardPage() {
   const deleteTransaction = async (id) => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
-        method: 'DELETE',
+      const response = await fetch('/budget-api', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'deleteTransaction', id }),
       })

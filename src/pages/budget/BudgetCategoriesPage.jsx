@@ -23,7 +23,7 @@ function BudgetCategoriesPage() {
   const loadData = async () => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', { method: 'GET' })
+      const response = await fetch('/budget-api', { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
         setTransactions(data.transactions || [])
@@ -39,7 +39,7 @@ function BudgetCategoriesPage() {
   const addCategory = async (category) => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
+      const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'addCategory', data: category }),
@@ -57,8 +57,8 @@ function BudgetCategoriesPage() {
   const updateCategory = async (category) => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
-        method: 'PUT',
+      const response = await fetch('/budget-api', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'updateCategory', data: category }),
       })
@@ -75,8 +75,8 @@ function BudgetCategoriesPage() {
   const deleteCategory = async (id) => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
-        method: 'DELETE',
+      const response = await fetch('/budget-api', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'deleteCategory', id }),
       })
@@ -93,8 +93,8 @@ function BudgetCategoriesPage() {
   const updateTransaction = async (transaction, shouldReloadData = true) => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
-        method: 'PUT',
+      const response = await fetch('/budget-api', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
       })
@@ -112,8 +112,8 @@ function BudgetCategoriesPage() {
   const deleteTransaction = async (id) => {
     setLoading(true)
     try {
-      const response = await fetch('/sheets-api', {
-        method: 'DELETE',
+      const response = await fetch('/budget-api', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'deleteTransaction', id }),
       })

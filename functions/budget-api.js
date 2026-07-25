@@ -1,0 +1,446 @@
+import { handleOnRequest } from './api/_api-utils.js';
+
+// ─── Transactions Handlers ───────────────────────────────────────────────────
+
+async function handleGetAllData(url, env, pool, headers) {
+  const userId = url.searchParams.get('userId') || 'default_user';
+  const client = await pool.connect();
+  try {
+    const txRes = await client.query(
+      `SELECT 
+        id, 
+        date::text, 
+        name AS description, 
+        amount, 
+        status, 
+        category_id AS "categoryId", 
+        category, 
+        excluded, 
+        tags, 
+        type, 
+        account, 
+        account_mask AS "accountMask", 
+        note, 
+        recurring, 
+        reviewed 
+       FROM budget_transactions 
+       WHERE user_id = $1 
+       ORDER BY date DESC, created_at DESC`,
+      [userId]
+    );
+
+    const catRes = await client.query(
+      `SELECT id, name, color, icon_id AS "iconId", budget 
+       FROM budget_categories 
+       WHERE user_id = $1 
+       ORDER BY id ASC`,
+      [userId]
+    );
+
+    return new Response(JSON.stringify({
+      transactions: txRes.rows,
+      categories: catRes.rows
+    }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleGetTransactions(url, env, pool, headers) {
+  const userId = url.searchParams.get('userId') || 'default_user';
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `SELECT 
+        id, 
+        date::text, 
+        name AS description, 
+        amount, 
+        status, 
+        category_id AS "categoryId", 
+        category, 
+        excluded, 
+        tags, 
+        type, 
+        account, 
+        account_mask AS "accountMask", 
+        note, 
+        recurring, 
+        reviewed 
+       FROM budget_transactions 
+       WHERE user_id = $1 
+       ORDER BY date DESC, created_at DESC`,
+      [userId]
+    );
+    return new Response(JSON.stringify({ transactions: res.rows }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleAddTransaction(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const tx = body.data || body.transaction || {};
+  const id = tx.id || `txn_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `INSERT INTO budget_transactions 
+        (id, user_id, date, name, amount, status, category_id, category, excluded, tags, type, account, account_mask, note, recurring, reviewed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+       RETURNING id, date::text, name AS description, amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_mask AS "accountMask", note, recurring, reviewed`,
+      [
+        id,
+        userId,
+        tx.date || new Date().toISOString().split('T')[0],
+        tx.name || tx.description || 'Untitled',
+        tx.amount || 0,
+        tx.status || 'posted',
+        tx.categoryId || null,
+        tx.category || '',
+        tx.excluded || false,
+        tx.tags || '',
+        tx.type || 'regular',
+        tx.account || '',
+        tx.accountMask || '',
+        tx.note || '',
+        tx.recurring || false,
+        tx.reviewed !== undefined ? tx.reviewed : true
+      ]
+    );
+    return new Response(JSON.stringify({ transaction: res.rows[0] }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleUpdateTransaction(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const tx = body.data || body.transaction || {};
+  if (!tx.id) {
+    return new Response(JSON.stringify({ error: 'Missing transaction id' }), { status: 400, headers });
+  }
+
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `UPDATE budget_transactions 
+       SET date = $1, name = $2, amount = $3, status = $4, category_id = $5, category = $6, 
+           excluded = $7, tags = $8, type = $9, account = $10, account_mask = $11, note = $12, 
+           recurring = $13, reviewed = $14
+       WHERE id = $15 AND user_id = $16
+       RETURNING id, date::text, name AS description, amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_mask AS "accountMask", note, recurring, reviewed`,
+      [
+        tx.date,
+        tx.name || tx.description || 'Untitled',
+        tx.amount || 0,
+        tx.status || 'posted',
+        tx.categoryId || null,
+        tx.category || '',
+        tx.excluded || false,
+        tx.tags || '',
+        tx.type || 'regular',
+        tx.account || '',
+        tx.accountMask || '',
+        tx.note || '',
+        tx.recurring || false,
+        tx.reviewed !== undefined ? tx.reviewed : true,
+        tx.id,
+        userId
+      ]
+    );
+    return new Response(JSON.stringify({ transaction: res.rows[0] }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleDeleteTransaction(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const id = body.id || body.data?.id;
+  if (!id) {
+    return new Response(JSON.stringify({ error: 'Missing transaction id' }), { status: 400, headers });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query(`DELETE FROM budget_transactions WHERE id = $1 AND user_id = $2`, [id, userId]);
+    return new Response(JSON.stringify({ success: true, deletedId: id }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleImportCSV(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const transactions = body.data || [];
+  if (!Array.isArray(transactions)) {
+    return new Response(JSON.stringify({ error: 'Data must be an array of transactions' }), { status: 400, headers });
+  }
+
+  const client = await pool.connect();
+  let imported = 0;
+  let skipped = 0;
+
+  try {
+    await client.query('BEGIN');
+    for (const tx of transactions) {
+      const id = tx.id || `plaid_${tx.transaction_id || tx.id}_${tx.date}`;
+      const res = await client.query(
+        `INSERT INTO budget_transactions 
+          (id, user_id, date, name, amount, status, category_id, category, excluded, tags, type, account, account_mask, note, recurring, reviewed)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+         ON CONFLICT (id) DO NOTHING
+         RETURNING id`,
+        [
+          id,
+          userId,
+          tx.date,
+          tx.name || tx.description || 'Unknown',
+          tx.amount || 0,
+          tx.status || 'posted',
+          tx.categoryId || null,
+          tx.category || '',
+          tx.excluded || false,
+          tx.tags || '',
+          tx.type || 'regular',
+          tx.account || '',
+          tx.accountMask || '',
+          tx.note || '',
+          tx.recurring || false,
+          tx.reviewed !== undefined ? tx.reviewed : false
+        ]
+      );
+
+      if (res.rowCount > 0) {
+        imported++;
+      } else {
+        skipped++;
+      }
+    }
+    await client.query('COMMIT');
+    return new Response(JSON.stringify({ imported, skipped }), { status: 200, headers });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// ─── Categories Handlers ─────────────────────────────────────────────────────
+
+async function handleGetCategories(url, env, pool, headers) {
+  const userId = url.searchParams.get('userId') || 'default_user';
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `SELECT id, name, color, icon_id AS "iconId", budget 
+       FROM budget_categories 
+       WHERE user_id = $1 
+       ORDER BY id ASC`,
+      [userId]
+    );
+    return new Response(JSON.stringify({ categories: res.rows }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleAddCategory(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const cat = body.data || body.category || {};
+
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `INSERT INTO budget_categories (user_id, name, color, icon_id, budget)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, name, color, icon_id AS "iconId", budget`,
+      [
+        userId,
+        cat.name || 'New Category',
+        cat.color || '#3b82f6',
+        cat.iconId || 0,
+        cat.budget || 0
+      ]
+    );
+    return new Response(JSON.stringify({ category: res.rows[0] }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleUpdateCategory(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const cat = body.data || body.category || {};
+
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `UPDATE budget_categories 
+       SET name = $1, color = $2, icon_id = $3, budget = $4
+       WHERE id = $5 AND user_id = $6
+       RETURNING id, name, color, icon_id AS "iconId", budget`,
+      [cat.name, cat.color || '#3b82f6', cat.iconId || 0, cat.budget || 0, cat.id, userId]
+    );
+    return new Response(JSON.stringify({ category: res.rows[0] }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleDeleteCategory(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const id = body.id || body.data?.id;
+
+  const client = await pool.connect();
+  try {
+    await client.query(`DELETE FROM budget_categories WHERE id = $1 AND user_id = $2`, [id, userId]);
+    return new Response(JSON.stringify({ success: true, deletedId: id }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+// ─── Plaid Connections Handlers ──────────────────────────────────────────────
+
+async function handleGetPlaidConnections(url, env, pool, headers) {
+  const userId = url.searchParams.get('userId') || 'default_user';
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `SELECT 
+        id, 
+        institution_name AS "institutionName", 
+        access_token AS "accessToken", 
+        item_id AS "itemId", 
+        last_sync::text AS "lastSync", 
+        status, 
+        account_ids AS "accountIds", 
+        created_date::text AS "createdDate" 
+       FROM budget_plaid_connections 
+       WHERE user_id = $1 
+       ORDER BY created_at DESC`,
+      [userId]
+    );
+    return new Response(JSON.stringify({ plaidConnections: res.rows }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleAddPlaidConnection(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const conn = body.data || body.connection || {};
+  const id = conn.id ? String(conn.id) : `conn_${Date.now()}`;
+
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `INSERT INTO budget_plaid_connections 
+        (id, user_id, institution_name, access_token, item_id, last_sync, status, account_ids, created_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (id) DO UPDATE SET
+        institution_name = EXCLUDED.institution_name,
+        access_token = EXCLUDED.access_token,
+        item_id = EXCLUDED.item_id,
+        last_sync = EXCLUDED.last_sync,
+        status = EXCLUDED.status,
+        account_ids = EXCLUDED.account_ids
+       RETURNING id, institution_name AS "institutionName", access_token AS "accessToken", item_id AS "itemId", last_sync::text AS "lastSync", status, account_ids AS "accountIds", created_date::text AS "createdDate"`,
+      [
+        id,
+        userId,
+        conn.institutionName || '',
+        conn.accessToken || '',
+        conn.itemId || '',
+        conn.lastSync || new Date().toISOString(),
+        conn.status || 'active',
+        Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? conn.accountIds.split(',') : []),
+        conn.createdDate || new Date().toISOString()
+      ]
+    );
+    return new Response(JSON.stringify(res.rows[0]), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleUpdatePlaidConnection(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const conn = body.data || body.connection || {};
+
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `UPDATE budget_plaid_connections 
+       SET institution_name = $1, access_token = $2, item_id = $3, last_sync = $4, status = $5, account_ids = $6
+       WHERE id = $7 AND user_id = $8
+       RETURNING id, institution_name AS "institutionName", access_token AS "accessToken", item_id AS "itemId", last_sync::text AS "lastSync", status, account_ids AS "accountIds", created_date::text AS "createdDate"`,
+      [
+        conn.institutionName || '',
+        conn.accessToken || '',
+        conn.itemId || '',
+        conn.lastSync || new Date().toISOString(),
+        conn.status || 'active',
+        Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? conn.accountIds.split(',') : []),
+        String(conn.id),
+        userId
+      ]
+    );
+    return new Response(JSON.stringify(res.rows[0]), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleDeletePlaidConnection(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const id = String(body.id || body.data?.id);
+
+  const client = await pool.connect();
+  try {
+    await client.query(`DELETE FROM budget_plaid_connections WHERE id = $1 AND user_id = $2`, [id, userId]);
+    return new Response(JSON.stringify({ success: true, deletedId: id }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+// ─── Entry Point ─────────────────────────────────────────────────────────────
+
+export async function onRequest(context) {
+  const url = new URL(context.request.url);
+  const action = url.searchParams.get('action');
+
+  if (context.request.method === 'GET' && !action) {
+    url.searchParams.set('action', 'getAllData');
+    context.request = new Request(url.toString(), context.request);
+  }
+
+  return handleOnRequest(context, {
+    getActions: {
+      getAllData: handleGetAllData,
+      getTransactions: handleGetTransactions,
+      getCategories: handleGetCategories,
+      getPlaidConnections: handleGetPlaidConnections,
+    },
+    postActions: {
+      getTransactions: handleGetTransactions,
+      addTransaction: handleAddTransaction,
+      updateTransaction: handleUpdateTransaction,
+      deleteTransaction: handleDeleteTransaction,
+      importCSV: handleImportCSV,
+      getCategories: handleGetCategories,
+      addCategory: handleAddCategory,
+      updateCategory: handleUpdateCategory,
+      deleteCategory: handleDeleteCategory,
+      getPlaidConnections: handleGetPlaidConnections,
+      addPlaidConnection: handleAddPlaidConnection,
+      updatePlaidConnection: handleUpdatePlaidConnection,
+      deletePlaidConnection: handleDeletePlaidConnection,
+    }
+  });
+}
