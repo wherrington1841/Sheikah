@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import PageNavigation from '../../components/budget/PageNavigation'
 import Header from '../../components/common/Header'
-import { BarChart3, List, Settings, Upload, Building2 } from 'lucide-react'
+import { BarChart3, List, Settings, Building2 } from 'lucide-react'
 
 function BudgetLayout() {
   const location = useLocation()
@@ -13,7 +13,6 @@ function BudgetLayout() {
     { id: 'dashboard', name: 'Dashboard', icon: BarChart3, path: '/budget/dashboard' },
     { id: 'transactions', name: 'Transactions', icon: List, path: '/budget/transactions' },
     { id: 'categories', name: 'Categories', icon: Settings, path: '/budget/categories' },
-    { id: 'import', name: 'Import CSV', icon: Upload, path: '/budget/import' },
     { id: 'bank-connect', name: 'Bank Connect', icon: Building2, path: '/budget/bank-connect' },
   ]
 

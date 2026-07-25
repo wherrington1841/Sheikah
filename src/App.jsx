@@ -5,7 +5,6 @@ import BudgetApp from './pages/BudgetApp'
 import BudgetDashboardPage from './pages/budget/BudgetDashboardPage'
 import BudgetTransactionsPage from './pages/budget/BudgetTransactionsPage'
 import BudgetCategoriesPage from './pages/budget/BudgetCategoriesPage'
-import BudgetImportPage from './pages/budget/BudgetImportPage'
 import BudgetPlaidPage from './pages/budget/BudgetPlaidPage'
 import ResearchApp from './pages/ResearchApp'
 import CalendarApp from './pages/CalendarApp'
@@ -44,7 +43,6 @@ const ROUTE_TITLES = {
   '/budget/dashboard': 'Budget Dashboard',
   '/budget/transactions': 'Budget Transactions',
   '/budget/categories': 'Budget Categories',
-  '/budget/import': 'Import Budget CSV',
   '/budget/bank-connect': 'Bank Connect',
   '/research': 'Research Assistant',
   '/calendar': 'Calendar',
@@ -84,7 +82,6 @@ function App() {
           <Route path="dashboard" element={<BudgetDashboardPage />} />
           <Route path="transactions" element={<BudgetTransactionsPage />} />
           <Route path="categories" element={<BudgetCategoriesPage />} />
-          <Route path="import" element={<BudgetImportPage />} />
           <Route path="bank-connect" element={<BudgetPlaidPage />} />
         </Route>
         <Route path="/research" element={<ResearchApp />} />
