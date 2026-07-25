@@ -33,11 +33,13 @@ function Header({
 
           {/* Center: Title & Subtitle */}
           <div className="flex flex-col items-center absolute left-1/2 transform -translate-x-1/2 z-0">
-            <h1 className="text-sm font-bold text-slate-800 tracking-tight whitespace-nowrap flex items-center gap-1.5">
-              {title}
-              {loading && (
-                <span className="inline-block w-1.5 h-1.5 bg-blue-500 rounded-full animate-ping" />
-              )}
+            <h1 className="text-sm font-bold text-slate-800 tracking-tight whitespace-nowrap flex items-center">
+              <span>{title}</span>
+              <span className="w-3 inline-flex items-center justify-center ml-1">
+                {loading && (
+                  <span className="inline-block w-1.5 h-1.5 bg-blue-500 rounded-full animate-ping" />
+                )}
+              </span>
             </h1>
             {subtitle && (
               <div className="text-[10px] text-slate-500 font-medium whitespace-nowrap leading-tight mt-0.5">
@@ -77,8 +79,13 @@ function Header({
           {/* Center Section: Title centered absolutely */}
           <div className="absolute left-1/2 transform -translate-x-1/2 flex flex-col items-center z-10">
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap">
-                {title}
+              <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap flex items-center">
+                <span>{title}</span>
+                <span className="w-4 inline-flex items-center justify-center ml-1">
+                  {loading && (
+                    <span className="inline-block w-2 h-2 bg-blue-500 rounded-full animate-ping" />
+                  )}
+                </span>
               </h1>
               {desktopCenter}
             </div>

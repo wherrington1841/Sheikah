@@ -1,42 +1,122 @@
 import { useState, useEffect } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useOutletContext } from 'react-router-dom'
 import TransactionList from '../../components/budget/TransactionList'
 import TransactionModal from '../../components/budget/TransactionModal'
 
 function BudgetTransactionsPage() {
   const location = useLocation()
+  const { setLoading: setHeaderLoading } = useOutletContext() || {}
   const initialFilters = location.state?.filters || { categoryId: '', type: '' }
 
   const [transactions, setTransactions] = useState([])
-  const [categories, setCategories] = useState([
-    { id: 1, name: 'Food & Dining', type: 'expense', color: '#ef4444' },
-    { id: 2, name: 'Transportation', type: 'expense', color: '#f97316' },
-    { id: 3, name: 'Shopping', type: 'expense', color: '#eab308' },
-    { id: 4, name: 'Entertainment', type: 'expense', color: '#84cc16' },
-    { id: 5, name: 'Bills & Utilities', type: 'expense', color: '#06b6d4' },
-    { id: 6, name: 'Salary', type: 'income', color: '#10b981' },
-    { id: 7, name: 'Freelance', type: 'income', color: '#8b5cf6' },
-  ])
-  const [loading, setLoading] = useState(false)
+  const [categories, setCategories] = useState(() => {
+    const defaultCategories = [
+      { id: 1, name: 'Food & Dining', type: 'expense', color: '#ef4444' },
+      { id: 2, name: 'Transportation', type: 'expense', color: '#f97316' },
+      { id: 3, name: 'Shopping', type: 'expense', color: '#eab308' },
+      { id: 4, name: 'Entertainment', type: 'expense', color: '#84cc16' },
+      { id: 5, name: 'Bills & Utilities', type: 'expense', color: '#06b6d4' },
+      { id: 6, name: 'Salary', type: 'income', color: '#10b981' },
+      { id: 7, name: 'Freelance', type: 'income', color: '#8b5cf6' },
+    ]
+    try {
+      const cached = localStorage.getItem('sheikah_budget_categories')
+      return cached ? JSON.parse(cached) : defaultCategories
+    } catch (e) {
+      return defaultCategories
+    }
+  })
+  const [loading, setLoadingState] = useState(false)
+  const setLoading = (val) => {
+    setLoadingState(val)
+    if (setHeaderLoading) setHeaderLoading(val)
+  }
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hasMore, setHasMore] = useState(true)
   const [editingTransaction, setEditingTransaction] = useState(null)
+  const [search, setSearch] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState(initialFilters?.categoryId || '')
+  const [selectedType, setSelectedType] = useState(initialFilters?.type || '')
+
+  const PAGE_SIZE = 50
+
+  const buildFilterQuery = (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType) => {
+    const params = new URLSearchParams()
+    params.set('limit', String(PAGE_SIZE))
+    params.set('offset', String(offsetVal))
+    if (currentSearch) params.set('search', currentSearch)
+    if (currentCat) params.set('categoryId', currentCat)
+    if (currentType) params.set('type', currentType)
+    return params.toString()
+  }
 
   useEffect(() => {
-    loadData()
-  }, [])
+    loadData(0, search, selectedCategory, selectedType)
+  }, [search, selectedCategory, selectedType])
 
-  const loadData = async () => {
+  const updateCache = (newTxs, newCats) => {
+    try {
+      if (newTxs !== undefined) localStorage.setItem('sheikah_budget_transactions', JSON.stringify(newTxs))
+      if (newCats !== undefined) localStorage.setItem('sheikah_budget_categories', JSON.stringify(newCats))
+    } catch (e) {
+      console.error('Error caching budget data:', e)
+    }
+  }
+
+  const [totalCount, setTotalCount] = useState(0)
+
+  const loadData = async (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType) => {
     setLoading(true)
     try {
-      const response = await fetch('/budget-api', { method: 'GET' })
+      const queryString = buildFilterQuery(offsetVal, currentSearch, currentCat, currentType)
+      const response = await fetch(`/budget-api?${queryString}`, { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
-        setTransactions(data.transactions || [])
-        setCategories(prev => data.categories || prev)
+        const fetchedTxs = data.transactions || []
+        const fetchedCats = data.categories || null
+        const total = data.total ?? fetchedTxs.length
+        setTransactions(fetchedTxs)
+        if (fetchedCats) setCategories(fetchedCats)
+        setTotalCount(total)
+        setHasMore(data.hasMore ?? (fetchedTxs.length < total))
+        updateCache(fetchedTxs, fetchedCats || undefined)
       }
     } catch (error) {
       console.error('Error loading data:', error)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const loadMoreData = async () => {
+    if (loadingMore || !hasMore) return
+    setLoadingMore(true)
+    try {
+      const currentOffset = transactions.length
+      const queryString = buildFilterQuery(currentOffset, search, selectedCategory, selectedType)
+      const response = await fetch(`/budget-api?action=getTransactions&${queryString}`, { method: 'GET' })
+      if (response.ok) {
+        const data = await response.json()
+        const newTxs = data.transactions || []
+        const total = data.total ?? totalCount
+        if (newTxs.length > 0) {
+          setTransactions(prev => {
+            const existingIds = new Set(prev.map(t => t.id))
+            const filteredNew = newTxs.filter(t => !existingIds.has(t.id))
+            const updated = [...prev, ...filteredNew]
+            setHasMore(data.hasMore ?? (updated.length < total))
+            updateCache(updated)
+            return updated
+          })
+        } else {
+          setHasMore(false)
+        }
+        setTotalCount(total)
+      }
+    } catch (error) {
+      console.error('Error loading more transactions:', error)
+    } finally {
+      setLoadingMore(false)
     }
   }
 
@@ -78,9 +158,11 @@ function BudgetTransactionsPage() {
   }
 
   const optimisticUpdateTransaction = (transaction) => {
-    setTransactions(prevTransactions =>
-      prevTransactions.map(tx => (tx.id === transaction.id ? transaction : tx))
-    )
+    setTransactions(prevTransactions => {
+      const updated = prevTransactions.map(tx => (tx.id === transaction.id ? transaction : tx))
+      updateCache(updated)
+      return updated
+    })
   }
 
   const updateTransactionOptimistically = async (transaction) => {
@@ -128,6 +210,16 @@ function BudgetTransactionsPage() {
         onUpdateTransactionOptimistically={updateTransactionOptimistically}
         loading={loading}
         initialFilters={initialFilters}
+        onLoadMore={loadMoreData}
+        hasMoreServer={hasMore}
+        loadingMoreServer={loadingMore}
+        searchTerm={search}
+        onSearchChange={setSearch}
+        selectedCategory={selectedCategory}
+        onCategoryChange={setSelectedCategory}
+        selectedType={selectedType}
+        onTypeChange={setSelectedType}
+        totalCount={totalCount}
       />
 
       {editingTransaction && (

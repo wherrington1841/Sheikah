@@ -1,8 +1,14 @@
 import { useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import CSVImport from '../../components/budget/CSVImport'
 
 function BudgetImportPage() {
-  const [loading, setLoading] = useState(false)
+  const { setLoading: setHeaderLoading } = useOutletContext() || {}
+  const [loading, setLoadingState] = useState(false)
+  const setLoading = (val) => {
+    setLoadingState(val)
+    if (setHeaderLoading) setHeaderLoading(val)
+  }
 
   const importCSV = async (csvData) => {
     setLoading(true)

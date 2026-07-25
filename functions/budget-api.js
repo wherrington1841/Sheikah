@@ -4,10 +4,32 @@ import { handleOnRequest } from './api/_api-utils.js';
 
 async function handleGetAllData(url, env, pool, headers) {
   const userId = url.searchParams.get('userId') || 'default_user';
+  const limitParam = url.searchParams.get('limit');
+  const offsetParam = url.searchParams.get('offset');
+  const searchParam = url.searchParams.get('search');
+  const categoryIdParam = url.searchParams.get('categoryId');
+  const typeParam = url.searchParams.get('type');
   const client = await pool.connect();
   try {
-    const txRes = await client.query(
-      `SELECT 
+    let whereClauses = ['user_id = $1'];
+    const queryParams = [userId];
+
+    if (searchParam) {
+      queryParams.push(`%${searchParam}%`);
+      whereClauses.push(`name ILIKE $${queryParams.length}`);
+    }
+
+    if (categoryIdParam) {
+      queryParams.push(parseInt(categoryIdParam, 10));
+      whereClauses.push(`category_id = $${queryParams.length}`);
+    }
+
+    if (typeParam) {
+      queryParams.push(typeParam);
+      whereClauses.push(`type = $${queryParams.length}`);
+    }
+
+    let queryText = `SELECT 
         id, 
         date::text, 
         name AS description, 
@@ -22,12 +44,20 @@ async function handleGetAllData(url, env, pool, headers) {
         account_mask AS "accountMask", 
         note, 
         recurring, 
-        reviewed 
+        reviewed,
+        COUNT(*) OVER()::int AS total
        FROM budget_transactions 
-       WHERE user_id = $1 
-       ORDER BY date DESC, created_at DESC`,
-      [userId]
-    );
+       WHERE ${whereClauses.join(' AND ')} 
+       ORDER BY date DESC, created_at DESC`;
+
+    if (limitParam) {
+      const limit = parseInt(limitParam, 10);
+      const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
+      queryParams.push(limit, offset);
+      queryText += ` LIMIT $${queryParams.length - 1} OFFSET $${queryParams.length}`;
+    }
+
+    const txRes = await client.query(queryText, queryParams);
 
     const catRes = await client.query(
       `SELECT id, name, color, icon_id AS "iconId", budget 
@@ -37,9 +67,15 @@ async function handleGetAllData(url, env, pool, headers) {
       [userId]
     );
 
+    const total = txRes.rows.length > 0 ? txRes.rows[0].total : 0;
+    const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
+    const cleanTxs = txRes.rows.map(({ total: _, ...rest }) => rest);
+
     return new Response(JSON.stringify({
-      transactions: txRes.rows,
-      categories: catRes.rows
+      transactions: cleanTxs,
+      categories: catRes.rows,
+      total,
+      hasMore: offset + cleanTxs.length < total
     }), { status: 200, headers });
   } finally {
     client.release();
@@ -48,10 +84,32 @@ async function handleGetAllData(url, env, pool, headers) {
 
 async function handleGetTransactions(url, env, pool, headers) {
   const userId = url.searchParams.get('userId') || 'default_user';
+  const limitParam = url.searchParams.get('limit');
+  const offsetParam = url.searchParams.get('offset');
+  const searchParam = url.searchParams.get('search');
+  const categoryIdParam = url.searchParams.get('categoryId');
+  const typeParam = url.searchParams.get('type');
   const client = await pool.connect();
   try {
-    const res = await client.query(
-      `SELECT 
+    let whereClauses = ['user_id = $1'];
+    const queryParams = [userId];
+
+    if (searchParam) {
+      queryParams.push(`%${searchParam}%`);
+      whereClauses.push(`name ILIKE $${queryParams.length}`);
+    }
+
+    if (categoryIdParam) {
+      queryParams.push(parseInt(categoryIdParam, 10));
+      whereClauses.push(`category_id = $${queryParams.length}`);
+    }
+
+    if (typeParam) {
+      queryParams.push(typeParam);
+      whereClauses.push(`type = $${queryParams.length}`);
+    }
+
+    let queryText = `SELECT 
         id, 
         date::text, 
         name AS description, 
@@ -66,13 +124,29 @@ async function handleGetTransactions(url, env, pool, headers) {
         account_mask AS "accountMask", 
         note, 
         recurring, 
-        reviewed 
+        reviewed,
+        COUNT(*) OVER()::int AS total
        FROM budget_transactions 
-       WHERE user_id = $1 
-       ORDER BY date DESC, created_at DESC`,
-      [userId]
-    );
-    return new Response(JSON.stringify({ transactions: res.rows }), { status: 200, headers });
+       WHERE ${whereClauses.join(' AND ')} 
+       ORDER BY date DESC, created_at DESC`;
+
+    if (limitParam) {
+      const limit = parseInt(limitParam, 10);
+      const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
+      queryParams.push(limit, offset);
+      queryText += ` LIMIT $${queryParams.length - 1} OFFSET $${queryParams.length}`;
+    }
+
+    const res = await client.query(queryText, queryParams);
+    const total = res.rows.length > 0 ? res.rows[0].total : 0;
+    const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
+    const cleanTxs = res.rows.map(({ total: _, ...rest }) => rest);
+
+    return new Response(JSON.stringify({
+      transactions: cleanTxs,
+      total,
+      hasMore: offset + cleanTxs.length < total
+    }), { status: 200, headers });
   } finally {
     client.release();
   }

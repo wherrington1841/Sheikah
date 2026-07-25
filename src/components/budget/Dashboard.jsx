@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
-import { CheckCircle, Clock } from 'lucide-react'
+import { CheckCircle, Clock, Loader2 } from 'lucide-react'
 import { parseLocalDate, isDateToday, isDateYesterday } from '../../utils/dateUtils'
 
 function Dashboard({
@@ -8,11 +8,48 @@ function Dashboard({
   categories,
   onEditTransaction,
   onUpdateTransactionOptimistically,
-  onNavigateToTransactions
+  onNavigateToTransactions,
+  onLoadMore,
+  hasMoreServer,
+  loadingMoreServer
 }) {
+  const observerRef = useRef()
+  const loadingMoreServerRef = useRef(loadingMoreServer)
+  const hasMoreServerRef = useRef(hasMoreServer)
+  const onLoadMoreRef = useRef(onLoadMore)
 
+  useEffect(() => {
+    loadingMoreServerRef.current = loadingMoreServer
+    hasMoreServerRef.current = hasMoreServer
+    onLoadMoreRef.current = onLoadMore
+  }, [loadingMoreServer, hasMoreServer, onLoadMore])
 
+  useEffect(() => {
+    return () => {
+      if (observerRef.current) {
+        observerRef.current.disconnect()
+        observerRef.current = null
+      }
+    }
+  }, [])
 
+  const lastDateElementCallback = useCallback(node => {
+    if (observerRef.current) observerRef.current.disconnect()
+
+    if (!node) return
+
+    observerRef.current = new IntersectionObserver(entries => {
+      if (entries[0].isIntersecting && hasMoreServerRef.current && !loadingMoreServerRef.current) {
+        if (onLoadMoreRef.current) {
+          onLoadMoreRef.current()
+        }
+      }
+    }, {
+      rootMargin: '200px'
+    })
+
+    observerRef.current.observe(node)
+  }, [])
 
   // Group unreviewed transactions by date
   const reviewTransactionsByDate = useMemo(() => {
@@ -44,8 +81,6 @@ function Dashboard({
       onEditTransaction(transaction)
     }
   }
-
-
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-US', {
@@ -115,20 +150,33 @@ function Dashboard({
 
         <div className="card-body p-4">
           {reviewTransactionsByDate.length === 0 ? (
-            <div className="text-center py-8">
-              <CheckCircle className="w-12 h-12 text-success mx-auto mb-3" />
-              <p className="text-lg font-medium text-gray-800 mb-1">All Caught Up!</p>
-              <p className="text-sm text-gray-500">
-                {transactions.length === 0
-                  ? 'No transactions recorded yet'
-                  : 'All transactions have been reviewed'
-                }
-              </p>
+            <div className="text-center py-8" ref={hasMoreServer ? lastDateElementCallback : null}>
+              {loadingMoreServer ? (
+                <div className="flex items-center justify-center py-4">
+                  <Loader2 className="w-5 h-5 animate-spin text-primary mr-2" />
+                  <span className="text-sm text-gray-500">Checking for more transactions...</span>
+                </div>
+              ) : (
+                <>
+                  <CheckCircle className="w-12 h-12 text-success mx-auto mb-3" />
+                  <p className="text-lg font-medium text-gray-800 mb-1">All Caught Up!</p>
+                  <p className="text-sm text-gray-500">
+                    {transactions.length === 0
+                      ? 'No transactions recorded yet'
+                      : 'All loaded transactions have been reviewed'
+                    }
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-4">
               {reviewTransactionsByDate.map((group, groupIdx) => (
-                <div key={group.date} className="card border border-gray-200 rounded-lg overflow-hidden">
+                <div
+                  key={group.date}
+                  className="card border border-gray-200 rounded-lg overflow-hidden"
+                  ref={groupIdx === reviewTransactionsByDate.length - 1 ? lastDateElementCallback : null}
+                >
                   {/* Date Header */}
                   <div className="bg-gray-100 px-4 py-2 border-b border-gray-200 flex items-center justify-between">
                     <h4 className="text-sm font-semibold text-gray-700 mb-0">
@@ -224,6 +272,23 @@ function Dashboard({
                   </div>
                 </div>
               ))}
+
+              {/* Loading Indicator */}
+              {loadingMoreServer && (
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="w-5 h-5 animate-spin text-primary mr-2" />
+                  <span className="text-sm text-gray-500">Loading more transactions...</span>
+                </div>
+              )}
+
+              {/* End of Results */}
+              {!hasMoreServer && reviewTransactionsByDate.length > 0 && (
+                <div className="text-center py-6">
+                  <p className="text-gray-400 text-xs">
+                    You've reached the end! All transactions are loaded.
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -233,3 +298,4 @@ function Dashboard({
 }
 
 export default Dashboard
+

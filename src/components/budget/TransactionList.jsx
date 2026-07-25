@@ -14,21 +14,27 @@ function TransactionList({
   onUpdateTransactionOptimistically,
   loading,
   initialFilters,
-  tabs,
-  activeTab,
-  onTabChange,
-  canScrollLeft,
-  canScrollRight,
-  onScrollLeft,
-  onScrollRight
+  onLoadMore,
+  hasMoreServer,
+  loadingMoreServer,
+  searchTerm: propsSearchTerm,
+  onSearchChange,
+  selectedCategory: propsSelectedCategory,
+  onCategoryChange,
+  selectedType: propsSelectedType,
+  onTypeChange,
+  totalCount
 }) {
-  const [searchTerm, setSearchTerm] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState(initialFilters?.categoryId || '')
-  const [selectedType, setSelectedType] = useState(initialFilters?.type || '')
+  const [internalSearchTerm, setInternalSearchTerm] = useState('')
+  const [internalSelectedCategory, setInternalSelectedCategory] = useState(initialFilters?.categoryId || '')
+  const [internalSelectedType, setInternalSelectedType] = useState(initialFilters?.type || '')
+
+  const searchTerm = propsSearchTerm !== undefined ? propsSearchTerm : internalSearchTerm
+  const selectedCategory = propsSelectedCategory !== undefined ? propsSelectedCategory : internalSelectedCategory
+  const selectedType = propsSelectedType !== undefined ? propsSelectedType : internalSelectedType
+
   const [sortBy, setSortBy] = useState('date')
   const [sortOrder, setSortOrder] = useState('desc')
-  const [loadedDays, setLoadedDays] = useState(7) // Start with 7 days loaded
-  const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
   const [showFilterModal, setShowFilterModal] = useState(false)
   const observerRef = useRef()
@@ -37,10 +43,11 @@ function TransactionList({
   // Set initial filters only once when component mounts or initialFilters are first provided
   useEffect(() => {
     if (initialFilters && (initialFilters.categoryId || initialFilters.type)) {
-      setSelectedCategory(initialFilters.categoryId || '')
-      setSelectedType(initialFilters.type || '')
-      // Reset loaded days when filters change
-      setLoadedDays(7)
+      if (onCategoryChange && initialFilters.categoryId) onCategoryChange(initialFilters.categoryId)
+      else setInternalSelectedCategory(initialFilters.categoryId || '')
+
+      if (onTypeChange && initialFilters.type) onTypeChange(initialFilters.type)
+      else setInternalSelectedType(initialFilters.type || '')
     }
   }, []) // Empty dependency array - only run once
 
@@ -55,18 +62,18 @@ function TransactionList({
   }, [])
 
   const handleCategoryChange = (categoryId) => {
-    setSelectedCategory(categoryId)
-    resetLoadedDays()
+    if (onCategoryChange) onCategoryChange(categoryId)
+    else setInternalSelectedCategory(categoryId)
   }
 
   const handleTypeChange = (type) => {
-    setSelectedType(type)
-    resetLoadedDays()
+    if (onTypeChange) onTypeChange(type)
+    else setInternalSelectedType(type)
   }
 
   const handleSearchChange = (term) => {
-    setSearchTerm(term)
-    resetLoadedDays()
+    if (onSearchChange) onSearchChange(term)
+    else setInternalSearchTerm(term)
   }
 
   const filteredAndSortedTransactions = useMemo(() => {
@@ -127,51 +134,39 @@ function TransactionList({
     return groups
   }, [filteredAndSortedTransactions])
 
-  // Infinite scroll logic - load dates progressively
-  const dates = Object.keys(groupedTransactions).sort((a, b) => parseLocalDate(b) - parseLocalDate(a))
-  const visibleDates = dates.slice(0, loadedDays)
-  const hasMoreDates = dates.length > loadedDays
+  // Infinite scroll logic - load more pages from server as user scrolls
+  const dates = useMemo(() => {
+    return Object.keys(groupedTransactions).sort((a, b) => parseLocalDate(b) - parseLocalDate(a))
+  }, [groupedTransactions])
 
-  // Reset loaded days when filters change
-  const resetLoadedDays = () => {
-    if (loadedDays !== 7) {
-      setLoadedDays(7)
-    }
-  }
+  const loadingMoreServerRef = useRef(loadingMoreServer)
+  const hasMoreServerRef = useRef(hasMoreServer)
+  const onLoadMoreRef = useRef(onLoadMore)
 
-  // Load more dates function
-  const loadMoreDates = useCallback(() => {
-    if (isLoadingMore || !hasMoreDates) return
+  useEffect(() => {
+    loadingMoreServerRef.current = loadingMoreServer
+    hasMoreServerRef.current = hasMoreServer
+    onLoadMoreRef.current = onLoadMore
+  }, [loadingMoreServer, hasMoreServer, onLoadMore])
 
-    setIsLoadingMore(true)
-
-    // Simulate a small delay for better UX
-    setTimeout(() => {
-      setLoadedDays(prev => Math.min(prev + 7, dates.length))
-      setIsLoadingMore(false)
-    }, 300)
-  }, [isLoadingMore, hasMoreDates, dates.length])
-
-  // Intersection observer for infinite scroll
+  // Load more data when scroll target comes into view
   const lastDateElementCallback = useCallback(node => {
-    if (isLoadingMore) return
     if (observerRef.current) observerRef.current.disconnect()
 
+    if (!node) return
+
     observerRef.current = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting && hasMoreDates) {
-        loadMoreDates()
+      if (entries[0].isIntersecting && hasMoreServerRef.current && !loadingMoreServerRef.current) {
+        if (onLoadMoreRef.current) {
+          onLoadMoreRef.current()
+        }
       }
     }, {
-      rootMargin: '100px' // Trigger loading 100px before reaching the bottom
+      rootMargin: '200px'
     })
 
-    if (node) observerRef.current.observe(node)
-  }, [isLoadingMore, hasMoreDates, loadMoreDates])
-
-  // Update the ref when visible dates change
-  useEffect(() => {
-    lastDateElementRef.current = lastDateElementCallback
-  }, [lastDateElementCallback])
+    observerRef.current.observe(node)
+  }, [])
 
 
 
@@ -268,8 +263,8 @@ function TransactionList({
           <button
             onClick={() => setShowFilterModal(true)}
             className={`p-1 rounded-md transition-colors relative flex items-center justify-center ${(selectedCategory || selectedType)
-                ? 'bg-primary/10 text-primary'
-                : 'text-gray-500 hover:bg-gray-100'
+              ? 'bg-primary/10 text-primary'
+              : 'text-gray-500 hover:bg-gray-100'
               }`}
             title="Open filters"
           >
@@ -320,25 +315,25 @@ function TransactionList({
             )}
           </div>
           <div className="text-xs text-gray-500">
-            {filteredAndSortedTransactions.length} of {transactions.length} transactions
+            {filteredAndSortedTransactions.length} of {totalCount ?? transactions.length} transactions
           </div>
         </div>
       )}
 
       {/* Transactions List */}
       <div className="space-y-4">
-        {visibleDates.length === 0 ? (
+        {dates.length === 0 ? (
           <div className="card border border-gray-200 rounded-lg p-8 text-center bg-white shadow-sm">
             <p className="text-gray-500 text-sm mb-0">
               {transactions.length === 0 ? 'No transactions recorded yet' : 'No transactions match your filters'}
             </p>
           </div>
         ) : (
-          visibleDates.map((date, dateIndex) => (
+          dates.map((date, dateIndex) => (
             <div
               key={date}
               className="card border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm"
-              ref={dateIndex === visibleDates.length - 1 ? lastDateElementCallback : null}
+              ref={dateIndex === dates.length - 1 ? lastDateElementCallback : null}
             >
               {/* Date Header */}
               <div className="bg-gray-100 px-4 py-2 border-b border-gray-200">
@@ -408,10 +403,10 @@ function TransactionList({
                       {/* Amount */}
                       <div className={`flex-shrink-0 text-right ml-3 flex items-center ${isGreyedOut ? 'opacity-50' : ''}`}>
                         <p className={`text-sm font-semibold mb-0 ${isGreyedOut
-                            ? 'text-gray-400'
-                            : transaction.amount >= 0
-                              ? 'text-success'
-                              : 'text-gray-900'
+                          ? 'text-gray-400'
+                          : transaction.amount >= 0
+                            ? 'text-success'
+                            : 'text-gray-900'
                           }`}>
                           {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
                         </p>
@@ -426,7 +421,7 @@ function TransactionList({
       </div>
 
       {/* Loading Indicator */}
-      {isLoadingMore && (
+      {loadingMoreServer && (
         <div className="flex items-center justify-center py-6">
           <Loader2 className="w-5 h-5 animate-spin text-primary mr-2" />
           <span className="text-sm text-gray-500">Loading more transactions...</span>
@@ -434,7 +429,7 @@ function TransactionList({
       )}
 
       {/* End of Results */}
-      {!hasMoreDates && visibleDates.length > 0 && (
+      {!hasMoreServer && dates.length > 0 && (
         <div className="text-center py-6">
           <p className="text-gray-400 text-xs">
             You've reached the end! All {filteredAndSortedTransactions.length} transactions are now loaded.

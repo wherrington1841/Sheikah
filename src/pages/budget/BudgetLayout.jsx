@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import PageNavigation from '../../components/budget/PageNavigation'
 import Header from '../../components/common/Header'
@@ -6,6 +7,7 @@ import { BarChart3, List, Settings, Upload, Building2 } from 'lucide-react'
 function BudgetLayout() {
   const location = useLocation()
   const navigate = useNavigate()
+  const [loading, setLoading] = useState(false)
 
   const tabs = [
     { id: 'dashboard', name: 'Dashboard', icon: BarChart3, path: '/budget/dashboard' },
@@ -29,6 +31,7 @@ function BudgetLayout() {
       <Header
         title="Budget"
         subtitle="Manage transactions & categories"
+        loading={loading}
         backTo="/"
       >
         <PageNavigation
@@ -39,7 +42,7 @@ function BudgetLayout() {
       </Header>
 
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1">
-        <Outlet />
+        <Outlet context={{ loading, setLoading }} />
       </main>
     </div>
   )
