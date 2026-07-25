@@ -330,24 +330,24 @@ function CategoryManager({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Month Picker */}
-      <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-4">
-        <div className="flex items-center justify-between min-h-[40px] month-selector">
+      <div className="card shadow-sm border border-gray-200 rounded-lg bg-white p-3">
+        <div className="flex items-center justify-between min-h-[40px]">
           <button
             onClick={goToPreviousMonth}
-            className="p-2 rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent/50 border border-transparent transition-all duration-300 text-sheikah-text hover:text-sheikah-accent flex items-center justify-center"
+            className="p-1.5 rounded-md hover:bg-gray-100 border border-transparent transition-colors text-gray-600 flex items-center justify-center"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
 
           <div className="flex items-center justify-center space-x-3">
-            <h2 className="text-xl font-semibold text-sheikah-text text-glow leading-none flex items-center">
+            <h2 className="text-lg font-semibold text-gray-900 leading-none flex items-center mb-0">
               {getMonthName(selectedMonth.month)} {selectedMonth.year}
             </h2>
             <button
               onClick={goToCurrentMonth}
-              className="px-3 py-1 text-xs bg-sheikah-accent/20 text-sheikah-accent rounded-md hover:bg-sheikah-accent/30 transition-all duration-300 border border-sheikah-accent/30 flex items-center"
+              className="btn btn-sm btn-outline-primary py-0.5 px-2 text-xs font-medium"
             >
               Today
             </button>
@@ -355,7 +355,7 @@ function CategoryManager({
 
           <button
             onClick={goToNextMonth}
-            className="p-2 rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent/50 border border-transparent transition-all duration-300 text-sheikah-text hover:text-sheikah-accent flex items-center justify-center"
+            className="p-1.5 rounded-md hover:bg-gray-100 border border-transparent transition-colors text-gray-600 flex items-center justify-center"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -364,16 +364,16 @@ function CategoryManager({
 
       {/* Add Form */}
       {isAdding && (
-        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-6">
-          <h3 className="text-lg font-semibold text-sheikah-text text-glow mb-4">
+        <div className="card shadow-sm border border-gray-200 rounded-lg bg-white p-4">
+          <h3 className="text-base font-semibold text-gray-900 mb-3">
             Add New Category
           </h3>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {/* Name */}
               <div>
-                <label htmlFor="name" className="block text-sm font-medium text-sheikah-text mb-2">
+                <label htmlFor="name" className="block text-xs font-medium text-gray-700 mb-1">
                   Category Name
                 </label>
                 <input
@@ -381,7 +381,7 @@ function CategoryManager({
                   id="name"
                   value={formData.name}
                   onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                  className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
+                  className="form-control text-sm w-full px-3 py-1.5 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   placeholder="Enter category name"
                   required
                 />
@@ -389,7 +389,7 @@ function CategoryManager({
 
               {/* Color */}
               <div>
-                <label htmlFor="color" className="block text-sm font-medium text-sheikah-text mb-2">
+                <label htmlFor="color" className="block text-xs font-medium text-gray-700 mb-1">
                   Color
                 </label>
                 <div className="flex gap-2">
@@ -398,9 +398,9 @@ function CategoryManager({
                       key={color}
                       type="button"
                       onClick={() => setFormData(prev => ({ ...prev, color }))}
-                      className={`w-8 h-8 rounded-full border-2 transition-all duration-300 ${formData.color === color
-                          ? 'border-sheikah-accent scale-110 shadow-lg'
-                          : 'border-sheikah-border hover:border-sheikah-accent/50 hover:scale-105'
+                      className={`w-7 h-7 rounded-full border-2 transition-all ${formData.color === color
+                          ? 'border-gray-900 scale-110 shadow-sm'
+                          : 'border-transparent hover:scale-105'
                         }`}
                       style={{ backgroundColor: color }}
                     />
@@ -411,7 +411,7 @@ function CategoryManager({
 
             {/* Icon Selection */}
             <div>
-              <label className="block text-sm font-medium text-sheikah-text mb-2">
+              <label className="block text-xs font-medium text-gray-700 mb-1">
                 Icon
               </label>
               <div className="grid grid-cols-6 gap-2">
@@ -420,16 +420,16 @@ function CategoryManager({
                     key={index}
                     type="button"
                     onClick={() => setFormData(prev => ({ ...prev, iconId: index }))}
-                    className={`p-2 rounded-lg border-2 transition-all duration-300 ${formData.iconId === index
-                        ? 'border-sheikah-accent bg-sheikah-accent/10'
-                        : 'border-sheikah-border hover:border-sheikah-accent/50'
+                    className={`p-2 rounded-lg border-2 transition-all ${formData.iconId === index
+                        ? 'border-primary bg-primary/10'
+                        : 'border-gray-200 hover:border-gray-300'
                       }`}
                   >
                     <CategoryIcon
                       categoryName=""
                       color={formData.color}
                       iconId={index}
-                      size="w-6 h-6"
+                      size="w-5 h-5"
                     />
                   </button>
                 ))}
@@ -438,7 +438,7 @@ function CategoryManager({
 
             {/* Budget */}
             <div>
-              <label htmlFor="budget" className="block text-sm font-medium text-sheikah-text mb-2">
+              <label htmlFor="budget" className="block text-xs font-medium text-gray-700 mb-1">
                 Monthly Budget
               </label>
               <input
@@ -448,17 +448,17 @@ function CategoryManager({
                 step="0.01"
                 value={formData.budget}
                 onChange={(e) => setFormData(prev => ({ ...prev, budget: e.target.value }))}
-                className="w-full px-3 py-2 bg-sheikah-card/50 border border-sheikah-border rounded-md focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
+                className="form-control text-sm w-full px-3 py-1.5 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 placeholder="0.00"
               />
             </div>
 
             {/* Buttons */}
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-2 pt-2">
               <button
                 type="submit"
                 disabled={loading}
-                className="px-4 py-2 bg-sheikah-accent text-sheikah-bg rounded-md hover:bg-sheikah-glow transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed glow-button shadow-sheikah font-medium"
+                className="btn btn-primary btn-sm px-3 py-1.5 font-medium"
               >
                 Add Category
               </button>
@@ -466,7 +466,7 @@ function CategoryManager({
                 type="button"
                 onClick={handleCancel}
                 disabled={loading}
-                className="px-4 py-2 bg-sheikah-card/50 border border-sheikah-border text-sheikah-text rounded-md hover:bg-sheikah-card hover:border-sheikah-accent/50 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="btn btn-outline-secondary btn-sm px-3 py-1.5 font-medium"
               >
                 Cancel
               </button>
@@ -477,26 +477,26 @@ function CategoryManager({
 
       {/* Categories List */}
       {allCategories.length === 0 ? (
-        <div className="text-center py-12">
-          <p className="text-sheikah-text/70 mb-4">No categories yet</p>
+        <div className="card shadow-sm border border-gray-200 rounded-lg bg-white text-center py-8">
+          <p className="text-gray-500 text-sm mb-0">No categories yet</p>
         </div>
       ) : (
-        <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-6">
+        <div className="card shadow-sm border border-gray-200 rounded-lg bg-white p-4">
           {/* Header row */}
-          <div className="grid grid-cols-12 gap-3 mb-2 pb-1">
+          <div className="grid grid-cols-12 gap-3 mb-2 pb-1 border-b border-gray-100">
             <div className="col-span-1"></div> {/* Icon spacing */}
-            <div className="col-span-4"></div> {/* Category name spacing */}
-            <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Spent</div>
+            <div className="col-span-4 text-xs font-semibold text-gray-500">Category</div>
+            <div className="col-span-2 text-xs font-semibold text-gray-500 text-right">Spent</div>
             <div className="col-span-3"></div> {/* Progress bar spacing */}
-            <div className="col-span-2 text-xs font-medium text-sheikah-text/70 text-right">Budget</div>
+            <div className="col-span-2 text-xs font-semibold text-gray-500 text-right">Budget</div>
           </div>
 
           {/* Categories rows */}
-          <div className="space-y-1">
+          <div className="divide-y divide-gray-100">
             {allCategories.map((category, index) => (
               <div
                 key={category.id}
-                className="grid grid-cols-12 gap-3 items-center py-1 px-1 rounded-lg hover:bg-sheikah-accent/5 hover:border-sheikah-accent/20 border border-transparent transition-all duration-200 cursor-pointer group"
+                className="grid grid-cols-12 gap-3 items-center py-2.5 px-1 hover:bg-gray-50 rounded transition-colors cursor-pointer group"
                 onClick={() => handleCategoryClick(category)}
               >
                 {/* Category Icon */}
@@ -505,20 +505,20 @@ function CategoryManager({
                     categoryName={category.name}
                     color={category.color}
                     iconId={category.iconId}
-                    size="w-9 h-9"
+                    size="w-8 h-8"
                   />
                 </div>
 
                 {/* Category Name */}
                 <div className="col-span-4 flex items-center">
-                  <span className="text-sm text-sheikah-text font-medium group-hover:text-sheikah-accent transition-colors">
+                  <span className="text-sm text-gray-900 font-medium group-hover:text-primary transition-colors">
                     {category.name}
                   </span>
                 </div>
 
                 {/* Amount Spent */}
                 <div className="col-span-2 text-right">
-                  <span className="text-sm text-sheikah-text font-medium">
+                  <span className="text-sm text-gray-900 font-medium">
                     {category.spent === 0 ? formatCurrency(0) : category.spent >= 0 ? `-${formatCurrency(category.spent)}` : formatCurrency(Math.abs(category.spent))}
                   </span>
                 </div>
@@ -526,19 +526,18 @@ function CategoryManager({
                 {/* Progress Bar */}
                 <div className="col-span-3">
                   {category.budget > 0 ? (
-                    <div className="w-full bg-sheikah-border/30 rounded h-2.5 overflow-hidden relative">
+                    <div className="w-full bg-gray-200 rounded h-2 overflow-hidden relative">
                       {/* Target line indicator */}
                       <div
-                        className="absolute top-0 bottom-0 w-0.5 bg-white shadow-sm z-10"
+                        className="absolute top-0 bottom-0 w-0.5 bg-gray-900 z-10 opacity-70"
                         style={{
                           left: `${Math.min((getTargetSpending(category.budget) / category.budget) * 100, 100)}%`,
-                          boxShadow: '0 0 4px rgba(255, 255, 255, 0.8)'
                         }}
                       ></div>
 
                       {/* Progress bar */}
                       <div
-                        className="h-2.5 transition-all duration-300 relative z-0"
+                        className="h-2 transition-all duration-300 relative z-0"
                         style={{
                           width: `${Math.min((Math.abs(category.spent) / category.budget) * 100, 100)}%`,
                           backgroundColor: getProgressColor(Math.abs(category.spent), category.budget, getTargetSpending(category.budget))
@@ -546,8 +545,8 @@ function CategoryManager({
                       ></div>
                     </div>
                   ) : (
-                    <div className="w-full bg-sheikah-border/30 rounded h-2.5">
-                      <div className="h-2.5 rounded bg-sheikah-text/20"></div>
+                    <div className="w-full bg-gray-100 rounded h-2">
+                      <div className="h-2 rounded bg-gray-200"></div>
                     </div>
                   )}
                 </div>
@@ -555,11 +554,11 @@ function CategoryManager({
                 {/* Budget Amount */}
                 <div className="col-span-2 text-right">
                   {category.budget > 0 ? (
-                    <span className="text-sm text-sheikah-text/70">
+                    <span className="text-sm text-gray-500">
                       {formatCurrency(category.budget)}
                     </span>
                   ) : (
-                    <span className="text-sm text-sheikah-text/70">
+                    <span className="text-sm text-gray-400">
                       {formatCurrency(0)}
                     </span>
                   )}
@@ -571,14 +570,14 @@ function CategoryManager({
       )}
 
       {/* Add Category Button at Bottom */}
-      <div className="flex justify-center pt-4">
+      <div className="flex justify-center pt-2">
         <button
           onClick={() => setIsAdding(true)}
           disabled={loading}
-          className="flex items-center px-6 py-3 bg-sheikah-card/50 border border-sheikah-accent/50 text-sheikah-accent rounded-lg hover:bg-sheikah-accent/10 hover:border-sheikah-accent transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium shadow-glow"
+          className="btn btn-outline-primary flex items-center px-4 py-2 text-sm font-medium rounded-md"
         >
-          <Plus className="w-4 h-4 mr-2" />
-          ADD A CATEGORY
+          <Plus className="w-4 h-4 mr-1.5" />
+          Add a Category
         </button>
       </div>
 

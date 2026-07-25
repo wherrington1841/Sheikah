@@ -1,7 +1,12 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom'
 import PortalPage from './pages/PortalPage'
 import BudgetApp from './pages/BudgetApp'
+import BudgetDashboardPage from './pages/budget/BudgetDashboardPage'
+import BudgetTransactionsPage from './pages/budget/BudgetTransactionsPage'
+import BudgetCategoriesPage from './pages/budget/BudgetCategoriesPage'
+import BudgetImportPage from './pages/budget/BudgetImportPage'
+import BudgetPlaidPage from './pages/budget/BudgetPlaidPage'
 import ResearchApp from './pages/ResearchApp'
 import CalendarApp from './pages/CalendarApp'
 import ManageCalendars from './pages/ManageCalendars'
@@ -35,19 +40,24 @@ export const getModalOpenState = () => {
 
 const ROUTE_TITLES = {
   '/': 'Portal',
-  '/budget': 'Budget',
-  '/research': 'Research',
+  '/budget': 'Budgeting',
+  '/budget/dashboard': 'Budget Dashboard',
+  '/budget/transactions': 'Budget Transactions',
+  '/budget/categories': 'Budget Categories',
+  '/budget/import': 'Import Budget CSV',
+  '/budget/bank-connect': 'Bank Connect',
+  '/research': 'Research Assistant',
   '/calendar': 'Calendar',
   '/calendar/manage': 'Manage Calendars',
-  '/journal': 'Journal',
-  '/journal/locations': 'Locations',
+  '/journal': 'Voice Journal',
+  '/journal/locations': 'Location Names',
   '/journal/friends': 'Fortnite Friends',
   '/journal/dictionary': 'Journal Dictionary',
-  '/todo': 'Todo',
+  '/todo': 'Todo Manager',
   '/todo/settings': 'Todo Settings',
   '/shopping': 'Shopping List',
   '/shopping/past': 'Past Items',
-  '/shopping/categories': 'Manage Categories',
+  '/shopping/categories': 'Shopping Categories',
   '/control': 'Control Panel',
   '/stremio': 'Show Shuffler',
 }
@@ -69,7 +79,14 @@ function App() {
       <TitleUpdater />
       <Routes>
         <Route path="/" element={<PortalPage />} />
-        <Route path="/budget" element={<BudgetApp />} />
+        <Route path="/budget" element={<BudgetApp />}>
+          <Route index element={<Navigate to="/budget/dashboard" replace />} />
+          <Route path="dashboard" element={<BudgetDashboardPage />} />
+          <Route path="transactions" element={<BudgetTransactionsPage />} />
+          <Route path="categories" element={<BudgetCategoriesPage />} />
+          <Route path="import" element={<BudgetImportPage />} />
+          <Route path="bank-connect" element={<BudgetPlaidPage />} />
+        </Route>
         <Route path="/research" element={<ResearchApp />} />
         <Route path="/calendar" element={<CalendarApp />} />
         <Route path="/calendar/manage" element={<ManageCalendars />} />

@@ -42,7 +42,6 @@ const brightenColor = (hexColor) => {
   return `rgb(${newR}, ${newG}, ${newB})`
 }
 
-// New CategoryIcon component that renders Lucide React icons with BotW-style glow effects
 const CategoryIcon = ({ categoryName, color, iconId, size = 'w-8 h-8' }) => {
   // Get icon component by ID or fall back to hash-based selection
   const getIconComponent = (iconId, categoryName) => {
@@ -58,7 +57,6 @@ const CategoryIcon = ({ categoryName, color, iconId, size = 'w-8 h-8' }) => {
   }
 
   const IconComponent = getIconComponent(iconId, categoryName)
-  const neonStrokeColor = brightenColor(color)
 
   // Extract numeric size from Tailwind classes for proper scaling
   const getSizeValue = (sizeClass) => {
@@ -76,29 +74,11 @@ const CategoryIcon = ({ categoryName, color, iconId, size = 'w-8 h-8' }) => {
   const iconSize = getSizeValue(size)
 
   return (
-    <div className={`${size} flex items-center justify-center relative`}>
-      {/* Background shadow layer - colored glow */}
+    <div className={`${size} flex items-center justify-center`}>
       <IconComponent 
-        size={iconSize}
-        style={{ 
-          color: color,
-          filter: `drop-shadow(0 0 8px ${color}) drop-shadow(0 0 4px ${color})`,
-          opacity: 0.8,
-          transform: 'scale(0.75)'
-        }}
-        className="absolute transition-all duration-300"
-      />
-      
-      {/* Foreground bright layer - almost white with subtle glow */}
-      <IconComponent 
-        size={iconSize}
-        style={{ 
-          color: neonStrokeColor,
-          filter: `drop-shadow(0 0 2px ${neonStrokeColor})`,
-          opacity: 0.95,
-          transform: 'scale(0.75)'
-        }}
-        className="relative transition-all duration-300"
+        size={iconSize * 0.8}
+        style={{ color: color }}
+        className="transition-colors duration-200"
       />
     </div>
   )
