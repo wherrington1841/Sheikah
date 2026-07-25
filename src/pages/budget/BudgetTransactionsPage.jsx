@@ -8,7 +8,14 @@ function BudgetTransactionsPage() {
   const { setLoading: setHeaderLoading } = useOutletContext() || {}
   const initialFilters = location.state?.filters || { categoryId: '', type: '' }
 
-  const [transactions, setTransactions] = useState([])
+  const [transactions, setTransactions] = useState(() => {
+    try {
+      const cached = localStorage.getItem('sheikah_budget_transactions')
+      return cached ? JSON.parse(cached) : []
+    } catch (e) {
+      return []
+    }
+  })
   const [categories, setCategories] = useState(() => {
     const defaultCategories = [
       { id: 1, name: 'Food & Dining', type: 'expense', color: '#ef4444' },

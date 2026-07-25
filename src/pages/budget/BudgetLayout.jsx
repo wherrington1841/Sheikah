@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import PageNavigation from '../../components/budget/PageNavigation'
 import Header from '../../components/common/Header'
-import { BarChart3, List, Settings, Building2 } from 'lucide-react'
+import { BarChart3, List, Tags, Building2 } from 'lucide-react'
 
 function BudgetLayout() {
   const location = useLocation()
@@ -12,7 +11,7 @@ function BudgetLayout() {
   const tabs = [
     { id: 'dashboard', name: 'Dashboard', icon: BarChart3, path: '/budget/dashboard' },
     { id: 'transactions', name: 'Transactions', icon: List, path: '/budget/transactions' },
-    { id: 'categories', name: 'Categories', icon: Settings, path: '/budget/categories' },
+    { id: 'categories', name: 'Categories', icon: Tags, path: '/budget/categories' },
     { id: 'bank-connect', name: 'Bank Connect', icon: Building2, path: '/budget/bank-connect' },
   ]
 
@@ -25,20 +24,37 @@ function BudgetLayout() {
     }
   }
 
+  const navTabs = (
+    <div className="flex items-center bg-white border border-slate-200 p-1 rounded-lg shadow-sm gap-1">
+      {tabs.map((tab) => {
+        const Icon = tab.icon
+        const isActive = currentTab === tab.id
+        return (
+          <button
+            key={tab.id}
+            onClick={() => handleTabChange(tab.id)}
+            title={tab.name}
+            className={`flex items-center justify-center p-2 rounded-md transition-all cursor-pointer ${isActive
+                ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'
+              }`}
+          >
+            <Icon className="w-4 h-4" />
+          </button>
+        )
+      })}
+    </div>
+  )
+
   return (
     <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans large-ui">
       <Header
         title="Budget"
-        subtitle="Manage transactions & categories"
         loading={loading}
         backTo="/"
-      >
-        <PageNavigation
-          tabs={tabs}
-          activeTab={currentTab}
-          onTabChange={handleTabChange}
-        />
-      </Header>
+        desktopLeft={navTabs}
+        mobileRight={navTabs}
+      />
 
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1">
         <Outlet context={{ loading, setLoading }} />
