@@ -12,19 +12,10 @@ function CategoryManager({
   onDeleteCategory,
   loading,
   transactions = [],
-  onEditTransaction,
-  tabs,
-  activeTab,
-  onTabChange,
-  canScrollLeft,
-  canScrollRight,
-  onScrollLeft,
-  onScrollRight
+  onEditTransaction
 }) {
   const [isAdding, setIsAdding] = useState(false)
   const [editingId, setEditingId] = useState(null)
-  const [editingIndex, setEditingIndex] = useState(null)
-  const [flashingId, setFlashingId] = useState(null)
   const [showBudgetModal, setShowBudgetModal] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState(null)
   const [selectedMonth, setSelectedMonth] = useState(() => {
@@ -199,7 +190,6 @@ function CategoryManager({
       // Update existing category
       await onUpdateCategory({ id: editingId, ...formData })
       setEditingId(null)
-      setEditingIndex(null)
     } else {
       // Add new category
       await onAddCategory(formData)
@@ -215,7 +205,7 @@ function CategoryManager({
     })
   }
 
-  const handleEdit = useCallback((category, index) => {
+  const handleEdit = useCallback((category) => {
     const initialData = {
       name: category.name,
       color: category.color,
@@ -225,14 +215,9 @@ function CategoryManager({
     setFormData(initialData)
     setOriginalData(initialData) // Store original data for comparison
     setEditingId(category.id)
-    setEditingIndex(index)
     setIsAdding(false)
     setHasChanges(false)
   }, [])
-
-  const handleMouseDown = (category, index) => {
-    setFlashingId(category.id)
-  }
 
   const handleDelete = async (id) => {
     if (window.confirm('Are you sure you want to delete this category? This action cannot be undone.')) {
@@ -254,8 +239,6 @@ function CategoryManager({
 
     setIsAdding(false)
     setEditingId(null)
-    setEditingIndex(null)
-    setFlashingId(null)
     setFormData({
       name: '',
       color: '#3b82f6',

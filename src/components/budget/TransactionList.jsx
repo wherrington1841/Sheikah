@@ -78,7 +78,9 @@ function TransactionList({
 
   const filteredAndSortedTransactions = useMemo(() => {
     let filtered = transactions.filter(transaction => {
-      const matchesSearch = transaction.description?.toLowerCase().includes(searchTerm.toLowerCase())
+      const termLower = searchTerm.toLowerCase()
+      const matchesSearch = (transaction.description?.toLowerCase().includes(termLower)) ||
+                            (transaction.originalDescription?.toLowerCase().includes(termLower))
 
       // Check category filter - selectedCategory is now always a category ID
       let matchesCategory = selectedCategory === '';
@@ -346,6 +348,7 @@ function TransactionList({
               <div className="divide-y divide-gray-100">
                 {groupedTransactions[date].map((transaction, index) => {
                   const isGreyedOut = transaction.excluded
+                  const isUnreviewed = transaction.reviewed === false || transaction.reviewed === 'false' || transaction.reviewed === 0 || transaction.reviewed === '0'
                   const categoryColor = getCategoryColor(transaction.category, transaction.categoryId)
                   const category = categories.find(c =>
                     c.id === transaction.categoryId || c.name === transaction.category
@@ -354,8 +357,15 @@ function TransactionList({
                     <div
                       key={`${transaction.id}-${date}-${index}`}
                       onClick={() => onEditTransaction(transaction)}
-                      className="flex justify-between items-center p-3 hover:bg-gray-50 cursor-pointer transition-colors"
+                      className={`relative flex justify-between items-center p-3 pl-4 hover:bg-gray-50 cursor-pointer transition-colors ${
+                        isUnreviewed ? 'bg-blue-50/30' : ''
+                      }`}
                     >
+                      {/* Left vertical sidebar line for unreviewed transactions */}
+                      {isUnreviewed && (
+                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500"></div>
+                      )}
+
                       <div className="flex items-center space-x-3 flex-1 min-w-0">
                         {/* Category Icon or Transaction Type Indicator */}
                         <div className={`flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
@@ -364,7 +374,7 @@ function TransactionList({
                               <span className="text-xs font-bold">T</span>
                             </div>
                           ) : transaction.type === 'income' ? (
-                            <div className="w-7 h-7 flex items-center justify-center bg-success/20 text-success rounded-md">
+                            <div className="w-7 h-7 flex items-center justify-center bg-emerald-100 text-emerald-700 rounded-md">
                               <span className="text-xs font-bold">I</span>
                             </div>
                           ) : (
@@ -380,12 +390,16 @@ function TransactionList({
                         {/* Transaction Details */}
                         <div className={`flex-1 min-w-0 flex flex-col justify-center ${isGreyedOut ? 'opacity-50' : ''}`}>
                           <div className="flex items-center space-x-1">
-                            <p className="text-sm font-medium text-gray-900 truncate mb-0">
+                            <p className={`text-sm mb-0 truncate ${
+                              isUnreviewed 
+                                ? 'font-semibold text-blue-950 italic' 
+                                : 'font-medium text-gray-900'
+                            }`}>
                               {transaction.description}
                             </p>
                           </div>
 
-                          <div className="flex items-center space-x-1.5 mt-0.5">
+                          <div className="flex items-center space-x-1.5 mt-0.5 flex-wrap">
                             {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
                               <span className="badge bg-warning text-dark text-xs px-1.5 py-0.5 rounded">
                                 Excluded

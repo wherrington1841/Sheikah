@@ -33,6 +33,7 @@ async function handleGetAllData(url, env, pool, headers) {
         id, 
         date::text, 
         name AS description, 
+        original_description AS "originalDescription",
         amount, 
         status, 
         category_id AS "categoryId", 
@@ -113,6 +114,7 @@ async function handleGetTransactions(url, env, pool, headers) {
         id, 
         date::text, 
         name AS description, 
+        original_description AS "originalDescription",
         amount, 
         status, 
         category_id AS "categoryId", 
@@ -161,14 +163,15 @@ async function handleAddTransaction(body, env, pool, headers) {
   try {
     const res = await client.query(
       `INSERT INTO budget_transactions 
-        (id, user_id, date, name, amount, status, category_id, category, excluded, tags, type, account, account_mask, note, recurring, reviewed)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-       RETURNING id, date::text, name AS description, amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_mask AS "accountMask", note, recurring, reviewed`,
+        (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account, account_mask, note, recurring, reviewed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_mask AS "accountMask", note, recurring, reviewed`,
       [
         id,
         userId,
         tx.date || new Date().toISOString().split('T')[0],
         tx.name || tx.description || 'Untitled',
+        tx.originalDescription || tx.name || tx.description || 'Untitled',
         tx.amount || 0,
         tx.status || 'posted',
         tx.categoryId || null,
@@ -200,14 +203,15 @@ async function handleUpdateTransaction(body, env, pool, headers) {
   try {
     const res = await client.query(
       `UPDATE budget_transactions 
-       SET date = $1, name = $2, amount = $3, status = $4, category_id = $5, category = $6, 
-           excluded = $7, tags = $8, type = $9, account = $10, account_mask = $11, note = $12, 
-           recurring = $13, reviewed = $14
-       WHERE id = $15 AND user_id = $16
-       RETURNING id, date::text, name AS description, amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_mask AS "accountMask", note, recurring, reviewed`,
+       SET date = $1, name = $2, original_description = COALESCE(original_description, $3), amount = $4, status = $5, category_id = $6, category = $7, 
+           excluded = $8, tags = $9, type = $10, account = $11, account_mask = $12, note = $13, 
+           recurring = $14, reviewed = $15
+       WHERE id = $16 AND user_id = $17
+       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_mask AS "accountMask", note, recurring, reviewed`,
       [
         tx.date,
         tx.name || tx.description || 'Untitled',
+        tx.originalDescription || null,
         tx.amount || 0,
         tx.status || 'posted',
         tx.categoryId || null,
@@ -263,8 +267,8 @@ async function handleImportCSV(body, env, pool, headers) {
       const id = tx.id || `plaid_${tx.transaction_id || tx.id}_${tx.date}`;
       const res = await client.query(
         `INSERT INTO budget_transactions 
-          (id, user_id, date, name, amount, status, category_id, category, excluded, tags, type, account, account_mask, note, recurring, reviewed)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+          (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account, account_mask, note, recurring, reviewed)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
          ON CONFLICT (id) DO NOTHING
          RETURNING id`,
         [
@@ -272,6 +276,7 @@ async function handleImportCSV(body, env, pool, headers) {
           userId,
           tx.date,
           tx.name || tx.description || 'Unknown',
+          tx.originalDescription || tx.name || tx.description || 'Unknown',
           tx.amount || 0,
           tx.status || 'posted',
           tx.categoryId || null,

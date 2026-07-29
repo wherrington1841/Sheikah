@@ -180,7 +180,12 @@ function BudgetTransactionsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
       })
-      if (!response.ok) {
+      if (response.ok) {
+        const result = await response.json()
+        if (result.transaction) {
+          optimisticUpdateTransaction(result.transaction)
+        }
+      } else {
         console.error('Failed to update transaction, reverting optimistic update')
       }
     } catch (error) {

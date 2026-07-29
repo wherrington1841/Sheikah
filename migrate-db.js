@@ -401,6 +401,13 @@ async function runMigration() {
       console.log('Note: Altering push_subscriptions columns failed/skipped:', err.message);
     });
 
+    await targetClient.query(`
+      ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS original_description TEXT;
+      UPDATE budget_transactions SET original_description = name WHERE original_description IS NULL;
+    `).catch(err => {
+      console.log('Note: Adding original_description column to budget_transactions failed/skipped:', err.message);
+    });
+
     console.log('Schema initialization complete.');
 
 

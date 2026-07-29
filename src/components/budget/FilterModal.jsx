@@ -32,21 +32,21 @@ function FilterModal({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
-        className="modal-content max-w-md bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-h-[90vh] overflow-y-auto"
+        className="modal-content max-w-md bg-white border border-slate-200 rounded-xl shadow-xl w-full max-h-[90vh] overflow-y-auto text-slate-800"
         onClick={(e) => e.stopPropagation()}
         style={{
-          transform: 'translateZ(0)',
-          willChange: 'box-shadow',
-          animation: 'modalGlow 3s ease-in-out infinite',
-          boxShadow: '0 0 30px rgba(6, 182, 212, 0.4)'
+          backgroundColor: '#ffffff',
+          color: '#1e293b',
+          borderColor: '#e2e8f0',
+          boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
         }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-sheikah-border/50">
-          <h2 className="text-lg font-semibold text-sheikah-text">Filter Transactions</h2>
+        <div className="flex items-center justify-between p-6 border-b border-slate-200">
+          <h2 className="text-lg font-semibold text-slate-800">Filter Transactions</h2>
           <button
             onClick={onClose}
-            className="text-sheikah-text/60 hover:text-sheikah-text transition-colors p-1 rounded-md hover:bg-sheikah-accent/10"
+            className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors p-1 rounded-md"
           >
             <X className="h-5 w-5" />
           </button>
@@ -59,13 +59,13 @@ function FilterModal({
             <button
               type="button"
               onClick={() => setShowCategorySelector(true)}
-              className="w-full px-4 py-3 bg-sheikah-card/50 border border-sheikah-border rounded-lg text-sheikah-text hover:border-sheikah-accent/50 hover:bg-sheikah-card/70 transition-all duration-200 text-center group"
+              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 hover:border-blue-500 hover:bg-slate-100 transition-all duration-200 text-center group"
             >
-              <span className="text-sheikah-text font-medium">
+              <span className="text-slate-800 font-medium">
                 Filter by Category
               </span>
               {localCategory && (
-                <span className="block text-xs text-sheikah-accent mt-1">
+                <span className="block text-xs text-blue-600 font-medium mt-1">
                   {categories.find(cat => cat.id === localCategory)?.name}
                 </span>
               )}
@@ -74,13 +74,13 @@ function FilterModal({
             <button
               type="button"
               onClick={() => setShowTypeSelector(true)}
-              className="w-full px-4 py-3 bg-sheikah-card/50 border border-sheikah-border rounded-lg text-sheikah-text hover:border-sheikah-accent/50 hover:bg-sheikah-card/70 transition-all duration-200 text-center group"
+              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 hover:border-blue-500 hover:bg-slate-100 transition-all duration-200 text-center group"
             >
-              <span className="text-sheikah-text font-medium">
+              <span className="text-slate-800 font-medium">
                 Filter by Type
               </span>
               {localType && (
-                <span className="block text-xs text-sheikah-accent mt-1">
+                <span className="block text-xs text-blue-600 font-medium mt-1">
                   {localType.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
                 </span>
               )}
@@ -93,44 +93,42 @@ function FilterModal({
 
       {/* Category Selector Modal */}
       {showCategorySelector && (
-        <div className="modal-backdrop nested">
-          <CategorySelector
-            categories={categories}
-            selectedCategory={localCategory ? categories.find(cat => cat.id === localCategory)?.name : ''}
-            onSelectCategory={(categoryName) => {
-              const category = categories.find(cat => cat.name === categoryName)
-              const newCategory = category?.id || ''
-              setLocalCategory(newCategory)
-              setLocalType('') // Clear type filter
-              setShowCategorySelector(false)
-              // Apply filter immediately
-              onApplyFilters(newCategory, '')
-            }}
-            onClose={() => setShowCategorySelector(false)}
-            title="Filter by Category"
-            isNested={true}
-          />
-        </div>
+        <CategorySelector
+          categories={categories}
+          selectedCategory={localCategory ? categories.find(cat => cat.id === localCategory)?.name : ''}
+          onSelectCategory={(categoryName) => {
+            const category = categories.find(cat => cat.name === categoryName)
+            const newCategory = category?.id || ''
+            setLocalCategory(newCategory)
+            setLocalType('') // Clear type filter
+            setShowCategorySelector(false)
+            // Apply filter immediately
+            onApplyFilters(newCategory, '')
+          }}
+          onClose={() => setShowCategorySelector(false)}
+          title="Filter by Category"
+          isNested={true}
+        />
       )}
 
       {/* Type Selector Modal */}
       {showTypeSelector && (
         <div className="modal-backdrop nested">
           <div
-            className="modal-content max-w-md bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-h-[90vh] overflow-y-auto"
+            className="modal-content max-w-md bg-white border border-slate-200 rounded-xl shadow-xl w-full max-h-[90vh] overflow-y-auto text-slate-800"
             style={{
-              transform: 'translateZ(0)',
-              willChange: 'box-shadow',
-              animation: 'modalGlow 3s ease-in-out infinite',
-              boxShadow: '0 0 30px rgba(6, 182, 212, 0.4)'
+              backgroundColor: '#ffffff',
+              color: '#1e293b',
+              borderColor: '#e2e8f0',
+              boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
             }}
           >
             {/* Header */}
-            <div className="flex items-center justify-between p-6 border-b border-sheikah-border/50">
-              <h2 className="text-lg font-semibold text-sheikah-text">Filter by Type</h2>
+            <div className="flex items-center justify-between p-6 border-b border-slate-200">
+              <h2 className="text-lg font-semibold text-slate-800">Filter by Type</h2>
               <button
                 onClick={() => setShowTypeSelector(false)}
-                className="text-sheikah-text/60 hover:text-sheikah-text transition-colors p-1 rounded-md hover:bg-sheikah-accent/10"
+                className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors p-1 rounded-md"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -148,7 +146,7 @@ function FilterModal({
                     // Apply filter immediately
                     onApplyFilters('', type)
                   }}
-                  className="w-full px-4 py-3 bg-sheikah-card/50 border border-sheikah-border rounded-lg text-sheikah-text hover:border-sheikah-accent/50 hover:bg-sheikah-card/70 transition-all duration-200 text-left"
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 hover:border-blue-500 hover:bg-slate-100 transition-all duration-200 text-left font-medium"
                 >
                   {type.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
                 </button>

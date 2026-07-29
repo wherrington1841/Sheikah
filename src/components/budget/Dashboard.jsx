@@ -196,6 +196,7 @@ function Dashboard({
                   <div className="divide-y divide-gray-100">
                     {group.transactions.map((transaction, index) => {
                       const isGreyedOut = transaction.excluded
+                      const isUnreviewed = transaction.reviewed === false || transaction.reviewed === 'false' || transaction.reviewed === 0 || transaction.reviewed === '0'
                       const categoryColor = getCategoryColor(transaction.category, transaction.categoryId)
                       const category = categories.find(c =>
                         c.id === transaction.categoryId || c.name === transaction.category
@@ -205,8 +206,15 @@ function Dashboard({
                         <div
                           key={`${transaction.id}-${index}`}
                           onClick={() => handleCardClick(transaction)}
-                          className="flex items-center justify-between p-3 hover:bg-gray-50 cursor-pointer transition-colors"
+                          className={`relative flex items-center justify-between p-3 pl-4 hover:bg-gray-50 cursor-pointer transition-colors ${
+                            isUnreviewed ? 'bg-blue-50/30' : ''
+                          }`}
                         >
+                          {/* Left vertical sidebar line for unreviewed transactions */}
+                          {isUnreviewed && (
+                            <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500"></div>
+                          )}
+
                           <div className="flex items-center space-x-3 flex-1 min-w-0">
                             {/* Category Color Dot */}
                             <div className={`w-3.5 h-3.5 rounded-full flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
@@ -218,7 +226,11 @@ function Dashboard({
 
                             {/* Transaction Details */}
                             <div className={`flex-1 min-w-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
-                              <p className="text-sm font-medium text-gray-900 truncate mb-0">
+                              <p className={`text-sm mb-0 truncate ${
+                                isUnreviewed 
+                                  ? 'font-semibold text-blue-950 italic' 
+                                  : 'font-medium text-gray-900'
+                              }`}>
                                 {transaction.description}
                               </p>
 

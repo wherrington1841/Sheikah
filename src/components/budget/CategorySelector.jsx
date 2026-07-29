@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react'
-import { Search, X } from 'lucide-react'
+import { useState, useEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
+import { Search, X, Check, Tag } from 'lucide-react'
 import { setModalOpenState } from '../../App'
+import { CategoryIcon } from '../../utils/categoryIcons'
 
 function CategorySelector({
   categories,
@@ -21,12 +23,13 @@ function CategorySelector({
     return () => setModalOpenState(false)
   }, [])
 
-  const filteredCategories = categories.filter(category =>
-    category.name.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+  const filteredCategories = useMemo(() => {
+    return categories
+      .filter(category => category.name.toLowerCase().includes(searchTerm.toLowerCase()))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [categories, searchTerm])
 
-  const getCategoryColor = (categoryName) => {
-    const category = categories.find(cat => cat.name === categoryName)
+  const getCategoryColor = (category) => {
     return category?.color || '#3b82f6'
   }
 
@@ -54,89 +57,118 @@ function CategorySelector({
     return selectedCategory === categoryName
   }
 
-  return (
-    <div className={isNested ? '' : 'modal-backdrop'}>
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      e.stopPropagation()
+      if (filteredCategories.length > 0) {
+        handleCategorySelect(filteredCategories[0])
+      }
+    }
+  }
+
+  return createPortal(
+    <div className={`modal-backdrop ${isNested ? 'nested' : ''}`} onClick={onClose}>
       <div
-        className={`modal-content max-w-lg bg-sheikah-card/95 backdrop-blur-md rounded-lg shadow-sheikah-lg border border-sheikah-border w-full max-h-[80vh] overflow-y-auto ${isNested ? 'nested' : ''}`}
-        style={{
-          transform: 'translateZ(0)',
-          willChange: 'box-shadow',
-          animation: 'modalGlow 3s ease-in-out infinite',
-          boxShadow: '0 0 30px rgba(6, 182, 212, 0.4)'
-        }}
+        className="modal-content max-w-md bg-white border border-slate-200 rounded-xl shadow-xl w-full max-h-[85vh] flex flex-col overflow-hidden text-slate-800"
+        onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-sheikah-border/50">
-          <h3 className="text-lg font-semibold text-sheikah-text">{title}</h3>
+        {/* Modal Header */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50/50">
+          <h3 className="text-base font-semibold text-slate-800">{title}</h3>
           <button
             onClick={onClose}
-            className="text-sheikah-text/60 hover:text-sheikah-text transition-colors p-1 rounded-md hover:bg-sheikah-accent/10"
+            className="text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 p-1.5 rounded-lg transition-colors"
           >
-            <X className="h-5 w-5" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Search Bar */}
+        {/* Search Input */}
         {showSearch && (
-          <div className="relative px-6 py-4">
-            <Search className="absolute left-9 top-1/2 transform -translate-y-1/2 h-4 w-4 text-sheikah-text/50" />
-            <input
-              type="text"
-              placeholder="Search categories..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-3 bg-sheikah-card/50 border border-sheikah-border rounded-lg text-sheikah-text focus:border-sheikah-accent focus:ring-2 focus:ring-sheikah-accent/20 transition-all duration-200 placeholder-sheikah-text/50"
-            />
+          <div className="p-4 border-b border-slate-200 bg-slate-50/30">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Search categories..."
+                className="w-full pl-9 pr-4 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors"
+                autoFocus
+              />
+              {searchTerm && (
+                <button
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         )}
 
-        {/* Categories Grid */}
-        <div className="px-6 pb-6">
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {filteredCategories
-              .sort((a, b) => a.name.localeCompare(b.name))
-              .map((category) => (
+        {/* Category List */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-1">
+          {filteredCategories.length === 0 ? (
+            <div className="py-8 text-center text-slate-400 text-sm">
+              No categories found
+            </div>
+          ) : (
+            filteredCategories.map((category) => {
+              const selected = isCategorySelected(category.name)
+              const color = getCategoryColor(category)
+
+              return (
                 <button
                   key={category.id || category.name}
-                  type="button"
                   onClick={() => handleCategorySelect(category)}
-                  className={`inline-flex items-center justify-center px-4 py-3 rounded-lg text-sm font-medium text-white transition-all hover:scale-105 hover:shadow-lg shadow-sm min-h-[48px] ${isCategorySelected(category.name)
-                      ? 'ring-2 ring-sheikah-accent ring-offset-2 ring-offset-sheikah-card'
-                      : ''
-                    }`}
-                  style={{ backgroundColor: getCategoryColor(category.name) }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-left transition-all ${
+                    selected
+                      ? 'bg-blue-50/80 border border-blue-200 text-blue-900 font-medium'
+                      : 'hover:bg-slate-100/70 border border-transparent text-slate-700'
+                  }`}
                 >
-                  {category.name}
-                </button>
-              ))}
-          </div>
+                  <div className="flex items-center space-x-3">
+                    <CategoryIcon
+                      categoryName={category.name}
+                      color={color}
+                      iconId={category.iconId}
+                      size="w-6 h-6"
+                    />
+                    <span className="text-sm">{category.name}</span>
+                  </div>
 
-          {filteredCategories.length === 0 && (
-            <div className="text-center py-8 text-sheikah-text/60">
-              No categories found matching "{searchTerm}"
-            </div>
+                  {selected && (
+                    <Check className="w-4 h-4 text-blue-600 flex-shrink-0" />
+                  )}
+                </button>
+              )
+            })
           )}
         </div>
 
-        {/* Multi-select footer */}
+        {/* Multi-select Footer */}
         {multiSelect && (
-          <div className="flex items-center justify-between p-6 border-t border-sheikah-border/50">
+          <div className="p-4 border-t border-slate-200 bg-slate-50/50 flex items-center justify-between">
             <button
               onClick={() => onSelectCategory([])}
-              className="px-4 py-2 text-sm text-sheikah-accent hover:text-sheikah-glow transition-colors"
+              className="text-xs font-medium text-slate-500 hover:text-slate-700 transition-colors"
             >
               Clear All
             </button>
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-2">
               <button
                 onClick={onClose}
-                className="px-4 py-2 text-sm text-sheikah-text/70 hover:text-sheikah-text transition-colors"
+                className="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={onClose}
-                className="px-6 py-2 bg-sheikah-accent hover:bg-sheikah-glow text-white rounded-lg transition-all duration-200 font-medium"
+                className="px-4 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors shadow-sm"
               >
                 Done
               </button>
@@ -144,7 +176,8 @@ function CategorySelector({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 
