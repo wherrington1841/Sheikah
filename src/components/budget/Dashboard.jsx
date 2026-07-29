@@ -6,6 +6,7 @@ import { parseLocalDate, isDateToday, isDateYesterday } from '../../utils/dateUt
 function Dashboard({
   transactions,
   categories,
+  totalUnreviewedCount,
   onEditTransaction,
   onUpdateTransactionOptimistically,
   onNavigateToTransactions,
@@ -17,6 +18,10 @@ function Dashboard({
   const loadingMoreServerRef = useRef(loadingMoreServer)
   const hasMoreServerRef = useRef(hasMoreServer)
   const onLoadMoreRef = useRef(onLoadMore)
+
+  const unreviewedCount = totalUnreviewedCount !== undefined
+    ? totalUnreviewedCount
+    : transactions.filter(t => t.reviewed === false || t.reviewed === 'false' || t.reviewed === 0 || t.reviewed === '0').length
 
   useEffect(() => {
     loadingMoreServerRef.current = loadingMoreServer
@@ -54,7 +59,7 @@ function Dashboard({
   // Group unreviewed transactions by date
   const reviewTransactionsByDate = useMemo(() => {
     // Filter to only unreviewed transactions
-    const unreviewed = transactions.filter(t => t.reviewed === false)
+    const unreviewed = transactions.filter(t => t.reviewed === false || t.reviewed === 'false' || t.reviewed === 0 || t.reviewed === '0')
 
     if (unreviewed.length === 0) {
       return []
@@ -123,7 +128,7 @@ function Dashboard({
     const current = reviewTransactionsByDate[0]
     if (!current || !onUpdateTransactionOptimistically) return
     current.transactions.forEach((t) => {
-      if (t.reviewed === false) {
+      if (t.reviewed === false || t.reviewed === 'false' || t.reviewed === 0 || t.reviewed === '0') {
         onUpdateTransactionOptimistically({ ...t, reviewed: true })
       }
     })
@@ -132,19 +137,42 @@ function Dashboard({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div>
-        <h2 className="text-2xl font-bold text-gray-900">Dashboard</h2>
-        <p className="text-sm text-gray-600 mt-1">
-          Review and manage your transactions
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-900">Dashboard</h2>
+          <p className="text-sm text-gray-600 mt-1">
+            Review and manage your transactions
+          </p>
+        </div>
+
+        <div>
+          {unreviewedCount > 0 ? (
+            <div className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 shadow-sm">
+              <Clock className="w-4 h-4 mr-1.5 text-amber-600" />
+              <span className="font-bold mr-1">{unreviewedCount}</span> unreviewed transaction{unreviewedCount === 1 ? '' : 's'}
+            </div>
+          ) : (
+            <div className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-900 border border-emerald-300 shadow-sm">
+              <CheckCircle className="w-4 h-4 mr-1.5 text-emerald-600" />
+              All transactions reviewed
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Review Transactions Card */}
       <div className="card shadow-sm border border-gray-200 rounded-lg bg-white">
-        <div className="card-header bg-gray-50 border-b border-gray-200 px-4 py-3">
-          <div className="flex items-center">
-            <Clock className="w-5 h-5 text-gray-500 mr-2" />
+        <div className="card-header bg-gray-50 border-b border-gray-200 px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <Clock className="w-5 h-5 text-gray-500" />
             <h3 className="text-lg font-medium text-gray-900 mb-0">Review Transactions</h3>
+            <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
+              unreviewedCount > 0
+                ? 'bg-amber-100 text-amber-800 border-amber-300'
+                : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+            }`}>
+              {unreviewedCount} Total Unreviewed
+            </span>
           </div>
         </div>
 

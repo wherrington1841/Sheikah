@@ -68,7 +68,13 @@ async function handleGetAllData(url, env, pool, headers) {
       [userId]
     );
 
+    const unreviewedRes = await client.query(
+      `SELECT COUNT(*)::int AS count FROM budget_transactions WHERE user_id = $1 AND (reviewed = false OR reviewed IS NULL)`,
+      [userId]
+    );
+
     const total = txRes.rows.length > 0 ? txRes.rows[0].total : 0;
+    const unreviewedCount = parseInt(unreviewedRes.rows[0]?.count || 0, 10);
     const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
     const cleanTxs = txRes.rows.map(({ total: _, ...rest }) => rest);
 
@@ -76,6 +82,7 @@ async function handleGetAllData(url, env, pool, headers) {
       transactions: cleanTxs,
       categories: catRes.rows,
       total,
+      unreviewedCount,
       hasMore: offset + cleanTxs.length < total
     }), { status: 200, headers });
   } finally {
@@ -140,13 +147,20 @@ async function handleGetTransactions(url, env, pool, headers) {
     }
 
     const res = await client.query(queryText, queryParams);
+    const unreviewedRes = await client.query(
+      `SELECT COUNT(*)::int AS count FROM budget_transactions WHERE user_id = $1 AND (reviewed = false OR reviewed IS NULL)`,
+      [userId]
+    );
+
     const total = res.rows.length > 0 ? res.rows[0].total : 0;
+    const unreviewedCount = parseInt(unreviewedRes.rows[0]?.count || 0, 10);
     const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
     const cleanTxs = res.rows.map(({ total: _, ...rest }) => rest);
 
     return new Response(JSON.stringify({
       transactions: cleanTxs,
       total,
+      unreviewedCount,
       hasMore: offset + cleanTxs.length < total
     }), { status: 200, headers });
   } finally {

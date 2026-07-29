@@ -39,6 +39,7 @@ function BudgetDashboardPage() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
   const [totalCount, setTotalCount] = useState(0)
+  const [totalUnreviewedCount, setTotalUnreviewedCount] = useState(0)
   const [editingTransaction, setEditingTransaction] = useState(null)
 
   const PAGE_SIZE = 50
@@ -68,9 +69,11 @@ function BudgetDashboardPage() {
         const fetchedTxs = data.transactions || []
         const fetchedCats = data.categories || null
         const total = data.total ?? fetchedTxs.length
+        const unreviewedCount = data.unreviewedCount ?? fetchedTxs.filter(t => t.reviewed === false).length
         setTransactions(fetchedTxs)
         if (fetchedCats) setCategories(fetchedCats)
         setTotalCount(total)
+        setTotalUnreviewedCount(unreviewedCount)
         setHasMore(data.hasMore ?? (fetchedTxs.length < total))
         updateCache(fetchedTxs, fetchedCats || undefined)
       }
@@ -94,6 +97,9 @@ function BudgetDashboardPage() {
         const data = await response.json()
         const newTxs = data.transactions || []
         const total = data.total ?? totalCount
+        if (data.unreviewedCount !== undefined) {
+          setTotalUnreviewedCount(data.unreviewedCount)
+        }
         if (newTxs.length > 0) {
           setTransactions(prev => {
             const existingIds = new Set(prev.map(t => t.id))
@@ -136,6 +142,16 @@ function BudgetDashboardPage() {
 
   const optimisticUpdateTransaction = (transaction) => {
     setTransactions(prevTransactions => {
+      const existing = prevTransactions.find(t => t.id === transaction.id)
+      if (existing) {
+        const wasUnreviewed = existing.reviewed === false || existing.reviewed === 'false' || existing.reviewed === 0 || existing.reviewed === '0'
+        const isNowReviewed = !(transaction.reviewed === false || transaction.reviewed === 'false' || transaction.reviewed === 0 || transaction.reviewed === '0')
+        if (wasUnreviewed && isNowReviewed) {
+          setTotalUnreviewedCount(prev => Math.max(0, prev - 1))
+        } else if (!wasUnreviewed && !isNowReviewed) {
+          setTotalUnreviewedCount(prev => prev + 1)
+        }
+      }
       const updated = prevTransactions.map(tx => (tx.id === transaction.id ? transaction : tx))
       updateCache(updated)
       return updated
@@ -186,6 +202,7 @@ function BudgetDashboardPage() {
       <Dashboard
         transactions={transactions}
         categories={categories}
+        totalUnreviewedCount={totalUnreviewedCount}
         onEditTransaction={(tx) => setEditingTransaction(tx)}
         onUpdateTransactionOptimistically={updateTransactionOptimistically}
         onNavigateToTransactions={handleNavigateToTransactions}
