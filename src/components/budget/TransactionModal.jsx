@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { format } from 'date-fns'
-import { X, Save, Trash2, Search, DollarSign, Calendar, FileText, Tag, Hash, ToggleLeft, Repeat, CreditCard, Building2, Plus, Edit2, Check } from 'lucide-react'
+import { Trash2, Tag, Hash, ToggleLeft, Plus, Check } from 'lucide-react'
 import CategorySelector from './CategorySelector'
-import QuestIcon from './QuestIcon'
-import { parseLocalDate } from '../../utils/dateUtils'
 import { setModalOpenState } from '../../App'
+import { DatePicker } from '../common/DateTimePickers'
 
 function TransactionModal({
   transaction = null, // null for create mode, object for edit mode
@@ -15,7 +14,6 @@ function TransactionModal({
   onUpdateTransactionOptimistically,
   onDeleteTransaction,
   onClose = null, // null for full page mode, function for modal mode
-  loading
 }) {
   const isEditMode = !!transaction
   const isModalMode = !!onClose
@@ -48,7 +46,7 @@ function TransactionModal({
   // Initialize form with transaction data in edit mode
   useEffect(() => {
     if (isEditMode && transaction) {
-      const isReviewedValue = transaction.reviewed !== undefined 
+      const isReviewedValue = transaction.reviewed !== undefined
         ? (transaction.reviewed === true || transaction.reviewed === 'true' || transaction.reviewed === 1 || transaction.reviewed === '1')
         : true
 
@@ -334,7 +332,6 @@ function TransactionModal({
     }
   }
 
-
   const getCategoryColor = (categoryName) => {
     const category = categories.find(cat => cat.name === categoryName)
     return category?.color || '#6b7280'
@@ -435,12 +432,6 @@ function TransactionModal({
     }).format(amount || 0)
   }
 
-  const formatDate = (dateString) => {
-    // Parse the date string as local time to avoid timezone issues
-    const localDate = parseLocalDate(dateString)
-    return format(localDate, 'MMM d, yyyy')
-  }
-
   const content = (
     <>
       {/* Compact Centered Form */}
@@ -467,7 +458,7 @@ function TransactionModal({
                 autoFocus
               />
             ) : (
-              <div 
+              <div
                 className="inline-flex items-center justify-center min-h-[44px] px-3 py-1 text-lg sm:text-xl font-medium text-slate-800 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100/60 text-center break-words max-w-full"
                 title={formData.description || formData.originalDescription || ''}
               >
@@ -510,28 +501,13 @@ function TransactionModal({
           </div>
 
           {/* Date - Centered */}
-          <div className="inline-flex flex-col items-center min-h-[40px] cursor-pointer" onClick={(e) => { e.stopPropagation(); startEditing('date'); }}>
-            {editingField === 'date' ? (
-              <input
-                type="date"
-                value={formData.date}
-                onChange={(e) => updateFieldValue('date', e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    e.target.blur()
-                  }
-                }}
-                onClick={(e) => e.stopPropagation()}
-                onBlur={closeEditingField}
-                className="h-[40px] px-3 bg-white border border-blue-500 rounded text-slate-800 text-center text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm"
-                autoFocus
-              />
-            ) : (
-              <div className="inline-flex items-center justify-center h-[40px] px-3 text-slate-500 hover:text-blue-600 transition-colors text-sm font-medium rounded-lg hover:bg-slate-100/60">
-                {formData.date ? formatDate(formData.date) : 'Tap to set date'}
-              </div>
-            )}
+          <div className="inline-flex flex-col items-center min-h-[40px]">
+            <DatePicker
+              value={formData.date}
+              onChange={(newDate) => updateFieldValue('date', newDate)}
+              inputCls="h-[40px] px-3 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
+              required={true}
+            />
             {errors.date && (
               <div className="text-red-500 text-xs text-center mt-1 font-medium">{errors.date}</div>
             )}
@@ -554,11 +530,10 @@ function TransactionModal({
                     key={t.value}
                     type="button"
                     onClick={() => updateFieldValue('type', t.value)}
-                    className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
-                      isActive
-                        ? 'bg-white text-blue-700 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${isActive
+                      ? 'bg-white text-blue-700 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                      }`}
                   >
                     {t.label}
                   </button>
@@ -606,9 +581,8 @@ function TransactionModal({
           </div>
 
           {/* Excluded Row */}
-          <div className={`flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg transition-all duration-200 ${
-            formData.type !== 'regular' ? 'opacity-50' : 'hover:bg-slate-100'
-          }`}>
+          <div className={`flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg transition-all duration-200 ${formData.type !== 'regular' ? 'opacity-50' : 'hover:bg-slate-100'
+            }`}>
             <div className="flex items-center">
               <ToggleLeft className="w-4 h-4 mr-2 text-blue-600" />
               <span className="text-slate-600 text-sm font-medium">Excluded:</span>
