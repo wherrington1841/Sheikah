@@ -79,9 +79,22 @@ function TransactionList({
 
   const filteredAndSortedTransactions = useMemo(() => {
     let filtered = transactions.filter(transaction => {
-      const termLower = searchTerm.toLowerCase()
-      const matchesSearch = (transaction.description?.toLowerCase().includes(termLower)) ||
-                            (transaction.originalDescription?.toLowerCase().includes(termLower))
+      const termLower = searchTerm.toLowerCase().trim()
+      let matchesSearch = true
+      if (termLower) {
+        const cleanTerm = termLower.replace(/[\$,]/g, '')
+        const matchesText = (transaction.description?.toLowerCase().includes(termLower)) ||
+                            (transaction.originalDescription?.toLowerCase().includes(termLower)) ||
+                            (transaction.note?.toLowerCase().includes(termLower)) ||
+                            (transaction.tags?.toLowerCase().includes(termLower)) ||
+                            (transaction.account?.toLowerCase().includes(termLower))
+        const matchesAmount = cleanTerm !== '' && transaction.amount != null && (
+          String(transaction.amount).includes(cleanTerm) ||
+          String(Math.abs(transaction.amount)).includes(cleanTerm) ||
+          Math.abs(transaction.amount).toFixed(2).includes(cleanTerm)
+        )
+        matchesSearch = matchesText || matchesAmount
+      }
 
       // Check category filter - selectedCategory is now always a category ID
       let matchesCategory = selectedCategory === '';

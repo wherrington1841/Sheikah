@@ -15,8 +15,18 @@ async function handleGetAllData(url, env, pool, headers) {
     const queryParams = [userId];
 
     if (searchParam) {
-      queryParams.push(`%${searchParam}%`);
-      whereClauses.push(`name ILIKE $${queryParams.length}`);
+      const trimmed = searchParam.trim();
+      const cleanSearch = trimmed.replace(/[\$,]/g, '');
+      queryParams.push(`%${trimmed}%`);
+      const textIdx = queryParams.length;
+
+      if (cleanSearch && cleanSearch !== trimmed) {
+        queryParams.push(`%${cleanSearch}%`);
+        const cleanIdx = queryParams.length;
+        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR account ILIKE $${textIdx} OR amount::text ILIKE $${cleanIdx} OR ABS(amount)::text ILIKE $${cleanIdx})`);
+      } else {
+        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR account ILIKE $${textIdx} OR amount::text ILIKE $${textIdx} OR ABS(amount)::text ILIKE $${textIdx})`);
+      }
     }
 
     if (categoryIdParam) {
@@ -123,8 +133,18 @@ async function handleGetTransactions(url, env, pool, headers) {
     const queryParams = [userId];
 
     if (searchParam) {
-      queryParams.push(`%${searchParam}%`);
-      whereClauses.push(`name ILIKE $${queryParams.length}`);
+      const trimmed = searchParam.trim();
+      const cleanSearch = trimmed.replace(/[\$,]/g, '');
+      queryParams.push(`%${trimmed}%`);
+      const textIdx = queryParams.length;
+
+      if (cleanSearch && cleanSearch !== trimmed) {
+        queryParams.push(`%${cleanSearch}%`);
+        const cleanIdx = queryParams.length;
+        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR account ILIKE $${textIdx} OR amount::text ILIKE $${cleanIdx} OR ABS(amount)::text ILIKE $${cleanIdx})`);
+      } else {
+        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR account ILIKE $${textIdx} OR amount::text ILIKE $${textIdx} OR ABS(amount)::text ILIKE $${textIdx})`);
+      }
     }
 
     if (categoryIdParam) {
@@ -312,6 +332,34 @@ async function handleImportCSV(body, env, pool, headers) {
           `DELETE FROM budget_transactions WHERE (id = $1 OR id LIKE $2) AND user_id = $3 AND status = 'pending'`,
           [pendingDbId, `%_${tx.pendingTransactionId}_%`, userId]
         );
+      }
+
+      // Check if transaction already exists by exact ID
+      const existingIdCheck = await client.query(
+        `SELECT id FROM budget_transactions WHERE id = $1 AND user_id = $2`,
+        [id, userId]
+      );
+
+      if (existingIdCheck.rows.length === 0) {
+        // Check for duplicate by date (first 10 chars), amount, and account_mask/account_id
+        const txDate = (tx.date || '').substring(0, 10);
+        const txAmount = parseFloat(tx.amount || 0);
+        const txMask = (tx.accountMask || '').trim();
+        const txAccountId = tx.accountId;
+
+        const dupeCheck = await client.query(
+          `SELECT id FROM budget_transactions 
+           WHERE user_id = $1 
+             AND date::text LIKE $2 
+             AND ABS(amount - $3) < 0.001 
+             AND ($4::text IS NULL OR $4::text = '' OR account_mask = $4 OR account_id = $5)`,
+          [userId, `${txDate}%`, txAmount, txMask, txAccountId]
+        );
+
+        if (dupeCheck.rows.length > 0) {
+          skipped++;
+          continue; // Skip inserting this duplicate transaction
+        }
       }
 
       const res = await client.query(
