@@ -276,19 +276,19 @@ const PlaidIntegration = ({
     }
   };
 
-const ACCOUNT_COLORS = [
-  '#3B82F6', // Blue
-  '#6366F1', // Indigo
-  '#8B5CF6', // Purple
-  '#EC4899', // Pink
-  '#EF4444', // Red
-  '#F97316', // Orange
-  '#F59E0B', // Amber
-  '#10B981', // Emerald
-  '#14B8A6', // Teal
-  '#06B6D4', // Cyan
-  '#64748B', // Slate
-];
+  const ACCOUNT_COLORS = [
+    '#3B82F6', // Blue
+    '#6366F1', // Indigo
+    '#8B5CF6', // Purple
+    '#EC4899', // Pink
+    '#EF4444', // Red
+    '#F97316', // Orange
+    '#F59E0B', // Amber
+    '#10B981', // Emerald
+    '#14B8A6', // Teal
+    '#06B6D4', // Cyan
+    '#64748B', // Slate
+  ];
 
   const [editingAccountId, setEditingAccountId] = useState(null);
   const [editingAccountName, setEditingAccountName] = useState('');
@@ -397,7 +397,10 @@ const ACCOUNT_COLORS = [
                   { label: '7 Days', days: 7 },
                   { label: '14 Days', days: 14 },
                   { label: '30 Days', days: 30 },
-                  { label: '90 Days', days: 90 }
+                  { label: '90 Days', days: 90 },
+                  { label: '180 Days', days: 180 },
+                  { label: '365 Days', days: 365 },
+                  { label: '730 Days', days: 730 }
                 ].map((option) => (
                   <button
                     key={option.days}

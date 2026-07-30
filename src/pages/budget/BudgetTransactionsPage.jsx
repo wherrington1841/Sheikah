@@ -68,10 +68,11 @@ function BudgetTransactionsPage() {
     loadData(0, search, selectedCategory, selectedType)
   }, [search, selectedCategory, selectedType])
 
-  const updateCache = (newTxs, newCats) => {
+  const updateCache = (newTxs, newCats, newConns) => {
     try {
       if (newTxs !== undefined) localStorage.setItem('sheikah_budget_transactions', JSON.stringify(newTxs))
       if (newCats !== undefined) localStorage.setItem('sheikah_budget_categories', JSON.stringify(newCats))
+      if (newConns !== undefined) localStorage.setItem('sheikah_budget_plaid_connections', JSON.stringify(newConns))
     } catch (e) {
       console.error('Error caching budget data:', e)
     }
@@ -79,7 +80,14 @@ function BudgetTransactionsPage() {
 
   const [totalCount, setTotalCount] = useState(0)
 
-  const [plaidConnections, setPlaidConnections] = useState([])
+  const [plaidConnections, setPlaidConnections] = useState(() => {
+    try {
+      const cached = localStorage.getItem('sheikah_budget_plaid_connections')
+      return cached ? JSON.parse(cached) : []
+    } catch (e) {
+      return []
+    }
+  })
 
   const loadData = async (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType) => {
     setLoading(true)
@@ -97,7 +105,7 @@ function BudgetTransactionsPage() {
         setPlaidConnections(fetchedConns)
         setTotalCount(total)
         setHasMore(data.hasMore ?? (fetchedTxs.length < total))
-        updateCache(fetchedTxs, fetchedCats || undefined)
+        updateCache(fetchedTxs, fetchedCats || undefined, fetchedConns)
       }
     } catch (error) {
       console.error('Error loading data:', error)
@@ -164,8 +172,14 @@ function BudgetTransactionsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
       })
-      if (response.ok && shouldReloadData) {
-        await loadData()
+      if (response.ok) {
+        const result = await response.json()
+        const updatedTx = result.transaction || transaction
+        setTransactions(prev => {
+          const updated = prev.map(t => (t.id === updatedTx.id ? updatedTx : t))
+          updateCache(updated)
+          return updated
+        })
         setEditingTransaction(null)
       }
     } catch (error) {
@@ -213,7 +227,12 @@ function BudgetTransactionsPage() {
         body: JSON.stringify({ action: 'deleteTransaction', id }),
       })
       if (response.ok) {
-        await loadData()
+        setTransactions(prev => {
+          const updated = prev.filter(t => t.id !== id)
+          updateCache(updated)
+          return updated
+        })
+        setTotalCount(prev => Math.max(0, prev - 1))
         setEditingTransaction(null)
       }
     } catch (error) {
