@@ -438,6 +438,11 @@ function TransactionModal({
       <div className="p-6" onClick={() => closeEditingField()}>
         {/* Centered Main Fields */}
         <div className="flex flex-col items-center text-center space-y-4 mb-8">
+          {formData.status === 'pending' && (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300 shadow-2xs">
+              Pending Transaction
+            </span>
+          )}
           {/* Description - Centered */}
           <div className="inline-flex flex-col items-center max-w-md w-full min-h-[44px] cursor-pointer" onClick={(e) => { e.stopPropagation(); startEditing('description'); }}>
             {editingField === 'description' ? (
@@ -500,14 +505,34 @@ function TransactionModal({
             )}
           </div>
 
-          {/* Date - Centered */}
-          <div className="inline-flex flex-col items-center min-h-[40px]">
+          {/* Date & Optional Time - Centered */}
+          <div className="inline-flex flex-col items-center min-h-[40px] space-y-1">
             <DatePicker
-              value={formData.date}
-              onChange={(newDate) => updateFieldValue('date', newDate)}
+              value={formData.date ? formData.date.split('T')[0] : ''}
+              onChange={(newDate) => {
+                // Preserve time portion if present, otherwise set date
+                if (formData.date && formData.date.includes('T')) {
+                  const timePart = formData.date.split('T')[1];
+                  updateFieldValue('date', `${newDate}T${timePart}`);
+                } else {
+                  updateFieldValue('date', newDate);
+                }
+              }}
               inputCls="h-[40px] px-3 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
               required={true}
             />
+            {formData.date && (formData.date.includes('T') || formData.date.includes(':')) && (() => {
+              const parsedDate = new Date(formData.date);
+              if (!isNaN(parsedDate.getTime())) {
+                const timeStr = parsedDate.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+                return (
+                  <span className="inline-flex items-center text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
+                    🕒 Time: {timeStr}
+                  </span>
+                );
+              }
+              return null;
+            })()}
             {errors.date && (
               <div className="text-red-500 text-xs text-center mt-1 font-medium">{errors.date}</div>
             )}
@@ -602,9 +627,17 @@ function TransactionModal({
             </label>
           </div>
 
-          {/* Additional Details */}
-          {(formData.tags || formData.note || formData.account) && (
+          {/* Additional Details & Status */}
+          {(formData.status === 'pending' || formData.tags || formData.note || formData.account) && (
             <div className="space-y-2 text-sm mb-6 bg-slate-50 p-3 rounded-lg border border-slate-200">
+              {formData.status === 'pending' && (
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500 font-medium">Posting Status:</span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+                    Pending
+                  </span>
+                </div>
+              )}
               {formData.tags && (
                 <div className="flex justify-between">
                   <span className="text-slate-500">Tags:</span>

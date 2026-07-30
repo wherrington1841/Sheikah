@@ -1,12 +1,34 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Header from '../../components/common/Header'
 import { BarChart3, List, Tags, Building2 } from 'lucide-react'
+import { syncAllPlaidConnections } from '../../utils/plaidSync'
 
 function BudgetLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const [loading, setLoading] = useState(false)
+  const [isSyncing, setIsSyncing] = useState(false)
+  const [lastSyncResult, setLastSyncResult] = useState(null)
+
+  const triggerPlaidSync = async (silent = false) => {
+    setIsSyncing(true)
+    if (!silent) setLoading(true)
+    try {
+      const res = await syncAllPlaidConnections({ silent })
+      setLastSyncResult(res)
+    } catch (err) {
+      console.error('Auto Plaid sync error:', err)
+    } finally {
+      setIsSyncing(false)
+      if (!silent) setLoading(false)
+    }
+  }
+
+  // Fetch fresh transactions every time any budget page is opened / loaded
+  useEffect(() => {
+    triggerPlaidSync(true)
+  }, [location.pathname])
 
   const tabs = [
     { id: 'dashboard', name: 'Dashboard', icon: BarChart3, path: '/budget/dashboard' },
@@ -50,17 +72,19 @@ function BudgetLayout() {
     <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans large-ui">
       <Header
         title="Budget"
-        loading={loading}
+        loading={loading || isSyncing}
         backTo="/"
         desktopLeft={navTabs}
         mobileRight={navTabs}
       />
 
+
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1">
-        <Outlet context={{ loading, setLoading }} />
+        <Outlet context={{ loading, setLoading, isSyncing, lastSyncResult, triggerPlaidSync }} />
       </main>
     </div>
   )
 }
 
 export default BudgetLayout
+

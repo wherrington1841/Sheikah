@@ -11,8 +11,14 @@ export function parseLocalDate(dateString) {
   if (!dateString || typeof dateString !== 'string') {
     return new Date()
   }
+
+  // If dateString contains timestamp info (ISO string or space-separated timestamp)
+  if (dateString.includes('T') || dateString.includes(':')) {
+    const d = new Date(dateString)
+    if (!isNaN(d.getTime())) return d
+  }
   
-  // Parse the date string as local time to avoid timezone issues
+  // Parse YYYY-MM-DD date string as local time
   const [year, month, day] = dateString.split('-').map(Number)
   
   // Validate the parsed values

@@ -9,6 +9,7 @@ import { parseLocalDate } from '../../utils/dateUtils'
 function TransactionList({
   transactions,
   categories,
+  plaidConnections = [],
   onEditTransaction,
   onAddTransaction,
   onUpdateTransactionOptimistically,
@@ -123,15 +124,20 @@ function TransactionList({
     return filtered
   }, [transactions, searchTerm, selectedCategory, selectedType, sortBy, sortOrder])
 
-  // Group transactions by date
+  // Group transactions by local date string (YYYY-MM-DD)
   const groupedTransactions = useMemo(() => {
     const groups = {}
     filteredAndSortedTransactions.forEach(transaction => {
-      const date = transaction.date
-      if (!groups[date]) {
-        groups[date] = []
+      const dateObj = parseLocalDate(transaction.date)
+      const year = dateObj.getFullYear()
+      const month = String(dateObj.getMonth() + 1).padStart(2, '0')
+      const day = String(dateObj.getDate()).padStart(2, '0')
+      const localDateKey = `${year}-${month}-${day}`
+
+      if (!groups[localDateKey]) {
+        groups[localDateKey] = []
       }
-      groups[date].push(transaction)
+      groups[localDateKey].push(transaction)
     })
     return groups
   }, [filteredAndSortedTransactions])
@@ -198,8 +204,8 @@ function TransactionList({
         return format(date, formatString).toUpperCase()
       }
 
-      // Normal date parsing
-      const date = parseISO(dateString)
+      // Normal date parsing using parseLocalDate for local timezone conversion
+      const date = parseLocalDate(dateString)
       if (isNaN(date.getTime())) {
         console.warn(`Invalid date: ${dateString}`)
         return dateString.toUpperCase() // Return as-is if invalid
@@ -399,31 +405,110 @@ function TransactionList({
                             </p>
                           </div>
 
-                          <div className="flex items-center space-x-1.5 mt-0.5 flex-wrap">
-                            {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
-                              <span className="badge bg-warning text-dark text-xs px-1.5 py-0.5 rounded">
-                                Excluded
-                              </span>
-                            )}
-                            {transaction.tags && (
-                              <span className="text-xs text-gray-500 truncate">
-                                {transaction.tags.split(',').map(tag => `#${tag.trim()}`).join(' ')}
-                              </span>
-                            )}
-                          </div>
+                          {((transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income') || transaction.tags) && (
+                            <div className="flex items-center space-x-1.5 mt-0.5 flex-wrap">
+                              {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
+                                <span className="badge bg-warning text-dark text-xs px-1.5 py-0.5 rounded">
+                                  Excluded
+                                </span>
+                              )}
+                              {transaction.tags && (
+                                <span className="text-xs text-gray-500 truncate">
+                                  {transaction.tags.split(',').map(tag => `#${tag.trim()}`).join(' ')}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      {/* Amount */}
-                      <div className={`flex-shrink-0 text-right ml-3 flex items-center ${isGreyedOut ? 'opacity-50' : ''}`}>
-                        <p className={`text-sm font-semibold mb-0 ${isGreyedOut
-                          ? 'text-gray-400'
-                          : transaction.amount >= 0
-                            ? 'text-success'
-                            : 'text-gray-900'
-                          }`}>
-                          {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
-                        </p>
+                      {/* Right side: Tags & Amount */}
+                      <div className={`flex-shrink-0 text-right ml-3 flex items-center space-x-2 ${isGreyedOut ? 'opacity-50' : ''}`}>
+                        {transaction.status === 'pending' && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                            Pending
+                          </span>
+                        )}
+                        {(() => {
+                          let institutionName = transaction.institutionName || transaction.institution;
+                          let accountDisplayName = transaction.account;
+                          let accountColor = null;
+
+                          if (plaidConnections && plaidConnections.length > 0) {
+                            const matchedConn = plaidConnections.find(conn => {
+                              if (transaction.accountId) {
+                                if (conn.accountNames && Object.prototype.hasOwnProperty.call(conn.accountNames, transaction.accountId)) {
+                                  return true;
+                                }
+                                if (Array.isArray(conn.accountIds) && conn.accountIds.includes(transaction.accountId)) {
+                                  return true;
+                                }
+                                if (typeof conn.accountIds === 'string') {
+                                  try {
+                                    const parsed = JSON.parse(conn.accountIds);
+                                    if (Array.isArray(parsed) && parsed.includes(transaction.accountId)) return true;
+                                  } catch (e) {}
+                                }
+                              }
+                              return false;
+                            });
+
+                            if (matchedConn) {
+                              if (!institutionName) {
+                                institutionName = matchedConn.institutionName || matchedConn.institution_name || matchedConn.institution;
+                              }
+                              if (transaction.accountId && matchedConn.accountNames?.[transaction.accountId]) {
+                                accountDisplayName = matchedConn.accountNames[transaction.accountId];
+                              }
+                              if (transaction.accountId && matchedConn.accountColors?.[transaction.accountId]) {
+                                accountColor = matchedConn.accountColors[transaction.accountId];
+                              }
+                            }
+                          }
+
+                          if (institutionName && accountDisplayName && accountDisplayName.toLowerCase().startsWith(institutionName.toLowerCase())) {
+                            const stripped = accountDisplayName.slice(institutionName.length).replace(/^[\s•\-\:]+/, '');
+                            if (stripped) {
+                              accountDisplayName = stripped;
+                            }
+                          }
+
+                          const parts = [];
+                          if (institutionName) parts.push(institutionName);
+                          if (accountDisplayName) parts.push(accountDisplayName);
+
+                          const fullTag = parts.length > 0 ? parts.join(' • ') : null;
+                          if (!fullTag) return null;
+
+                          return (
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                                !accountColor ? 'bg-gray-100 text-gray-600 border-gray-200' : ''
+                              }`}
+                              style={
+                                accountColor
+                                  ? {
+                                      backgroundColor: `${accountColor}15`,
+                                      color: accountColor,
+                                      borderColor: `${accountColor}40`
+                                    }
+                                  : undefined
+                              }
+                            >
+                              {fullTag}
+                            </span>
+                          );
+                        })()}
+                        <div className="w-24 text-right flex-shrink-0">
+                          <p className={`text-sm font-semibold mb-0 ${isGreyedOut
+                            ? 'text-gray-400'
+                            : transaction.amount >= 0
+                              ? 'text-success'
+                              : 'text-gray-900'
+                            }`}>
+                            {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
+                          </p>
+                        </div>
                       </div>
                     </div>
                   )

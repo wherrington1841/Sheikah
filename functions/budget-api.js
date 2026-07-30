@@ -42,6 +42,7 @@ async function handleGetAllData(url, env, pool, headers) {
         tags, 
         type, 
         account, 
+        account_id AS "accountId",
         account_mask AS "accountMask", 
         note, 
         recurring, 
@@ -73,6 +74,24 @@ async function handleGetAllData(url, env, pool, headers) {
       [userId]
     );
 
+    const plaidConnRes = await client.query(
+      `SELECT 
+        id, 
+        institution_name AS "institutionName", 
+        access_token AS "accessToken", 
+        item_id AS "itemId", 
+        last_sync::text AS "lastSync", 
+        status, 
+        account_ids AS "accountIds", 
+        account_names AS "accountNames",
+        account_colors AS "accountColors",
+        created_date::text AS "createdDate" 
+       FROM budget_plaid_connections 
+       WHERE user_id = $1 
+       ORDER BY created_at DESC`,
+      [userId]
+    );
+
     const total = txRes.rows.length > 0 ? txRes.rows[0].total : 0;
     const unreviewedCount = parseInt(unreviewedRes.rows[0]?.count || 0, 10);
     const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
@@ -81,6 +100,7 @@ async function handleGetAllData(url, env, pool, headers) {
     return new Response(JSON.stringify({
       transactions: cleanTxs,
       categories: catRes.rows,
+      plaidConnections: plaidConnRes.rows,
       total,
       unreviewedCount,
       hasMore: offset + cleanTxs.length < total
@@ -130,6 +150,7 @@ async function handleGetTransactions(url, env, pool, headers) {
         tags, 
         type, 
         account, 
+        account_id AS "accountId",
         account_mask AS "accountMask", 
         note, 
         recurring, 
@@ -177,9 +198,9 @@ async function handleAddTransaction(body, env, pool, headers) {
   try {
     const res = await client.query(
       `INSERT INTO budget_transactions 
-        (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account, account_mask, note, recurring, reviewed)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_mask AS "accountMask", note, recurring, reviewed`,
+        (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account, account_id, account_mask, note, recurring, reviewed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_id AS "accountId", account_mask AS "accountMask", note, recurring, reviewed`,
       [
         id,
         userId,
@@ -194,6 +215,7 @@ async function handleAddTransaction(body, env, pool, headers) {
         tx.tags || '',
         tx.type || 'regular',
         tx.account || '',
+        tx.accountId || null,
         tx.accountMask || '',
         tx.note || '',
         tx.recurring || false,
@@ -218,10 +240,10 @@ async function handleUpdateTransaction(body, env, pool, headers) {
     const res = await client.query(
       `UPDATE budget_transactions 
        SET date = $1, name = $2, original_description = COALESCE(original_description, $3), amount = $4, status = $5, category_id = $6, category = $7, 
-           excluded = $8, tags = $9, type = $10, account = $11, account_mask = $12, note = $13, 
-           recurring = $14, reviewed = $15
-       WHERE id = $16 AND user_id = $17
-       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_mask AS "accountMask", note, recurring, reviewed`,
+           excluded = $8, tags = $9, type = $10, account = $11, account_id = $12, account_mask = $13, note = $14, 
+           recurring = $15, reviewed = $16
+       WHERE id = $17 AND user_id = $18
+       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_id AS "accountId", account_mask AS "accountMask", note, recurring, reviewed`,
       [
         tx.date,
         tx.name || tx.description || 'Untitled',
@@ -234,6 +256,7 @@ async function handleUpdateTransaction(body, env, pool, headers) {
         tx.tags || '',
         tx.type || 'regular',
         tx.account || '',
+        tx.accountId || null,
         tx.accountMask || '',
         tx.note || '',
         tx.recurring || false,
@@ -274,17 +297,34 @@ async function handleImportCSV(body, env, pool, headers) {
   const client = await pool.connect();
   let imported = 0;
   let skipped = 0;
+  let newImported = 0;
 
   try {
     await client.query('BEGIN');
+    const insertedTransactions = [];
     for (const tx of transactions) {
-      const id = tx.id || `plaid_${tx.transaction_id || tx.id}_${tx.date}`;
+      const id = tx.id || `plaid_${tx.transaction_id || tx.id}`;
+
+      // If this posted transaction references a pending transaction ID, check and clear out/update the pending row
+      if (tx.pendingTransactionId) {
+        const pendingDbId = `plaid_${tx.pendingTransactionId}`;
+        await client.query(
+          `DELETE FROM budget_transactions WHERE (id = $1 OR id LIKE $2) AND user_id = $3 AND status = 'pending'`,
+          [pendingDbId, `%_${tx.pendingTransactionId}_%`, userId]
+        );
+      }
+
       const res = await client.query(
         `INSERT INTO budget_transactions 
-          (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account, account_mask, note, recurring, reviewed)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-         ON CONFLICT (id) DO NOTHING
-         RETURNING id`,
+          (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account, account_id, account_mask, note, recurring, reviewed)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+         ON CONFLICT (id) DO UPDATE SET
+          status = EXCLUDED.status,
+          amount = EXCLUDED.amount,
+          account = EXCLUDED.account,
+          account_id = EXCLUDED.account_id,
+          account_mask = EXCLUDED.account_mask
+         RETURNING id, (xmax = 0) AS is_new`,
         [
           id,
           userId,
@@ -299,6 +339,7 @@ async function handleImportCSV(body, env, pool, headers) {
           tx.tags || '',
           tx.type || 'regular',
           tx.account || '',
+          tx.accountId || null,
           tx.accountMask || '',
           tx.note || '',
           tx.recurring || false,
@@ -308,12 +349,18 @@ async function handleImportCSV(body, env, pool, headers) {
 
       if (res.rowCount > 0) {
         imported++;
+        if (res.rows[0]?.is_new) {
+          newImported++;
+          insertedTransactions.push(tx);
+        } else {
+          skipped++;
+        }
       } else {
         skipped++;
       }
     }
     await client.query('COMMIT');
-    return new Response(JSON.stringify({ imported, skipped }), { status: 200, headers });
+    return new Response(JSON.stringify({ imported, skipped, newImported, insertedTransactions }), { status: 200, headers });
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -412,6 +459,8 @@ async function handleGetPlaidConnections(url, env, pool, headers) {
         last_sync::text AS "lastSync", 
         status, 
         account_ids AS "accountIds", 
+        account_names AS "accountNames",
+        account_colors AS "accountColors",
         created_date::text AS "createdDate" 
        FROM budget_plaid_connections 
        WHERE user_id = $1 
@@ -433,16 +482,18 @@ async function handleAddPlaidConnection(body, env, pool, headers) {
   try {
     const res = await client.query(
       `INSERT INTO budget_plaid_connections 
-        (id, user_id, institution_name, access_token, item_id, last_sync, status, account_ids, created_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        (id, user_id, institution_name, access_token, item_id, last_sync, status, account_ids, account_names, account_colors, created_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (id) DO UPDATE SET
         institution_name = EXCLUDED.institution_name,
         access_token = EXCLUDED.access_token,
         item_id = EXCLUDED.item_id,
         last_sync = EXCLUDED.last_sync,
         status = EXCLUDED.status,
-        account_ids = EXCLUDED.account_ids
-       RETURNING id, institution_name AS "institutionName", access_token AS "accessToken", item_id AS "itemId", last_sync::text AS "lastSync", status, account_ids AS "accountIds", created_date::text AS "createdDate"`,
+        account_ids = EXCLUDED.account_ids,
+        account_names = EXCLUDED.account_names,
+        account_colors = EXCLUDED.account_colors
+       RETURNING id, institution_name AS "institutionName", access_token AS "accessToken", item_id AS "itemId", last_sync::text AS "lastSync", status, account_ids AS "accountIds", account_names AS "accountNames", account_colors AS "accountColors", created_date::text AS "createdDate"`,
       [
         id,
         userId,
@@ -452,6 +503,8 @@ async function handleAddPlaidConnection(body, env, pool, headers) {
         conn.lastSync || new Date().toISOString(),
         conn.status || 'active',
         Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? conn.accountIds.split(',') : []),
+        JSON.stringify(conn.accountNames || {}),
+        JSON.stringify(conn.accountColors || {}),
         conn.createdDate || new Date().toISOString()
       ]
     );
@@ -469,9 +522,9 @@ async function handleUpdatePlaidConnection(body, env, pool, headers) {
   try {
     const res = await client.query(
       `UPDATE budget_plaid_connections 
-       SET institution_name = $1, access_token = $2, item_id = $3, last_sync = $4, status = $5, account_ids = $6
-       WHERE id = $7 AND user_id = $8
-       RETURNING id, institution_name AS "institutionName", access_token AS "accessToken", item_id AS "itemId", last_sync::text AS "lastSync", status, account_ids AS "accountIds", created_date::text AS "createdDate"`,
+       SET institution_name = $1, access_token = $2, item_id = $3, last_sync = $4, status = $5, account_ids = $6, account_names = $7, account_colors = $8
+       WHERE id = $9 AND user_id = $10
+       RETURNING id, institution_name AS "institutionName", access_token AS "accessToken", item_id AS "itemId", last_sync::text AS "lastSync", status, account_ids AS "accountIds", account_names AS "accountNames", account_colors AS "accountColors", created_date::text AS "createdDate"`,
       [
         conn.institutionName || '',
         conn.accessToken || '',
@@ -479,6 +532,8 @@ async function handleUpdatePlaidConnection(body, env, pool, headers) {
         conn.lastSync || new Date().toISOString(),
         conn.status || 'active',
         Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? conn.accountIds.split(',') : []),
+        JSON.stringify(conn.accountNames || {}),
+        JSON.stringify(conn.accountColors || {}),
         String(conn.id),
         userId
       ]

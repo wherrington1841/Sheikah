@@ -5,7 +5,14 @@ import TransactionModal from '../../components/budget/TransactionModal'
 
 function BudgetDashboardPage() {
   const navigate = useNavigate()
-  const { setLoading: setHeaderLoading } = useOutletContext() || {}
+  const { setLoading: setHeaderLoading, lastSyncResult } = useOutletContext() || {}
+
+  useEffect(() => {
+    if (lastSyncResult && lastSyncResult.imported > 0) {
+      loadData(0)
+    }
+  }, [lastSyncResult])
+
   const [transactions, setTransactions] = useState(() => {
     try {
       const cached = localStorage.getItem('sheikah_budget_transactions')

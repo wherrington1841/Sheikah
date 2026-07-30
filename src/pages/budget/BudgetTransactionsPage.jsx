@@ -5,7 +5,14 @@ import TransactionModal from '../../components/budget/TransactionModal'
 
 function BudgetTransactionsPage() {
   const location = useLocation()
-  const { setLoading: setHeaderLoading } = useOutletContext() || {}
+  const { setLoading: setHeaderLoading, lastSyncResult } = useOutletContext() || {}
+
+  useEffect(() => {
+    if (lastSyncResult && lastSyncResult.imported > 0) {
+      loadData()
+    }
+  }, [lastSyncResult])
+
   const initialFilters = location.state?.filters || { categoryId: '', type: '' }
 
   const [transactions, setTransactions] = useState(() => {
@@ -72,6 +79,8 @@ function BudgetTransactionsPage() {
 
   const [totalCount, setTotalCount] = useState(0)
 
+  const [plaidConnections, setPlaidConnections] = useState([])
+
   const loadData = async (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType) => {
     setLoading(true)
     try {
@@ -81,9 +90,11 @@ function BudgetTransactionsPage() {
         const data = await response.json()
         const fetchedTxs = data.transactions || []
         const fetchedCats = data.categories || null
+        const fetchedConns = data.plaidConnections || []
         const total = data.total ?? fetchedTxs.length
         setTransactions(fetchedTxs)
         if (fetchedCats) setCategories(fetchedCats)
+        setPlaidConnections(fetchedConns)
         setTotalCount(total)
         setHasMore(data.hasMore ?? (fetchedTxs.length < total))
         updateCache(fetchedTxs, fetchedCats || undefined)
@@ -217,6 +228,7 @@ function BudgetTransactionsPage() {
       <TransactionList
         transactions={transactions}
         categories={categories}
+        plaidConnections={plaidConnections}
         onEditTransaction={(tx) => setEditingTransaction(tx)}
         onAddTransaction={addTransaction}
         onUpdateTransactionOptimistically={updateTransactionOptimistically}
