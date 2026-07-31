@@ -186,6 +186,21 @@ async function runMigration() {
       );
     `);
 
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS trakt_history (
+        history_id BIGINT PRIMARY KEY,
+        watched_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        type VARCHAR(50) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        show_title VARCHAR(255),
+        season INTEGER,
+        number INTEGER,
+        year INTEGER,
+        action VARCHAR(50),
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
 
     await targetClient.query(`
       CREATE TABLE IF NOT EXISTS shopping_categories (

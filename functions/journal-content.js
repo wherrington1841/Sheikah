@@ -4,6 +4,7 @@ import { getYouTubeLikedVideosForDay } from './youtube-api.js';
 import { getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } from './location-utils.js';
 import { getCalendarEventsForDay } from './calendar-api.js';
 import { getChromeHistoryForDay, clusterChromeHistory, populateChromeHistorySummaries } from './chrome-history-utils.js';
+import { getStremioHistoryForDay } from './stremio-api.js';
 
 
 function formatLocalTimeWithOffset(playedAt, timezoneOffset) {
@@ -214,6 +215,7 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
   if (currentState && currentBlockStart !== null) {
     let lastTime = currentBlockStart;
     const calendarEvents = options.calendarEvents || [];
+    const stremioHistory = options.stremioHistory || [];
     const allTimes = [
       ...timeline.map(item => new Date(item.timestamp).getTime()),
       ...timeline.map(item => item.endTimestamp ? new Date(item.endTimestamp).getTime() : 0),
@@ -224,7 +226,8 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
       ...calendarEvents.map(c => c.start?.dateTime ? new Date(c.start.dateTime).getTime() : 0),
       ...notes.map(n => new Date(n.timestamp).getTime()),
       ...chromeHistory.map(c => new Date(c.visit_time).getTime()),
-      ...chromeHistory.map(c => c.end_time ? new Date(c.end_time).getTime() : 0)
+      ...chromeHistory.map(c => c.end_time ? new Date(c.end_time).getTime() : 0),
+      ...stremioHistory.map(t => new Date(t.watched_at).getTime())
     ].filter(t => !isNaN(t) && t > 0);
 
     if (allTimes.length > 0) {
@@ -244,6 +247,7 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
 
   if (blocks.length === 0) {
     const calendarEvents = options.calendarEvents || [];
+    const stremioHistory = options.stremioHistory || [];
     const allTimes = [
       ...spotifyTracks.map(s => new Date(s.played_at).getTime()),
       ...ytVideos.map(y => new Date(y.snippet.publishedAt).getTime()),
@@ -252,7 +256,8 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
       ...calendarEvents.map(c => c.start?.dateTime ? new Date(c.start.dateTime).getTime() : 0),
       ...notes.map(n => new Date(n.timestamp).getTime()),
       ...chromeHistory.map(c => new Date(c.visit_time).getTime()),
-      ...chromeHistory.map(c => c.end_time ? new Date(c.end_time).getTime() : 0)
+      ...chromeHistory.map(c => c.end_time ? new Date(c.end_time).getTime() : 0),
+      ...stremioHistory.map(t => new Date(t.watched_at).getTime())
     ].filter(t => !isNaN(t) && t > 0);
 
     const start = allTimes.length > 0 ? Math.min(...allTimes) : new Date().getTime();
@@ -318,6 +323,28 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
     events.push({
       time: timeMs,
       text: `- [${timeStr}] 📝 Note: ${item.note}`
+    });
+  });
+
+  const stremioHistory = options.stremioHistory || [];
+  stremioHistory.forEach(item => {
+    const timeMs = new Date(item.watched_at).getTime();
+    const timeStr = formatLocalTimeWithOffset(item.watched_at, timezoneOffset);
+    let line = '';
+    if (item.type === 'movie') {
+      const yearStr = item.year ? ` (${item.year})` : '';
+      line = `- [${timeStr}] 🎬 Watched Movie: ${item.title}${yearStr}`;
+    } else if (item.type === 'episode') {
+      const s = item.season != null ? String(item.season).padStart(2, '0') : '01';
+      const e = item.number != null ? String(item.number).padStart(2, '0') : '01';
+      const showName = item.show_title ? `${item.show_title} ` : (item.title ? `${item.title} ` : '');
+      line = `- [${timeStr}] 🎬 Watched Episode: ${showName}S${s}E${e}`;
+    } else {
+      line = `- [${timeStr}] 🎬 Watched: ${item.title}`;
+    }
+    events.push({
+      time: timeMs,
+      text: line
     });
   });
 
@@ -532,6 +559,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     let googlePhotos = [];
     let notes = [];
     let chromeHistory = [];
+    let stremioHistory = [];
 
     // 1. Fetch Spotify history
     try {
@@ -582,6 +610,13 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
       console.error('Error fetching Chrome history:', err);
     }
 
+    // Fetch Stremio History
+    try {
+      stremioHistory = await getStremioHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching Stremio history:', err);
+    }
+
     // 4. Fetch locations and names
     try {
       locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
@@ -610,7 +645,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
 
     // 6. Generate the unified timeline content
     let timelineSectionContent = '';
-    if (timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0 && chromeHistory.length === 0) {
+    if (timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0 && chromeHistory.length === 0 && stremioHistory.length === 0) {
       timelineSectionContent = 'No events or location history recorded for this day.';
     } else {
       let chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
@@ -622,7 +657,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
         }
       }
 
-      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents, notes, chromeHistory, chromeGroups });
+      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory });
       const chromeDetails = [];
       let chromeDetailCounter = 0;
 
