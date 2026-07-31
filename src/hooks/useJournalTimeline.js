@@ -25,7 +25,8 @@ export function useJournalTimeline({
     todos: 'idle',
     calendar: 'idle',
     notes: 'idle',
-    chrome: 'idle'
+    chrome: 'idle',
+    stremio: 'idle'
   });
   const [sourceCounts, setSourceCounts] = useState(() => journalAppStateCache?.sourceCounts ?? {
     spotify: null,
@@ -35,7 +36,8 @@ export function useJournalTimeline({
     todos: null,
     calendar: null,
     notes: null,
-    chrome: null
+    chrome: null,
+    stremio: null
   });
   const [isSavingTimeline, setIsSavingTimeline] = useState(false);
   const [savedTimelineDoc, setSavedTimelineDoc] = useState(() => journalAppStateCache?.savedTimelineDoc ?? null);
@@ -49,6 +51,7 @@ export function useJournalTimeline({
   const [rawCalendarData, setRawCalendarData] = useState(() => journalAppStateCache?.rawCalendarData ?? null);
   const [rawNotesData, setRawNotesData] = useState(() => journalAppStateCache?.rawNotesData ?? null);
   const [rawChromeData, setRawChromeData] = useState(() => journalAppStateCache?.rawChromeData ?? null);
+  const [rawStremioData, setRawStremioData] = useState(() => journalAppStateCache?.rawStremioData ?? null);
   const [unknownLocationsToName, setUnknownLocationsToName] = useState(() => journalAppStateCache?.unknownLocationsToName ?? []);
 
   // Step 1: fetch the timeline preview and surface unknown locations
@@ -69,7 +72,8 @@ export function useJournalTimeline({
       todos: 'loading',
       calendar: 'loading',
       notes: 'loading',
-      chrome: 'loading'
+      chrome: 'loading',
+      stremio: 'loading'
     };
     setSourceStatuses(initialStatuses);
     setSourceCounts({
@@ -80,7 +84,8 @@ export function useJournalTimeline({
       todos: null,
       calendar: null,
       notes: null,
-      chrome: null
+      chrome: null,
+      stremio: null
     });
 
     let spotifyData = null;
@@ -91,6 +96,7 @@ export function useJournalTimeline({
     let calendarData = null;
     let notesData = null;
     let chromeData = null;
+    let stremioData = null;
 
     const fetchWithMinTime = async (source, minMs) => {
       const start = Date.now();
@@ -197,6 +203,17 @@ export function useJournalTimeline({
           console.error('Chrome history fetch error:', err);
           setSourceStatuses(prev => ({ ...prev, chrome: 'error' }));
         }
+      })(),
+      (async () => {
+        try {
+          const res = await fetchWithMinTime('stremio', 1800);
+          stremioData = res;
+          setSourceStatuses(prev => ({ ...prev, stremio: 'success' }));
+          setSourceCounts(prev => ({ ...prev, stremio: res.stremioHistory?.length || 0 }));
+        } catch (err) {
+          console.error('Stremio fetch error:', err);
+          setSourceStatuses(prev => ({ ...prev, stremio: 'error' }));
+        }
       })()
     ];
 
@@ -212,6 +229,7 @@ export function useJournalTimeline({
       setRawCalendarData(calendarData);
       setRawNotesData(notesData);
       setRawChromeData(chromeData);
+      setRawStremioData(stremioData);
 
       const unknowns = getUnknownLocations(locationsData?.locations || [], locationsData?.locationNames || []);
 
@@ -233,6 +251,7 @@ export function useJournalTimeline({
           locationNames: locationsData?.locationNames || [],
           notes: notesData?.notes || [],
           chromeHistory: chromeData?.chromeHistory || [],
+          stremioHistory: stremioData?.stremioHistory || [],
           timezoneOffset: new Date().getTimezoneOffset()
         };
         const finalTimeline = await compileTimeline(compileData);
@@ -260,6 +279,7 @@ export function useJournalTimeline({
         locationNames: locData?.locationNames || [],
         notes: rawNotesData?.notes || [],
         chromeHistory: rawChromeData?.chromeHistory || [],
+        stremioHistory: rawStremioData?.stremioHistory || [],
         timezoneOffset: new Date().getTimezoneOffset()
       };
       const finalTimeline = await compileTimeline(compileData);
@@ -334,6 +354,10 @@ export function useJournalTimeline({
     setRawCalendarData,
     rawNotesData,
     setRawNotesData,
+    rawChromeData,
+    setRawChromeData,
+    rawStremioData,
+    setRawStremioData,
     unknownLocationsToName,
     setUnknownLocationsToName,
 

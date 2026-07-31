@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3, CheckCircle2, Calendar, Globe } from 'lucide-react';
+import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3, CheckCircle2, Calendar, Globe, Tv } from 'lucide-react';
 import LocationEditModal from './LocationEditModal';
 import TimelinePreview from './TimelinePreview';
 import { saveLocationName, locationKey, fetchBatchLocationSuggestions } from '../../utils/journalUtils';
@@ -92,6 +92,12 @@ function StepTimeline({
       label: 'Chrome History',
       icon: Globe,
       colorClass: 'text-sky-500 bg-sky-50 border-sky-100 hover:border-sky-200',
+    },
+    {
+      id: 'stremio',
+      label: 'Stremio Watched',
+      icon: Tv,
+      colorClass: 'text-purple-600 bg-purple-50 border-purple-100 hover:border-purple-200',
     }
   ];
 

@@ -198,11 +198,20 @@ async function main() {
     console.log('✅  Content generated.\n');
 
     // -----------------------------------------------------------------------
-    // 4. Print the full journal content
+    // 4. Print the full journal content (timeline text only, with summarized web browsing)
     // -----------------------------------------------------------------------
-    console.log('--- GENERATED JOURNAL CONTENT ---');
-    console.log(journalText);
-    console.log('--- END CONTENT ---\n');
+    // Extract the timeline section
+    let cleanTimeline = journalText.replace(/^[\s\S]*?---\n/, '');
+    
+    // Remove the chrome details page breakdown at the end if present
+    cleanTimeline = cleanTimeline.split('<div style="page-break-before: always;"></div>')[0];
+
+    // Strip HTML tags (such as anchor tags used for Google Doc links) from timeline lines
+    cleanTimeline = cleanTimeline.replace(/<[^>]+>/g, '').trim();
+
+    console.log('--- GENERATED JOURNAL TIMELINE ---');
+    console.log(cleanTimeline);
+    console.log('--- END TIMELINE ---\n');
 
   } finally {
     await pool.end();

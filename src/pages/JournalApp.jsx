@@ -173,7 +173,9 @@ function JournalApp() {
         locations: 'idle',
         todos: 'idle',
         calendar: 'idle',
-        notes: 'idle'
+        notes: 'idle',
+        chrome: 'idle',
+        stremio: 'idle'
       });
       setSourceCounts({
         spotify: null,
@@ -182,7 +184,9 @@ function JournalApp() {
         locations: null,
         todos: null,
         calendar: null,
-        notes: null
+        notes: null,
+        chrome: null,
+        stremio: null
       });
       setLocationNameDrafts({});
       setSavedDoc(null);

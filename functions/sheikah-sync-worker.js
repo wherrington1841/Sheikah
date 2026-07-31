@@ -10,6 +10,7 @@ import {
 } from './spotify-api.js';
 import { syncFortniteStats, checkFortniteMatchCountChanged } from './fortnite-utils.js';
 import { sendDailyDigestReminders, sendDueTimeAlerts } from './push-api.js';
+import { syncStremioHistory } from './stremio-api.js';
 
 async function checkAndGenerateYesterdayJournal(env, pool, timezoneOffset) {
   let accessToken;
@@ -120,6 +121,15 @@ export default {
         console.log('Skipping Fortnite stats sync (already verified no change).');
       }
 
+      // Sync Stremio watch history every run
+      console.log('Syncing Stremio watch history...');
+      try {
+        await syncStremioHistory(env, client);
+      } catch (stremioErr) {
+        console.error('Error during Stremio sync:', stremioErr.message);
+      }
+
+// Hourly sync tasks
       if (isHourly) {
         console.log('Hourly trigger: Syncing Spotify recently played tracks...');
         try {
