@@ -83,33 +83,52 @@ function PageNavigation({
   }, [activeTab, isMobile, isMobileDevice]);
 
   return (
-    <nav className="relative py-2 mb-2">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <nav className="relative py-1">
+      <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
         {/* Desktop Navigation */}
-        
+        <div className="hidden sm:flex items-center justify-center gap-1">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => onTabChange(tab.id)}
+                className={`flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{tab.name}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Mobile Navigation */}
-        <div ref={navContainerRef} className="flex sm:hidden overflow-x-auto scrollbar-hide">
-          <div className="flex min-w-max overflow-x-clip">
-            <div className="min-w-32 h-12 flex-shrink-0"></div>
+        <div ref={navContainerRef} className="flex sm:hidden overflow-x-auto scrollbar-hide py-1">
+          <div className="flex space-x-1 mx-auto">
             {tabs.map((tab) => {
               const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   ref={activeTab === tab.id ? activeTabRef : null}
                   onClick={() => onTabChange(tab.id)}
-                  className={`flex-1 flex flex-col items-center text-xs font-medium rounded-full transition-all duration-300 backdrop cursor-pointer hover:scale-105 min-w-32 justify-center ${
-                    activeTab === tab.id
-                      ? 'from-sheikah-accent/20 to-sheikah-glow/20 text-sheikah-accent text-glow'
-                      : 'text-sheikah-text/70 hover:text-sheikah-text'
+                  className={`flex flex-col items-center px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                   }`}
                 >
-                  <Icon className={`w-5 h-5 mb-1 ${activeTab === tab.id ? 'animate-pulse-cyan' : ''}`} />
-                  <span className="text-xs leading-none">{tab.name}</span>
+                  <Icon className="w-4 h-4 mb-0.5" />
+                  <span className="text-[11px] leading-tight">{tab.name}</span>
                 </button>
               );
             })}
-            <div className="min-w-32 h-12 flex-shrink-0"></div>
           </div>
         </div>
       </div>

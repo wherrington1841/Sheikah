@@ -1,29 +1,31 @@
 import { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { format } from 'date-fns'
-import { X, Save, Trash2, Search, DollarSign, Calendar, FileText, Tag, Hash, ToggleLeft, Repeat, CreditCard, Building2, Plus, Edit2, Check } from 'lucide-react'
+import { Trash2, Tag, Hash, ToggleLeft, Plus, Check } from 'lucide-react'
 import CategorySelector from './CategorySelector'
-import QuestIcon from './QuestIcon'
-import { parseLocalDate } from '../../utils/dateUtils'
 import { setModalOpenState } from '../../App'
+import { DatePicker } from '../common/DateTimePickers'
 
 function TransactionModal({
   transaction = null, // null for create mode, object for edit mode
   categories,
+  plaidConnections = [],
   onAddTransaction,
   onUpdateTransaction,
   onUpdateTransactionOptimistically,
   onDeleteTransaction,
   onClose = null, // null for full page mode, function for modal mode
-  loading
 }) {
   const isEditMode = !!transaction
   const isModalMode = !!onClose
+  const isReviewed = isEditMode && transaction ? (transaction.reviewed === true || transaction.reviewed === 'true' || transaction.reviewed === 1 || transaction.reviewed === '1') : true
 
   const [formData, setFormData] = useState({
     date: format(new Date(), 'yyyy-MM-dd'),
     type: 'regular',
     amount: '',
     description: '',
+    originalDescription: '',
     category: '',
     status: 'posted',
     tags: '',
@@ -45,11 +47,16 @@ function TransactionModal({
   // Initialize form with transaction data in edit mode
   useEffect(() => {
     if (isEditMode && transaction) {
+      const isReviewedValue = transaction.reviewed !== undefined
+        ? (transaction.reviewed === true || transaction.reviewed === 'true' || transaction.reviewed === 1 || transaction.reviewed === '1')
+        : true
+
       const initialData = {
         date: transaction.date || '',
         type: transaction.type || 'regular',
         amount: transaction.amount ? transaction.amount.toString() : '',
         description: transaction.description || '',
+        originalDescription: transaction.originalDescription || transaction.description || '',
         category: transaction.category || '',
         status: transaction.status || 'posted',
         tags: transaction.tags || '',
@@ -57,11 +64,11 @@ function TransactionModal({
         recurring: transaction.recurring || false,
         account: transaction.account || '',
         accountMask: transaction.accountMask || '',
+        institutionName: transaction.institutionName || transaction.institution || '',
+        accountId: transaction.accountId || '',
         note: transaction.note || '',
-        reviewed: transaction.reviewed !== undefined ? transaction.reviewed : true,
+        reviewed: isReviewedValue,
       }
-
-
 
       setFormData(initialData)
       setOriginalData(initialData)
@@ -73,6 +80,7 @@ function TransactionModal({
         type: 'regular',
         amount: '',
         description: '',
+        originalDescription: '',
         category: '',
         status: 'posted',
         tags: '',
@@ -80,6 +88,8 @@ function TransactionModal({
         recurring: false,
         account: '',
         accountMask: '',
+        institutionName: '',
+        accountId: '',
         note: '',
         reviewed: true, // Default to true for manual additions
       }
@@ -96,6 +106,7 @@ function TransactionModal({
       return () => setModalOpenState(false)
     }
   }, [isModalMode])
+
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
@@ -151,11 +162,12 @@ function TransactionModal({
   const validate = () => {
     const newErrors = {}
 
-    if (!formData.amount || parseFloat(formData.amount) <= 0) {
+    if (formData.amount === '' || formData.amount === null || formData.amount === undefined || isNaN(parseFloat(formData.amount)) || parseFloat(formData.amount) === 0) {
       newErrors.amount = 'Please enter a valid amount'
     }
 
-    if (!formData.description.trim()) {
+    const hasDescription = formData.description.trim() || formData.originalDescription || (transaction && (transaction.originalDescription || transaction.description))
+    if (!hasDescription) {
       newErrors.description = 'Please enter a description'
     }
 
@@ -187,12 +199,14 @@ function TransactionModal({
         const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
 
         // Update existing transaction
+        const finalDescription = formData.description.trim() || formData.originalDescription || transaction.originalDescription || transaction.description || ''
         const updatedTransaction = {
           ...transaction,
           date: formData.date,
           type: formData.type,
           amount: parseFloat(formData.amount),
-          description: formData.description,
+          description: finalDescription,
+          originalDescription: formData.originalDescription || transaction.originalDescription || finalDescription,
           category: formData.type === 'regular' ? formData.category : '',
           categoryId: selectedCategory?.id || null,
           status: formData.status,
@@ -220,9 +234,12 @@ function TransactionModal({
         const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
 
         // Create new transaction
+        const finalDescription = formData.description.trim() || formData.originalDescription || ''
         const newTransaction = {
           id: Date.now().toString(),
           ...formData,
+          description: finalDescription,
+          originalDescription: formData.originalDescription || finalDescription,
           categoryId: selectedCategory?.id || null,
           category: formData.type === 'regular' ? formData.category : '',
           excluded: formData.excluded, // Always use form's excluded value
@@ -279,12 +296,14 @@ function TransactionModal({
       const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
 
       // Update existing transaction
+      const finalDescription = formData.description.trim() || formData.originalDescription || transaction.originalDescription || transaction.description || ''
       const updatedTransaction = {
         ...transaction,
         date: formData.date,
         type: formData.type,
         amount: parseFloat(formData.amount) || 0,
-        description: formData.description,
+        description: finalDescription,
+        originalDescription: formData.originalDescription || transaction.originalDescription || finalDescription,
         category: formData.type === 'regular' ? formData.category : '',
         categoryId: selectedCategory?.id || null,
         status: formData.status,
@@ -318,7 +337,6 @@ function TransactionModal({
     }
   }
 
-
   const getCategoryColor = (categoryName) => {
     const category = categories.find(cat => cat.name === categoryName)
     return category?.color || '#6b7280'
@@ -341,6 +359,77 @@ function TransactionModal({
     setEditingField(field)
   }
 
+  const handleReview = async () => {
+    if (!validate()) return
+
+    try {
+      setIsLoading(true)
+      const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
+
+      const finalDescription = formData.description.trim() || formData.originalDescription || transaction?.originalDescription || transaction?.description || ''
+      const updatedTransaction = {
+        ...transaction,
+        date: formData.date,
+        type: formData.type,
+        amount: parseFloat(formData.amount),
+        description: finalDescription,
+        originalDescription: formData.originalDescription || transaction?.originalDescription || finalDescription,
+        category: formData.type === 'regular' ? formData.category : '',
+        categoryId: selectedCategory?.id || null,
+        status: formData.status,
+        tags: formData.tags,
+        excluded: formData.excluded,
+        recurring: formData.recurring,
+        account: formData.account,
+        accountMask: formData.accountMask,
+        note: formData.note,
+        reviewed: true,
+      }
+
+      setHasChanges(false)
+
+      if (onUpdateTransactionOptimistically) {
+        onUpdateTransactionOptimistically(updatedTransaction)
+      } else if (onUpdateTransaction) {
+        await onUpdateTransaction(updatedTransaction)
+      }
+
+      if (onClose) {
+        onClose()
+      }
+    } catch (error) {
+      console.error('Error reviewing transaction:', error)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  // Handle Enter key to trigger review / submit when not actively editing an input field or picking category
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (showCategoryPicker) {
+        return
+      }
+
+      if (e.key === 'Enter' && !editingField) {
+        // Ensure active element isn't an input/textarea/select
+        const activeTag = document.activeElement?.tagName?.toLowerCase()
+        if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') {
+          return
+        }
+        e.preventDefault()
+        if (isEditMode && !isReviewed) {
+          handleReview()
+        } else if (!isEditMode) {
+          handleSubmit(e)
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [editingField, showCategoryPicker, isEditMode, isReviewed, handleReview, handleSubmit])
+
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -348,92 +437,161 @@ function TransactionModal({
     }).format(amount || 0)
   }
 
-  const formatDate = (dateString) => {
-    // Parse the date string as local time to avoid timezone issues
-    const localDate = parseLocalDate(dateString)
-    return format(localDate, 'MMM d, yyyy')
-  }
-
   const content = (
     <>
-
-
       {/* Compact Centered Form */}
-      <div className="p-6">
+      <div className="p-6" onClick={() => closeEditingField()}>
         {/* Centered Main Fields */}
-        <div className="text-center space-y-4 mb-8">
+        <div className="flex flex-col items-center text-center space-y-4 mb-8">
+          {formData.status === 'pending' && (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300 shadow-2xs">
+              Pending Transaction
+            </span>
+          )}
           {/* Description - Centered */}
-          <div className="cursor-pointer" onClick={() => startEditing('description')}>
+          <div className="inline-flex flex-col items-center max-w-md w-full min-h-[44px] cursor-pointer" onClick={(e) => { e.stopPropagation(); startEditing('description'); }}>
             {editingField === 'description' ? (
               <input
                 type="text"
                 value={formData.description}
                 onChange={(e) => updateFieldValue('description', e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    e.target.blur()
+                  }
+                }}
+                onClick={(e) => e.stopPropagation()}
                 onBlur={closeEditingField}
-                className="px-3 py-2 bg-sheikah-card/50 border border-sheikah-accent/50 rounded text-sheikah-text text-center text-lg font-medium w-full max-w-md"
-                placeholder="Enter description"
+                className="h-[44px] px-3 bg-white border border-blue-500 rounded-lg text-slate-800 text-center text-xl font-medium w-full focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm truncate placeholder:text-ellipsis placeholder:truncate"
+                placeholder={formData.originalDescription || 'Enter description'}
                 autoFocus
               />
             ) : (
-              <div className="text-xl font-medium text-sheikah-text hover:text-sheikah-accent transition-colors">
-                {formData.description || 'Tap to add description'}
+              <div
+                className="inline-flex items-center justify-center min-h-[44px] px-3 py-1 text-lg sm:text-xl font-medium text-slate-800 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100/60 text-center break-words max-w-full"
+                title={formData.description || formData.originalDescription || ''}
+              >
+                {formData.description || formData.originalDescription || 'Tap to add description'}
               </div>
+            )}
+            {errors.description && (
+              <div className="text-red-500 text-xs text-center mt-1 font-medium">{errors.description}</div>
             )}
           </div>
 
           {/* Amount - Large and Centered */}
-          <div className="cursor-pointer" onClick={() => startEditing('amount')}>
+          <div className="inline-flex flex-col items-center min-h-[56px] cursor-pointer" onClick={(e) => { e.stopPropagation(); startEditing('amount'); }}>
             {editingField === 'amount' ? (
               <input
                 type="number"
                 step="0.01"
                 value={formData.amount}
                 onChange={(e) => updateFieldValue('amount', e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    e.target.blur()
+                  }
+                }}
+                onClick={(e) => e.stopPropagation()}
                 onBlur={closeEditingField}
-                className="px-3 py-2 bg-sheikah-card/50 border border-sheikah-accent/50 rounded text-sheikah-text text-center text-3xl font-bold w-full max-w-xs"
+                className="h-[56px] px-3 bg-white border border-blue-500 rounded text-slate-900 text-center text-4xl font-bold w-full max-w-xs focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm"
                 placeholder="0.00"
                 autoFocus
               />
             ) : (
-              <div className="text-4xl font-bold text-sheikah-text hover:text-sheikah-accent transition-colors">
+              <div className="inline-flex items-center justify-center h-[56px] px-3 text-4xl font-bold text-slate-900 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100/60">
                 {formatCurrency(formData.amount)}
               </div>
             )}
+            {errors.amount && (
+              <div className="text-red-500 text-xs text-center mt-1 font-medium">{errors.amount}</div>
+            )}
           </div>
 
-          {/* Date - Centered */}
-          <div className="cursor-pointer" onClick={() => startEditing('date')}>
-            {editingField === 'date' ? (
-              <input
-                type="date"
-                value={formData.date}
-                onChange={(e) => updateFieldValue('date', e.target.value)}
-                onBlur={closeEditingField}
-                className="px-3 py-2 bg-sheikah-card/50 border border-sheikah-accent/50 rounded text-sheikah-text text-center"
-                autoFocus
-              />
-            ) : (
-              <div className="text-sheikah-text/70 hover:text-sheikah-accent transition-colors">
-                {formData.date ? formatDate(formData.date) : 'Tap to set date'}
-              </div>
+          {/* Date & Optional Time - Centered */}
+          <div className="inline-flex flex-col items-center min-h-[40px] space-y-1">
+            <DatePicker
+              value={formData.date ? formData.date.split('T')[0] : ''}
+              onChange={(newDate) => {
+                // Preserve time portion if present, otherwise set date
+                if (formData.date && formData.date.includes('T')) {
+                  const timePart = formData.date.split('T')[1];
+                  updateFieldValue('date', `${newDate}T${timePart}`);
+                } else {
+                  updateFieldValue('date', newDate);
+                }
+              }}
+              inputCls="h-[40px] px-3 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
+              required={true}
+            />
+            {formData.date && (formData.date.includes('T') || formData.date.includes(':')) && (() => {
+              const parsedDate = new Date(formData.date);
+              if (!isNaN(parsedDate.getTime())) {
+                const timeStr = parsedDate.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+                return (
+                  <span className="inline-flex items-center text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
+                    🕒 Time: {timeStr}
+                  </span>
+                );
+              }
+              return null;
+            })()}
+            {errors.date && (
+              <div className="text-red-500 text-xs text-center mt-1 font-medium">{errors.date}</div>
             )}
           </div>
         </div>
 
         {/* Bottom Section */}
         <div className="space-y-4">
-          {/* Category - Only show for regular transactions */}
-          {formData.type === 'regular' && (
-            <div className="flex items-center justify-between p-3 bg-sheikah-card/20 rounded-lg hover:bg-sheikah-card/30 transition-all">
+          {/* Transaction Type */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all gap-2 sm:gap-0">
+            <div className="flex items-center">
+              <Hash className="w-4 h-4 mr-2 text-blue-600" />
+              <span className="text-slate-600 text-sm font-medium">Type:</span>
+            </div>
+            <div className="flex items-center gap-1 bg-slate-200/70 p-1 rounded-lg w-full sm:w-auto justify-between sm:justify-start">
+              {transactionTypes.map(t => {
+                const isActive = formData.type === t.value
+                return (
+                  <button
+                    key={t.value}
+                    type="button"
+                    onClick={() => updateFieldValue('type', t.value)}
+                    className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1 text-xs font-semibold rounded-md transition-all text-center ${isActive
+                      ? 'bg-white text-blue-700 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                  >
+                    <span className="sm:hidden">{t.value === 'internal transfer' ? 'Internal' : t.label}</span>
+                    <span className="hidden sm:inline">{t.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Category Row */}
+          <div className={`flex flex-col transition-all duration-200 ${formData.type !== 'regular' ? 'opacity-40 pointer-events-none' : ''}`}>
+            <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all">
               <div className="flex items-center">
-                <Tag className="w-4 h-4 mr-2 text-sheikah-accent" />
-                <span className="text-sheikah-text/60 text-sm">Category:</span>
+                <Tag className="w-4 h-4 mr-2 text-blue-600" />
+                <span className="text-slate-600 text-sm font-medium">Category:</span>
               </div>
               <div className="flex items-center gap-2">
-                {formData.category ? (
+                {formData.type !== 'regular' ? (
+                  <button
+                    disabled
+                    className="px-3 py-1 text-sm text-slate-400 bg-slate-100 border border-slate-200 rounded-full cursor-not-allowed italic"
+                  >
+                    Not Applicable
+                  </button>
+                ) : formData.category ? (
                   <button
                     onClick={() => setShowCategoryPicker(true)}
-                    className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium text-white cursor-pointer hover:opacity-80 transition-opacity"
+                    className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium text-white cursor-pointer hover:opacity-80 transition-opacity shadow-sm"
                     style={{ backgroundColor: getCategoryColor(formData.category) }}
                   >
                     {formData.category}
@@ -441,123 +599,181 @@ function TransactionModal({
                 ) : (
                   <button
                     onClick={() => setShowCategoryPicker(true)}
-                    className="px-3 py-1 text-sm text-sheikah-accent hover:text-sheikah-accent/80 transition-colors border border-sheikah-accent/50 rounded-full hover:border-sheikah-accent"
+                    className="px-3 py-1 text-sm text-blue-600 hover:text-blue-700 hover:bg-blue-50 transition-colors border border-blue-300 rounded-full"
                   >
                     Set Category
                   </button>
                 )}
               </div>
             </div>
-          )}
+            {errors.category && (
+              <div className="text-red-500 text-xs text-right mt-1 px-1 font-medium">{errors.category}</div>
+            )}
+          </div>
 
-          {/* Excluded Checkbox - Only show for regular transactions */}
-          {formData.type === 'regular' && (
-            <div className="flex items-center justify-between p-3 bg-sheikah-card/20 rounded-lg hover:bg-sheikah-card/30 transition-all">
-              <div className="flex items-center">
-                <ToggleLeft className="w-4 h-4 mr-2 text-sheikah-accent" />
-                <span className="text-sheikah-text/60 text-sm">Excluded:</span>
+          {/* Excluded Row */}
+          <div className={`flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg transition-all duration-200 ${formData.type !== 'regular' ? 'opacity-50' : 'hover:bg-slate-100'
+            }`}>
+            <div className="flex items-center">
+              <ToggleLeft className="w-4 h-4 mr-2 text-blue-600" />
+              <span className="text-slate-600 text-sm font-medium">Excluded:</span>
+            </div>
+            <label className={`flex items-center ${formData.type !== 'regular' ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+              <input
+                type="checkbox"
+                name="excluded"
+                checked={formData.excluded}
+                onChange={handleChange}
+                disabled={formData.type !== 'regular'}
+                className="sr-only"
+              />
+              <div className={`relative w-10 h-6 rounded-full transition-all ${formData.excluded ? 'bg-blue-600' : 'bg-slate-300'}`}>
+                <div className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${formData.excluded ? 'translate-x-4' : 'translate-x-0'}`}></div>
               </div>
-              <label className="flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  name="excluded"
-                  checked={formData.excluded}
-                  onChange={handleChange}
-                  className="sr-only"
-                />
-                <div className={`relative w-10 h-6 rounded-full transition-all ${formData.excluded ? 'bg-sheikah-accent' : 'bg-sheikah-border/50'}`}>
-                  <div className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${formData.excluded ? 'translate-x-4' : 'translate-x-0'}`}></div>
-                </div>
-              </label>
-            </div>
-          )}
+            </label>
+          </div>
 
-          {/* Additional Details */}
-          {(formData.tags || formData.note || formData.account) && (
-            <div className="space-y-2 text-sm mb-6">
-              {formData.tags && (
-                <div className="flex justify-between">
-                  <span className="text-sheikah-text/60">Tags:</span>
-                  <span className="text-sheikah-text">{formData.tags}</span>
-                </div>
-              )}
-              {formData.note && (
-                <div className="flex justify-between">
-                  <span className="text-sheikah-text/60">Note:</span>
-                  <span className="text-sheikah-text">{formData.note}</span>
-                </div>
-              )}
-              {formData.account && (
-                <div className="flex justify-between">
-                  <span className="text-sheikah-text/60">Account:</span>
-                  <span className="text-sheikah-text">{formData.account}</span>
-                </div>
-              )}
-            </div>
-          )}
+          {/* Additional Details & Status */}
+          {(() => {
+            let institutionName = transaction?.institutionName || transaction?.institution || formData.institutionName || formData.institution
+            let accountDisplayName = formData.account || transaction?.account
+
+            const effectivePlaidConnections = plaidConnections.length > 0 ? plaidConnections : (() => {
+              try {
+                const cached = localStorage.getItem('sheikah_budget_plaid_connections')
+                return cached ? JSON.parse(cached) : []
+              } catch (e) {
+                return []
+              }
+            })()
+
+            const accountId = transaction?.accountId || formData.accountId
+
+            if (effectivePlaidConnections && effectivePlaidConnections.length > 0) {
+              const matchedConn = effectivePlaidConnections.find(conn => {
+                if (accountId) {
+                  if (conn.accountNames && Object.prototype.hasOwnProperty.call(conn.accountNames, accountId)) {
+                    return true
+                  }
+                  if (Array.isArray(conn.accountIds) && conn.accountIds.includes(accountId)) {
+                    return true
+                  }
+                  if (typeof conn.accountIds === 'string') {
+                    try {
+                      const parsed = JSON.parse(conn.accountIds)
+                      if (Array.isArray(parsed) && parsed.includes(accountId)) return true
+                    } catch (e) {}
+                  }
+                }
+                return false
+              })
+
+              if (matchedConn) {
+                if (!institutionName) {
+                  institutionName = matchedConn.institutionName || matchedConn.institution_name || matchedConn.institution
+                }
+                if (accountId && matchedConn.accountNames?.[accountId]) {
+                  accountDisplayName = matchedConn.accountNames[accountId]
+                }
+              }
+            }
+
+            if (accountDisplayName) {
+              accountDisplayName = accountDisplayName.replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()
+            }
+            if (institutionName) {
+              institutionName = institutionName.replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()
+            }
+
+            if (institutionName && accountDisplayName && accountDisplayName.toLowerCase().startsWith(institutionName.toLowerCase())) {
+              const stripped = accountDisplayName.slice(institutionName.length).replace(/^[\s•\-\:]+/, '')
+              if (stripped) {
+                accountDisplayName = stripped
+              }
+            }
+
+            const parts = []
+            if (institutionName) parts.push(institutionName)
+            if (accountDisplayName) parts.push(accountDisplayName)
+
+            const formattedAccount = parts.length > 0 ? parts.join(' • ') : null
+
+            if (formData.status !== 'pending' && !formData.tags && !formData.note && !formattedAccount) return null
+
+            return (
+              <div className="space-y-2 text-sm mb-6 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                {formData.status === 'pending' && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-500 font-medium">Posting Status:</span>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+                      Pending
+                    </span>
+                  </div>
+                )}
+                {formData.tags && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Tags:</span>
+                    <span className="text-slate-800 font-medium">{formData.tags}</span>
+                  </div>
+                )}
+                {formData.note && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Note:</span>
+                    <span className="text-slate-800 font-medium">{formData.note}</span>
+                  </div>
+                )}
+                {formattedAccount && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Account:</span>
+                    <span className="text-slate-800 font-medium">
+                      {formattedAccount}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )
+          })()}
         </div>
 
-
-
         {/* Action Buttons */}
-        <div className="flex items-center justify-center gap-3 pt-6">
-          {!isEditMode && (
-            <button
-              onClick={handleSubmit}
-              disabled={isLoading}
-              className="flex items-center px-4 py-2 bg-sheikah-accent/80 hover:bg-sheikah-accent text-white rounded-md transition-all disabled:opacity-50 glow-button shadow-sheikah text-sm font-medium"
-            >
-              <Plus className="w-3 h-3 mr-1" />
-              {isLoading ? 'Creating...' : 'Create'}
-            </button>
-          )}
-          {isEditMode && !transaction.reviewed && (
-            <button
-              onClick={() => {
-                if (!validate()) return
-
-                // Find the category ID for the selected category (only for regular transactions)
-                const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
-
-                // Update existing transaction with reviewed = true
-                const updatedTransaction = {
-                  ...transaction,
-                  date: formData.date,
-                  type: formData.type,
-                  amount: parseFloat(formData.amount),
-                  description: formData.description,
-                  category: formData.type === 'regular' ? formData.category : '',
-                  categoryId: selectedCategory?.id || null,
-                  status: formData.status,
-                  tags: formData.tags,
-                  excluded: formData.excluded, // Always use form's excluded value
-                  recurring: formData.recurring,
-                  account: formData.account,
-                  accountMask: formData.accountMask,
-                  note: formData.note,
-                  reviewed: true, // Mark as reviewed
-                }
-
-
-
-                // Fire off save in background and close immediately
-                if (onUpdateTransactionOptimistically) {
-                  onUpdateTransactionOptimistically(updatedTransaction)
-                } else {
-                  onUpdateTransaction(updatedTransaction)
-                }
-
-                // Close modal immediately
-                if (onClose) {
-                  onClose()
-                }
-              }}
-              className="flex items-center px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-md transition-all text-sm font-medium border border-slate-600"
-            >
-              <QuestIcon className="w-4 h-4 mr-2" />
-              Review
-            </button>
-          )}
+        <div className="flex items-center justify-between pt-6 border-t border-slate-100 mt-6">
+          <div>
+            {isEditMode && onDeleteTransaction && (
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={isLoading}
+                className="flex items-center px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-all text-sm font-medium border border-red-200"
+              >
+                <Trash2 className="w-4 h-4 mr-1.5" />
+                Delete
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-3">
+            {!isEditMode && (
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={isLoading}
+                className="flex items-center px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all disabled:opacity-50 text-sm font-medium shadow-sm"
+              >
+                <Plus className="w-4 h-4 mr-1.5" />
+                {isLoading ? 'Creating...' : 'Create'}
+              </button>
+            )}
+            {isEditMode && !isReviewed && (
+              <button
+                type="button"
+                onClick={handleReview}
+                disabled={isLoading}
+                className="flex items-center px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-all disabled:opacity-50 text-sm font-medium shadow-sm"
+              >
+                <Check className="w-4 h-4 mr-1.5" />
+                {isLoading ? 'Reviewing...' : 'Review'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </>
@@ -565,21 +781,21 @@ function TransactionModal({
 
   // Render as modal or full page
   if (isModalMode) {
-    return (
+    return createPortal(
       <>
         <div
           className="modal-backdrop"
           onClick={handleModalClose}
         >
           <div
-            className="modal-content max-w-2xl bg-sheikah-card/95 backdrop-blur-sm border border-sheikah-border/50 rounded-lg shadow-sheikah-lg w-full max-h-[90vh] overflow-y-auto scrollbar-hide"
-            style={{
-              transform: 'translateZ(0)',
-              willChange: 'box-shadow',
-              animation: 'modalGlow 3s ease-in-out infinite',
-              boxShadow: '0 0 20px rgba(6, 182, 212, 0.4)'
-            }}
+            className="modal-content max-w-2xl bg-white border border-slate-200 rounded-xl shadow-xl w-full max-h-[90vh] overflow-y-auto scrollbar-hide text-slate-800"
             onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#ffffff',
+              color: '#1e293b',
+              borderColor: '#e2e8f0',
+              boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
+            }}
           >
             {content}
           </div>
@@ -587,27 +803,26 @@ function TransactionModal({
 
         {/* Category Selector Modal - Rendered outside main modal to avoid layout conflicts */}
         {showCategoryPicker && (
-          <div className="modal-backdrop nested">
-            <CategorySelector
-              categories={categories}
-              selectedCategory={formData.category}
-              onSelectCategory={(category) => {
-                updateFieldValue('category', category)
-                setShowCategoryPicker(false)
-              }}
-              onClose={() => setShowCategoryPicker(false)}
-              isNested={true}
-            />
-          </div>
+          <CategorySelector
+            categories={categories}
+            selectedCategory={formData.category}
+            onSelectCategory={(category) => {
+              updateFieldValue('category', category)
+              setShowCategoryPicker(false)
+            }}
+            onClose={() => setShowCategoryPicker(false)}
+            isNested={true}
+          />
         )}
-      </>
+      </>,
+      document.body
     )
   }
 
   // Render as full page
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="bg-sheikah-card/80 backdrop-blur-sm border border-sheikah-border/50 rounded-lg shadow-sheikah">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-md text-slate-800">
         {content}
       </div>
     </div>

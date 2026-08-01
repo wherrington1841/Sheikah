@@ -9,26 +9,33 @@ import { parseLocalDate } from '../../utils/dateUtils'
 function TransactionList({
   transactions,
   categories,
+  plaidConnections = [],
   onEditTransaction,
   onAddTransaction,
   onUpdateTransactionOptimistically,
   loading,
   initialFilters,
-  tabs,
-  activeTab,
-  onTabChange,
-  canScrollLeft,
-  canScrollRight,
-  onScrollLeft,
-  onScrollRight
+  onLoadMore,
+  hasMoreServer,
+  loadingMoreServer,
+  searchTerm: propsSearchTerm,
+  onSearchChange,
+  selectedCategory: propsSelectedCategory,
+  onCategoryChange,
+  selectedType: propsSelectedType,
+  onTypeChange,
+  totalCount
 }) {
-  const [searchTerm, setSearchTerm] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState(initialFilters?.categoryId || '')
-  const [selectedType, setSelectedType] = useState(initialFilters?.type || '')
+  const [internalSearchTerm, setInternalSearchTerm] = useState('')
+  const [internalSelectedCategory, setInternalSelectedCategory] = useState(initialFilters?.categoryId || '')
+  const [internalSelectedType, setInternalSelectedType] = useState(initialFilters?.type || '')
+
+  const searchTerm = propsSearchTerm !== undefined ? propsSearchTerm : internalSearchTerm
+  const selectedCategory = propsSelectedCategory !== undefined ? propsSelectedCategory : internalSelectedCategory
+  const selectedType = propsSelectedType !== undefined ? propsSelectedType : internalSelectedType
+
   const [sortBy, setSortBy] = useState('date')
   const [sortOrder, setSortOrder] = useState('desc')
-  const [loadedDays, setLoadedDays] = useState(7) // Start with 7 days loaded
-  const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
   const [showFilterModal, setShowFilterModal] = useState(false)
   const observerRef = useRef()
@@ -37,10 +44,11 @@ function TransactionList({
   // Set initial filters only once when component mounts or initialFilters are first provided
   useEffect(() => {
     if (initialFilters && (initialFilters.categoryId || initialFilters.type)) {
-      setSelectedCategory(initialFilters.categoryId || '')
-      setSelectedType(initialFilters.type || '')
-      // Reset loaded days when filters change
-      setLoadedDays(7)
+      if (onCategoryChange && initialFilters.categoryId) onCategoryChange(initialFilters.categoryId)
+      else setInternalSelectedCategory(initialFilters.categoryId || '')
+
+      if (onTypeChange && initialFilters.type) onTypeChange(initialFilters.type)
+      else setInternalSelectedType(initialFilters.type || '')
     }
   }, []) // Empty dependency array - only run once
 
@@ -55,23 +63,38 @@ function TransactionList({
   }, [])
 
   const handleCategoryChange = (categoryId) => {
-    setSelectedCategory(categoryId)
-    resetLoadedDays()
+    if (onCategoryChange) onCategoryChange(categoryId)
+    else setInternalSelectedCategory(categoryId)
   }
 
   const handleTypeChange = (type) => {
-    setSelectedType(type)
-    resetLoadedDays()
+    if (onTypeChange) onTypeChange(type)
+    else setInternalSelectedType(type)
   }
 
   const handleSearchChange = (term) => {
-    setSearchTerm(term)
-    resetLoadedDays()
+    if (onSearchChange) onSearchChange(term)
+    else setInternalSearchTerm(term)
   }
 
   const filteredAndSortedTransactions = useMemo(() => {
     let filtered = transactions.filter(transaction => {
-      const matchesSearch = transaction.description?.toLowerCase().includes(searchTerm.toLowerCase())
+      const termLower = searchTerm.toLowerCase().trim()
+      let matchesSearch = true
+      if (termLower) {
+        const cleanTerm = termLower.replace(/[\$,]/g, '')
+        const matchesText = (transaction.description?.toLowerCase().includes(termLower)) ||
+                            (transaction.originalDescription?.toLowerCase().includes(termLower)) ||
+                            (transaction.note?.toLowerCase().includes(termLower)) ||
+                            (transaction.tags?.toLowerCase().includes(termLower)) ||
+                            (transaction.account?.toLowerCase().includes(termLower))
+        const matchesAmount = cleanTerm !== '' && transaction.amount != null && (
+          String(transaction.amount).includes(cleanTerm) ||
+          String(Math.abs(transaction.amount)).includes(cleanTerm) ||
+          Math.abs(transaction.amount).toFixed(2).includes(cleanTerm)
+        )
+        matchesSearch = matchesText || matchesAmount
+      }
 
       // Check category filter - selectedCategory is now always a category ID
       let matchesCategory = selectedCategory === '';
@@ -114,64 +137,57 @@ function TransactionList({
     return filtered
   }, [transactions, searchTerm, selectedCategory, selectedType, sortBy, sortOrder])
 
-  // Group transactions by date
+  // Group transactions by local date string (YYYY-MM-DD)
   const groupedTransactions = useMemo(() => {
     const groups = {}
     filteredAndSortedTransactions.forEach(transaction => {
-      const date = transaction.date
-      if (!groups[date]) {
-        groups[date] = []
+      const dateObj = parseLocalDate(transaction.date)
+      const year = dateObj.getFullYear()
+      const month = String(dateObj.getMonth() + 1).padStart(2, '0')
+      const day = String(dateObj.getDate()).padStart(2, '0')
+      const localDateKey = `${year}-${month}-${day}`
+
+      if (!groups[localDateKey]) {
+        groups[localDateKey] = []
       }
-      groups[date].push(transaction)
+      groups[localDateKey].push(transaction)
     })
     return groups
   }, [filteredAndSortedTransactions])
 
-  // Infinite scroll logic - load dates progressively
-  const dates = Object.keys(groupedTransactions).sort((a, b) => parseLocalDate(b) - parseLocalDate(a))
-  const visibleDates = dates.slice(0, loadedDays)
-  const hasMoreDates = dates.length > loadedDays
+  // Infinite scroll logic - load more pages from server as user scrolls
+  const dates = useMemo(() => {
+    return Object.keys(groupedTransactions).sort((a, b) => parseLocalDate(b) - parseLocalDate(a))
+  }, [groupedTransactions])
 
-  // Reset loaded days when filters change
-  const resetLoadedDays = () => {
-    if (loadedDays !== 7) {
-      setLoadedDays(7)
-    }
-  }
+  const loadingMoreServerRef = useRef(loadingMoreServer)
+  const hasMoreServerRef = useRef(hasMoreServer)
+  const onLoadMoreRef = useRef(onLoadMore)
 
-  // Load more dates function
-  const loadMoreDates = useCallback(() => {
-    if (isLoadingMore || !hasMoreDates) return
+  useEffect(() => {
+    loadingMoreServerRef.current = loadingMoreServer
+    hasMoreServerRef.current = hasMoreServer
+    onLoadMoreRef.current = onLoadMore
+  }, [loadingMoreServer, hasMoreServer, onLoadMore])
 
-    setIsLoadingMore(true)
-
-    // Simulate a small delay for better UX
-    setTimeout(() => {
-      setLoadedDays(prev => Math.min(prev + 7, dates.length))
-      setIsLoadingMore(false)
-    }, 300)
-  }, [isLoadingMore, hasMoreDates, dates.length])
-
-  // Intersection observer for infinite scroll
+  // Load more data when scroll target comes into view
   const lastDateElementCallback = useCallback(node => {
-    if (isLoadingMore) return
     if (observerRef.current) observerRef.current.disconnect()
 
+    if (!node) return
+
     observerRef.current = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting && hasMoreDates) {
-        loadMoreDates()
+      if (entries[0].isIntersecting && hasMoreServerRef.current && !loadingMoreServerRef.current) {
+        if (onLoadMoreRef.current) {
+          onLoadMoreRef.current()
+        }
       }
     }, {
-      rootMargin: '100px' // Trigger loading 100px before reaching the bottom
+      rootMargin: '200px'
     })
 
-    if (node) observerRef.current.observe(node)
-  }, [isLoadingMore, hasMoreDates, loadMoreDates])
-
-  // Update the ref when visible dates change
-  useEffect(() => {
-    lastDateElementRef.current = lastDateElementCallback
-  }, [lastDateElementCallback])
+    observerRef.current.observe(node)
+  }, [])
 
 
 
@@ -201,8 +217,8 @@ function TransactionList({
         return format(date, formatString).toUpperCase()
       }
 
-      // Normal date parsing
-      const date = parseISO(dateString)
+      // Normal date parsing using parseLocalDate for local timezone conversion
+      const date = parseLocalDate(dateString)
       if (isNaN(date.getTime())) {
         console.warn(`Invalid date: ${dateString}`)
         return dateString.toUpperCase() // Return as-is if invalid
@@ -251,31 +267,31 @@ function TransactionList({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Search Bar */}
       <div className="relative">
-        <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none">
-          <Search className="h-5 w-5 text-sheikah-accent" />
+        <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+          <Search className="h-4 w-4 text-gray-400" />
         </div>
         <input
           type="text"
           placeholder="Search"
           value={searchTerm}
           onChange={(e) => handleSearchChange(e.target.value)}
-          className="w-full pl-12 pr-12 py-3 bg-sheikah-card/50 border border-sheikah-border rounded-lg focus:bg-sheikah-card focus:border-sheikah-accent focus:ring-1 focus:ring-sheikah-accent transition-all duration-300 text-sheikah-text placeholder-sheikah-text/50 glow-input"
+          className="form-control w-full pl-9 pr-10 py-2 border border-gray-300 rounded-md text-sm text-gray-900 focus:ring-2 focus:ring-primary/20 focus:border-primary"
         />
-        <div className="absolute right-4 top-1/2 -translate-y-1/2">
+        <div className="absolute right-3 top-1/2 -translate-y-1/2">
           <button
             onClick={() => setShowFilterModal(true)}
-            className={`p-1.5 rounded-md transition-all duration-200 relative flex items-center justify-center ${(selectedCategory || selectedType)
-                ? 'bg-sheikah-accent/20 text-sheikah-accent'
-                : 'text-sheikah-accent hover:bg-sheikah-accent/10'
+            className={`p-1 rounded-md transition-colors relative flex items-center justify-center ${(selectedCategory || selectedType)
+              ? 'bg-primary/10 text-primary'
+              : 'text-gray-500 hover:bg-gray-100'
               }`}
             title="Open filters"
           >
-            <Filter className="h-5 w-5" />
+            <Filter className="h-4 w-4" />
             {(selectedCategory || selectedType) && (
-              <div className="absolute -top-1 -right-1 w-2 h-2 bg-sheikah-glow rounded-full animate-pulse"></div>
+              <div className="absolute -top-1 -right-1 w-2 h-2 bg-primary rounded-full"></div>
             )}
           </button>
         </div>
@@ -286,69 +302,72 @@ function TransactionList({
         <button
           onClick={() => setShowAddModal(true)}
           disabled={loading}
-          className="w-full max-w-md px-6 py-4 bg-sheikah-card/50 border-2 border-dashed border-sheikah-accent/50 hover:border-sheikah-accent hover:bg-sheikah-card/70 text-sheikah-accent rounded-lg transition-all duration-300 disabled:opacity-50 glow-input font-medium uppercase tracking-wide text-xs"
+          className="btn btn-outline-primary w-full py-2 border-dashed border-2 text-sm font-medium rounded-md hover:bg-primary/5"
         >
-          Add a New Transaction
+          + Add a New Transaction
         </button>
       </div>
 
       {/* Quick Filters */}
       {(selectedCategory || selectedType) && (
         <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2">
             {selectedCategory && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
+              <span className="badge bg-primary text-white text-xs px-2.5 py-1 rounded-full flex items-center gap-1">
                 {categories.find(c => c.id === parseInt(selectedCategory))?.name || 'Unknown Category'}
                 <button
                   onClick={() => handleCategoryChange('')}
-                  className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
+                  className="hover:opacity-75 font-bold"
                 >
                   ×
                 </button>
               </span>
             )}
             {selectedType && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-sm bg-sheikah-accent/20 text-sheikah-accent border border-sheikah-accent/30 shadow-glow">
+              <span className="badge bg-primary text-white text-xs px-2.5 py-1 rounded-full flex items-center gap-1">
                 {selectedType.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
                 <button
                   onClick={() => handleTypeChange('')}
-                  className="ml-2 text-sheikah-accent hover:text-sheikah-glow transition-colors"
+                  className="hover:opacity-75 font-bold"
                 >
                   ×
                 </button>
               </span>
             )}
           </div>
-          <div className="text-sm text-sheikah-text/60">
-            {filteredAndSortedTransactions.length} of {transactions.length} transactions
+          <div className="text-xs text-gray-500">
+            {filteredAndSortedTransactions.length} of {totalCount ?? transactions.length} transactions
           </div>
         </div>
       )}
 
       {/* Transactions List */}
-      <div className="space-y-3">
-        {visibleDates.length === 0 ? (
-          <div className="bg-sheikah-card/50 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border p-12 text-center">
-            <p className="text-sheikah-text/70">
+      <div className="space-y-4">
+        {dates.length === 0 ? (
+          <div className="card border border-gray-200 rounded-lg p-8 text-center bg-white shadow-sm">
+            <p className="text-gray-500 text-sm mb-0">
               {transactions.length === 0 ? 'No transactions recorded yet' : 'No transactions match your filters'}
             </p>
           </div>
         ) : (
-          visibleDates.map((date, dateIndex) => (
+          dates.map((date, dateIndex) => (
             <div
               key={date}
-              className="space-y-2"
-              ref={dateIndex === visibleDates.length - 1 ? lastDateElementCallback : null}
+              className="card border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm"
+              ref={dateIndex === dates.length - 1 ? lastDateElementCallback : null}
             >
               {/* Date Header */}
-              <h3 className="text-sm font-medium text-sheikah-accent uppercase tracking-wide px-4 text-glow">
-                {formatDateHeader(date)}
-              </h3>
+              <div className="bg-gray-100 px-4 py-2 border-b border-gray-200">
+                <h3 className="text-xs font-semibold text-gray-700 uppercase tracking-wider mb-0">
+                  {formatDateHeader(date)}
+                </h3>
+              </div>
 
               {/* Transactions for this date */}
-              <div className="bg-sheikah-card/70 backdrop-blur-sm rounded-lg shadow-sheikah border border-sheikah-border overflow-hidden">
+              <div className="divide-y divide-gray-100">
                 {groupedTransactions[date].map((transaction, index) => {
                   const isGreyedOut = transaction.excluded
+                  const isUnreviewed = transaction.reviewed === false || transaction.reviewed === 'false' || transaction.reviewed === 0 || transaction.reviewed === '0'
                   const categoryColor = getCategoryColor(transaction.category, transaction.categoryId)
                   const category = categories.find(c =>
                     c.id === transaction.categoryId || c.name === transaction.category
@@ -357,17 +376,24 @@ function TransactionList({
                     <div
                       key={`${transaction.id}-${date}-${index}`}
                       onClick={() => onEditTransaction(transaction)}
-                      className="transaction-row flex justify-between items-center p-3 hover:bg-sheikah-accent/10 cursor-pointer border-b border-sheikah-border/50 last:border-b-0 transition-all duration-300"
+                      className={`relative flex justify-between items-center p-3 pl-4 hover:bg-gray-50 cursor-pointer transition-colors ${
+                        isUnreviewed ? 'bg-blue-50/30' : ''
+                      }`}
                     >
-                      <div className="flex items-center space-x-2 flex-1 min-w-0">
+                      {/* Left vertical sidebar line for unreviewed transactions */}
+                      {isUnreviewed && (
+                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500"></div>
+                      )}
+
+                      <div className="flex items-center space-x-3 flex-1 min-w-0">
                         {/* Category Icon or Transaction Type Indicator */}
                         <div className={`flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
                           {transaction.type === 'internal transfer' ? (
-                            <div className="w-7 h-7 flex items-center justify-center bg-sheikah-border/50 text-sheikah-text/70 rounded-lg border border-sheikah-border/30">
+                            <div className="w-7 h-7 flex items-center justify-center bg-gray-200 text-gray-700 rounded-md">
                               <span className="text-xs font-bold">T</span>
                             </div>
                           ) : transaction.type === 'income' ? (
-                            <div className="w-7 h-7 flex items-center justify-center bg-green-500/20 text-green-400 rounded-lg border border-green-500/30">
+                            <div className="w-7 h-7 flex items-center justify-center bg-emerald-100 text-emerald-700 rounded-md">
                               <span className="text-xs font-bold">I</span>
                             </div>
                           ) : (
@@ -383,91 +409,121 @@ function TransactionList({
                         {/* Transaction Details */}
                         <div className={`flex-1 min-w-0 flex flex-col justify-center ${isGreyedOut ? 'opacity-50' : ''}`}>
                           <div className="flex items-center space-x-1">
-                            <p className="text-sm font-medium text-sheikah-text truncate">
+                            <p className={`text-sm mb-0 truncate ${
+                              isUnreviewed 
+                                ? 'font-semibold text-blue-950 italic' 
+                                : 'font-medium text-gray-900'
+                            }`}>
                               {transaction.description}
                             </p>
                           </div>
 
-                          <div className="flex items-center space-x-0.5 mt-0.5">
-                            {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-orange-500/20 text-orange-400 flex-shrink-0 border border-orange-500/30">
-                                Excluded
-                              </span>
-                            )}
-                            {transaction.tags && (
-                              <span className="text-xs text-sheikah-text/60 truncate">
-                                {transaction.tags.split(',').map(tag => `#${tag.trim()}`).join(' ')}
-                              </span>
-                            )}
-                          </div>
+                          {((transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income') || transaction.tags) && (
+                            <div className="flex items-center space-x-1.5 mt-0.5 flex-wrap">
+                              {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
+                                <span className="badge bg-warning text-dark text-xs px-1.5 py-0.5 rounded">
+                                  Excluded
+                                </span>
+                              )}
+                              {transaction.tags && (
+                                <span className="text-xs text-gray-500 truncate">
+                                  {transaction.tags.split(',').map(tag => `#${tag.trim()}`).join(' ')}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      {/* Amount */}
-                      <div className={`flex-shrink-0 text-right ml-3 flex items-center ${isGreyedOut ? 'opacity-50' : ''}`}>
-                        <p className={`text-sm font-semibold ${isGreyedOut
-                            ? 'text-sheikah-text/40'
+                      {/* Right side: Tags & Amount */}
+                      <div className={`flex-shrink-0 text-right ml-3 flex items-center space-x-2 ${isGreyedOut ? 'opacity-50' : ''}`}>
+                        {transaction.status === 'pending' && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                            <span className="sm:hidden">P</span>
+                            <span className="hidden sm:inline">Pending</span>
+                          </span>
+                        )}
+                        {(() => {
+                          let institutionName = transaction.institutionName || transaction.institution;
+                          let accountDisplayName = transaction.account;
+                          let accountColor = null;
+
+                          if (plaidConnections && plaidConnections.length > 0) {
+                            const matchedConn = plaidConnections.find(conn => {
+                              if (transaction.accountId) {
+                                if (conn.accountNames && Object.prototype.hasOwnProperty.call(conn.accountNames, transaction.accountId)) {
+                                  return true;
+                                }
+                                if (Array.isArray(conn.accountIds) && conn.accountIds.includes(transaction.accountId)) {
+                                  return true;
+                                }
+                                if (typeof conn.accountIds === 'string') {
+                                  try {
+                                    const parsed = JSON.parse(conn.accountIds);
+                                    if (Array.isArray(parsed) && parsed.includes(transaction.accountId)) return true;
+                                  } catch (e) {}
+                                }
+                              }
+                              return false;
+                            });
+
+                            if (matchedConn) {
+                              if (!institutionName) {
+                                institutionName = matchedConn.institutionName || matchedConn.institution_name || matchedConn.institution;
+                              }
+                              if (transaction.accountId && matchedConn.accountNames?.[transaction.accountId]) {
+                                accountDisplayName = matchedConn.accountNames[transaction.accountId];
+                              }
+                              if (transaction.accountId && matchedConn.accountColors?.[transaction.accountId]) {
+                                accountColor = matchedConn.accountColors[transaction.accountId];
+                              }
+                            }
+                          }
+
+                          if (institutionName && accountDisplayName && accountDisplayName.toLowerCase().startsWith(institutionName.toLowerCase())) {
+                            const stripped = accountDisplayName.slice(institutionName.length).replace(/^[\s•\-\:]+/, '');
+                            if (stripped) {
+                              accountDisplayName = stripped;
+                            }
+                          }
+
+                          const parts = [];
+                          if (institutionName) parts.push(institutionName);
+                          if (accountDisplayName) parts.push(accountDisplayName);
+
+                          const fullTag = parts.length > 0 ? parts.join(' • ') : null;
+                          if (!fullTag) return null;
+
+                          return (
+                            <span
+                              className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                                !accountColor ? 'bg-gray-100 text-gray-600 border-gray-200' : ''
+                              }`}
+                              style={
+                                accountColor
+                                  ? {
+                                      backgroundColor: `${accountColor}15`,
+                                      color: accountColor,
+                                      borderColor: `${accountColor}40`
+                                    }
+                                  : undefined
+                              }
+                            >
+                              {fullTag}
+                            </span>
+                          );
+                        })()}
+                        <div className="w-24 text-right flex-shrink-0">
+                          <p className={`text-sm font-semibold mb-0 ${isGreyedOut
+                            ? 'text-gray-400'
                             : transaction.amount >= 0
-                              ? 'text-green-400'
-                              : 'text-sheikah-text'
-                          }`}>
-                          {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
-                        </p>
-                      </div>
-
-                      {/* Reviewed indicator - moved outside amount div to avoid opacity inheritance */}
-                      {transaction.reviewed === false && (
-                        <div className="unreviewed-icon w-4 h-4 flex items-center justify-center ml-1.5">
-                          <svg
-                            viewBox="0 0 118 106"
-                            className="unreviewed-icon-svg w-full h-full transition-all duration-300"
-                            style={{
-                              transform: 'translateZ(0)',
-                              willChange: 'transform',
-                              animation: 'questPulse 2s ease-in-out infinite'
-                            }}
-                          >
-                            <defs>
-                              {/* Mobile-optimized SVG filter for smooth animations */}
-                              <filter id="quest-glow" x="-150%" y="-150%" width="400%" height="400%" filterUnits="userSpaceOnUse">
-                                <feGaussianBlur stdDeviation="4" result="coloredBlur" />
-                                <feGaussianBlur stdDeviation="8" result="coloredBlur2" />
-                                <feGaussianBlur stdDeviation="2" result="coloredBlur3" />
-                                <feColorMatrix in="coloredBlur2" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.7 0" result="softenedBlur2" />
-                                <feColorMatrix in="coloredBlur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.8 0" result="softenedBlur" />
-                                <feMerge>
-                                  <feMergeNode in="softenedBlur2" />
-                                  <feMergeNode in="softenedBlur" />
-                                  <feMergeNode in="SourceGraphic" />
-                                </feMerge>
-                              </filter>
-                            </defs>
-
-                            {/* Background shadow layer - colored */}
-                            <path
-                              d="M 50.84,49.40 C 50.84,57.21 61.99,56.58 62.15,49.40 61.68,41.60 50.84,41.60 50.84,49.40 Z M 56.58,20.24 C 75.38,20.24 87.49,35.86 87.17,48.61 87.17,60.24 77.29,77.93 56.74,78.41 37.29,78.73 28.69,63.27 28.21,49.24 28.21,35.06 41.75,20.40 56.58,20.24 Z"
-                              fill="none"
-                              stroke="#fbbf24"
-                              strokeWidth="11"
-                              opacity="0.9"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              filter="url(#quest-glow)"
-                            />
-
-                            {/* Foreground bright layer - almost white */}
-                            <path
-                              d="M 50.84,49.40 C 50.84,57.21 61.99,56.58 62.15,49.40 61.68,41.60 50.84,41.60 50.84,49.40 Z M 56.58,20.24 C 75.38,20.24 87.49,35.86 87.17,48.61 87.17,60.24 77.29,77.93 56.74,78.41 37.29,78.73 28.69,63.27 28.21,49.24 28.21,35.06 41.75,20.40 56.58,20.24 Z"
-                              fill="none"
-                              stroke="rgb(254, 243, 199)"
-                              strokeWidth="4"
-                              opacity="0.95"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
+                              ? 'text-success'
+                              : 'text-gray-900'
+                            }`}>
+                            {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
+                          </p>
                         </div>
-                      )}
+                      </div>
                     </div>
                   )
                 })}
@@ -478,17 +534,17 @@ function TransactionList({
       </div>
 
       {/* Loading Indicator */}
-      {isLoadingMore && (
-        <div className="flex items-center justify-center py-8">
-          <Loader2 className="w-6 h-6 animate-spin text-sheikah-accent mr-3 shadow-glow" />
-          <span className="text-sheikah-text/70">Loading more transactions...</span>
+      {loadingMoreServer && (
+        <div className="flex items-center justify-center py-6">
+          <Loader2 className="w-5 h-5 animate-spin text-primary mr-2" />
+          <span className="text-sm text-gray-500">Loading more transactions...</span>
         </div>
       )}
 
       {/* End of Results */}
-      {!hasMoreDates && visibleDates.length > 0 && (
-        <div className="text-center py-8">
-          <p className="text-sheikah-text/60 text-sm">
+      {!hasMoreServer && dates.length > 0 && (
+        <div className="text-center py-6">
+          <p className="text-gray-400 text-xs">
             You've reached the end! All {filteredAndSortedTransactions.length} transactions are now loaded.
           </p>
         </div>
@@ -498,6 +554,7 @@ function TransactionList({
       {showAddModal && (
         <TransactionModal
           categories={categories}
+          plaidConnections={plaidConnections}
           onAddTransaction={async (transaction) => {
             await onAddTransaction(transaction)
             setShowAddModal(false)

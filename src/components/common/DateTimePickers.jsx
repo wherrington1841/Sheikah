@@ -106,7 +106,7 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
       />
 
       {open && (
-        <div className={`absolute z-[60] left-0 bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-72 animate-fade-in ${popoverPlacement === 'top' ? 'bottom-full mb-1.5' : 'mt-1.5'}`}>
+        <div className={`absolute z-[60] left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-72 animate-fade-in ${popoverPlacement === 'top' ? 'bottom-full mb-1.5' : 'mt-1.5'}`}>
           {/* Month navigation */}
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
             <button

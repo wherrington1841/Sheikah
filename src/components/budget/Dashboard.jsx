@@ -1,23 +1,65 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
-import { CheckCircle, Clock } from 'lucide-react'
+import { CheckCircle, Clock, Loader2 } from 'lucide-react'
 import { parseLocalDate, isDateToday, isDateYesterday } from '../../utils/dateUtils'
 
 function Dashboard({
   transactions,
   categories,
+  totalUnreviewedCount,
   onEditTransaction,
   onUpdateTransactionOptimistically,
-  onNavigateToTransactions
+  onNavigateToTransactions,
+  onLoadMore,
+  hasMoreServer,
+  loadingMoreServer
 }) {
+  const observerRef = useRef()
+  const loadingMoreServerRef = useRef(loadingMoreServer)
+  const hasMoreServerRef = useRef(hasMoreServer)
+  const onLoadMoreRef = useRef(onLoadMore)
 
+  const unreviewedCount = totalUnreviewedCount !== undefined
+    ? totalUnreviewedCount
+    : transactions.filter(t => t.reviewed === false || t.reviewed === 'false' || t.reviewed === 0 || t.reviewed === '0').length
 
+  useEffect(() => {
+    loadingMoreServerRef.current = loadingMoreServer
+    hasMoreServerRef.current = hasMoreServer
+    onLoadMoreRef.current = onLoadMore
+  }, [loadingMoreServer, hasMoreServer, onLoadMore])
 
+  useEffect(() => {
+    return () => {
+      if (observerRef.current) {
+        observerRef.current.disconnect()
+        observerRef.current = null
+      }
+    }
+  }, [])
+
+  const lastDateElementCallback = useCallback(node => {
+    if (observerRef.current) observerRef.current.disconnect()
+
+    if (!node) return
+
+    observerRef.current = new IntersectionObserver(entries => {
+      if (entries[0].isIntersecting && hasMoreServerRef.current && !loadingMoreServerRef.current) {
+        if (onLoadMoreRef.current) {
+          onLoadMoreRef.current()
+        }
+      }
+    }, {
+      rootMargin: '200px'
+    })
+
+    observerRef.current.observe(node)
+  }, [])
 
   // Group unreviewed transactions by date
   const reviewTransactionsByDate = useMemo(() => {
     // Filter to only unreviewed transactions
-    const unreviewed = transactions.filter(t => t.reviewed === false)
+    const unreviewed = transactions.filter(t => t.reviewed === false || t.reviewed === 'false' || t.reviewed === 0 || t.reviewed === '0')
 
     if (unreviewed.length === 0) {
       return []
@@ -44,8 +86,6 @@ function Dashboard({
       onEditTransaction(transaction)
     }
   }
-
-
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-US', {
@@ -88,238 +128,223 @@ function Dashboard({
     const current = reviewTransactionsByDate[0]
     if (!current || !onUpdateTransactionOptimistically) return
     current.transactions.forEach((t) => {
-      if (t.reviewed === false) {
+      if (t.reviewed === false || t.reviewed === 'false' || t.reviewed === 0 || t.reviewed === '0') {
         onUpdateTransactionOptimistically({ ...t, reviewed: true })
       }
     })
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
-      <div>
-        <h2 className="text-3xl font-bold text-sheikah-text text-glow">Dashboard</h2>
-        <p className="text-sheikah-text/70 mt-1">
-          Review and manage your transactions
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Dashboard</h2>
+          <p className="text-xs sm:text-sm text-gray-600 mt-0.5 sm:mt-1">
+            Review and manage your transactions
+          </p>
+        </div>
+
+        <div className="self-start sm:self-auto">
+          {unreviewedCount > 0 ? (
+            <div className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 shadow-sm">
+              <Clock className="w-3.5 h-3.5 mr-1.5 text-amber-600 flex-shrink-0" />
+              <span className="font-bold mr-1">{unreviewedCount}</span> unreviewed transaction{unreviewedCount === 1 ? '' : 's'}
+            </div>
+          ) : (
+            <div className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-900 border border-emerald-300 shadow-sm">
+              <CheckCircle className="w-3.5 h-3.5 mr-1.5 text-emerald-600 flex-shrink-0" />
+              All transactions reviewed
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Review Transactions Card */}
-      <div className="bg-sheikah-card/80 backdrop-blur-sm rounded-lg border border-sheikah-border/50 shadow-sheikah">
-        <div className="p-6 border-b border-sheikah-border/30">
-          <div className="flex items-center">
-            <Clock className="w-5 h-5 text-sheikah-accent mr-2" />
-            <h3 className="text-lg font-semibold text-sheikah-text">Review Transactions</h3>
+      <div className="card shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden">
+        <div className="card-header bg-gray-50 border-b border-gray-200 px-3.5 sm:px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center space-x-2 min-w-0">
+            <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-gray-500 flex-shrink-0" />
+            <h3 className="text-base sm:text-lg font-medium text-gray-900 mb-0 truncate">Review Transactions</h3>
           </div>
+          <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
+            unreviewedCount > 0
+              ? 'bg-amber-100 text-amber-800 border-amber-300'
+              : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+          }`}>
+            {unreviewedCount} Unreviewed
+          </span>
         </div>
 
-        <div className="p-6">
+        <div className="card-body p-4">
           {reviewTransactionsByDate.length === 0 ? (
-            <div className="text-center py-12">
-              <CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" />
-              <p className="text-xl font-medium text-sheikah-text mb-2">All Caught Up!</p>
-              <p className="text-sheikah-text/70">
-                {transactions.length === 0
-                  ? 'No transactions recorded yet'
-                  : 'All transactions have been reviewed'
-                }
-              </p>
+            <div className="text-center py-8" ref={hasMoreServer ? lastDateElementCallback : null}>
+              {loadingMoreServer ? (
+                <div className="flex items-center justify-center py-4">
+                  <Loader2 className="w-5 h-5 animate-spin text-primary mr-2" />
+                  <span className="text-sm text-gray-500">Checking for more transactions...</span>
+                </div>
+              ) : (
+                <>
+                  {unreviewedCount > 0 ? (
+                    <Clock className="w-12 h-12 text-amber-500 mx-auto mb-3" />
+                  ) : (
+                    <CheckCircle className="w-12 h-12 text-success mx-auto mb-3" />
+                  )}
+                  <p className="text-lg font-medium text-gray-800 mb-1">
+                    {unreviewedCount > 0 ? 'Loading Unreviewed Transactions...' : 'All Caught Up!'}
+                  </p>
+                  <p className="text-sm text-gray-500">
+                    {unreviewedCount > 0
+                      ? `Fetching ${unreviewedCount} unreviewed transaction${unreviewedCount === 1 ? '' : 's'}...`
+                      : (transactions.length === 0
+                          ? 'No transactions recorded yet'
+                          : 'All transactions have been reviewed'
+                        )
+                    }
+                  </p>
+                </>
+              )}
             </div>
           ) : (
-            <div className="relative flex items-center justify-center">
-              {/* Stacked Card Illusion - Only render the top card */}
-              {reviewTransactionsByDate.length > 0 && (
-                <div className="relative w-full max-w-4xl">
-                  {/* Visual Stack Effect - Shadow Cards Behind */}
-                  {reviewTransactionsByDate.length > 1 && (
-                    <>
-                      {/* Second card shadow */}
-                      <div
-                        className="absolute inset-0 bg-sheikah-card/60 border border-sheikah-border/30 rounded-lg"
-                        style={{
-                          transform: 'translateY(4px) rotate(1deg)',
-                          zIndex: -2,
-                        }}
-                      />
-                      {/* Third card shadow */}
-                      {reviewTransactionsByDate.length > 2 && (
-                        <div
-                          className="absolute inset-0 bg-sheikah-card/40 border border-sheikah-border/20 rounded-lg"
-                          style={{
-                            transform: 'translateY(8px) rotate(2deg)',
-                            zIndex: -3,
-                          }}
-                        />
-                      )}
-                    </>
-                  )}
-
-                  {/* Top Card - The only one actually rendered */}
-                  <div className="relative bg-sheikah-card border border-sheikah-border/50 rounded-lg overflow-hidden">
-                    {/* Day Header */}
-                    <div className="p-3 border-b border-sheikah-border/30 bg-gradient-to-r from-sheikah-accent/10 to-transparent">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h4 className="text-base font-medium text-sheikah-accent text-glow">
-                            {formatDate(reviewTransactionsByDate[0].date)}
-                          </h4>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Transactions List */}
-                    <div className="p-6">
-                      <div className="space-y-3">
-                        {reviewTransactionsByDate[0].transactions.map((transaction, index) => {
-                          const isGreyedOut = transaction.excluded
-                          const categoryColor = getCategoryColor(transaction.category, transaction.categoryId)
-                          const category = categories.find(c =>
-                            c.id === transaction.categoryId || c.name === transaction.category
-                          )
-
-                          return (
-                            <div
-                              key={`${transaction.id}-${index}`}
-                              onClick={() => handleCardClick(transaction)}
-                              className="transaction-row flex items-center justify-between p-4 hover:bg-sheikah-accent/10 cursor-pointer border border-sheikah-border/30 rounded-lg transition-all duration-300 hover:border-sheikah-accent/50 hover:shadow-sheikah"
-                            >
-                              <div className="flex items-center space-x-3 flex-1 min-w-0">
-                                {/* Category Color Dot */}
-                                <div className={`w-4 h-4 rounded-full flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
-                                  <div
-                                    className="w-full h-full rounded-full shadow-sm"
-                                    style={{ backgroundColor: categoryColor }}
-                                  ></div>
-                                </div>
-
-                                {/* Transaction Details */}
-                                <div className={`flex-1 min-w-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
-                                  <p className="text-sm font-medium text-sheikah-text truncate">
-                                    {transaction.description}
-                                  </p>
-
-                                  <div className="flex items-center space-x-2 mt-1">
-                                    {transaction.type === 'internal transfer' && (
-                                      <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-sheikah-border/50 text-sheikah-text/70 flex-shrink-0">
-                                        Transfer
-                                      </span>
-                                    )}
-                                    {transaction.type === 'income' && (
-                                      <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-green-500/20 text-green-400 flex-shrink-0 border border-green-500/30">
-                                        Income
-                                      </span>
-                                    )}
-                                    {transaction.category && (
-                                      <span
-                                        className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium text-white flex-shrink-0"
-                                        style={{ backgroundColor: categoryColor }}
-                                      >
-                                        {category?.name || transaction.category}
-                                      </span>
-                                    )}
-                                    {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
-                                      <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-orange-500/20 text-orange-400 flex-shrink-0 border border-orange-500/30">
-                                        Excluded
-                                      </span>
-                                    )}
-                                    {transaction.tags && (
-                                      <span className="text-xs text-sheikah-text/60 truncate">
-                                        {transaction.tags.split(',').map(tag => `#${tag.trim()}`).join(' ')}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-
-                              {/* Amount and Unreviewed Icon */}
-                              <div className="flex items-center space-x-3 flex-shrink-0">
-                                {/* Amount */}
-                                <div className={`text-right ${isGreyedOut ? 'opacity-50' : ''}`}>
-                                  <p className={`text-sm font-semibold ${isGreyedOut
-                                      ? 'text-sheikah-text/40'
-                                      : transaction.type === 'income'
-                                        ? 'text-green-400'
-                                        : 'text-sheikah-text'
-                                    }`}>
-                                    {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
-                                  </p>
-                                </div>
-
-                                {/* Unreviewed indicator */}
-                                <div className="unreviewed-icon w-5 h-5 flex items-center justify-center">
-                                  <svg
-                                    viewBox="0 0 118 106"
-                                    className="unreviewed-icon-svg w-full h-full transition-all duration-300"
-                                    style={{
-                                      transform: 'translateZ(0)',
-                                      willChange: 'transform',
-                                      animation: 'questPulse 2s ease-in-out infinite'
-                                    }}
-                                  >
-                                    <defs>
-                                      <filter id="quest-glow" x="-150%" y="-150%" width="400%" height="400%" filterUnits="userSpaceOnUse">
-                                        <feGaussianBlur stdDeviation="4" result="coloredBlur" />
-                                        <feGaussianBlur stdDeviation="8" result="coloredBlur2" />
-                                        <feGaussianBlur stdDeviation="2" result="coloredBlur3" />
-                                        <feColorMatrix in="coloredBlur2" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.7 0" result="softenedBlur2" />
-                                        <feColorMatrix in="coloredBlur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.8 0" result="softenedBlur" />
-                                        <feMerge>
-                                          <feMergeNode in="softenedBlur2" />
-                                          <feMergeNode in="softenedBlur" />
-                                          <feMergeNode in="SourceGraphic" />
-                                        </feMerge>
-                                      </filter>
-                                    </defs>
-
-                                    <path
-                                      d="M 50.84,49.40 C 50.84,57.21 61.99,56.58 62.15,49.40 61.68,41.60 50.84,41.60 50.84,49.40 Z M 56.58,20.24 C 75.38,20.24 87.49,35.86 87.17,48.61 87.17,60.24 77.29,77.93 56.74,78.41 37.29,78.73 28.69,63.27 28.21,49.24 28.21,35.06 41.75,20.40 56.58,20.24 Z"
-                                      fill="none"
-                                      stroke="#fbbf24"
-                                      strokeWidth="11"
-                                      opacity="0.9"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      filter="url(#quest-glow)"
-                                    />
-
-                                    <path
-                                      d="M 50.84,49.40 C 50.84,57.21 61.99,56.58 62.15,49.40 61.68,41.60 50.84,41.60 50.84,49.40 Z M 56.58,20.24 C 75.38,20.24 87.49,35.86 87.17,48.61 87.17,60.24 77.29,77.93 56.74,78.41 37.29,78.73 28.69,63.27 28.21,49.24 28.21,35.06 41.75,20.40 56.58,20.24 Z"
-                                      fill="none"
-                                      stroke="rgb(254, 243, 199)"
-                                      strokeWidth="4"
-                                      opacity="0.95"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                    />
-                                  </svg>
-                                </div>
-                              </div>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Action Bar */}
-                    <div className="border-t border-sheikah-border/30 bg-sheikah-card/80 p-3 flex items-center justify-center">
+            <div className="space-y-4">
+              {reviewTransactionsByDate.map((group, groupIdx) => (
+                <div
+                  key={group.date}
+                  className="card border border-gray-200 rounded-lg overflow-hidden"
+                  ref={groupIdx === reviewTransactionsByDate.length - 1 ? lastDateElementCallback : null}
+                >
+                  {/* Date Header */}
+                  <div className="bg-gray-100 px-4 py-2 border-b border-gray-200 flex items-center justify-between">
+                    <h4 className="text-sm font-semibold text-gray-700 mb-0">
+                      {formatDate(group.date)}
+                    </h4>
+                    {groupIdx === 0 && (
                       <button
                         onClick={handleMarkCurrentDayReviewed}
-                        className="w-full sm:w-auto inline-flex items-center justify-center px-3 py-1.5 rounded text-sm font-medium tracking-wide text-sheikah-accent hover:text-sheikah-text bg-sheikah-accent/10 hover:bg-sheikah-accent/20 border border-sheikah-accent/40 transition-colors"
+                        className="btn btn-sm btn-outline-primary py-1 px-2 text-xs font-medium"
                       >
-                        MARK AS REVIEWED
+                        Mark Day Reviewed
                       </button>
-                    </div>
+                    )}
                   </div>
+
+                  {/* Transactions List */}
+                  <div className="divide-y divide-gray-100">
+                    {group.transactions.map((transaction, index) => {
+                      const isGreyedOut = transaction.excluded
+                      const isUnreviewed = transaction.reviewed === false || transaction.reviewed === 'false' || transaction.reviewed === 0 || transaction.reviewed === '0'
+                      const categoryColor = getCategoryColor(transaction.category, transaction.categoryId)
+                      const category = categories.find(c =>
+                        c.id === transaction.categoryId || c.name === transaction.category
+                      )
+
+                      return (
+                        <div
+                          key={`${transaction.id}-${index}`}
+                          onClick={() => handleCardClick(transaction)}
+                          className={`relative flex items-center justify-between p-3 pl-4 hover:bg-gray-50 cursor-pointer transition-colors ${
+                            isUnreviewed ? 'bg-blue-50/30' : ''
+                          }`}
+                        >
+                          {/* Left vertical sidebar line for unreviewed transactions */}
+                          {isUnreviewed && (
+                            <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500"></div>
+                          )}
+
+                          <div className="flex items-center space-x-3 flex-1 min-w-0">
+                            {/* Category Color Dot */}
+                            <div className={`w-3.5 h-3.5 rounded-full flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
+                              <div
+                                className="w-full h-full rounded-full"
+                                style={{ backgroundColor: categoryColor }}
+                              ></div>
+                            </div>
+
+                            {/* Transaction Details */}
+                            <div className={`flex-1 min-w-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
+                              <p className={`text-sm mb-0 truncate ${
+                                isUnreviewed 
+                                  ? 'font-semibold text-blue-950 italic' 
+                                  : 'font-medium text-gray-900'
+                              }`}>
+                                {transaction.description}
+                              </p>
+
+                              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                {transaction.type === 'internal transfer' && (
+                                  <span className="badge bg-secondary text-white text-xs px-2 py-0.5 rounded">
+                                    Transfer
+                                  </span>
+                                )}
+                                {transaction.type === 'income' && (
+                                  <span className="badge bg-success text-white text-xs px-2 py-0.5 rounded">
+                                    Income
+                                  </span>
+                                )}
+                                {transaction.category && (
+                                  <span
+                                    className="badge text-white text-xs px-2 py-0.5 rounded"
+                                    style={{ backgroundColor: categoryColor }}
+                                  >
+                                    {category?.name || transaction.category}
+                                  </span>
+                                )}
+                                {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
+                                  <span className="badge bg-warning text-dark text-xs px-2 py-0.5 rounded">
+                                    Excluded
+                                  </span>
+                                )}
+                                {transaction.tags && (
+                                  <span className="text-xs text-gray-500 truncate">
+                                    {transaction.tags.split(',').map(tag => `#${tag.trim()}`).join(' ')}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Amount */}
+                          <div className={`text-right ml-3 flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
+                            <p className={`text-sm font-semibold mb-0 ${isGreyedOut
+                                ? 'text-gray-400'
+                                : transaction.type === 'income'
+                                  ? 'text-success'
+                                  : 'text-gray-900'
+                              }`}>
+                              {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
+                            </p>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+
+              {/* Loading Indicator */}
+              {loadingMoreServer && (
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="w-5 h-5 animate-spin text-primary mr-2" />
+                  <span className="text-sm text-gray-500">Loading more transactions...</span>
+                </div>
+              )}
+
+              {/* End of Results */}
+              {!hasMoreServer && reviewTransactionsByDate.length > 0 && (
+                <div className="text-center py-6">
+                  <p className="text-gray-400 text-xs">
+                    You've reached the end! All transactions are loaded.
+                  </p>
                 </div>
               )}
             </div>
           )}
         </div>
       </div>
-
-
     </div>
   )
 }
 
 export default Dashboard
+

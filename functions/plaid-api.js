@@ -24,16 +24,9 @@ async function createLinkToken(client, userId) {
       user: { client_user_id: userId },
       client_name: 'Budget App',
       products: ['transactions'],
+      additional_consented_products: ['liabilities'],
       country_codes: ['US'],
-      language: 'en',
-      account_filters: {
-        depository: {
-          account_subtypes: ['checking', 'savings']
-        },
-        credit: {
-          account_subtypes: ['credit card']
-        }
-      }
+      language: 'en'
     };
 
     const response = await client.linkTokenCreate(request);
