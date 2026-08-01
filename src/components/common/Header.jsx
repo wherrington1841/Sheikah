@@ -32,7 +32,7 @@ function Header({
           </div>
 
           {/* Center: Title & Subtitle */}
-          <div className="flex flex-col items-center absolute left-1/2 transform -translate-x-1/2 z-0">
+          <div className="flex flex-col items-center absolute left-1/2 transform -translate-x-1/2 z-0 pointer-events-none">
             <h1 className="text-sm font-bold text-slate-800 tracking-tight whitespace-nowrap flex items-center">
               <span>{title}</span>
               <span className="w-3 inline-flex items-center justify-center ml-1">

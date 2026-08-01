@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { Plus, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useState, useEffect, useMemo } from 'react'
+import { Plus, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { CategoryIcon } from '../../utils/categoryIcons'
 import CategoryDetailPane from './CategoryDetailPane'
 import CategoryModal from './CategoryModal'
@@ -12,15 +12,26 @@ function CategoryManager({
   onDeleteCategory,
   loading,
   transactions = [],
-  onEditTransaction
+  onEditTransaction,
+  selectedMonth: propsSelectedMonth,
+  onMonthChange
 }) {
   const [isAdding, setIsAdding] = useState(false)
   const [activeCategory, setActiveCategory] = useState(null)
   const [editingCategory, setEditingCategory] = useState(null)
-  const [selectedMonth, setSelectedMonth] = useState(() => {
+  const [internalSelectedMonth, setInternalSelectedMonth] = useState(() => {
     const now = new Date()
     return { year: now.getFullYear(), month: now.getMonth() }
   })
+  const selectedMonth = propsSelectedMonth || internalSelectedMonth
+  const setSelectedMonth = (updater) => {
+    if (onMonthChange) {
+      const nextVal = typeof updater === 'function' ? updater(selectedMonth) : updater
+      onMonthChange(nextVal)
+    } else {
+      setInternalSelectedMonth(updater)
+    }
+  }
   const [formData, setFormData] = useState({
     name: '',
     color: '#3b82f6',
@@ -34,18 +45,52 @@ function CategoryManager({
     '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e'
   ]
 
-  // Sync local categories with prop categories & auto-select first category if none active
+  const [showMobileDetail, setShowMobileDetail] = useState(false)
+
+  // Sync local categories with prop categories
   useEffect(() => {
     setLocalCategories(categories)
-    if (categories.length > 0) {
+  }, [categories])
+
+  // Show all categories sorted by selected month's total spending magnitude (highest spending first)
+  const allCategories = useMemo(() => {
+    return localCategories.map(cat => {
+      const budget = Number(cat.budget || 0)
+      let spent = cat.spent
+      if (spent === undefined || spent === null) {
+        spent = transactions.reduce((total, tx) => {
+          if (!tx || !tx.date || tx.excluded) return total
+          if (tx.categoryId === cat.id) {
+            const { month: txMonth, year: txYear } = getMonthYear(tx.date)
+            if (txMonth === selectedMonth.month && txYear === selectedMonth.year) {
+              const amt = Number(tx.amount)
+              return total + (isNaN(amt) ? 0 : amt)
+            }
+          }
+          return total
+        }, 0)
+      }
+      const remaining = Math.max(budget - spent, 0)
+      const utilization = budget > 0 ? Math.min(spent / budget, 1) : 0
+      return { ...cat, spent: isNaN(spent) ? 0 : spent, remaining, utilization }
+    }).sort((a, b) => Math.abs(b.spent || 0) - Math.abs(a.spent || 0))
+  }, [localCategories, transactions, selectedMonth])
+
+  useEffect(() => {
+    if (allCategories.length > 0) {
       if (!activeCategory) {
-        setActiveCategory(categories[0])
+        setActiveCategory(allCategories[0])
       } else {
-        const updated = categories.find(c => c.id === activeCategory.id)
+        const updated = allCategories.find(c => c.id === activeCategory.id)
         if (updated) setActiveCategory(updated)
       }
     }
-  }, [categories])
+  }, [allCategories])
+
+  const handleSelectCategory = (category) => {
+    setActiveCategory(category)
+    setShowMobileDetail(true)
+  }
 
   // Helper function to get month name
   const getMonthName = (month) => {
@@ -97,25 +142,6 @@ function CategoryManager({
     }
   }
 
-  // Show all categories sorted by selected month's total spending magnitude (highest spending first)
-  const allCategories = localCategories.map(cat => {
-    const budget = Number(cat.budget || 0)
-    const spent = transactions.reduce((total, tx) => {
-      if (!tx || !tx.date || tx.excluded) return total
-      if (tx.categoryId === cat.id) {
-        const { month: txMonth, year: txYear } = getMonthYear(tx.date)
-        if (txMonth === selectedMonth.month && txYear === selectedMonth.year) {
-          const amt = Number(tx.amount)
-          return total + (isNaN(amt) ? 0 : amt)
-        }
-      }
-      return total
-    }, 0)
-    const remaining = Math.max(budget - spent, 0)
-    const utilization = budget > 0 ? Math.min(spent / budget, 1) : 0
-    return { ...cat, spent: isNaN(spent) ? 0 : spent, remaining, utilization }
-  }).sort((a, b) => Math.abs(b.spent || 0) - Math.abs(a.spent || 0))
-
   const handleAddSubmit = async (e) => {
     e.preventDefault()
     if (!formData.name.trim()) return
@@ -145,35 +171,31 @@ function CategoryManager({
   }
 
   return (
-    <div className="space-y-4">
-      {/* Month Picker Header */}
-      <div className="card shadow-xs border border-gray-200 rounded-xl bg-white p-3">
-        <div className="flex items-center justify-between min-h-[40px]">
-          <button
-            onClick={goToPreviousMonth}
-            className="p-1.5 rounded-md hover:bg-gray-100 border border-transparent transition-colors text-gray-600 flex items-center justify-center cursor-pointer"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-
-          <div className="flex items-center justify-center space-x-3">
-            <h2 className="text-lg font-semibold text-gray-900 leading-none flex items-center mb-0">
-              {getMonthName(selectedMonth.month)} {selectedMonth.year}
-            </h2>
+    <div className="">
+      {/* Month Picker Header Container */}
+      <div className="sticky top-[82px] md:top-[64px] z-20 bg-slate-50 pt-6 pb-6 -mx-1 px-1">
+        <div className="card shadow-sm border border-gray-200 rounded-xl bg-white p-3">
+          <div className="flex items-center justify-between min-h-[40px]">
             <button
-              onClick={goToCurrentMonth}
-              className="btn btn-sm btn-outline-primary py-0.5 px-2 text-xs font-medium cursor-pointer"
+              onClick={goToPreviousMonth}
+              className="p-1.5 rounded-md hover:bg-gray-100 border border-transparent transition-colors text-gray-600 flex items-center justify-center cursor-pointer"
             >
-              Today
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center justify-center space-x-3">
+              <h2 className="text-lg font-semibold text-gray-900 leading-none flex items-center mb-0">
+                {getMonthName(selectedMonth.month)} {selectedMonth.year}
+              </h2>
+            </div>
+
+            <button
+              onClick={goToNextMonth}
+              className="p-1.5 rounded-md hover:bg-gray-100 border border-transparent transition-colors text-gray-600 flex items-center justify-center cursor-pointer"
+            >
+              <ChevronRight className="w-5 h-5" />
             </button>
           </div>
-
-          <button
-            onClick={goToNextMonth}
-            className="p-1.5 rounded-md hover:bg-gray-100 border border-transparent transition-colors text-gray-600 flex items-center justify-center cursor-pointer"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
         </div>
       </div>
 
@@ -211,11 +233,10 @@ function CategoryManager({
                       key={color}
                       type="button"
                       onClick={() => setFormData(prev => ({ ...prev, color }))}
-                      className={`w-7 h-7 rounded-full border-2 transition-all cursor-pointer ${
-                        formData.color === color
-                          ? 'border-gray-900 scale-110 shadow-xs'
-                          : 'border-transparent hover:scale-105'
-                      }`}
+                      className={`w-7 h-7 rounded-full border-2 transition-all cursor-pointer ${formData.color === color
+                        ? 'border-gray-900 scale-110 shadow-xs'
+                        : 'border-transparent hover:scale-105'
+                        }`}
                       style={{ backgroundColor: color }}
                     />
                   ))}
@@ -233,11 +254,10 @@ function CategoryManager({
                     key={index}
                     type="button"
                     onClick={() => setFormData(prev => ({ ...prev, iconId: index }))}
-                    className={`p-2 rounded-lg border-2 transition-all cursor-pointer ${
-                      formData.iconId === index
-                        ? 'border-primary bg-primary/10'
-                        : 'border-gray-200 hover:border-gray-300'
-                    }`}
+                    className={`p-2 rounded-lg border-2 transition-all cursor-pointer ${formData.iconId === index
+                      ? 'border-primary bg-primary/10'
+                      : 'border-gray-200 hover:border-gray-300'
+                      }`}
                   >
                     <CategoryIcon
                       categoryName=""
@@ -287,27 +307,33 @@ function CategoryManager({
         </div>
       )}
 
-      {/* Two-Column Master-Detail Layout */}
+      {/* Responsive Layout: Master-Detail on Desktop, Toggleable View on Mobile */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        
-        {/* Left Column: Categories List (7 cols) */}
-        <div className="lg:col-span-7 space-y-3">
+
+        {/* Categories List: Visible on lg+ or when mobile detail is NOT active */}
+        <div className={`lg:col-span-7 space-y-3 ${showMobileDetail ? 'hidden lg:block' : 'block'}`}>
           <div className="card shadow-xs border border-gray-200 rounded-xl bg-white p-4">
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-2">
               <h3 className="text-sm font-bold text-gray-900">
-                Categories Overview
+                Categories
               </h3>
               <button
                 onClick={() => setIsAdding(true)}
                 disabled={loading}
-                className="btn btn-sm btn-outline-primary flex items-center px-3 py-1 text-xs font-semibold rounded-lg cursor-pointer"
+                className="p-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center cursor-pointer transition-colors shadow-xs"
+                title="Add Category"
+                aria-label="Add Category"
               >
-                <Plus className="w-3.5 h-3.5 mr-1" />
-                Add Category
+                <Plus className="w-4 h-4 text-white" />
               </button>
             </div>
 
-            {allCategories.length === 0 ? (
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-12 space-y-3">
+                <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+                <p className="text-xs text-gray-500 font-medium">Loading category budgets...</p>
+              </div>
+            ) : allCategories.length === 0 ? (
               <div className="text-center py-8">
                 <p className="text-gray-500 text-sm mb-0">No categories created yet</p>
               </div>
@@ -318,12 +344,11 @@ function CategoryManager({
                   return (
                     <div
                       key={category.id}
-                      onClick={() => setActiveCategory(category)}
-                      className={`grid grid-cols-12 gap-3 items-center py-2.5 px-2 rounded-lg transition-all cursor-pointer group ${
-                        isSelected
-                          ? 'bg-primary/10 border-l-4 border-primary pl-2 shadow-2xs font-semibold'
-                          : 'hover:bg-gray-50 border-l-4 border-transparent'
-                      }`}
+                      onClick={() => handleSelectCategory(category)}
+                      className={`grid grid-cols-12 gap-3 items-center py-2.5 px-2 rounded-lg transition-all cursor-pointer group ${isSelected
+                        ? 'bg-primary/10 font-semibold'
+                        : 'hover:bg-gray-50'
+                        }`}
                     >
                       {/* Icon */}
                       <div className="col-span-1 flex justify-center items-center">
@@ -388,15 +413,23 @@ function CategoryManager({
           </div>
         </div>
 
-        {/* Right Column: Category Details & Transactions Pane (5 cols) */}
-        <div className="lg:col-span-5">
-          <CategoryDetailPane
-            category={activeCategory}
-            transactions={transactions}
-            onOpenEditModal={(cat) => setEditingCategory(cat)}
-            onEditTransaction={onEditTransaction}
-            selectedMonth={selectedMonth}
-          />
+        {/* Category Details & Transactions Pane: Visible on lg+ or when mobile detail is active */}
+        <div className={`lg:col-span-5 lg:sticky lg:top-20 max-h-[calc(100vh-100px)] flex flex-col ${showMobileDetail ? 'block' : 'hidden lg:block'}`}>
+          {loading ? (
+            <div className="card shadow-xs border border-gray-200 rounded-xl bg-white p-12 flex flex-col items-center justify-center space-y-3 h-full">
+              <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+              <p className="text-xs text-gray-500 font-medium">Loading details...</p>
+            </div>
+          ) : (
+            <CategoryDetailPane
+              category={activeCategory}
+              transactions={transactions}
+              onOpenEditModal={(cat) => setEditingCategory(cat)}
+              onEditTransaction={onEditTransaction}
+              selectedMonth={selectedMonth}
+              onBack={() => setShowMobileDetail(false)}
+            />
+          )}
         </div>
 
       </div>

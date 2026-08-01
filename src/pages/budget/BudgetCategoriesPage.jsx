@@ -4,68 +4,59 @@ import CategoryManager from '../../components/budget/CategoryManager'
 import TransactionModal from '../../components/budget/TransactionModal'
 
 function BudgetCategoriesPage() {
-  const { setLoading: setHeaderLoading } = useOutletContext() || {}
-  const [categories, setCategories] = useState(() => {
-    const defaultCategories = [
-      { id: 1, name: 'Food & Dining', type: 'expense', color: '#ef4444' },
-      { id: 2, name: 'Transportation', type: 'expense', color: '#f97316' },
-      { id: 3, name: 'Shopping', type: 'expense', color: '#eab308' },
-      { id: 4, name: 'Entertainment', type: 'expense', color: '#84cc16' },
-      { id: 5, name: 'Bills & Utilities', type: 'expense', color: '#06b6d4' },
-      { id: 6, name: 'Salary', type: 'income', color: '#10b981' },
-      { id: 7, name: 'Freelance', type: 'income', color: '#8b5cf6' },
-    ]
-    try {
-      const cached = localStorage.getItem('sheikah_budget_categories')
-      return cached ? JSON.parse(cached) : defaultCategories
-    } catch (e) {
-      return defaultCategories
-    }
-  })
-  const [transactions, setTransactions] = useState(() => {
-    try {
-      const cached = localStorage.getItem('sheikah_budget_transactions')
-      return cached ? JSON.parse(cached) : []
-    } catch (e) {
-      return []
-    }
-  })
+  const {
+    setLoading: setHeaderLoading,
+    transactions,
+    setTransactions,
+    categories,
+    setCategories
+  } = useOutletContext() || {}
+
   const [loading, setLoadingState] = useState(false)
   const setLoading = (val) => {
     setLoadingState(val)
     if (setHeaderLoading) setHeaderLoading(val)
   }
   const [editingTransaction, setEditingTransaction] = useState(null)
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const now = new Date()
+    return { year: now.getFullYear(), month: now.getMonth() }
+  })
 
   useEffect(() => {
-    loadData()
-  }, [])
+    // Show non-silent loading on initial load or month switch if categories spending isn't ready
+    loadData(selectedMonth.year, selectedMonth.month, false)
+  }, [selectedMonth])
 
-  const updateCache = (newTxs, newCats) => {
-    try {
-      if (newTxs !== undefined) localStorage.setItem('sheikah_budget_transactions', JSON.stringify(newTxs))
-      if (newCats !== undefined) localStorage.setItem('sheikah_budget_categories', JSON.stringify(newCats))
-    } catch (e) {
-      console.error('Error caching budget data:', e)
+  const loadData = async (year, month, silent = false) => {
+    if (!silent) {
+      setLoading(true)
     }
-  }
-
-  const loadData = async () => {
-    setLoading(true)
     try {
-      const response = await fetch('/budget-api', { method: 'GET' })
-      if (response.ok) {
-        const data = await response.json()
-        const fetchedTxs = data.transactions || []
-        const fetchedCats = data.categories || null
-        setTransactions(fetchedTxs)
-        if (fetchedCats) setCategories(fetchedCats)
-        updateCache(fetchedTxs, fetchedCats || undefined)
+      const qYear = year !== undefined ? year : selectedMonth.year
+      const qMonth = month !== undefined ? month : selectedMonth.month
+      const [catRes, txRes] = await Promise.all([
+        fetch(`/budget-api?action=getCategories&year=${qYear}&month=${qMonth}`, { method: 'GET' }),
+        fetch(`/budget-api?action=getTransactions&limit=1000`, { method: 'GET' })
+      ])
+      if (catRes.ok) {
+        const data = await catRes.json()
+        if (data.categories && setCategories) {
+          setCategories(data.categories)
+        }
+      }
+      if (txRes.ok) {
+        const txData = await txRes.json()
+        if (txData.transactions && setTransactions) {
+          setTransactions(txData.transactions)
+        }
       }
     } catch (error) {
-      console.error('Error loading data:', error)
+      console.error('Error loading categories data:', error)
     } finally {
-      setLoading(false)
+      if (!silent) {
+        setLoading(false)
+      }
     }
   }
 
@@ -171,6 +162,8 @@ function BudgetCategoriesPage() {
         loading={loading}
         transactions={transactions}
         onEditTransaction={(tx) => setEditingTransaction(tx)}
+        selectedMonth={selectedMonth}
+        onMonthChange={setSelectedMonth}
       />
 
       {editingTransaction && (

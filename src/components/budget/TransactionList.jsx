@@ -439,7 +439,8 @@ function TransactionList({
                       <div className={`flex-shrink-0 text-right ml-3 flex items-center space-x-2 ${isGreyedOut ? 'opacity-50' : ''}`}>
                         {transaction.status === 'pending' && (
                           <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-                            Pending
+                            <span className="sm:hidden">P</span>
+                            <span className="hidden sm:inline">Pending</span>
                           </span>
                         )}
                         {(() => {
@@ -495,7 +496,7 @@ function TransactionList({
 
                           return (
                             <span
-                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                              className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border ${
                                 !accountColor ? 'bg-gray-100 text-gray-600 border-gray-200' : ''
                               }`}
                               style={

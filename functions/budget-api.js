@@ -447,16 +447,58 @@ async function handleImportCSV(body, env, pool, headers) {
 
 async function handleGetCategories(url, env, pool, headers) {
   const userId = url.searchParams.get('userId') || 'default_user';
+  const yearParam = url.searchParams.get('year');
+  const monthParam = url.searchParams.get('month'); // 0-indexed or 1-indexed
+
   const client = await pool.connect();
   try {
-    const res = await client.query(
-      `SELECT id, name, color, icon_id AS "iconId", budget 
-       FROM budget_categories 
-       WHERE user_id = $1 
-       ORDER BY id ASC`,
-      [userId]
-    );
-    return new Response(JSON.stringify({ categories: res.rows }), { status: 200, headers });
+    let query;
+    let queryParams = [userId];
+
+    if (yearParam !== null && monthParam !== null && yearParam !== undefined && monthParam !== undefined) {
+      const year = parseInt(yearParam, 10);
+      const month = parseInt(monthParam, 10); // 0-indexed month (0 = Jan, 11 = Dec)
+      
+      const startDate = new Date(Date.UTC(year, month, 1)).toISOString().split('T')[0];
+      const endDate = new Date(Date.UTC(year, month + 1, 0)).toISOString().split('T')[0];
+
+      queryParams.push(startDate, endDate);
+
+      query = `
+        SELECT 
+          c.id, 
+          c.name, 
+          c.color, 
+          c.icon_id AS "iconId", 
+          c.budget,
+          COALESCE(SUM(t.amount), 0)::numeric AS spent
+        FROM budget_categories c
+        LEFT JOIN budget_transactions t ON (
+          t.category_id = c.id 
+          AND t.user_id = c.user_id 
+          AND (t.excluded = false OR t.excluded IS NULL)
+          AND t.date >= $2 
+          AND t.date <= $3
+        )
+        WHERE c.user_id = $1
+        GROUP BY c.id, c.name, c.color, c.icon_id, c.budget
+        ORDER BY c.id ASC
+      `;
+    } else {
+      query = `
+        SELECT id, name, color, icon_id AS "iconId", budget 
+        FROM budget_categories 
+        WHERE user_id = $1 
+        ORDER BY id ASC
+      `;
+    }
+
+    const res = await client.query(query, queryParams);
+    const categories = res.rows.map(row => ({
+      ...row,
+      spent: row.spent !== undefined ? parseFloat(row.spent) : 0
+    }));
+    return new Response(JSON.stringify({ categories }), { status: 200, headers });
   } finally {
     client.release();
   }

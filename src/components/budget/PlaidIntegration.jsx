@@ -415,21 +415,21 @@ const PlaidIntegration = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 pt-3 border-t border-gray-100">
-          <div className="relative" ref={syncDropdownRef}>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 pt-3 border-t border-gray-100">
+          <div className="relative flex-1 sm:flex-initial" ref={syncDropdownRef}>
             <button
               onClick={() => setShowSyncDropdown((prev) => !prev)}
               disabled={isSyncing || connections.length === 0}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 text-white font-medium rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-colors text-sm whitespace-nowrap"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 bg-emerald-600 text-white font-medium rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-colors text-xs sm:text-sm"
               title="Sync fresh transactions from connected bank accounts"
             >
-              <RefreshCw className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span className="whitespace-nowrap">{isSyncing ? 'Syncing...' : 'Sync Fresh Data'}</span>
-              <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${showSyncDropdown ? 'rotate-180' : ''}`} />
+              <RefreshCw className={`h-4 w-4 flex-shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span className="truncate">{isSyncing ? 'Syncing...' : 'Sync Fresh Data'}</span>
+              <ChevronDown className={`h-3.5 w-3.5 sm:h-4 sm:w-4 flex-shrink-0 transition-transform duration-200 ${showSyncDropdown ? 'rotate-180' : ''}`} />
             </button>
 
             {showSyncDropdown && !isSyncing && (
-              <div className="absolute left-0 mt-2 w-full min-w-[140px] bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-30 overflow-hidden">
+              <div className="absolute left-0 right-0 sm:right-auto mt-2 w-full min-w-[140px] bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-30 overflow-hidden">
                 {[
                   { label: '7 Days', days: 7 },
                   { label: '14 Days', days: 14 },
@@ -445,7 +445,7 @@ const PlaidIntegration = ({
                       setShowSyncDropdown(false);
                       handleSyncAll(option.days);
                     }}
-                    className="w-full text-center px-4 py-2.5 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors font-medium"
+                    className="w-full text-center px-4 py-2.5 text-xs sm:text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors font-medium"
                   >
                     {option.label}
                   </button>
@@ -456,10 +456,10 @@ const PlaidIntegration = ({
 
           <button
             onClick={() => setShowNewConnection(true)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 shadow-sm transition-colors text-sm whitespace-nowrap"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 shadow-sm transition-colors text-xs sm:text-sm"
           >
-            <Plus className="h-4 w-4" />
-            <span className="whitespace-nowrap">Add Connection</span>
+            <Plus className="h-4 w-4 flex-shrink-0" />
+            <span className="truncate">Add Connection</span>
           </button>
         </div>
       </div>

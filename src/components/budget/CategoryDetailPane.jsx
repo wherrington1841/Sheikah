@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
-import { Edit2 } from 'lucide-react'
+import { Edit2, ArrowLeft } from 'lucide-react'
 import { CategoryIcon } from '../../utils/categoryIcons'
 import { parseLocalDate, getMonthYear } from '../../utils/dateUtils'
 
@@ -9,9 +9,21 @@ function CategoryDetailPane({
   transactions,
   onOpenEditModal,
   onEditTransaction,
-  selectedMonth: initialSelectedMonth
+  selectedMonth: initialSelectedMonth,
+  onBack
 }) {
-  const [selectedMonth, setSelectedMonth] = useState(null)
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    if (initialSelectedMonth && initialSelectedMonth.year !== undefined) {
+      return `${initialSelectedMonth.year}-${initialSelectedMonth.month}`
+    }
+    return null
+  })
+
+  useEffect(() => {
+    if (initialSelectedMonth && initialSelectedMonth.year !== undefined) {
+      setSelectedMonth(`${initialSelectedMonth.year}-${initialSelectedMonth.month}`)
+    }
+  }, [initialSelectedMonth])
   const scrollContainerRef = useRef(null)
   const isProgrammaticScroll = useRef(false)
   const hasAutoScrolled = useRef(false)
@@ -198,17 +210,25 @@ function CategoryDetailPane({
     }
   }, [sortedAndGroupedTransactions, selectedMonth])
 
-  // Reset selected month when category selection changes
+  // Auto-scroll to selected month when category or selectedMonth changes
   useEffect(() => {
-    if (category && sortedAndGroupedTransactions.length > 0) {
-      const monthToSelect = initialSelectedMonth ?
-        `${initialSelectedMonth.year}-${initialSelectedMonth.month}` :
-        sortedAndGroupedTransactions[0].monthKey
+    if (!category || !selectedMonth || !scrollContainerRef.current) return
 
-      setSelectedMonth(monthToSelect)
-      hasAutoScrolled.current = false
+    const scrollToMonth = () => {
+      const monthElement = scrollContainerRef.current?.querySelector(`[data-month="${selectedMonth}"]`)
+      if (monthElement) {
+        isProgrammaticScroll.current = true
+        monthElement.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        setTimeout(() => {
+          isProgrammaticScroll.current = false
+        }, 500)
+      }
     }
-  }, [category, sortedAndGroupedTransactions, initialSelectedMonth])
+
+    // Small timeout to allow DOM elements to settle
+    const timer = setTimeout(scrollToMonth, 100)
+    return () => clearTimeout(timer)
+  }, [category?.id, selectedMonth])
 
   // Target spending calculation
   const getTargetSpending = (budget) => {
@@ -274,6 +294,16 @@ function CategoryDetailPane({
       {/* Header */}
       <div className="p-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
         <div className="flex items-center space-x-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="lg:hidden p-1.5 -ml-1 rounded-md text-gray-600 hover:bg-gray-200 hover:text-gray-900 transition-colors flex items-center justify-center cursor-pointer"
+              title="Back to Categories"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+          )}
           <CategoryIcon
             categoryName={category.name}
             color={category.color}
@@ -362,7 +392,7 @@ function CategoryDetailPane({
         </h4>
 
         <div
-          className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-[250px] max-h-[450px]"
+          className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-0"
           ref={scrollContainerRef}
         >
           {sortedAndGroupedTransactions.length === 0 ? (

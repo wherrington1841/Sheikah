@@ -547,12 +547,12 @@ function TransactionModal({
         {/* Bottom Section */}
         <div className="space-y-4">
           {/* Transaction Type */}
-          <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all gap-2 sm:gap-0">
             <div className="flex items-center">
               <Hash className="w-4 h-4 mr-2 text-blue-600" />
               <span className="text-slate-600 text-sm font-medium">Type:</span>
             </div>
-            <div className="flex items-center gap-1 bg-slate-200/70 p-1 rounded-lg">
+            <div className="flex items-center gap-1 bg-slate-200/70 p-1 rounded-lg w-full sm:w-auto justify-between sm:justify-start">
               {transactionTypes.map(t => {
                 const isActive = formData.type === t.value
                 return (
@@ -560,12 +560,13 @@ function TransactionModal({
                     key={t.value}
                     type="button"
                     onClick={() => updateFieldValue('type', t.value)}
-                    className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${isActive
+                    className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1 text-xs font-semibold rounded-md transition-all text-center ${isActive
                       ? 'bg-white text-blue-700 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                       }`}
                   >
-                    {t.label}
+                    <span className="sm:hidden">{t.value === 'internal transfer' ? 'Internal' : t.label}</span>
+                    <span className="hidden sm:inline">{t.label}</span>
                   </button>
                 )
               })}

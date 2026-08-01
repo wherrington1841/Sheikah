@@ -5,7 +5,14 @@ import TransactionModal from '../../components/budget/TransactionModal'
 
 function BudgetDashboardPage() {
   const navigate = useNavigate()
-  const { setLoading: setHeaderLoading, lastSyncResult } = useOutletContext() || {}
+  const {
+    setLoading: setHeaderLoading,
+    lastSyncResult,
+    transactions,
+    setTransactions,
+    categories,
+    setCategories
+  } = useOutletContext() || {}
 
   useEffect(() => {
     if (lastSyncResult && lastSyncResult.imported > 0) {
@@ -13,31 +20,6 @@ function BudgetDashboardPage() {
     }
   }, [lastSyncResult])
 
-  const [transactions, setTransactions] = useState(() => {
-    try {
-      const cached = localStorage.getItem('sheikah_budget_transactions')
-      return cached ? JSON.parse(cached) : []
-    } catch (e) {
-      return []
-    }
-  })
-  const [categories, setCategories] = useState(() => {
-    const defaultCategories = [
-      { id: 1, name: 'Food & Dining', type: 'expense', color: '#ef4444' },
-      { id: 2, name: 'Transportation', type: 'expense', color: '#f97316' },
-      { id: 3, name: 'Shopping', type: 'expense', color: '#eab308' },
-      { id: 4, name: 'Entertainment', type: 'expense', color: '#84cc16' },
-      { id: 5, name: 'Bills & Utilities', type: 'expense', color: '#06b6d4' },
-      { id: 6, name: 'Salary', type: 'income', color: '#10b981' },
-      { id: 7, name: 'Freelance', type: 'income', color: '#8b5cf6' },
-    ]
-    try {
-      const cached = localStorage.getItem('sheikah_budget_categories')
-      return cached ? JSON.parse(cached) : defaultCategories
-    } catch (e) {
-      return defaultCategories
-    }
-  })
   const [loading, setLoadingState] = useState(false)
   const setLoading = (val) => {
     setLoadingState(val)
@@ -52,20 +34,13 @@ function BudgetDashboardPage() {
   const PAGE_SIZE = 50
 
   useEffect(() => {
-    loadData(0)
+    loadData(0, (transactions && transactions.length > 0))
   }, [])
 
-  const updateCache = (newTxs, newCats) => {
-    try {
-      if (newTxs !== undefined) localStorage.setItem('sheikah_budget_transactions', JSON.stringify(newTxs))
-      if (newCats !== undefined) localStorage.setItem('sheikah_budget_categories', JSON.stringify(newCats))
-    } catch (e) {
-      console.error('Error caching budget data:', e)
+  const loadData = async (offsetVal = 0, silent = false) => {
+    if (!silent) {
+      setLoading(true)
     }
-  }
-
-  const loadData = async (offsetVal = 0) => {
-    setLoading(true)
     try {
       const params = new URLSearchParams()
       params.set('limit', String(PAGE_SIZE))
@@ -78,17 +53,18 @@ function BudgetDashboardPage() {
         const fetchedCats = data.categories || null
         const total = data.total ?? fetchedTxs.length
         const unreviewedCount = data.unreviewedCount ?? fetchedTxs.filter(t => t.reviewed === false).length
-        setTransactions(fetchedTxs)
-        if (fetchedCats) setCategories(fetchedCats)
+        if (setTransactions) setTransactions(fetchedTxs)
+        if (fetchedCats && setCategories) setCategories(fetchedCats)
         setTotalCount(total)
         setTotalUnreviewedCount(unreviewedCount)
         setHasMore(data.hasMore ?? (fetchedTxs.length < total))
-        updateCache(fetchedTxs, fetchedCats || undefined)
       }
     } catch (error) {
       console.error('Error loading data:', error)
     } finally {
-      setLoading(false)
+      if (!silent) {
+        setLoading(false)
+      }
     }
   }
 
@@ -113,11 +89,9 @@ function BudgetDashboardPage() {
           setTransactions(prev => {
             const existingIds = new Set(prev.map(t => t.id))
             const filteredNew = newTxs.filter(t => !existingIds.has(t.id))
-            const updated = [...prev, ...filteredNew]
-            setHasMore(data.hasMore ?? (updated.length < total))
-            updateCache(updated)
-            return updated
+            return [...prev, ...filteredNew]
           })
+          setHasMore(data.hasMore ?? (currentOffset + newTxs.length < total))
         } else {
           setHasMore(false)
         }
@@ -150,21 +124,17 @@ function BudgetDashboardPage() {
   }
 
   const optimisticUpdateTransaction = (transaction) => {
-    setTransactions(prevTransactions => {
-      const existing = prevTransactions.find(t => t.id === transaction.id)
-      if (existing) {
-        const wasUnreviewed = existing.reviewed === false || existing.reviewed === 'false' || existing.reviewed === 0 || existing.reviewed === '0'
-        const isNowReviewed = !(transaction.reviewed === false || transaction.reviewed === 'false' || transaction.reviewed === 0 || transaction.reviewed === '0')
-        if (wasUnreviewed && isNowReviewed) {
-          setTotalUnreviewedCount(prev => Math.max(0, prev - 1))
-        } else if (!wasUnreviewed && !isNowReviewed) {
-          setTotalUnreviewedCount(prev => prev + 1)
-        }
+    const existing = transactions.find(t => t.id === transaction.id)
+    if (existing) {
+      const wasUnreviewed = existing.reviewed === false || existing.reviewed === 'false' || existing.reviewed === 0 || existing.reviewed === '0'
+      const isNowReviewed = !(transaction.reviewed === false || transaction.reviewed === 'false' || transaction.reviewed === 0 || transaction.reviewed === '0')
+      if (wasUnreviewed && isNowReviewed) {
+        setTotalUnreviewedCount(prev => Math.max(0, prev - 1))
+      } else if (!wasUnreviewed && !isNowReviewed) {
+        setTotalUnreviewedCount(prev => prev + 1)
       }
-      const updated = prevTransactions.map(tx => (tx.id === transaction.id ? transaction : tx))
-      updateCache(updated)
-      return updated
-    })
+    }
+    setTransactions(prevTransactions => prevTransactions.map(tx => (tx.id === transaction.id ? transaction : tx)))
   }
 
   const updateTransactionOptimistically = async (transaction) => {
