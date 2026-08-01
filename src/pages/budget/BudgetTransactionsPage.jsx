@@ -269,6 +269,7 @@ function BudgetTransactionsPage() {
         <TransactionModal
           transaction={editingTransaction}
           categories={categories}
+          plaidConnections={plaidConnections}
           onUpdateTransaction={updateTransaction}
           onUpdateTransactionOptimistically={updateTransactionOptimistically}
           onDeleteTransaction={deleteTransaction}

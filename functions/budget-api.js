@@ -39,6 +39,19 @@ async function handleGetAllData(url, env, pool, headers) {
       whereClauses.push(`type = $${queryParams.length}`);
     }
 
+    const reviewedParam = url.searchParams.get('reviewed');
+    if (reviewedParam === 'false') {
+      whereClauses.push('(reviewed = false OR reviewed IS NULL)');
+    } else if (reviewedParam === 'true') {
+      whereClauses.push('reviewed = true');
+    }
+
+    const unreviewedFirstParam = url.searchParams.get('unreviewedFirst');
+    let orderByClause = 'ORDER BY date DESC, created_at DESC';
+    if (unreviewedFirstParam === 'true') {
+      orderByClause = 'ORDER BY (CASE WHEN (reviewed = false OR reviewed IS NULL) THEN 0 ELSE 1 END) ASC, date DESC, created_at DESC';
+    }
+
     let queryText = `SELECT 
         id, 
         date::text, 
@@ -60,7 +73,7 @@ async function handleGetAllData(url, env, pool, headers) {
         COUNT(*) OVER()::int AS total
        FROM budget_transactions 
        WHERE ${whereClauses.join(' AND ')} 
-       ORDER BY date DESC, created_at DESC`;
+       ${orderByClause}`;
 
     if (limitParam) {
       const limit = parseInt(limitParam, 10);
@@ -157,6 +170,19 @@ async function handleGetTransactions(url, env, pool, headers) {
       whereClauses.push(`type = $${queryParams.length}`);
     }
 
+    const reviewedParam = url.searchParams.get('reviewed');
+    if (reviewedParam === 'false') {
+      whereClauses.push('(reviewed = false OR reviewed IS NULL)');
+    } else if (reviewedParam === 'true') {
+      whereClauses.push('reviewed = true');
+    }
+
+    const unreviewedFirstParam = url.searchParams.get('unreviewedFirst');
+    let orderByClause = 'ORDER BY date DESC, created_at DESC';
+    if (unreviewedFirstParam === 'true') {
+      orderByClause = 'ORDER BY (CASE WHEN (reviewed = false OR reviewed IS NULL) THEN 0 ELSE 1 END) ASC, date DESC, created_at DESC';
+    }
+
     let queryText = `SELECT 
         id, 
         date::text, 
@@ -178,7 +204,7 @@ async function handleGetTransactions(url, env, pool, headers) {
         COUNT(*) OVER()::int AS total
        FROM budget_transactions 
        WHERE ${whereClauses.join(' AND ')} 
-       ORDER BY date DESC, created_at DESC`;
+       ${orderByClause}`;
 
     if (limitParam) {
       const limit = parseInt(limitParam, 10);
@@ -367,8 +393,8 @@ async function handleImportCSV(body, env, pool, headers) {
           (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account, account_id, account_mask, note, recurring, reviewed)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
          ON CONFLICT (id) DO UPDATE SET
+          amount = CASE WHEN budget_transactions.status = 'pending' THEN EXCLUDED.amount ELSE budget_transactions.amount END,
           status = EXCLUDED.status,
-          amount = EXCLUDED.amount,
           account = EXCLUDED.account,
           account_id = EXCLUDED.account_id,
           account_mask = EXCLUDED.account_mask

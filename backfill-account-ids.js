@@ -73,11 +73,6 @@ async function backfillAccountIds() {
     let skippedCount = 0;
 
     for (const tx of transactions) {
-      if (tx.account_id) {
-        skippedCount++;
-        continue;
-      }
-
       const txAccountClean = tx.account.replace(/[\uFFFD\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
       let matchedAccountId = accountMap.get(txAccountClean);
 
@@ -94,7 +89,7 @@ async function backfillAccountIds() {
         }
       }
 
-      // Try substring matching for known keywords (e.g. "robinhood", "personal profile", "everyday checking")
+      // Try substring matching for known keywords (e.g. "checking", "credit", "everyday", "robinhood")
       if (!matchedAccountId) {
         for (const [key, accId] of accountMap.entries()) {
           if (!key.startsWith('mask_')) {
@@ -106,9 +101,32 @@ async function backfillAccountIds() {
         }
       }
 
+      // Fallback matching for replaced cards or re-linked accounts: match by card type keyword if institution match exists
+      if (!matchedAccountId) {
+        if (txAccountClean.includes('credit') || txAccountClean.includes('visa') || txAccountClean.includes('active cash')) {
+          for (const [key, accId] of accountMap.entries()) {
+            if (key.includes('credit') || key.includes('visa') || key.includes('active cash') || key.includes('card')) {
+              matchedAccountId = accId;
+              break;
+            }
+          }
+        } else if (txAccountClean.includes('checking') || txAccountClean.includes('everyday')) {
+          for (const [key, accId] of accountMap.entries()) {
+            if (key.includes('checking') || key.includes('everyday')) {
+              matchedAccountId = accId;
+              break;
+            }
+          }
+        }
+      }
+
       if (matchedAccountId) {
-        await dbClient.query("UPDATE budget_transactions SET account_id = $1 WHERE id = $2", [matchedAccountId, tx.id]);
-        updatedCount++;
+        if (tx.account_id !== matchedAccountId) {
+          await dbClient.query("UPDATE budget_transactions SET account_id = $1 WHERE id = $2", [matchedAccountId, tx.id]);
+          updatedCount++;
+        } else {
+          skippedCount++;
+        }
       } else {
         console.warn(`Could not match transaction ID ${tx.id} account "${tx.account}" to any Plaid account ID.`);
       }

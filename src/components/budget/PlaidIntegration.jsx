@@ -70,6 +70,18 @@ const PlaidIntegration = ({
         if (!response.ok) throw new Error('Failed to exchange token');
         const data = await response.json();
 
+        // Extract account metadata from Plaid Link callback
+        const initialAccountNames = {};
+        const initialAccountIds = [];
+        if (metadata && Array.isArray(metadata.accounts)) {
+          metadata.accounts.forEach(acc => {
+            if (acc.id) {
+              initialAccountIds.push(acc.id);
+              initialAccountNames[acc.id] = acc.name || 'Account';
+            }
+          });
+        }
+
         // Save the connection to database
         const connectionResponse = await fetch('/budget-api', {
           method: 'POST',
@@ -82,7 +94,8 @@ const PlaidIntegration = ({
               itemId: data.item_id,
               lastSync: new Date().toISOString(),
               status: 'active',
-              accountIds: [],
+              accountIds: initialAccountIds,
+              accountNames: initialAccountNames,
               createdDate: new Date().toISOString()
             }
           })
@@ -121,6 +134,7 @@ const PlaidIntegration = ({
       const activeConnections = loadedConnections.filter(conn => conn.status === 'active');
       const accountsResults = await Promise.all(
         activeConnections.map(async (conn) => {
+          let fetchedAccounts = [];
           try {
             const accRes = await fetch('/plaid-api', {
               method: 'POST',
@@ -132,12 +146,35 @@ const PlaidIntegration = ({
             });
             if (accRes.ok) {
               const accData = await accRes.json();
-              return { id: conn.id, accounts: accData.accounts || [] };
+              fetchedAccounts = accData.accounts || [];
             }
           } catch (err) {
             console.error(`Failed to load accounts for ${conn.institutionName}:`, err);
           }
-          return { id: conn.id, accounts: [] };
+
+          // Merge any saved account IDs (from accountNames/accountColors) that aren't in fetchedAccounts
+          const fetchedIds = new Set(fetchedAccounts.map(a => a.account_id));
+          const savedNames = conn.accountNames || {};
+          const savedColors = conn.accountColors || {};
+          const allSavedIds = new Set([...Object.keys(savedNames), ...Object.keys(savedColors)]);
+
+          const fallbackAccounts = [];
+          allSavedIds.forEach(accId => {
+            if (!fetchedIds.has(accId)) {
+              const customName = savedNames[accId] || 'Account';
+              const isCredit = customName.toLowerCase().includes('credit');
+              fallbackAccounts.push({
+                account_id: accId,
+                name: customName,
+                type: isCredit ? 'credit' : 'depository',
+                subtype: isCredit ? 'credit card' : 'checking',
+                mask: '',
+                balances: {}
+              });
+            }
+          });
+
+          return { id: conn.id, accounts: [...fetchedAccounts, ...fallbackAccounts] };
         })
       );
 
@@ -546,7 +583,7 @@ const PlaidIntegration = ({
                             key={acc.account_id}
                             className="p-4 rounded-xl border border-gray-200 bg-white hover:border-blue-200 hover:shadow-xs transition-all flex flex-col justify-between"
                           >
-                            <div className="flex items-start justify-between gap-3 mb-3">
+                            <div className="flex items-start justify-between gap-3">
                               <div className="flex items-center gap-3 flex-1 min-w-0">
                                 <div
                                   className="p-2 rounded-lg flex-shrink-0"
@@ -618,35 +655,11 @@ const PlaidIntegration = ({
                                     </div>
                                   )}
                                   <p className="text-xs text-gray-500 capitalize truncate mt-0.5">
-                                    {acc.type} • {acc.subtype} • {acc.mask}
+                                    {[acc.type, acc.subtype, acc.mask].filter(Boolean).join(' • ')}
                                   </p>
                                 </div>
                               </div>
                             </div>
-
-                            {(() => {
-                              const showAvailable = acc.type !== 'credit' && acc.balances.available != null;
-                              return (
-                                <div className="pt-3 border-t border-gray-100 flex flex-col gap-1.5">
-                                  {showAvailable && (
-                                    <div className="flex items-baseline justify-between">
-                                      <span className="text-xs text-gray-600 font-medium">Available Balance</span>
-                                      <span className="text-base font-bold text-gray-900">
-                                        ${acc.balances.available.toFixed(2)}
-                                      </span>
-                                    </div>
-                                  )}
-                                  <div className="flex items-baseline justify-between">
-                                    <span className="text-xs text-gray-500 font-normal">
-                                      Current Balance
-                                    </span>
-                                    <span className={showAvailable ? "text-xs font-semibold text-gray-600" : "text-base font-bold text-gray-900"}>
-                                      ${acc.balances.current?.toFixed(2) ?? '0.00'}
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })()}
                           </div>
                         );
                       })}

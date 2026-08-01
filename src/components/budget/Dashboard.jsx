@@ -186,12 +186,21 @@ function Dashboard({
                 </div>
               ) : (
                 <>
-                  <CheckCircle className="w-12 h-12 text-success mx-auto mb-3" />
-                  <p className="text-lg font-medium text-gray-800 mb-1">All Caught Up!</p>
+                  {unreviewedCount > 0 ? (
+                    <Clock className="w-12 h-12 text-amber-500 mx-auto mb-3" />
+                  ) : (
+                    <CheckCircle className="w-12 h-12 text-success mx-auto mb-3" />
+                  )}
+                  <p className="text-lg font-medium text-gray-800 mb-1">
+                    {unreviewedCount > 0 ? 'Loading Unreviewed Transactions...' : 'All Caught Up!'}
+                  </p>
                   <p className="text-sm text-gray-500">
-                    {transactions.length === 0
-                      ? 'No transactions recorded yet'
-                      : 'All loaded transactions have been reviewed'
+                    {unreviewedCount > 0
+                      ? `Fetching ${unreviewedCount} unreviewed transaction${unreviewedCount === 1 ? '' : 's'}...`
+                      : (transactions.length === 0
+                          ? 'No transactions recorded yet'
+                          : 'All transactions have been reviewed'
+                        )
                     }
                   </p>
                 </>

@@ -553,6 +553,7 @@ function TransactionList({
       {showAddModal && (
         <TransactionModal
           categories={categories}
+          plaidConnections={plaidConnections}
           onAddTransaction={async (transaction) => {
             await onAddTransaction(transaction)
             setShowAddModal(false)

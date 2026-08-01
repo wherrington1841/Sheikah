@@ -9,6 +9,7 @@ import { DatePicker } from '../common/DateTimePickers'
 function TransactionModal({
   transaction = null, // null for create mode, object for edit mode
   categories,
+  plaidConnections = [],
   onAddTransaction,
   onUpdateTransaction,
   onUpdateTransactionOptimistically,
@@ -63,6 +64,8 @@ function TransactionModal({
         recurring: transaction.recurring || false,
         account: transaction.account || '',
         accountMask: transaction.accountMask || '',
+        institutionName: transaction.institutionName || transaction.institution || '',
+        accountId: transaction.accountId || '',
         note: transaction.note || '',
         reviewed: isReviewedValue,
       }
@@ -85,6 +88,8 @@ function TransactionModal({
         recurring: false,
         account: '',
         accountMask: '',
+        institutionName: '',
+        accountId: '',
         note: '',
         reviewed: true, // Default to true for manual additions
       }
@@ -628,38 +633,105 @@ function TransactionModal({
           </div>
 
           {/* Additional Details & Status */}
-          {(formData.status === 'pending' || formData.tags || formData.note || formData.account) && (
-            <div className="space-y-2 text-sm mb-6 bg-slate-50 p-3 rounded-lg border border-slate-200">
-              {formData.status === 'pending' && (
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-500 font-medium">Posting Status:</span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300">
-                    Pending
-                  </span>
-                </div>
-              )}
-              {formData.tags && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Tags:</span>
-                  <span className="text-slate-800 font-medium">{formData.tags}</span>
-                </div>
-              )}
-              {formData.note && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Note:</span>
-                  <span className="text-slate-800 font-medium">{formData.note}</span>
-                </div>
-              )}
-              {formData.account && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Account:</span>
-                  <span className="text-slate-800 font-medium">
-                    {formData.account.replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
+          {(() => {
+            let institutionName = transaction?.institutionName || transaction?.institution || formData.institutionName || formData.institution
+            let accountDisplayName = formData.account || transaction?.account
+
+            const effectivePlaidConnections = plaidConnections.length > 0 ? plaidConnections : (() => {
+              try {
+                const cached = localStorage.getItem('sheikah_budget_plaid_connections')
+                return cached ? JSON.parse(cached) : []
+              } catch (e) {
+                return []
+              }
+            })()
+
+            const accountId = transaction?.accountId || formData.accountId
+
+            if (effectivePlaidConnections && effectivePlaidConnections.length > 0) {
+              const matchedConn = effectivePlaidConnections.find(conn => {
+                if (accountId) {
+                  if (conn.accountNames && Object.prototype.hasOwnProperty.call(conn.accountNames, accountId)) {
+                    return true
+                  }
+                  if (Array.isArray(conn.accountIds) && conn.accountIds.includes(accountId)) {
+                    return true
+                  }
+                  if (typeof conn.accountIds === 'string') {
+                    try {
+                      const parsed = JSON.parse(conn.accountIds)
+                      if (Array.isArray(parsed) && parsed.includes(accountId)) return true
+                    } catch (e) {}
+                  }
+                }
+                return false
+              })
+
+              if (matchedConn) {
+                if (!institutionName) {
+                  institutionName = matchedConn.institutionName || matchedConn.institution_name || matchedConn.institution
+                }
+                if (accountId && matchedConn.accountNames?.[accountId]) {
+                  accountDisplayName = matchedConn.accountNames[accountId]
+                }
+              }
+            }
+
+            if (accountDisplayName) {
+              accountDisplayName = accountDisplayName.replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()
+            }
+            if (institutionName) {
+              institutionName = institutionName.replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()
+            }
+
+            if (institutionName && accountDisplayName && accountDisplayName.toLowerCase().startsWith(institutionName.toLowerCase())) {
+              const stripped = accountDisplayName.slice(institutionName.length).replace(/^[\s•\-\:]+/, '')
+              if (stripped) {
+                accountDisplayName = stripped
+              }
+            }
+
+            const parts = []
+            if (institutionName) parts.push(institutionName)
+            if (accountDisplayName) parts.push(accountDisplayName)
+
+            const formattedAccount = parts.length > 0 ? parts.join(' • ') : null
+
+            if (formData.status !== 'pending' && !formData.tags && !formData.note && !formattedAccount) return null
+
+            return (
+              <div className="space-y-2 text-sm mb-6 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                {formData.status === 'pending' && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-500 font-medium">Posting Status:</span>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+                      Pending
+                    </span>
+                  </div>
+                )}
+                {formData.tags && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Tags:</span>
+                    <span className="text-slate-800 font-medium">{formData.tags}</span>
+                  </div>
+                )}
+                {formData.note && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Note:</span>
+                    <span className="text-slate-800 font-medium">{formData.note}</span>
+                  </div>
+                )}
+                {formattedAccount && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Account:</span>
+                    <span className="text-slate-800 font-medium">
+                      {formattedAccount}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )
+          })()}
         </div>
 
         {/* Action Buttons */}
