@@ -30,13 +30,27 @@ async function handleGetAllData(url, env, pool, headers) {
     }
 
     if (categoryIdParam) {
-      queryParams.push(parseInt(categoryIdParam, 10));
-      whereClauses.push(`category_id = $${queryParams.length}`);
+      const catIds = categoryIdParam.split(',').map(id => parseInt(id.trim(), 10)).filter(id => !isNaN(id));
+      if (catIds.length === 1) {
+        queryParams.push(catIds[0]);
+        whereClauses.push(`category_id = $${queryParams.length}`);
+      } else if (catIds.length > 1) {
+        queryParams.push(catIds);
+        whereClauses.push(`category_id = ANY($${queryParams.length}::int[])`);
+      }
     }
 
     if (typeParam) {
-      queryParams.push(typeParam);
-      whereClauses.push(`type = $${queryParams.length}`);
+      if (typeParam === 'income') {
+        whereClauses.push("(type = 'income' OR amount > 0)");
+      } else if (typeParam === 'expense') {
+        whereClauses.push("(type = 'expense' OR (amount < 0 AND (type IS NULL OR type != 'internal transfer')))");
+      } else if (typeParam === 'internal transfer') {
+        whereClauses.push("type = 'internal transfer'");
+      } else {
+        queryParams.push(typeParam);
+        whereClauses.push(`type = $${queryParams.length}`);
+      }
     }
 
     const reviewedParam = url.searchParams.get('reviewed');
@@ -161,13 +175,27 @@ async function handleGetTransactions(url, env, pool, headers) {
     }
 
     if (categoryIdParam) {
-      queryParams.push(parseInt(categoryIdParam, 10));
-      whereClauses.push(`category_id = $${queryParams.length}`);
+      const catIds = categoryIdParam.split(',').map(id => parseInt(id.trim(), 10)).filter(id => !isNaN(id));
+      if (catIds.length === 1) {
+        queryParams.push(catIds[0]);
+        whereClauses.push(`category_id = $${queryParams.length}`);
+      } else if (catIds.length > 1) {
+        queryParams.push(catIds);
+        whereClauses.push(`category_id = ANY($${queryParams.length}::int[])`);
+      }
     }
 
     if (typeParam) {
-      queryParams.push(typeParam);
-      whereClauses.push(`type = $${queryParams.length}`);
+      if (typeParam === 'income') {
+        whereClauses.push("(type = 'income' OR amount > 0)");
+      } else if (typeParam === 'expense') {
+        whereClauses.push("(type = 'expense' OR (amount < 0 AND (type IS NULL OR type != 'internal transfer')))");
+      } else if (typeParam === 'internal transfer') {
+        whereClauses.push("type = 'internal transfer'");
+      } else {
+        queryParams.push(typeParam);
+        whereClauses.push(`type = $${queryParams.length}`);
+      }
     }
 
     const reviewedParam = url.searchParams.get('reviewed');

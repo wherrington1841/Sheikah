@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { format } from 'date-fns'
-import { Trash2, Tag, Hash, ToggleLeft, Plus, Check } from 'lucide-react'
+import { Trash2, Tag, Hash, ToggleLeft, Plus, Check, X } from 'lucide-react'
 import CategorySelector from './CategorySelector'
+import Dropdown from '../common/Dropdown'
 import { setModalOpenState } from '../../App'
-import { DatePicker } from '../common/DateTimePickers'
+import { DatePicker, TimePicker } from '../common/DateTimePickers'
+import { parseLocalDate } from '../../utils/dateUtils'
 
 function TransactionModal({
   transaction = null, // null for create mode, object for edit mode
@@ -437,51 +439,78 @@ function TransactionModal({
     }).format(amount || 0)
   }
 
+  const isValid = (() => {
+    const hasValidAmount = formData.amount !== '' && formData.amount !== null && formData.amount !== undefined && !isNaN(parseFloat(formData.amount)) && parseFloat(formData.amount) !== 0
+    const hasDescription = !!(formData.description.trim() || formData.originalDescription || (transaction && (transaction.originalDescription || transaction.description)))
+    const hasValidCategory = formData.type !== 'regular' || !!formData.category.trim()
+    const hasDate = !!formData.date
+    return hasValidAmount && hasDescription && hasValidCategory && hasDate
+  })()
+
   const content = (
     <>
       {/* Compact Centered Form */}
-      <div className="p-6" onClick={() => closeEditingField()}>
+      <div className="p-4 sm:p-5 relative" onClick={() => closeEditingField()}>
+        {onClose && (
+          <button
+            type="button"
+            onClick={handleModalClose}
+            className="absolute top-3.5 left-3.5 p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer z-10"
+            aria-label="Close modal"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
         {/* Centered Main Fields */}
-        <div className="flex flex-col items-center text-center space-y-4 mb-8">
-          {formData.status === 'pending' && (
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300 shadow-2xs">
-              Pending Transaction
-            </span>
-          )}
+        <div className="flex flex-col items-center text-center space-y-2.5 mb-4 px-8 sm:px-10">
           {/* Description - Centered */}
-          <div className="inline-flex flex-col items-center max-w-md w-full min-h-[44px] cursor-pointer" onClick={(e) => { e.stopPropagation(); startEditing('description'); }}>
+          <div className="flex flex-col items-center max-w-md w-full min-h-[36px] cursor-pointer" onClick={(e) => { e.stopPropagation(); startEditing('description'); }}>
             {editingField === 'description' ? (
-              <input
-                type="text"
+              <textarea
                 value={formData.description}
                 onChange={(e) => updateFieldValue('description', e.target.value)}
+                onFocus={(e) => {
+                  const len = e.target.value.length
+                  e.target.setSelectionRange(len, len)
+                }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault()
                     e.target.blur()
                   }
                 }}
                 onClick={(e) => e.stopPropagation()}
                 onBlur={closeEditingField}
-                className="h-[44px] px-3 bg-white border border-blue-500 rounded-lg text-slate-800 text-center text-xl font-medium w-full focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm truncate placeholder:text-ellipsis placeholder:truncate"
+                rows={1}
+                onInput={(e) => {
+                  e.target.style.height = 'auto'
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 60)}px`
+                }}
+                ref={(el) => {
+                  if (el) {
+                    el.style.height = 'auto'
+                    el.style.height = `${Math.min(el.scrollHeight, 60)}px`
+                  }
+                }}
+                className="w-full px-3 py-1 bg-white border border-blue-500 rounded-lg text-slate-800 text-center text-lg font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm resize-none break-words leading-tight max-h-[60px] overflow-y-auto scrollbar-hide"
                 placeholder={formData.originalDescription || 'Enter description'}
                 autoFocus
               />
             ) : (
               <div
-                className="inline-flex items-center justify-center min-h-[44px] px-3 py-1 text-lg sm:text-xl font-medium text-slate-800 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100/60 text-center break-words max-w-full"
+                className="w-full min-h-[36px] px-3 py-0.5 text-lg sm:text-xl font-medium text-slate-800 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100/60 text-center break-words [overflow-wrap:anywhere] whitespace-normal leading-tight flex items-center justify-center"
                 title={formData.description || formData.originalDescription || ''}
               >
                 {formData.description || formData.originalDescription || 'Tap to add description'}
               </div>
             )}
             {errors.description && (
-              <div className="text-red-500 text-xs text-center mt-1 font-medium">{errors.description}</div>
+              <div className="text-red-500 text-xs text-center mt-0.5 font-medium">{errors.description}</div>
             )}
           </div>
 
           {/* Amount - Large and Centered */}
-          <div className="inline-flex flex-col items-center min-h-[56px] cursor-pointer" onClick={(e) => { e.stopPropagation(); startEditing('amount'); }}>
+          <div className="inline-flex flex-col items-center min-h-[44px] cursor-pointer" onClick={(e) => { e.stopPropagation(); startEditing('amount'); }}>
             {editingField === 'amount' ? (
               <input
                 type="number"
@@ -496,86 +525,107 @@ function TransactionModal({
                 }}
                 onClick={(e) => e.stopPropagation()}
                 onBlur={closeEditingField}
-                className="h-[56px] px-3 bg-white border border-blue-500 rounded text-slate-900 text-center text-4xl font-bold w-full max-w-xs focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm"
+                className="h-[44px] px-3 bg-white border border-blue-500 rounded text-slate-900 text-center text-3xl font-bold w-full max-w-xs focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm"
                 placeholder="0.00"
                 autoFocus
               />
             ) : (
-              <div className="inline-flex items-center justify-center h-[56px] px-3 text-4xl font-bold text-slate-900 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100/60">
+              <div className="inline-flex items-center justify-center h-[44px] px-3 text-3xl sm:text-4xl font-bold text-slate-900 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100/60">
                 {formatCurrency(formData.amount)}
               </div>
             )}
             {errors.amount && (
-              <div className="text-red-500 text-xs text-center mt-1 font-medium">{errors.amount}</div>
+              <div className="text-red-500 text-xs text-center mt-0.5 font-medium">{errors.amount}</div>
             )}
           </div>
 
-          {/* Date & Optional Time - Centered */}
-          <div className="inline-flex flex-col items-center min-h-[40px] space-y-1">
-            <DatePicker
-              value={formData.date ? formData.date.split('T')[0] : ''}
-              onChange={(newDate) => {
-                // Preserve time portion if present, otherwise set date
-                if (formData.date && formData.date.includes('T')) {
-                  const timePart = formData.date.split('T')[1];
-                  updateFieldValue('date', `${newDate}T${timePart}`);
-                } else {
-                  updateFieldValue('date', newDate);
-                }
-              }}
-              inputCls="h-[40px] px-3 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
-              required={true}
-            />
-            {formData.date && (formData.date.includes('T') || formData.date.includes(':')) && (() => {
-              const parsedDate = new Date(formData.date);
-              if (!isNaN(parsedDate.getTime())) {
-                const timeStr = parsedDate.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
-                return (
-                  <span className="inline-flex items-center text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
-                    🕒 Time: {timeStr}
-                  </span>
-                );
-              }
-              return null;
-            })()}
+          {/* Date & Time Inputs - Side by Side */}
+          <div className="inline-flex flex-col items-center min-h-[36px] space-y-1">
+            <div className="flex items-center gap-2">
+              <DatePicker
+                value={formData.date ? format(parseLocalDate(formData.date), 'yyyy-MM-dd') : ''}
+                onChange={(newDate) => {
+                  let timePart = '12:00:00'
+                  if (formData.date && formData.date.includes('T')) {
+                    timePart = formData.date.split('T')[1]
+                  } else if (formData.date && formData.date.includes(' ')) {
+                    timePart = formData.date.split(' ')[1]
+                  }
+                  updateFieldValue('date', `${newDate}T${timePart}`)
+                }}
+                inputCls="h-[36px] px-3 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
+                required={true}
+              />
+              <TimePicker
+                value={(() => {
+                  if (!formData.date) return ''
+                  let timeStr = ''
+                  if (formData.date.includes('T')) {
+                    timeStr = formData.date.split('T')[1]
+                  } else if (formData.date.includes(' ')) {
+                    timeStr = formData.date.split(' ')[1]
+                  }
+                  if (!timeStr) return ''
+                  const parts = timeStr.split(':')
+                  if (parts.length >= 2) {
+                    return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}`
+                  }
+                  return ''
+                })()}
+                onChange={(newTime) => {
+                  const datePart = formData.date ? format(parseLocalDate(formData.date), 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd')
+                  if (!newTime) {
+                    // Clear time portion, keeping only YYYY-MM-DD date
+                    updateFieldValue('date', datePart)
+                    return
+                  }
+                  let secondPart = '00'
+                  if (formData.date) {
+                    let timeStr = ''
+                    if (formData.date.includes('T')) timeStr = formData.date.split('T')[1]
+                    else if (formData.date.includes(' ')) timeStr = formData.date.split(' ')[1]
+                    if (timeStr) {
+                      const parts = timeStr.split(':')
+                      if (parts.length >= 3) {
+                        secondPart = parts[2].substring(0, 2)
+                      }
+                    }
+                  }
+                  updateFieldValue('date', `${datePart}T${newTime}:${secondPart}`)
+                }}
+                align="right"
+                inputCls="h-[36px] px-3 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
+              />
+            </div>
             {errors.date && (
-              <div className="text-red-500 text-xs text-center mt-1 font-medium">{errors.date}</div>
+              <div className="text-red-500 text-xs text-center mt-0.5 font-medium">{errors.date}</div>
             )}
           </div>
         </div>
 
         {/* Bottom Section */}
-        <div className="space-y-4">
+        <div className="space-y-2">
           {/* Transaction Type */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all gap-2 sm:gap-0">
+          <div className="flex items-center justify-between p-2 px-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all">
             <div className="flex items-center">
               <Hash className="w-4 h-4 mr-2 text-blue-600" />
               <span className="text-slate-600 text-sm font-medium">Type:</span>
             </div>
-            <div className="flex items-center gap-1 bg-slate-200/70 p-1 rounded-lg w-full sm:w-auto justify-between sm:justify-start">
-              {transactionTypes.map(t => {
-                const isActive = formData.type === t.value
-                return (
-                  <button
-                    key={t.value}
-                    type="button"
-                    onClick={() => updateFieldValue('type', t.value)}
-                    className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1 text-xs font-semibold rounded-md transition-all text-center ${isActive
-                      ? 'bg-white text-blue-700 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                  >
-                    <span className="sm:hidden">{t.value === 'internal transfer' ? 'Internal' : t.label}</span>
-                    <span className="hidden sm:inline">{t.label}</span>
-                  </button>
-                )
-              })}
+            <div className="flex items-center gap-2">
+              <Dropdown
+                value={formData.type}
+                onChange={(val) => updateFieldValue('type', val)}
+                options={transactionTypes}
+                triggerCls="inline-flex items-center justify-between gap-1.5 px-3 py-1 bg-white border border-slate-200 hover:border-blue-300 hover:bg-slate-50 rounded-lg text-sm font-medium text-slate-800 transition-all shadow-2xs cursor-pointer min-w-[130px]"
+                listCls="absolute right-0 z-50 mt-1 w-44 bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden animate-fade-in"
+                itemCls="w-full flex items-center justify-between px-3.5 py-2 text-xs font-medium text-left transition-colors"
+              />
             </div>
           </div>
 
           {/* Category Row */}
           <div className={`flex flex-col transition-all duration-200 ${formData.type !== 'regular' ? 'opacity-40 pointer-events-none' : ''}`}>
-            <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all">
+            <div className="flex items-center justify-between p-2 px-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all">
               <div className="flex items-center">
                 <Tag className="w-4 h-4 mr-2 text-blue-600" />
                 <span className="text-slate-600 text-sm font-medium">Category:</span>
@@ -612,7 +662,7 @@ function TransactionModal({
           </div>
 
           {/* Excluded Row */}
-          <div className={`flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg transition-all duration-200 ${formData.type !== 'regular' ? 'opacity-50' : 'hover:bg-slate-100'
+          <div className={`flex items-center justify-between p-2 px-3 bg-slate-50 border border-slate-200 rounded-lg transition-all duration-200 ${formData.type !== 'regular' ? 'opacity-50' : 'hover:bg-slate-100'
             }`}>
             <div className="flex items-center">
               <ToggleLeft className="w-4 h-4 mr-2 text-blue-600" />
@@ -701,7 +751,7 @@ function TransactionModal({
             if (formData.status !== 'pending' && !formData.tags && !formData.note && !formattedAccount) return null
 
             return (
-              <div className="space-y-2 text-sm mb-6 bg-slate-50 p-3 rounded-lg border border-slate-200">
+              <div className="space-y-1.5 text-sm bg-slate-50 p-2.5 px-3 rounded-lg border border-slate-200">
                 {formData.status === 'pending' && (
                   <div className="flex justify-between items-center">
                     <span className="text-slate-500 font-medium">Posting Status:</span>
@@ -736,17 +786,18 @@ function TransactionModal({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center justify-between pt-6 border-t border-slate-100 mt-6">
+        <div className="flex items-center justify-between pt-2 mt-2">
           <div>
             {isEditMode && onDeleteTransaction && (
               <button
                 type="button"
                 onClick={handleDelete}
                 disabled={isLoading}
-                className="flex items-center px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-all text-sm font-medium border border-red-200"
+                className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                title="Delete transaction"
+                aria-label="Delete transaction"
               >
-                <Trash2 className="w-4 h-4 mr-1.5" />
-                Delete
+                <Trash2 className="w-5 h-5" />
               </button>
             )}
           </div>
@@ -756,9 +807,12 @@ function TransactionModal({
                 type="button"
                 onClick={handleSubmit}
                 disabled={isLoading}
-                className="flex items-center px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all disabled:opacity-50 text-sm font-medium shadow-sm"
+                className={`flex items-center justify-center px-5 py-2 rounded-lg transition-all text-sm font-medium shadow-sm cursor-pointer ${
+                  isValid
+                    ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                    : 'bg-blue-300 text-white hover:bg-blue-400'
+                } disabled:opacity-50`}
               >
-                <Plus className="w-4 h-4 mr-1.5" />
                 {isLoading ? 'Creating...' : 'Create'}
               </button>
             )}

@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { Plus } from 'lucide-react'
 import CategoryManager from '../../components/budget/CategoryManager'
 import TransactionModal from '../../components/budget/TransactionModal'
 
@@ -9,14 +10,22 @@ function BudgetCategoriesPage() {
     transactions,
     setTransactions,
     categories,
-    setCategories
+    setCategories,
+    setHeaderExtra,
   } = useOutletContext() || {}
 
+  const [isAddingCategory, setIsAddingCategory] = useState(false)
   const [loading, setLoadingState] = useState(false)
   const setLoading = (val) => {
     setLoadingState(val)
     if (setHeaderLoading) setHeaderLoading(val)
   }
+
+  useEffect(() => {
+    return () => {
+      if (setHeaderLoading) setHeaderLoading(false)
+    }
+  }, [setHeaderLoading])
   const [editingTransaction, setEditingTransaction] = useState(null)
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const now = new Date()
@@ -24,8 +33,28 @@ function BudgetCategoriesPage() {
   })
 
   useEffect(() => {
-    // Show non-silent loading on initial load or month switch if categories spending isn't ready
-    loadData(selectedMonth.year, selectedMonth.month, false)
+    setHeaderExtra?.(
+      <button
+        onClick={() => setIsAddingCategory(true)}
+        className="p-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center cursor-pointer transition-colors shadow-xs"
+        title="Add Category"
+        aria-label="Add Category"
+      >
+        <Plus className="w-4 h-4 text-white" />
+      </button>
+    )
+    return () => {
+      setHeaderExtra?.(null)
+    }
+  }, [setHeaderExtra])
+
+  const initialMountRef = useState({ current: true })[0]
+  useEffect(() => {
+    // If it's a month switch (not initial mount with cached categories), show loading state
+    const isInitial = initialMountRef.current
+    initialMountRef.current = false
+    const shouldBeSilent = isInitial && categories && categories.length > 0
+    loadData(selectedMonth.year, selectedMonth.month, shouldBeSilent)
   }, [selectedMonth])
 
   const loadData = async (year, month, silent = false) => {
@@ -35,20 +64,11 @@ function BudgetCategoriesPage() {
     try {
       const qYear = year !== undefined ? year : selectedMonth.year
       const qMonth = month !== undefined ? month : selectedMonth.month
-      const [catRes, txRes] = await Promise.all([
-        fetch(`/budget-api?action=getCategories&year=${qYear}&month=${qMonth}`, { method: 'GET' }),
-        fetch(`/budget-api?action=getTransactions&limit=1000`, { method: 'GET' })
-      ])
+      const catRes = await fetch(`/budget-api?action=getCategories&year=${qYear}&month=${qMonth}`, { method: 'GET' })
       if (catRes.ok) {
         const data = await catRes.json()
         if (data.categories && setCategories) {
           setCategories(data.categories)
-        }
-      }
-      if (txRes.ok) {
-        const txData = await txRes.json()
-        if (txData.transactions && setTransactions) {
-          setTransactions(txData.transactions)
         }
       }
     } catch (error) {
@@ -60,8 +80,29 @@ function BudgetCategoriesPage() {
     }
   }
 
+  const fetchCategoryTransactions = useCallback(async (categoryId) => {
+    try {
+      const res = await fetch(`/budget-api?categoryId=${categoryId}&limit=1000`, { method: 'GET' })
+      if (res.ok) {
+        const data = await res.json()
+        if (data.transactions && setTransactions) {
+          setTransactions(prev => {
+            const existingIds = new Set(data.transactions.map(t => t.id))
+            const remaining = (prev || []).filter(t => !existingIds.has(t.id))
+            const next = [...remaining, ...data.transactions]
+            if (prev && prev.length === next.length && prev.every((t, i) => t.id === next[i]?.id && t.updatedAt === next[i]?.updatedAt)) {
+              return prev
+            }
+            return next
+          })
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching category transactions:', err)
+    }
+  }, [setTransactions])
+
   const addCategory = async (category) => {
-    setLoading(true)
     try {
       const response = await fetch('/budget-api', {
         method: 'POST',
@@ -69,17 +110,21 @@ function BudgetCategoriesPage() {
         body: JSON.stringify({ action: 'addCategory', data: category }),
       })
       if (response.ok) {
-        await loadData()
+        await loadData(selectedMonth.year, selectedMonth.month, true)
       }
     } catch (error) {
       console.error('Error adding category:', error)
-    } finally {
-      setLoading(false)
     }
   }
 
   const updateCategory = async (category) => {
-    setLoading(true)
+    // Optimistically update local categories state immediately
+    if (setCategories) {
+      setCategories(prevCategories =>
+        prevCategories.map(cat => (cat.id === category.id ? { ...cat, ...category } : cat))
+      )
+    }
+
     try {
       const response = await fetch('/budget-api', {
         method: 'POST',
@@ -87,12 +132,15 @@ function BudgetCategoriesPage() {
         body: JSON.stringify({ action: 'updateCategory', data: category }),
       })
       if (response.ok) {
-        await loadData()
+        // Background fetch to sync exact calculated totals/spending silently
+        loadData(selectedMonth.year, selectedMonth.month, true)
+      } else {
+        // Revert or re-fetch on failure
+        loadData(selectedMonth.year, selectedMonth.month, true)
       }
     } catch (error) {
       console.error('Error updating category:', error)
-    } finally {
-      setLoading(false)
+      loadData(selectedMonth.year, selectedMonth.month, true)
     }
   }
 
@@ -164,6 +212,9 @@ function BudgetCategoriesPage() {
         onEditTransaction={(tx) => setEditingTransaction(tx)}
         selectedMonth={selectedMonth}
         onMonthChange={setSelectedMonth}
+        isAdding={isAddingCategory}
+        setIsAdding={setIsAddingCategory}
+        onFetchCategoryTransactions={fetchCategoryTransactions}
       />
 
       {editingTransaction && (

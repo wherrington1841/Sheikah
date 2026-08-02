@@ -67,18 +67,19 @@ function Dashboard({
 
     // Group by date
     const grouped = unreviewed.reduce((acc, transaction) => {
-      const date = transaction.date
-      if (!acc[date]) {
-        acc[date] = []
+      const localDate = parseLocalDate(transaction.date)
+      const dateKey = format(localDate, 'yyyy-MM-dd')
+      if (!acc[dateKey]) {
+        acc[dateKey] = []
       }
-      acc[date].push(transaction)
+      acc[dateKey].push(transaction)
       return acc
     }, {})
 
     // Convert to array and sort by date descending
     return Object.entries(grouped)
       .map(([date, transactions]) => ({ date, transactions }))
-      .sort((a, b) => new Date(b.date) - new Date(a.date))
+      .sort((a, b) => b.date.localeCompare(a.date))
   }, [transactions])
 
   const handleCardClick = (transaction) => {

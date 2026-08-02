@@ -9,6 +9,7 @@ function CategorySelector({
   selectedCategory,
   onSelectCategory,
   onClose,
+  onDone,
   title = "Select Category",
   showSearch = true,
   multiSelect = false,
@@ -34,35 +35,62 @@ function CategorySelector({
   }
 
   const handleCategorySelect = (category) => {
+    const value = category.id !== undefined && category.id !== null ? category.id : category.name
+    const strId = category.id !== undefined && category.id !== null ? String(category.id) : ''
+    const strName = category.name ? String(category.name) : ''
+
     if (multiSelect) {
       // For multi-select mode, toggle the category
-      const isSelected = selectedCategories.includes(category.name)
+      const isSelected = selectedCategories.some(c => {
+        const strC = String(c)
+        return strC === strId || strC === strName || c === value || c === category.name || c === category.id
+      })
+
       if (isSelected) {
-        onSelectCategory(selectedCategories.filter(cat => cat !== category.name))
+        onSelectCategory(selectedCategories.filter(c => {
+          const strC = String(c)
+          return strC !== strId && strC !== strName && c !== value && c !== category.name && c !== category.id
+        }))
       } else {
-        onSelectCategory([...selectedCategories, category.name])
+        onSelectCategory([...selectedCategories, value])
       }
     } else {
-      // For single-select mode, select and close
+      // For single-select mode, select category name and close
       onSelectCategory(category.name)
       onClose()
       setSearchTerm('')
     }
   }
 
-  const isCategorySelected = (categoryName) => {
+  const isCategorySelected = (category) => {
+    const value = category.id !== undefined && category.id !== null ? category.id : category.name
+    const strId = category.id !== undefined && category.id !== null ? String(category.id) : ''
+    const strName = category.name ? String(category.name) : ''
+
     if (multiSelect) {
-      return selectedCategories.includes(categoryName)
+      return selectedCategories.some(c => {
+        const strC = String(c)
+        return strC === strId || strC === strName || c === value || c === category.name || c === category.id
+      })
     }
-    return selectedCategory === categoryName
+    const strSel = String(selectedCategory || '')
+    return strSel === strId || strSel === strName || selectedCategory === value || selectedCategory === category.name || selectedCategory === category.id
   }
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault()
       e.stopPropagation()
+      if (!searchTerm.trim()) {
+        const doneHandler = onDone || onClose
+        if (doneHandler) doneHandler()
+        return
+      }
       if (filteredCategories.length > 0) {
         handleCategorySelect(filteredCategories[0])
+      }
+      if (multiSelect) {
+        setSearchTerm('')
       }
     }
   }
@@ -118,18 +146,17 @@ function CategorySelector({
             </div>
           ) : (
             filteredCategories.map((category) => {
-              const selected = isCategorySelected(category.name)
+              const selected = isCategorySelected(category)
               const color = getCategoryColor(category)
 
               return (
                 <button
                   key={category.id || category.name}
                   onClick={() => handleCategorySelect(category)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-left transition-all ${
-                    selected
-                      ? 'bg-blue-50/80 border border-blue-200 text-blue-900 font-medium'
-                      : 'hover:bg-slate-100/70 border border-transparent text-slate-700'
-                  }`}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-left transition-all ${selected
+                    ? 'bg-blue-50/80 border border-blue-200 text-blue-900 font-medium'
+                    : 'hover:bg-slate-100/70 border border-transparent text-slate-700'
+                    }`}
                 >
                   <div className="flex items-center space-x-3">
                     <CategoryIcon
@@ -167,7 +194,7 @@ function CategorySelector({
                 Cancel
               </button>
               <button
-                onClick={onClose}
+                onClick={onDone || onClose}
                 className="px-4 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors shadow-sm"
               >
                 Done

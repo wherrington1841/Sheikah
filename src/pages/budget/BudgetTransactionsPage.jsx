@@ -29,6 +29,12 @@ function BudgetTransactionsPage() {
     setLoadingState(val)
     if (setHeaderLoading) setHeaderLoading(val)
   }
+
+  useEffect(() => {
+    return () => {
+      if (setHeaderLoading) setHeaderLoading(false)
+    }
+  }, [setHeaderLoading])
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
   const [editingTransaction, setEditingTransaction] = useState(null)
@@ -49,7 +55,9 @@ function BudgetTransactionsPage() {
   }
 
   useEffect(() => {
-    loadData(0, search, selectedCategory, selectedType, (transactions && transactions.length > 0))
+    // Silent load when navigating to transactions page if transactions are already cached
+    const isInitial = !transactions || transactions.length === 0
+    loadData(0, search, selectedCategory, selectedType, true)
   }, [search, selectedCategory, selectedType])
 
   const [totalCount, setTotalCount] = useState(0)
@@ -185,11 +193,7 @@ function BudgetTransactionsPage() {
         body: JSON.stringify({ action: 'deleteTransaction', id }),
       })
       if (response.ok) {
-        setTransactions(prev => {
-          const updated = prev.filter(t => t.id !== id)
-          updateCache(updated)
-          return updated
-        })
+        setTransactions(prev => prev.filter(t => t.id !== id))
         setTotalCount(prev => Math.max(0, prev - 1))
         setEditingTransaction(null)
       }

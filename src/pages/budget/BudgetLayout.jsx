@@ -198,6 +198,8 @@ function BudgetLayout() {
     </div>
   )
 
+  const [headerExtra, setHeaderExtra] = useState(null)
+
   return (
     <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans large-ui">
       <Header
@@ -205,7 +207,13 @@ function BudgetLayout() {
         loading={loading || isSyncing}
         backTo="/"
         desktopLeft={navTabs}
-        mobileRight={mobileNavDropdown}
+        desktopRight={headerExtra}
+        mobileRight={
+          <div className="flex items-center gap-1.5">
+            {headerExtra}
+            {mobileNavDropdown}
+          </div>
+        }
       />
 
 
@@ -222,6 +230,7 @@ function BudgetLayout() {
           setCategories: setSharedCategories,
           plaidConnections,
           setPlaidConnections: setSharedPlaidConnections,
+          setHeaderExtra,
         }} />
       </main>
     </div>

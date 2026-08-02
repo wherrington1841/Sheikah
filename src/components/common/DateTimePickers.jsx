@@ -38,7 +38,7 @@ function useClickOutside(ref, onClose) {
 //   inputCls – class string for the trigger
 //   required – bool
 // ─────────────────────────────────────────────────────────────────────────────
-export function DatePicker({ value, onChange, inputCls, required, popoverPlacement = 'bottom' }) {
+export function DatePicker({ value, onChange, inputCls, required, popoverPlacement = 'bottom', align = 'left' }) {
   const [open, setOpen] = useState(false)
   const [viewDate, setViewDate] = useState(() => {
     const d = value ? parse(value, 'yyyy-MM-dd', new Date()) : new Date()
@@ -106,7 +106,7 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
       />
 
       {open && (
-        <div className={`absolute z-[60] left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-72 animate-fade-in ${popoverPlacement === 'top' ? 'bottom-full mb-1.5' : 'mt-1.5'}`}>
+        <div className={`absolute z-[60] ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-72 animate-fade-in ${popoverPlacement === 'top' ? 'bottom-full mb-1.5' : 'mt-1.5'}`}>
           {/* Month navigation */}
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
             <button
@@ -214,32 +214,80 @@ function formatDisplay(hour, minute, ampm) {
   return `${hour}:${pad(minute)} ${ampm}`
 }
 
-function ScrollColumn({ items, selected, onSelect, format: fmt }) {
+function ScrollColumn({ items, selected, onSelect, format: fmt, loop = true }) {
   const containerRef = useRef(null)
+  const isAdjustingRef = useRef(false)
+  const initialMountedRef = useRef(false)
 
-  // Scroll selected item into center on mount / change
+  // Repeat items 5 times so scrolling up or down wraps seamlessly
+  const displayItems = loop ? [...items, ...items, ...items, ...items, ...items] : items
+  const len = items.length
+  const itemHeight = 36 // h-9 in tailwind = 36px
+
+  // Center scroll position on initial open / mount ONLY, or non-loop fallback
   useEffect(() => {
-    const el = containerRef.current
-    if (!el) return
-    const btn = el.querySelector('[data-selected="true"]')
-    if (btn) {
-      btn.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const container = containerRef.current
+    if (!container) return
+
+    if (loop) {
+      if (!initialMountedRef.current) {
+        initialMountedRef.current = true
+        const selectedIndexInOriginal = items.indexOf(selected)
+        if (selectedIndexInOriginal !== -1) {
+          const targetIndex = len * 2 + selectedIndexInOriginal
+          const containerHeight = container.clientHeight || 176
+          const scrollTop = targetIndex * itemHeight + itemHeight / 2 - containerHeight / 2
+          isAdjustingRef.current = true
+          container.scrollTop = scrollTop
+          requestAnimationFrame(() => {
+            isAdjustingRef.current = false
+          })
+        }
+      }
+    } else {
+      const btn = container.querySelector('[data-selected="true"]')
+      if (btn) {
+        btn.scrollIntoView({ block: 'center', behavior: 'instant' })
+      }
     }
-  }, [selected])
+  }, [loop, items, len])
+
+  const handleScroll = () => {
+    if (!loop) return
+    const container = containerRef.current
+    if (!container || isAdjustingRef.current) return
+
+    const singleSetHeight = len * itemHeight
+    // Silently wrap around when scrolling near boundaries without animated jumps
+    if (container.scrollTop < singleSetHeight) {
+      isAdjustingRef.current = true
+      container.scrollTop += singleSetHeight * 2
+      requestAnimationFrame(() => {
+        isAdjustingRef.current = false
+      })
+    } else if (container.scrollTop > singleSetHeight * 3.5) {
+      isAdjustingRef.current = true
+      container.scrollTop -= singleSetHeight * 2
+      requestAnimationFrame(() => {
+        isAdjustingRef.current = false
+      })
+    }
+  }
 
   return (
     <div
       ref={containerRef}
-      className="flex flex-col overflow-y-auto overflow-x-hidden h-44 scroll-smooth"
+      onScroll={handleScroll}
+      className="flex flex-col overflow-y-auto overflow-x-hidden h-44"
       style={{ scrollbarWidth: 'none' }}
     >
-      {/* Spacer so the first item can center */}
-      <div className="flex-shrink-0 h-[72px]" />
-      {items.map((item) => {
+      {/* Top spacer for non-looping lists */}
+      {!loop && <div className="flex-shrink-0 h-[72px]" />}
+      {displayItems.map((item, index) => {
         const isSelected = item === selected
         return (
           <button
-            key={item}
+            key={`${item}-${index}`}
             type="button"
             data-selected={isSelected}
             onClick={() => onSelect(item)}
@@ -255,8 +303,8 @@ function ScrollColumn({ items, selected, onSelect, format: fmt }) {
           </button>
         )
       })}
-      {/* Spacer so the last item can center */}
-      <div className="flex-shrink-0 h-[72px]" />
+      {/* Bottom spacer for non-looping lists */}
+      {!loop && <div className="flex-shrink-0 h-[72px]" />}
     </div>
   )
 }
@@ -301,6 +349,17 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
         <span className={`flex-1 ${displayValue ? 'text-slate-900' : 'text-slate-400'}`}>
           {displayValue || 'Select time…'}
         </span>
+        {value && !required && (
+          <span
+            onClick={(e) => {
+              e.stopPropagation()
+              onChange('')
+            }}
+            className="p-0.5 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
+          </span>
+        )}
         <ChevronDown
           className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
         />
@@ -338,6 +397,7 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
                 items={['AM', 'PM']}
                 selected={localAmpm}
                 onSelect={handleAmpm}
+                loop={false}
               />
             </div>
           </div>
