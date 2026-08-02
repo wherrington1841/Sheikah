@@ -462,3 +462,39 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Seamless Continuous Glint Sweep Animation for Gold Progress Bar */
+@keyframes gold-glint-sweep {
+  0% {
+    transform: translateX(-100%) skewX(-25deg);
+  }
+  100% {
+    transform: translateX(200%) skewX(-25deg);
+  }
+}
+
+.shiny-gold-bar {
+  background-color: #facc15 !important;
+  position: relative !important;
+  overflow: hidden !important;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.45) !important;
+}
+
+.shiny-gold-bar::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 50%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.15) 20%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(255, 255, 255, 0.15) 80%,
+    transparent 100%
+  );
+  animation: gold-glint-sweep 2.6s infinite linear;
+  pointer-events: none;
+}

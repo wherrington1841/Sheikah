@@ -1,6 +1,6 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
-import { Edit2, ArrowLeft } from 'lucide-react'
+import { Edit2, ArrowLeft, Loader2 } from 'lucide-react'
 import { CategoryIcon } from '../../utils/categoryIcons'
 import { parseLocalDate, getMonthYear } from '../../utils/dateUtils'
 
@@ -10,8 +10,10 @@ function CategoryDetailPane({
   onOpenEditModal,
   onEditTransaction,
   selectedMonth: initialSelectedMonth,
-  onBack
+  onBack,
+  onFetchCategoryTransactions,
 }) {
+  const [loadingTransactions, setLoadingTransactions] = useState(false)
   const [selectedMonth, setSelectedMonth] = useState(() => {
     if (initialSelectedMonth && initialSelectedMonth.year !== undefined) {
       return `${initialSelectedMonth.year}-${initialSelectedMonth.month}`
@@ -24,9 +26,19 @@ function CategoryDetailPane({
       setSelectedMonth(`${initialSelectedMonth.year}-${initialSelectedMonth.month}`)
     }
   }, [initialSelectedMonth])
-  const scrollContainerRef = useRef(null)
-  const isProgrammaticScroll = useRef(false)
-  const hasAutoScrolled = useRef(false)
+
+  const fetchedCategoryIdRef = React.useRef(null)
+
+  useEffect(() => {
+    if (category && category.id && onFetchCategoryTransactions) {
+      if (fetchedCategoryIdRef.current === category.id) return
+      fetchedCategoryIdRef.current = category.id
+      setLoadingTransactions(true)
+      onFetchCategoryTransactions(category.id).finally(() => {
+        setLoadingTransactions(false)
+      })
+    }
+  }, [category?.id, onFetchCategoryTransactions])
 
   // Filter transactions for this category
   const categoryTransactions = useMemo(() => {
@@ -172,63 +184,7 @@ function CategoryDetailPane({
     })
   }, [categoryTransactions])
 
-  // Detect visible month header on scroll
-  useEffect(() => {
-    const handleScroll = () => {
-      if (isProgrammaticScroll.current) return
-      if (!scrollContainerRef.current || !sortedAndGroupedTransactions.length) return
 
-      const container = scrollContainerRef.current
-      let topMonth = null
-      let bestTopPosition = Infinity
-
-      sortedAndGroupedTransactions.forEach(({ monthKey }) => {
-        const monthElement = container.querySelector(`[data-month="${monthKey}"]`)
-        if (!monthElement) return
-
-        const rect = monthElement.getBoundingClientRect()
-        const containerRect = container.getBoundingClientRect()
-
-        if (rect.top <= containerRect.top + 10) {
-          const distanceFromTop = Math.abs(rect.top - containerRect.top)
-          if (distanceFromTop < bestTopPosition) {
-            bestTopPosition = distanceFromTop
-            topMonth = monthKey
-          }
-        }
-      })
-
-      if (topMonth && topMonth !== selectedMonth) {
-        setSelectedMonth(topMonth)
-      }
-    }
-
-    const container = scrollContainerRef.current
-    if (container) {
-      container.addEventListener('scroll', handleScroll, { passive: true })
-      return () => container.removeEventListener('scroll', handleScroll)
-    }
-  }, [sortedAndGroupedTransactions, selectedMonth])
-
-  // Auto-scroll to selected month when category or selectedMonth changes
-  useEffect(() => {
-    if (!category || !selectedMonth || !scrollContainerRef.current) return
-
-    const scrollToMonth = () => {
-      const monthElement = scrollContainerRef.current?.querySelector(`[data-month="${selectedMonth}"]`)
-      if (monthElement) {
-        isProgrammaticScroll.current = true
-        monthElement.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        setTimeout(() => {
-          isProgrammaticScroll.current = false
-        }, 500)
-      }
-    }
-
-    // Small timeout to allow DOM elements to settle
-    const timer = setTimeout(scrollToMonth, 100)
-    return () => clearTimeout(timer)
-  }, [category?.id, selectedMonth])
 
   // Target spending calculation
   const getTargetSpending = (budget) => {
@@ -247,6 +203,7 @@ function CategoryDetailPane({
 
   const getProgressColor = (spent, budget, targetSpending) => {
     if (spent > budget) return '#ef4444'
+    if (Math.abs(spent - budget) < 0.01) return '#facc15'
     if (spent > targetSpending) return '#f97316'
     return '#10b981'
   }
@@ -264,13 +221,7 @@ function CategoryDetailPane({
 
   const formatCompactDate = (dateString) => {
     const localDate = parseLocalDate(dateString)
-    const now = new Date()
-    if (isToday(localDate)) return 'Today'
-    if (isYesterday(localDate)) return 'Yesterday'
-    if (localDate.getFullYear() !== now.getFullYear()) {
-      return format(localDate, "MMM d ''yy")
-    }
-    return format(localDate, 'MMM d')
+    return format(localDate, 'M/d')
   }
 
   if (!category) {
@@ -292,41 +243,43 @@ function CategoryDetailPane({
   return (
     <div className="card shadow-xs border border-gray-200 rounded-xl bg-white flex flex-col h-full overflow-hidden">
       {/* Header */}
-      <div className="p-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-        <div className="flex items-center space-x-3">
+      <div className="p-3 sm:p-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 relative">
+        <div className="flex items-center shrink-0 z-10">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="lg:hidden p-1.5 -ml-1 rounded-md text-gray-600 hover:bg-gray-200 hover:text-gray-900 transition-colors flex items-center justify-center cursor-pointer"
+              className="lg:hidden p-1.5 -ml-1 rounded-md text-gray-600 hover:bg-gray-200 hover:text-gray-900 transition-colors flex items-center justify-center cursor-pointer shrink-0"
               title="Back to Categories"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
           )}
-          <CategoryIcon
-            categoryName={category.name}
-            color={category.color}
-            iconId={category.iconId}
-            size="w-9 h-9"
-          />
-          <div>
-            <h3 className="text-lg font-bold text-gray-900 leading-tight">
-              {category.name}
-            </h3>
-            <span className="text-xs text-gray-500 font-medium">
-              {currentBudget > 0 ? `${formatCurrency(currentBudget)} / month` : 'No budget set'}
-            </span>
+        </div>
+
+        {/* Centered Category Icon & Title */}
+        <div className="flex items-center space-x-2 sm:space-x-2.5 min-w-0 mx-auto z-10 px-2">
+          <div className="shrink-0">
+            <CategoryIcon
+              categoryName={category.name}
+              color={category.color}
+              iconId={category.iconId}
+              size="w-7 h-7 sm:w-8 sm:h-8"
+            />
           </div>
+          <h3 className="text-base sm:text-lg font-bold text-gray-900 leading-tight truncate">
+            {category.name}
+          </h3>
         </div>
 
         <button
           type="button"
           onClick={() => onOpenEditModal(category)}
-          className="btn btn-sm btn-outline-secondary flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer hover:bg-gray-100"
+          className="p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-semibold rounded-lg text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 z-10"
+          title="Edit Category"
         >
-          <Edit2 className="w-3.5 h-3.5 mr-1.5" />
-          Edit Category
+          <Edit2 className="w-4 h-4 text-blue-600" />
+          <span className="hidden sm:inline">Edit</span>
         </button>
       </div>
 
@@ -350,9 +303,8 @@ function CategoryDetailPane({
           {currentBudget > 0 && (
             <div className="text-right">
               <span className="text-xs text-gray-500 block">Remaining</span>
-              <span className={`text-base font-bold ${
-                -monthlySpending > currentBudget ? 'text-red-600' : 'text-emerald-600'
-              }`}>
+              <span className={`text-base font-bold ${-monthlySpending > currentBudget ? 'text-red-600' : 'text-emerald-600'
+                }`}>
                 {formatCurrency(currentBudget + monthlySpending)}
               </span>
             </div>
@@ -360,42 +312,45 @@ function CategoryDetailPane({
         </div>
 
         {/* Progress Bar */}
-        {currentBudget > 0 && (
-          <div className="mt-3">
-            <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden relative">
-              <div
-                className="absolute top-0 bottom-0 w-0.5 bg-gray-900 opacity-70 z-10"
-                style={{
-                  left: `${Math.min((getTargetSpending(currentBudget) / currentBudget) * 100, 100)}%`,
-                }}
-              />
-              <div
-                className="h-2 rounded-full transition-all duration-300"
-                style={{
-                  width: `${Math.min((Math.abs(monthlySpending) / currentBudget) * 100, 100)}%`,
-                  backgroundColor: getProgressColor(Math.abs(monthlySpending), currentBudget, getTargetSpending(currentBudget))
-                }}
-              />
+        {currentBudget > 0 && (() => {
+          const isGold = Math.abs(Math.abs(monthlySpending) - currentBudget) < 0.01
+          return (
+            <div className="mt-3">
+              <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden relative">
+                <div
+                  className="absolute top-0 bottom-0 w-0.5 bg-gray-900 opacity-70 z-10"
+                  style={{
+                    left: `${Math.min((getTargetSpending(currentBudget) / currentBudget) * 100, 100)}%`,
+                  }}
+                />
+                <div
+                  className={`h-2 rounded-full transition-all duration-300 ${isGold ? 'shiny-gold-bar' : ''}`}
+                  style={{
+                    width: `${Math.min((Math.abs(monthlySpending) / currentBudget) * 100, 100)}%`,
+                    backgroundColor: isGold ? undefined : getProgressColor(Math.abs(monthlySpending), currentBudget, getTargetSpending(currentBudget))
+                  }}
+                />
+              </div>
+              <div className="flex justify-between text-[11px] text-gray-400 mt-1">
+                <span>Target pacing</span>
+                <span>{Math.round((Math.abs(monthlySpending) / currentBudget) * 100)}% spent</span>
+              </div>
             </div>
-            <div className="flex justify-between text-[11px] text-gray-400 mt-1">
-              <span>Target pacing</span>
-              <span>{Math.round((Math.abs(monthlySpending) / currentBudget) * 100)}% spent</span>
-            </div>
-          </div>
-        )}
+          )
+        })()}
       </div>
 
       {/* Transactions Section */}
-      <div className="p-4 flex-1 flex flex-col min-h-0">
-        <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
-          Transactions History
-        </h4>
-
+      <div className="p-2.5 sm:p-4 flex-1 flex flex-col min-h-0">
         <div
-          className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-0"
-          ref={scrollContainerRef}
+          className="flex-1 overflow-y-auto space-y-3 min-h-0"
         >
-          {sortedAndGroupedTransactions.length === 0 ? (
+          {loadingTransactions ? (
+            <div className="flex flex-col items-center justify-center py-8 space-y-2">
+              <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
+              <p className="text-xs text-gray-400 font-medium">Loading transactions...</p>
+            </div>
+          ) : sortedAndGroupedTransactions.length === 0 ? (
             <div className="text-center py-8 bg-gray-50 rounded-lg border border-dashed border-gray-200">
               <p className="text-xs text-gray-500">No transactions in this category</p>
             </div>
@@ -413,19 +368,18 @@ function CategoryDetailPane({
                     <div
                       key={`${tx.id}-${idx}`}
                       onClick={() => onEditTransaction(tx)}
-                      className="flex items-center justify-between p-2 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors group border border-transparent hover:border-gray-200"
+                      className="flex items-center justify-between px-1.5 py-2 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors group border border-transparent hover:border-gray-200"
                     >
-                      <div className="flex items-center space-x-3 min-w-0 pr-2">
-                        <span className="text-xs font-medium text-gray-400 w-14 shrink-0">
+                      <div className="flex items-center space-x-2 min-w-0 pr-2">
+                        <span className="text-xs font-medium text-gray-400 w-[38px] shrink-0">
                           {formatCompactDate(tx.date)}
                         </span>
                         <span className="text-xs font-medium text-gray-900 truncate group-hover:text-primary transition-colors">
                           {tx.description}
                         </span>
                       </div>
-                      <span className={`text-xs font-bold shrink-0 ${
-                        tx.amount >= 0 ? 'text-emerald-600' : 'text-gray-900'
-                      }`}>
+                      <span className={`text-xs font-bold shrink-0 ${tx.amount >= 0 ? 'text-emerald-600' : 'text-gray-900'
+                        }`}>
                         {tx.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(tx.amount || 0))}
                       </span>
                     </div>

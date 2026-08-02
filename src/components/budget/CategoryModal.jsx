@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { Palette, Trash2, X } from 'lucide-react'
+import { Palette, Trash2, X, Save } from 'lucide-react'
 import { CategoryIcon, iconMap } from '../../utils/categoryIcons'
 import { setModalOpenState } from '../../App'
 
@@ -45,38 +45,28 @@ function CategoryModal({
 
   if (!isOpen || !category) return null
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault()
     if (!formData.name.trim()) return
 
-    setLoading(true)
-    try {
-      await onUpdateCategory({
-        id: category.id,
-        name: formData.name.trim(),
-        color: formData.color,
-        iconId: formData.iconId,
-        budget: Number(formData.budget) || 0
-      })
-      onClose()
-    } catch (err) {
+    onClose()
+    onUpdateCategory({
+      id: category.id,
+      name: formData.name.trim(),
+      color: formData.color,
+      iconId: formData.iconId,
+      budget: Number(formData.budget) || 0
+    }).catch(err => {
       console.error('Failed to save category edit:', err)
-    } finally {
-      setLoading(false)
-    }
+    })
   }
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (window.confirm('Are you sure you want to delete this category? This action cannot be undone.')) {
-      setLoading(true)
-      try {
-        await onDeleteCategory(category.id)
-        onClose()
-      } catch (err) {
+      onClose()
+      onDeleteCategory(category.id).catch(err => {
         console.error('Failed to delete category:', err)
-      } finally {
-        setLoading(false)
-      }
+      })
     }
   }
 
@@ -237,29 +227,20 @@ function CategoryModal({
               type="button"
               onClick={handleDelete}
               disabled={loading}
-              className="flex items-center text-xs font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="p-2 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+              title="Delete Category"
             >
-              <Trash2 className="w-4 h-4 mr-1.5" />
-              Delete Category
+              <Trash2 className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center space-x-2">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={loading}
-                className="btn btn-outline-secondary btn-sm px-3 py-1.5 font-medium rounded-lg cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={loading}
-                className="btn btn-primary btn-sm px-4 py-1.5 font-medium rounded-lg cursor-pointer"
-              >
-                Save Changes
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="p-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors cursor-pointer flex items-center justify-center shadow-xs"
+              title="Save Changes"
+            >
+              <Save className="w-5 h-5" />
+            </button>
           </div>
         </form>
       </div>

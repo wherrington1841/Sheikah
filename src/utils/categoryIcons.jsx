@@ -49,7 +49,8 @@ const CategoryIcon = ({ categoryName, color, iconId, size = 'w-8 h-8' }) => {
       return iconMap[iconId]
     }
     // Fallback to hash-based selection for existing categories without iconId
-    const hash = categoryName.split('').reduce((a, b) => {
+    const safeName = categoryName !== null && categoryName !== undefined ? String(categoryName) : ''
+    const hash = safeName.split('').reduce((a, b) => {
       a = ((a << 5) - a) + b.charCodeAt(0)
       return a & a
     }, 0)
@@ -92,7 +93,8 @@ const BotWCategoryIcon = ({ categoryName, color, iconId, size = 'w-8 h-8' }) => 
       return iconVariants[iconId];
     }
     // Fallback to hash-based selection for existing categories without iconId
-    const hash = categoryName.split('').reduce((a, b) => {
+    const safeName = categoryName !== null && categoryName !== undefined ? String(categoryName) : ''
+    const hash = safeName.split('').reduce((a, b) => {
       a = ((a << 5) - a) + b.charCodeAt(0);
       return a & a;
     }, 0);
@@ -156,7 +158,7 @@ const BotWCategoryIcon = ({ categoryName, color, iconId, size = 'w-8 h-8' }) => 
           strokeLinecap="round"
           strokeLinejoin="round"
           transform={selectedIcon.transform}
-          filter={`url(#glow-${categoryName.replace(/\s+/g, '-')})`}
+          filter={`url(#glow-${safeName.replace(/\s+/g, '-')})`}
         />
         
         {/* Foreground bright layer - almost white */}
