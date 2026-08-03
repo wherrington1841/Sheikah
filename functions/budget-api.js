@@ -23,9 +23,9 @@ async function handleGetAllData(url, env, pool, headers) {
       if (cleanSearch && cleanSearch !== trimmed) {
         queryParams.push(`%${cleanSearch}%`);
         const cleanIdx = queryParams.length;
-        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR account ILIKE $${textIdx} OR amount::text ILIKE $${cleanIdx} OR ABS(amount)::text ILIKE $${cleanIdx})`);
+        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR amount::text ILIKE $${cleanIdx} OR ABS(amount)::text ILIKE $${cleanIdx})`);
       } else {
-        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR account ILIKE $${textIdx} OR amount::text ILIKE $${textIdx} OR ABS(amount)::text ILIKE $${textIdx})`);
+        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR amount::text ILIKE $${textIdx} OR ABS(amount)::text ILIKE $${textIdx})`);
       }
     }
 
@@ -51,6 +51,9 @@ async function handleGetAllData(url, env, pool, headers) {
         queryParams.push(typeParam);
         whereClauses.push(`type = $${queryParams.length}`);
       }
+    } else {
+      // By default, exclude investment trades from standard budget transaction lists
+      whereClauses.push("(type IS NULL OR type != 'investment_trade')");
     }
 
     const reviewedParam = url.searchParams.get('reviewed');
@@ -78,9 +81,7 @@ async function handleGetAllData(url, env, pool, headers) {
         excluded, 
         tags, 
         type, 
-        account, 
         account_id AS "accountId",
-        account_mask AS "accountMask", 
         note, 
         recurring, 
         reviewed,
@@ -107,7 +108,7 @@ async function handleGetAllData(url, env, pool, headers) {
     );
 
     const unreviewedRes = await client.query(
-      `SELECT COUNT(*)::int AS count FROM budget_transactions WHERE user_id = $1 AND (reviewed = false OR reviewed IS NULL)`,
+      `SELECT COUNT(*)::int AS count FROM budget_transactions WHERE user_id = $1 AND (reviewed = false OR reviewed IS NULL) AND (type IS NULL OR type != 'investment_trade')`,
       [userId]
     );
 
@@ -168,9 +169,9 @@ async function handleGetTransactions(url, env, pool, headers) {
       if (cleanSearch && cleanSearch !== trimmed) {
         queryParams.push(`%${cleanSearch}%`);
         const cleanIdx = queryParams.length;
-        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR account ILIKE $${textIdx} OR amount::text ILIKE $${cleanIdx} OR ABS(amount)::text ILIKE $${cleanIdx})`);
+        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR amount::text ILIKE $${cleanIdx} OR ABS(amount)::text ILIKE $${cleanIdx})`);
       } else {
-        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR account ILIKE $${textIdx} OR amount::text ILIKE $${textIdx} OR ABS(amount)::text ILIKE $${textIdx})`);
+        whereClauses.push(`(name ILIKE $${textIdx} OR original_description ILIKE $${textIdx} OR note ILIKE $${textIdx} OR tags ILIKE $${textIdx} OR amount::text ILIKE $${textIdx} OR ABS(amount)::text ILIKE $${textIdx})`);
       }
     }
 
@@ -223,9 +224,7 @@ async function handleGetTransactions(url, env, pool, headers) {
         excluded, 
         tags, 
         type, 
-        account, 
         account_id AS "accountId",
-        account_mask AS "accountMask", 
         note, 
         recurring, 
         reviewed,
@@ -243,7 +242,7 @@ async function handleGetTransactions(url, env, pool, headers) {
 
     const res = await client.query(queryText, queryParams);
     const unreviewedRes = await client.query(
-      `SELECT COUNT(*)::int AS count FROM budget_transactions WHERE user_id = $1 AND (reviewed = false OR reviewed IS NULL)`,
+      `SELECT COUNT(*)::int AS count FROM budget_transactions WHERE user_id = $1 AND (reviewed = false OR reviewed IS NULL) AND (type IS NULL OR type != 'investment_trade')`,
       [userId]
     );
 
@@ -272,9 +271,9 @@ async function handleAddTransaction(body, env, pool, headers) {
   try {
     const res = await client.query(
       `INSERT INTO budget_transactions 
-        (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account, account_id, account_mask, note, recurring, reviewed)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
-       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_id AS "accountId", account_mask AS "accountMask", note, recurring, reviewed`,
+        (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account_id, note, recurring, reviewed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account_id AS "accountId", note, recurring, reviewed`,
       [
         id,
         userId,
@@ -288,9 +287,7 @@ async function handleAddTransaction(body, env, pool, headers) {
         tx.excluded || false,
         tx.tags || '',
         tx.type || 'regular',
-        tx.account || '',
         tx.accountId || null,
-        tx.accountMask || '',
         tx.note || '',
         tx.recurring || false,
         tx.reviewed !== undefined ? tx.reviewed : true
@@ -314,10 +311,10 @@ async function handleUpdateTransaction(body, env, pool, headers) {
     const res = await client.query(
       `UPDATE budget_transactions 
        SET date = $1, name = $2, original_description = COALESCE(original_description, $3), amount = $4, status = $5, category_id = $6, category = $7, 
-           excluded = $8, tags = $9, type = $10, account = $11, account_id = $12, account_mask = $13, note = $14, 
-           recurring = $15, reviewed = $16
-       WHERE id = $17 AND user_id = $18
-       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account, account_id AS "accountId", account_mask AS "accountMask", note, recurring, reviewed`,
+           excluded = $8, tags = $9, type = $10, account_id = $11, note = $12, 
+           recurring = $13, reviewed = $14
+       WHERE id = $15 AND user_id = $16
+       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account_id AS "accountId", note, recurring, reviewed`,
       [
         tx.date,
         tx.name || tx.description || 'Untitled',
@@ -329,9 +326,7 @@ async function handleUpdateTransaction(body, env, pool, headers) {
         tx.excluded || false,
         tx.tags || '',
         tx.type || 'regular',
-        tx.account || '',
         tx.accountId || null,
-        tx.accountMask || '',
         tx.note || '',
         tx.recurring || false,
         tx.reviewed !== undefined ? tx.reviewed : true,
@@ -395,10 +390,9 @@ async function handleImportCSV(body, env, pool, headers) {
       );
 
       if (existingIdCheck.rows.length === 0) {
-        // Check for duplicate by date (first 10 chars), amount, and account_mask/account_id
+        // Check for duplicate by date (first 10 chars), amount, and account_id
         const txDate = (tx.date || '').substring(0, 10);
         const txAmount = parseFloat(tx.amount || 0);
-        const txMask = (tx.accountMask || '').trim();
         const txAccountId = tx.accountId;
 
         const dupeCheck = await client.query(
@@ -406,8 +400,8 @@ async function handleImportCSV(body, env, pool, headers) {
            WHERE user_id = $1 
              AND date::text LIKE $2 
              AND ABS(amount - $3) < 0.001 
-             AND ($4::text IS NULL OR $4::text = '' OR account_mask = $4 OR account_id = $5)`,
-          [userId, `${txDate}%`, txAmount, txMask, txAccountId]
+             AND ($4::text IS NULL OR $4::text = '' OR account_id = $4)`,
+          [userId, `${txDate}%`, txAmount, txAccountId]
         );
 
         if (dupeCheck.rows.length > 0) {
@@ -418,14 +412,12 @@ async function handleImportCSV(body, env, pool, headers) {
 
       const res = await client.query(
         `INSERT INTO budget_transactions 
-          (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account, account_id, account_mask, note, recurring, reviewed)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+          (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account_id, note, recurring, reviewed)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          ON CONFLICT (id) DO UPDATE SET
           amount = CASE WHEN budget_transactions.status = 'pending' THEN EXCLUDED.amount ELSE budget_transactions.amount END,
           status = EXCLUDED.status,
-          account = EXCLUDED.account,
-          account_id = EXCLUDED.account_id,
-          account_mask = EXCLUDED.account_mask
+          account_id = EXCLUDED.account_id
          RETURNING id, (xmax = 0) AS is_new`,
         [
           id,
@@ -440,9 +432,7 @@ async function handleImportCSV(body, env, pool, headers) {
           tx.excluded || false,
           tx.tags || '',
           tx.type || 'regular',
-          tx.account || '',
           tx.accountId || null,
-          tx.accountMask || '',
           tx.note || '',
           tx.recurring || false,
           tx.reviewed !== undefined ? tx.reviewed : false

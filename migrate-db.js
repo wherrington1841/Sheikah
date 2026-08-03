@@ -423,6 +423,8 @@ async function runMigration() {
       ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS account_id TEXT;
       ALTER TABLE budget_plaid_connections ADD COLUMN IF NOT EXISTS account_names JSONB DEFAULT '{}'::jsonb;
       ALTER TABLE budget_plaid_connections ADD COLUMN IF NOT EXISTS account_colors JSONB DEFAULT '{}'::jsonb;
+      ALTER TABLE budget_transactions DROP COLUMN IF EXISTS account;
+      ALTER TABLE budget_transactions DROP COLUMN IF EXISTS account_mask;
     `).catch(err => {
       console.log('Note: Altering budget tables columns failed/skipped:', err.message);
     });

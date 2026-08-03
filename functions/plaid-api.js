@@ -24,7 +24,7 @@ async function createLinkToken(client, userId) {
       user: { client_user_id: userId },
       client_name: 'Budget App',
       products: ['transactions'],
-      additional_consented_products: ['liabilities'],
+      additional_consented_products: ['liabilities', 'investments'],
       country_codes: ['US'],
       language: 'en'
     };
@@ -79,23 +79,81 @@ async function getAccounts(client, accessToken) {
   }
 }
 
-// Get transactions for a specific date range
+// Get transactions for a specific date range with pagination
 async function getTransactions(client, accessToken, startDate, endDate, accountIds = null) {
   try {
-    const request = {
-      access_token: accessToken,
-      start_date: startDate,
-      end_date: endDate,
-      options: {
-        account_ids: accountIds,
-        include_personal_finance_category: true
-      }
-    };
+    let allTransactions = [];
+    let offset = 0;
+    const count = 500;
+    let hasMore = true;
 
-    const response = await client.transactionsGet(request);
-    return response.data.transactions;
+    while (hasMore) {
+      const request = {
+        access_token: accessToken,
+        start_date: startDate,
+        end_date: endDate,
+        options: {
+          ...(accountIds ? { account_ids: accountIds } : {}),
+          include_personal_finance_category: true,
+          count,
+          offset
+        }
+      };
+
+      const response = await client.transactionsGet(request);
+      const fetched = response.data.transactions || [];
+      const totalCount = response.data.total_transactions;
+
+      allTransactions.push(...fetched);
+      offset += fetched.length;
+
+      if (fetched.length === 0 || (totalCount !== undefined && allTransactions.length >= totalCount)) {
+        hasMore = false;
+      }
+    }
+
+    return allTransactions;
   } catch (error) {
     console.error('Error getting transactions:', error);
+    throw error;
+  }
+}
+
+// Get investment transactions for a specific date range with pagination
+async function getInvestmentTransactions(client, accessToken, startDate, endDate, accountIds = null) {
+  try {
+    let allInvestmentTransactions = [];
+    let offset = 0;
+    const count = 500;
+    let hasMore = true;
+
+    while (hasMore) {
+      const request = {
+        access_token: accessToken,
+        start_date: startDate,
+        end_date: endDate,
+        options: {
+          ...(accountIds ? { account_ids: accountIds } : {}),
+          count,
+          offset
+        }
+      };
+
+      const response = await client.investmentsTransactionsGet(request);
+      const fetched = response.data.investment_transactions || [];
+      const totalCount = response.data.total_investment_transactions;
+
+      allInvestmentTransactions.push(...fetched);
+      offset += fetched.length;
+
+      if (fetched.length === 0 || (totalCount !== undefined && allInvestmentTransactions.length >= totalCount)) {
+        hasMore = false;
+      }
+    }
+
+    return allInvestmentTransactions;
+  } catch (error) {
+    console.error('Error getting investment transactions:', error);
     throw error;
   }
 }
@@ -224,6 +282,17 @@ export async function onRequest(context) {
           body.accountIds
         );
         return new Response(JSON.stringify({ transactions }), { status: 200, headers });
+      }
+
+      if (body.action === 'getInvestmentTransactions') {
+        const investmentTransactions = await getInvestmentTransactions(
+          client,
+          body.accessToken,
+          body.startDate,
+          body.endDate,
+          body.accountIds
+        );
+        return new Response(JSON.stringify({ investmentTransactions }), { status: 200, headers });
       }
 
       if (body.action === 'getItem') {

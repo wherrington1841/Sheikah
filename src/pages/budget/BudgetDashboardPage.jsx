@@ -77,7 +77,7 @@ function BudgetDashboardPage() {
       params.set('limit', String(PAGE_SIZE))
       params.set('offset', String(currentOffset))
       params.set('unreviewedFirst', 'true')
-      const response = await fetch(`/budget-api?action=getTransactions&${params.toString()}`, { method: 'GET' })
+      const response = await fetch(`/budget-api?${params.toString()}`, { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
         const newTxs = data.transactions || []

@@ -93,11 +93,20 @@ function TransactionList({
       let matchesSearch = true
       if (termLower) {
         const cleanTerm = termLower.replace(/[\$,]/g, '')
+        let accName = '';
+        if (transaction.accountId && plaidConnections) {
+          for (const conn of plaidConnections) {
+            if (conn.accountNames?.[transaction.accountId]) {
+              accName = conn.accountNames[transaction.accountId];
+              break;
+            }
+          }
+        }
         const matchesText = (transaction.description?.toLowerCase().includes(termLower)) ||
           (transaction.originalDescription?.toLowerCase().includes(termLower)) ||
           (transaction.note?.toLowerCase().includes(termLower)) ||
           (transaction.tags?.toLowerCase().includes(termLower)) ||
-          (transaction.account?.toLowerCase().includes(termLower))
+          (accName && accName.toLowerCase().includes(termLower))
         const matchesAmount = cleanTerm !== '' && transaction.amount != null && (
           String(transaction.amount).includes(cleanTerm) ||
           String(Math.abs(transaction.amount)).includes(cleanTerm) ||
@@ -141,6 +150,11 @@ function TransactionList({
         } else if (selectedType === 'internal transfer') {
           matchesType = transaction.type === 'internal transfer';
         }
+      }
+
+      // Always filter out investment_trade transactions
+      if (transaction.type === 'investment_trade') {
+        return false
       }
 
       return matchesSearch && matchesCategory && matchesType
@@ -190,10 +204,10 @@ function TransactionList({
     return { futureDates: future, pastDates: past }
   }, [groupedTransactions])
 
-  // Reset auto-scroll flag when search or filters change or when loading starts
+  // Reset auto-scroll flag when search or filters change
   useEffect(() => {
     hasScrolledToPastRef.current = false
-  }, [searchTerm, selectedCategory, selectedType, loading])
+  }, [searchTerm, selectedCategory, selectedType])
 
   // Auto-scroll list to the first past date section (un-animated) on initial load or filter change
   useLayoutEffect(() => {
@@ -350,7 +364,7 @@ function TransactionList({
           )}
           {(() => {
             let institutionName = transaction.institutionName || transaction.institution;
-            let accountDisplayName = transaction.account;
+            let accountDisplayName = null;
             let accountColor = null;
 
             if (plaidConnections && plaidConnections.length > 0) {

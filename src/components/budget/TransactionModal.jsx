@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { format } from 'date-fns'
-import { Trash2, Tag, Hash, ToggleLeft, Plus, Check, X } from 'lucide-react'
+import { Trash2, Tag, Hash, ToggleLeft, Plus, Check, X, Landmark } from 'lucide-react'
 import CategorySelector from './CategorySelector'
 import Dropdown from '../common/Dropdown'
 import { setModalOpenState } from '../../App'
@@ -32,9 +32,6 @@ function TransactionModal({
     status: 'posted',
     tags: '',
     excluded: false,
-    recurring: false,
-    account: '',
-    accountMask: '',
     note: '',
     reviewed: true, // Default to true for manual additions
   })
@@ -64,8 +61,6 @@ function TransactionModal({
         tags: transaction.tags || '',
         excluded: transaction.type === 'internal transfer' || transaction.type === 'income' ? true : (transaction.excluded || false),
         recurring: transaction.recurring || false,
-        account: transaction.account || '',
-        accountMask: transaction.accountMask || '',
         institutionName: transaction.institutionName || transaction.institution || '',
         accountId: transaction.accountId || '',
         note: transaction.note || '',
@@ -88,8 +83,6 @@ function TransactionModal({
         tags: '',
         excluded: false,
         recurring: false,
-        account: '',
-        accountMask: '',
         institutionName: '',
         accountId: '',
         note: '',
@@ -215,8 +208,7 @@ function TransactionModal({
           tags: formData.tags,
           excluded: formData.excluded, // Always use form's excluded value
           recurring: formData.recurring,
-          account: formData.account,
-          accountMask: formData.accountMask,
+          accountId: formData.accountId,
           note: formData.note,
           reviewed: formData.reviewed, // Preserve reviewed status
         }
@@ -266,8 +258,7 @@ function TransactionModal({
             tags: '',
             excluded: false,
             recurring: false,
-            account: '',
-            accountMask: '',
+            accountId: '',
             note: '',
             reviewed: true, // Reset to true for new transactions
           })
@@ -312,8 +303,7 @@ function TransactionModal({
         tags: formData.tags,
         excluded: formData.excluded, // Always use form's excluded value
         recurring: formData.recurring,
-        account: formData.account,
-        accountMask: formData.accountMask,
+        accountId: formData.accountId,
         note: formData.note,
         reviewed: formData.reviewed, // Preserve reviewed status
       }
@@ -356,6 +346,98 @@ function TransactionModal({
     { value: 'cleared', label: 'Cleared' },
   ]
 
+  const effectivePlaidConnections = plaidConnections.length > 0 ? plaidConnections : (() => {
+    try {
+      const cached = localStorage.getItem('sheikah_budget_plaid_connections')
+      return cached ? JSON.parse(cached) : []
+    } catch (e) {
+      return []
+    }
+  })()
+
+  const getAccountOptionColor = (accountName, accountId, plaidConns = []) => {
+    if (!accountName) return undefined
+
+    for (const conn of plaidConns) {
+      if (conn.accountColors) {
+        if (accountId && conn.accountColors[accountId]) {
+          return conn.accountColors[accountId]
+        }
+        if (conn.accountNames) {
+          const matchEntry = Object.entries(conn.accountNames).find(([, name]) => {
+            const clean = name.replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()
+            return clean.toLowerCase() === accountName.toLowerCase()
+          })
+          if (matchEntry && conn.accountColors[matchEntry[0]]) {
+            return conn.accountColors[matchEntry[0]]
+          }
+        }
+      }
+    }
+
+    const lower = accountName.toLowerCase()
+    if (lower.includes('robinhood')) return '#10B981'
+    if (lower.includes('crypto') || lower.includes('bitcoin')) return '#F59E0B'
+    if (lower.includes('checking') || lower.includes('bank')) return '#3B82F6'
+    if (lower.includes('credit') || lower.includes('card')) return '#8B5CF6'
+    if (lower.includes('savings')) return '#06B6D4'
+    if (lower.includes('investment') || lower.includes('roth') || lower.includes('401k')) return '#6366F1'
+
+    const defaultColors = [
+      '#3B82F6', '#10B981', '#8B5CF6', '#F59E0B',
+      '#EC4899', '#06B6D4', '#6366F1', '#F97316', '#14B8A6'
+    ]
+    let hash = 0
+    for (let i = 0; i < accountName.length; i++) {
+      hash = accountName.charCodeAt(i) + ((hash << 5) - hash)
+    }
+    return defaultColors[Math.abs(hash) % defaultColors.length]
+  }
+
+  const accountOptions = [
+    { value: '', label: 'Unassigned / Default', color: '#94A3B8', accountId: '' }
+  ]
+  const seenAccountValues = new Set([''])
+
+  effectivePlaidConnections.forEach(conn => {
+    const instName = conn.institutionName || conn.institution_name || ''
+    const namesMap = conn.accountNames || {}
+    const colorsMap = conn.accountColors || {}
+    Object.entries(namesMap).forEach(([accId, accName]) => {
+      const cleanName = accName.replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()
+      if (cleanName && !seenAccountValues.has(accId)) {
+        seenAccountValues.add(accId)
+        const accountColor = colorsMap[accId] || getAccountOptionColor(cleanName, accId, effectivePlaidConnections)
+        accountOptions.push({
+          value: accId,
+          label: instName ? `${instName} • ${cleanName}` : cleanName,
+          accountId: accId,
+          color: accountColor
+        })
+      }
+    })
+  })
+
+  if (formData.accountId && !seenAccountValues.has(formData.accountId)) {
+    accountOptions.push({
+      value: formData.accountId,
+      label: 'Account (' + formData.accountId.slice(0, 8) + ')',
+      accountId: formData.accountId,
+      color: getAccountOptionColor(formData.accountId, formData.accountId, effectivePlaidConnections)
+    })
+  }
+
+  const handleAccountSelect = (val) => {
+    setFormData(prev => {
+      const updated = {
+        ...prev,
+        accountId: val
+      }
+      setHasChanges(JSON.stringify(updated) !== JSON.stringify(originalData))
+      return updated
+    })
+  }
+
   // Helper function for editing fields
   const startEditing = (field) => {
     setEditingField(field)
@@ -382,8 +464,7 @@ function TransactionModal({
         tags: formData.tags,
         excluded: formData.excluded,
         recurring: formData.recurring,
-        account: formData.account,
-        accountMask: formData.accountMask,
+        accountId: formData.accountId,
         note: formData.note,
         reviewed: true,
       }
@@ -477,6 +558,9 @@ function TransactionModal({
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault()
                     e.target.blur()
+                  } else if (e.key === 'Tab' && !e.shiftKey) {
+                    e.preventDefault()
+                    setEditingField('amount')
                   }
                 }}
                 onClick={(e) => e.stopPropagation()}
@@ -494,6 +578,7 @@ function TransactionModal({
                 }}
                 className="w-full px-3 py-1 bg-white border border-blue-500 rounded-lg text-slate-800 text-center text-lg font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm resize-none break-words leading-tight max-h-[60px] overflow-y-auto scrollbar-hide"
                 placeholder={formData.originalDescription || 'Enter description'}
+                tabIndex={1}
                 autoFocus
               />
             ) : (
@@ -521,12 +606,20 @@ function TransactionModal({
                   if (e.key === 'Enter') {
                     e.preventDefault()
                     e.target.blur()
+                  } else if (e.key === 'Tab' && !e.shiftKey) {
+                    e.preventDefault()
+                    closeEditingField()
+                    setTimeout(() => {
+                      const dateBtn = document.querySelector('[aria-label="Select date"]') || document.querySelector('.date-picker-button') || document.querySelector('[tabindex="3"]')
+                      dateBtn?.focus()
+                    }, 0)
                   }
                 }}
                 onClick={(e) => e.stopPropagation()}
                 onBlur={closeEditingField}
                 className="h-[44px] px-3 bg-white border border-blue-500 rounded text-slate-900 text-center text-3xl font-bold w-full max-w-xs focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm"
                 placeholder="0.00"
+                tabIndex={2}
                 autoFocus
               />
             ) : (
@@ -540,10 +633,11 @@ function TransactionModal({
           </div>
 
           {/* Date & Time Inputs - Side by Side */}
-          <div className="inline-flex flex-col items-center min-h-[36px] space-y-1">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-col items-center min-h-[36px] space-y-1 w-full">
+            <div className="flex items-center justify-center gap-2 w-full max-w-[240px] sm:max-w-[260px] mx-auto">
               <DatePicker
                 value={formData.date ? format(parseLocalDate(formData.date), 'yyyy-MM-dd') : ''}
+                tabIndex={3}
                 onChange={(newDate) => {
                   let timePart = '12:00:00'
                   if (formData.date && formData.date.includes('T')) {
@@ -553,7 +647,8 @@ function TransactionModal({
                   }
                   updateFieldValue('date', `${newDate}T${timePart}`)
                 }}
-                inputCls="h-[36px] px-3 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
+                containerCls="flex-1 min-w-0"
+                inputCls="w-full h-[34px] sm:h-[36px] pl-2.5 pr-6 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
                 required={true}
               />
               <TimePicker
@@ -572,6 +667,7 @@ function TransactionModal({
                   }
                   return ''
                 })()}
+                tabIndex={4}
                 onChange={(newTime) => {
                   const datePart = formData.date ? format(parseLocalDate(formData.date), 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd')
                   if (!newTime) {
@@ -594,7 +690,8 @@ function TransactionModal({
                   updateFieldValue('date', `${datePart}T${newTime}:${secondPart}`)
                 }}
                 align="right"
-                inputCls="h-[36px] px-3 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
+                containerCls="flex-1 min-w-0"
+                inputCls="w-full h-[34px] sm:h-[36px] pl-2.5 pr-6 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
               />
             </div>
             {errors.date && (
@@ -683,72 +780,28 @@ function TransactionModal({
             </label>
           </div>
 
+          {/* Account Row - Positioned at bottom of form & locked in edit mode */}
+          <div className={`flex items-center justify-between p-2 px-3 bg-slate-50 border border-slate-200 rounded-lg transition-all ${isEditMode ? 'opacity-75' : 'hover:bg-slate-100'}`}>
+            <div className="flex items-center">
+              <Landmark className="w-4 h-4 mr-2 text-blue-600" />
+              <span className="text-slate-600 text-sm font-medium">Account:</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Dropdown
+                value={formData.accountId}
+                onChange={handleAccountSelect}
+                options={accountOptions}
+                disabled={isEditMode}
+                triggerCls={`inline-flex items-center justify-between gap-1.5 px-3 py-1 bg-white border border-slate-200 hover:border-blue-300 hover:bg-slate-50 rounded-lg text-sm font-medium text-slate-800 transition-all shadow-2xs ${isEditMode ? 'cursor-not-allowed opacity-75 bg-slate-100' : 'cursor-pointer'} min-w-[160px]`}
+                listCls="absolute right-0 z-[100] mt-1 w-64 bg-white border border-slate-200 rounded-lg shadow-2xl overflow-hidden animate-fade-in"
+                itemCls="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-left transition-colors"
+              />
+            </div>
+          </div>
+
           {/* Additional Details & Status */}
           {(() => {
-            let institutionName = transaction?.institutionName || transaction?.institution || formData.institutionName || formData.institution
-            let accountDisplayName = formData.account || transaction?.account
-
-            const effectivePlaidConnections = plaidConnections.length > 0 ? plaidConnections : (() => {
-              try {
-                const cached = localStorage.getItem('sheikah_budget_plaid_connections')
-                return cached ? JSON.parse(cached) : []
-              } catch (e) {
-                return []
-              }
-            })()
-
-            const accountId = transaction?.accountId || formData.accountId
-
-            if (effectivePlaidConnections && effectivePlaidConnections.length > 0) {
-              const matchedConn = effectivePlaidConnections.find(conn => {
-                if (accountId) {
-                  if (conn.accountNames && Object.prototype.hasOwnProperty.call(conn.accountNames, accountId)) {
-                    return true
-                  }
-                  if (Array.isArray(conn.accountIds) && conn.accountIds.includes(accountId)) {
-                    return true
-                  }
-                  if (typeof conn.accountIds === 'string') {
-                    try {
-                      const parsed = JSON.parse(conn.accountIds)
-                      if (Array.isArray(parsed) && parsed.includes(accountId)) return true
-                    } catch (e) {}
-                  }
-                }
-                return false
-              })
-
-              if (matchedConn) {
-                if (!institutionName) {
-                  institutionName = matchedConn.institutionName || matchedConn.institution_name || matchedConn.institution
-                }
-                if (accountId && matchedConn.accountNames?.[accountId]) {
-                  accountDisplayName = matchedConn.accountNames[accountId]
-                }
-              }
-            }
-
-            if (accountDisplayName) {
-              accountDisplayName = accountDisplayName.replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()
-            }
-            if (institutionName) {
-              institutionName = institutionName.replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()
-            }
-
-            if (institutionName && accountDisplayName && accountDisplayName.toLowerCase().startsWith(institutionName.toLowerCase())) {
-              const stripped = accountDisplayName.slice(institutionName.length).replace(/^[\s•\-\:]+/, '')
-              if (stripped) {
-                accountDisplayName = stripped
-              }
-            }
-
-            const parts = []
-            if (institutionName) parts.push(institutionName)
-            if (accountDisplayName) parts.push(accountDisplayName)
-
-            const formattedAccount = parts.length > 0 ? parts.join(' • ') : null
-
-            if (formData.status !== 'pending' && !formData.tags && !formData.note && !formattedAccount) return null
+            if (formData.status !== 'pending' && !formData.tags && !formData.note) return null
 
             return (
               <div className="space-y-1.5 text-sm bg-slate-50 p-2.5 px-3 rounded-lg border border-slate-200">
@@ -770,14 +823,6 @@ function TransactionModal({
                   <div className="flex justify-between">
                     <span className="text-slate-500">Note:</span>
                     <span className="text-slate-800 font-medium">{formData.note}</span>
-                  </div>
-                )}
-                {formattedAccount && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Account:</span>
-                    <span className="text-slate-800 font-medium">
-                      {formattedAccount}
-                    </span>
                   </div>
                 )}
               </div>
@@ -842,7 +887,7 @@ function TransactionModal({
           onClick={handleModalClose}
         >
           <div
-            className="modal-content max-w-2xl bg-white border border-slate-200 rounded-xl shadow-xl w-full max-h-[90vh] overflow-y-auto scrollbar-hide text-slate-800"
+            className="modal-content max-w-2xl bg-white border border-slate-200 rounded-xl shadow-xl w-full text-slate-800 relative z-[90] overflow-visible"
             onClick={(e) => e.stopPropagation()}
             style={{
               backgroundColor: '#ffffff',
