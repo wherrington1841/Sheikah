@@ -38,26 +38,33 @@ function useClickOutside(ref, onClose) {
 //   inputCls – class string for the trigger
 //   required – bool
 // ─────────────────────────────────────────────────────────────────────────────
-export function DatePicker({ value, onChange, inputCls, required, popoverPlacement = 'bottom', align = 'left' }) {
+export function DatePicker({ value, onChange, inputCls, required, popoverPlacement = 'bottom', align = 'left', tabIndex, containerCls = '' }) {
   const [open, setOpen] = useState(false)
   const [viewDate, setViewDate] = useState(() => {
     const d = value ? parse(value, 'yyyy-MM-dd', new Date()) : new Date()
     return isValid(d) ? d : new Date()
   })
+  const selectedDate = value ? parse(value, 'yyyy-MM-dd', new Date()) : null
+  const validSelected = selectedDate && isValid(selectedDate) ? selectedDate : null
+  const formattedValue = validSelected ? format(validSelected, 'MMM d, yyyy') : ''
+
+  const [inputText, setInputText] = useState(formattedValue)
   const ref = useRef(null)
   const close = useCallback(() => setOpen(false), [])
   useClickOutside(ref, close)
 
-  // When value changes externally, sync the calendar view
+  // When external value changes, update display text & view date
   useEffect(() => {
     if (value) {
       const d = parse(value, 'yyyy-MM-dd', new Date())
-      if (isValid(d)) setViewDate(d)
+      if (isValid(d)) {
+        setViewDate(d)
+        setInputText(format(d, 'MMM d, yyyy'))
+      }
+    } else {
+      setInputText('')
     }
   }, [value])
-
-  const selectedDate = value ? parse(value, 'yyyy-MM-dd', new Date()) : null
-  const validSelected = selectedDate && isValid(selectedDate) ? selectedDate : null
 
   // Build the 6-week grid
   const monthStart = startOfMonth(viewDate)
@@ -67,37 +74,80 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
   const days = eachDayOfInterval({ start: gridStart, end: gridEnd })
 
   const handleSelect = (day) => {
-    onChange(format(day, 'yyyy-MM-dd'))
+    const formatted = format(day, 'yyyy-MM-dd')
+    onChange(formatted)
+    setInputText(format(day, 'MMM d, yyyy'))
     setOpen(false)
   }
 
-  const displayValue = validSelected ? format(validSelected, 'MMM d, yyyy') : ''
+  const parseAndCommitText = (text) => {
+    const trimmed = text.trim()
+    if (!trimmed) {
+      if (!required) onChange('')
+      return
+    }
+    // Formats to try parsing input text:
+    const formatsToTry = [
+      'MMM d, yyyy', 'MMM d yyyy', 'MM/dd/yyyy', 'M/d/yyyy', 'yyyy-MM-dd', 'MM-dd-yyyy', 'M/d/yy', 'MMM d'
+    ]
+    let parsedDate = null
+    for (const fmt of formatsToTry) {
+      const p = parse(trimmed, fmt, new Date())
+      if (isValid(p)) {
+        parsedDate = p
+        break
+      }
+    }
+    if (parsedDate) {
+      onChange(format(parsedDate, 'yyyy-MM-dd'))
+      setInputText(format(parsedDate, 'MMM d, yyyy'))
+      setViewDate(parsedDate)
+    } else {
+      // Reset back to valid value if unparseable
+      setInputText(formattedValue)
+    }
+  }
 
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className={`${inputCls} flex items-center gap-2 text-left cursor-pointer`}
-      >
-        <span className={`flex-1 truncate whitespace-nowrap ${displayValue ? '' : 'text-slate-400'}`}>
-          {displayValue || 'Select date…'}
-        </span>
-        {value && !required && (
-          <span
-            onClick={(e) => {
-              e.stopPropagation()
-              onChange('')
-            }}
-            className="p-0.5 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-          </span>
-        )}
-        <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+    <div ref={ref} className={`relative ${containerCls}`}>
+      <div className="relative flex items-center">
+        <input
+          type="text"
+          tabIndex={tabIndex}
+          value={inputText}
+          onChange={(e) => setInputText(e.target.value)}
+          onFocus={() => setOpen(true)}
+          onBlur={() => {
+            parseAndCommitText(inputText)
+            setOpen(false)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              parseAndCommitText(inputText)
+              setOpen(false)
+              e.target.blur()
+            } else if (e.key === 'Tab') {
+              parseAndCommitText(inputText)
+              setOpen(false)
+            } else if (e.key === 'Escape') {
+              setOpen(false)
+            }
+          }}
+          placeholder="Select date…"
+          className={`${inputCls} pr-7 flex-1 text-left cursor-text`}
         />
-      </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={() => setOpen((o) => !o)}
+          className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+        >
+          <ChevronDown
+            className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+          />
+        </button>
+      </div>
       {/* Hidden native input for form validation */}
       <input
         type="hidden"
@@ -309,7 +359,7 @@ function ScrollColumn({ items, selected, onSelect, format: fmt, loop = true }) {
   )
 }
 
-export function TimePicker({ value, onChange, inputCls, required, disabled, align = 'left', position = 'bottom' }) {
+export function TimePicker({ value, onChange, inputCls, required, disabled, align = 'left', position = 'bottom', tabIndex, containerCls = '' }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
   const close = useCallback(() => setOpen(false), [])
@@ -320,50 +370,125 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
   const [localMinute, setLocalMinute] = useState(minute)
   const [localAmpm, setLocalAmpm] = useState(ampm)
 
+  const displayValue = value ? formatDisplay(localHour, localMinute, localAmpm) : ''
+  const [inputText, setInputText] = useState(displayValue)
+
   // Sync local state when value changes externally
   useEffect(() => {
     const parsed = parseTime(value)
     setLocalHour(parsed.hour)
     setLocalMinute(parsed.minute)
     setLocalAmpm(parsed.ampm)
+    setInputText(value ? formatDisplay(parsed.hour, parsed.minute, parsed.ampm) : '')
   }, [value])
 
   const commit = useCallback((h, m, ap) => {
-    onChange(toHH_MM(h, m, ap))
+    const newHHMM = toHH_MM(h, m, ap)
+    onChange(newHHMM)
+    setInputText(formatDisplay(h, m, ap))
   }, [onChange])
+
+  const parseAndCommitTimeText = (text) => {
+    const trimmed = text.trim().toUpperCase()
+    if (!trimmed) {
+      if (!required) onChange('')
+      return
+    }
+
+    // Try parsing user input formats like: "2:30 PM", "2:30PM", "14:30", "230", "9:00", "9am", "9"
+    let h = null
+    let m = 0
+    let ap = 'AM'
+
+    const timeRegex = /^(\d{1,2})(?::(\d{2}))?\s*(AM|PM|A|P)?$/i
+    const match = trimmed.match(timeRegex)
+
+    if (match) {
+      let parsedH = parseInt(match[1], 10)
+      let parsedM = match[2] ? parseInt(match[2], 10) : 0
+      let parsedAp = match[3] ? (match[3].toUpperCase().startsWith('P') ? 'PM' : 'AM') : null
+
+      if (parsedM < 60) {
+        m = parsedM
+        if (parsedAp) {
+          ap = parsedAp
+          h = parsedH === 0 ? 12 : (parsedH > 12 ? parsedH % 12 || 12 : parsedH)
+        } else {
+          if (parsedH >= 24) {
+            h = 12
+          } else if (parsedH >= 12) {
+            ap = 'PM'
+            h = parsedH === 12 ? 12 : parsedH - 12
+          } else if (parsedH === 0) {
+            ap = 'AM'
+            h = 12
+          } else {
+            ap = 'AM'
+            h = parsedH
+          }
+        }
+      }
+    }
+
+    if (h !== null && h >= 1 && h <= 12) {
+      const snappedMin = Math.round(m / 5) * 5
+      const finalMin = snappedMin >= 60 ? 55 : snappedMin
+      setLocalHour(h)
+      setLocalMinute(finalMin)
+      setLocalAmpm(ap)
+      commit(h, finalMin, ap)
+    } else {
+      // Revert if invalid
+      setInputText(displayValue)
+    }
+  }
 
   const handleHour = (h) => { setLocalHour(h); commit(h, localMinute, localAmpm) }
   const handleMinute = (m) => { setLocalMinute(m); commit(localHour, m, localAmpm) }
   const handleAmpm = (ap) => { setLocalAmpm(ap); commit(localHour, localMinute, ap) }
 
-  const displayValue = value ? formatDisplay(localHour, localMinute, localAmpm) : ''
-
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
-        className={`${inputCls} flex items-center gap-2 text-left cursor-pointer disabled:cursor-not-allowed`}
-      >
-        <span className={`flex-1 ${displayValue ? 'text-slate-900' : 'text-slate-400'}`}>
-          {displayValue || 'Select time…'}
-        </span>
-        {value && !required && (
-          <span
-            onClick={(e) => {
-              e.stopPropagation()
-              onChange('')
-            }}
-            className="p-0.5 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-          </span>
-        )}
-        <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+    <div ref={ref} className={`relative ${containerCls}`}>
+      <div className="relative flex items-center">
+        <input
+          type="text"
+          tabIndex={tabIndex}
+          disabled={disabled}
+          value={inputText}
+          onChange={(e) => setInputText(e.target.value)}
+          onFocus={() => setOpen(true)}
+          onBlur={() => {
+            parseAndCommitTimeText(inputText)
+            setOpen(false)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              parseAndCommitTimeText(inputText)
+              setOpen(false)
+              e.target.blur()
+            } else if (e.key === 'Tab') {
+              parseAndCommitTimeText(inputText)
+              setOpen(false)
+            } else if (e.key === 'Escape') {
+              setOpen(false)
+            }
+          }}
+          placeholder="Select time…"
+          className={`${inputCls} pr-7 flex-1 text-left cursor-text disabled:cursor-not-allowed`}
         />
-      </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          disabled={disabled}
+          onClick={() => setOpen((o) => !o)}
+          className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer disabled:cursor-not-allowed"
+        >
+          <ChevronDown
+            className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+          />
+        </button>
+      </div>
       <input type="hidden" value={value || ''} required={required} disabled={disabled} />
 
       {open && (

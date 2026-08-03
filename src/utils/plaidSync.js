@@ -4,7 +4,6 @@ const SYNC_COOLDOWN_MS = 3 * 60 * 1000; // 3 minute cooldown for automatic page 
 
 export const syncAllPlaidConnections = async (options = {}) => {
   const { silent = false, force = false, onProgress, days = 30 } = options;
-  const hardCutoffDate = '2025-08-08';
 
   const now = Date.now();
   if (!force && (now - lastSyncTimestamp < SYNC_COOLDOWN_MS)) {
@@ -39,10 +38,9 @@ export const syncAllPlaidConnections = async (options = {}) => {
       let totalSkipped = 0;
       const allTransformedTransactions = [];
 
-      // Calculate start date (last N days, capped at hardCutoffDate)
+      // Calculate start date (last N days)
       const endDate = new Date().toISOString().split('T')[0];
-      const daysAgo = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-      const startDate = daysAgo > hardCutoffDate ? daysAgo : hardCutoffDate;
+      const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
 
     // 2. Process active connections in parallel
@@ -64,8 +62,14 @@ export const syncAllPlaidConnections = async (options = {}) => {
         const accounts = accData.accounts || [];
         const accountIds = accounts.map(a => a.account_id);
 
-        if (accountIds.length === 0) return [];
+        const investmentAccounts = accounts.filter(acc => acc.type === 'investment' || acc.subtype === 'brokerage');
+        const investmentAccountIds = investmentAccounts.map(a => a.account_id);
+        const hasInvestmentAccounts = investmentAccounts.length > 0 || accounts.some(acc => acc.type === 'investment');
 
+        let plaidTransactions = [];
+        let plaidInvestmentTransactions = [];
+
+        // Fetch regular transactions
         const txResponse = await fetch('/plaid-api', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -78,27 +82,47 @@ export const syncAllPlaidConnections = async (options = {}) => {
           })
         });
 
-        if (!txResponse.ok) return [];
+        if (txResponse.ok) {
+          const txData = await txResponse.json();
+          plaidTransactions = txData.transactions || [];
+        }
 
-        const txData = await txResponse.json();
-        const plaidTransactions = txData.transactions || [];
+        // Fetch investment transactions if account type includes investment
+        if (hasInvestmentAccounts) {
+          try {
+            const invTxResponse = await fetch('/plaid-api', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'getInvestmentTransactions',
+                accessToken: connection.accessToken,
+                startDate,
+                endDate,
+                accountIds: investmentAccountIds.length > 0 ? investmentAccountIds : null
+              })
+            });
 
-        const filtered = plaidTransactions.filter(tx => new Date(tx.date) >= new Date(hardCutoffDate));
+            if (invTxResponse.ok) {
+              const invTxData = await invTxResponse.json();
+              plaidInvestmentTransactions = invTxData.investmentTransactions || [];
+            } else {
+              const errText = await invTxResponse.text();
+              console.warn(`[Plaid Sync] getInvestmentTransactions non-OK response for ${connection.institutionName}:`, errText);
+            }
+          } catch (invErr) {
+            console.warn(`Could not fetch investment transactions for ${connection.institutionName}:`, invErr);
+          }
+        }
 
-        return filtered.map(tx => {
-          const account = accounts.find(acc => acc.account_id === tx.account_id);
-          const rawAccountName = account ? account.name : 'Unknown Account';
-          const customAccountName = connection.accountNames?.[tx.account_id];
-          const accountName = customAccountName || rawAccountName;
-          const accountMask = account ? account.mask : '';
-          const safeName = (tx.name || tx.merchant_name || 'Unknown')
-            .replace(/[^a-zA-Z0-9]/g, '')
-            .substring(0, 15)
-            .toLowerCase();
+        const filteredStandard = plaidTransactions.filter(tx => {
+          const d = tx.authorized_datetime || tx.datetime || tx.date || tx.authorized_date;
+          return d && new Date(d) >= new Date(startDate);
+        });
 
+        const filteredInvestment = plaidInvestmentTransactions.filter(tx => tx.date && new Date(tx.date) >= new Date(startDate));
+
+        const transformedStandard = filteredStandard.map(tx => {
           const transactionId = `plaid_${tx.transaction_id || tx.id || 'tx'}`;
-
-          // Store raw UTC timestamp / pending date directly in database
           const resolvedUtcDate = tx.authorized_datetime || tx.datetime || tx.date || tx.authorized_date;
 
           return {
@@ -109,10 +133,8 @@ export const syncAllPlaidConnections = async (options = {}) => {
             name: tx.name || tx.merchant_name || 'Unknown Transaction',
             amount: -tx.amount,
             status: tx.pending ? 'pending' : 'posted',
-            category: tx.personal_finance_category?.primary || '',
-            account: accountName,
+            category: tx.personal_finance_category?.primary || 'INVESTMENTS',
             accountId: tx.account_id || null,
-            accountMask: accountMask,
             type: 'regular',
             note: '',
             recurring: false,
@@ -121,6 +143,36 @@ export const syncAllPlaidConnections = async (options = {}) => {
             reviewed: false
           };
         });
+
+        const transformedInvestment = filteredInvestment.map(tx => {
+          const transactionId = `plaid_inv_${tx.investment_transaction_id || tx.id || 'tx'}`;
+          const resolvedUtcDate = tx.date;
+          // In Plaid investments, positive amount usually represents cash outflow (buying security), negative represents cash inflow (selling security/dividend)
+          const netAmount = typeof tx.amount === 'number' ? -tx.amount : 0;
+          const subtype = (tx.subtype || '').toLowerCase();
+          const typeStr = (tx.type || '').toLowerCase();
+          const isTrade = subtype === 'buy' || subtype === 'sell' || typeStr === 'buy' || typeStr === 'sell';
+
+          return {
+            id: transactionId,
+            plaidTransactionId: tx.investment_transaction_id || null,
+            pendingTransactionId: null,
+            date: resolvedUtcDate,
+            name: tx.name || `${tx.type} ${tx.subtype || ''}`.trim() || 'Investment Transaction',
+            amount: netAmount,
+            status: 'posted',
+            category: 'INVESTMENTS',
+            accountId: tx.account_id || null,
+            type: isTrade ? 'investment_trade' : 'regular',
+            note: tx.subtype ? `Investment subtype: ${tx.subtype}` : '',
+            recurring: false,
+            tags: '',
+            excluded: false,
+            reviewed: false
+          };
+        });
+
+        return [...transformedStandard, ...transformedInvestment];
       } catch (connErr) {
         console.error(`Error syncing Plaid connection ${connection.institutionName}:`, connErr);
         return [];

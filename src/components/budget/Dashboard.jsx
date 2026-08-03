@@ -19,15 +19,46 @@ function Dashboard({
   const hasMoreServerRef = useRef(hasMoreServer)
   const onLoadMoreRef = useRef(onLoadMore)
 
+  const isUnreviewedTx = (t) => {
+    if (t.type === 'investment_trade') return false
+    return t.reviewed === false || t.reviewed === 'false' || t.reviewed === 0 || t.reviewed === '0' || t.reviewed === null || t.reviewed === undefined
+  }
+
   const unreviewedCount = totalUnreviewedCount !== undefined
     ? totalUnreviewedCount
-    : transactions.filter(t => t.reviewed === false || t.reviewed === 'false' || t.reviewed === 0 || t.reviewed === '0').length
+    : transactions.filter(isUnreviewedTx).length
 
   useEffect(() => {
     loadingMoreServerRef.current = loadingMoreServer
     hasMoreServerRef.current = hasMoreServer
     onLoadMoreRef.current = onLoadMore
   }, [loadingMoreServer, hasMoreServer, onLoadMore])
+
+  // Group unreviewed transactions by date
+  const reviewTransactionsByDate = useMemo(() => {
+    // Filter to only unreviewed transactions (excluding investment trades)
+    const unreviewed = transactions.filter(isUnreviewedTx)
+
+    if (unreviewed.length === 0) {
+      return []
+    }
+
+    // Group by date
+    const grouped = unreviewed.reduce((acc, transaction) => {
+      const localDate = parseLocalDate(transaction.date)
+      const dateKey = format(localDate, 'yyyy-MM-dd')
+      if (!acc[dateKey]) {
+        acc[dateKey] = []
+      }
+      acc[dateKey].push(transaction)
+      return acc
+    }, {})
+
+    // Convert to array and sort by date descending
+    return Object.entries(grouped)
+      .map(([date, transactions]) => ({ date, transactions }))
+      .sort((a, b) => b.date.localeCompare(a.date))
+  }, [transactions])
 
   useEffect(() => {
     return () => {
@@ -56,31 +87,11 @@ function Dashboard({
     observerRef.current.observe(node)
   }, [])
 
-  // Group unreviewed transactions by date
-  const reviewTransactionsByDate = useMemo(() => {
-    // Filter to only unreviewed transactions
-    const unreviewed = transactions.filter(t => t.reviewed === false || t.reviewed === 'false' || t.reviewed === 0 || t.reviewed === '0')
-
-    if (unreviewed.length === 0) {
-      return []
+  useEffect(() => {
+    if (unreviewedCount > 0 && reviewTransactionsByDate.length === 0 && hasMoreServer && !loadingMoreServer && onLoadMore) {
+      onLoadMore()
     }
-
-    // Group by date
-    const grouped = unreviewed.reduce((acc, transaction) => {
-      const localDate = parseLocalDate(transaction.date)
-      const dateKey = format(localDate, 'yyyy-MM-dd')
-      if (!acc[dateKey]) {
-        acc[dateKey] = []
-      }
-      acc[dateKey].push(transaction)
-      return acc
-    }, {})
-
-    // Convert to array and sort by date descending
-    return Object.entries(grouped)
-      .map(([date, transactions]) => ({ date, transactions }))
-      .sort((a, b) => b.date.localeCompare(a.date))
-  }, [transactions])
+  }, [unreviewedCount, reviewTransactionsByDate.length, hasMoreServer, loadingMoreServer, onLoadMore])
 
   const handleCardClick = (transaction) => {
     if (onEditTransaction) {
@@ -195,7 +206,7 @@ function Dashboard({
                   <p className="text-lg font-medium text-gray-800 mb-1">
                     {unreviewedCount > 0 ? 'Loading Unreviewed Transactions...' : 'All Caught Up!'}
                   </p>
-                  <p className="text-sm text-gray-500">
+                  <p className="text-sm text-gray-500 mb-3">
                     {unreviewedCount > 0
                       ? `Fetching ${unreviewedCount} unreviewed transaction${unreviewedCount === 1 ? '' : 's'}...`
                       : (transactions.length === 0
@@ -204,6 +215,14 @@ function Dashboard({
                         )
                     }
                   </p>
+                  {unreviewedCount > 0 && hasMoreServer && onLoadMore && (
+                    <button
+                      onClick={onLoadMore}
+                      className="btn btn-sm btn-primary px-3 py-1.5 text-xs font-medium"
+                    >
+                      Load Next Page
+                    </button>
+                  )}
                 </>
               )}
             </div>

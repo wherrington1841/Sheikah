@@ -121,7 +121,6 @@ function BudgetTransactionsPage() {
   }
 
   const addTransaction = async (transaction) => {
-    setLoading(true)
     try {
       const response = await fetch('/budget-api', {
         method: 'POST',
@@ -129,17 +128,14 @@ function BudgetTransactionsPage() {
         body: JSON.stringify({ action: 'addTransaction', data: transaction }),
       })
       if (response.ok) {
-        await loadData()
+        await loadData(0, search, selectedCategory, selectedType, true)
       }
     } catch (error) {
       console.error('Error adding transaction:', error)
-    } finally {
-      setLoading(false)
     }
   }
 
   const updateTransaction = async (transaction, shouldReloadData = true) => {
-    setLoading(true)
     try {
       const response = await fetch('/budget-api', {
         method: 'POST',
@@ -154,8 +150,6 @@ function BudgetTransactionsPage() {
       }
     } catch (error) {
       console.error('Error updating transaction:', error)
-    } finally {
-      setLoading(false)
     }
   }
 
@@ -185,7 +179,6 @@ function BudgetTransactionsPage() {
   }
 
   const deleteTransaction = async (id) => {
-    setLoading(true)
     try {
       const response = await fetch('/budget-api', {
         method: 'POST',
@@ -199,8 +192,6 @@ function BudgetTransactionsPage() {
       }
     } catch (error) {
       console.error('Error deleting transaction:', error)
-    } finally {
-      setLoading(false)
     }
   }
 
