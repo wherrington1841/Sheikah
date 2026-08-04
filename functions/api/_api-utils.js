@@ -1,5 +1,4 @@
-import pg from 'pg';
-const { Client } = pg;
+import { getDbClient } from '../db-client.js';
 
 export function createCorsHeaders() {
     return {
@@ -10,16 +9,13 @@ export function createCorsHeaders() {
     };
 }
 
-function getClient(env) {
-    return new Client({ connectionString: env.DATABASE_URL });
-}
-
 function createPool(dbClient) {
     return {
         connect: async () => ({
             query: (sql, params) => dbClient.query(sql, params),
             release: () => { }
-        })
+        }),
+        query: (sql, params) => dbClient.query(sql, params)
     };
 }
 
@@ -52,8 +48,7 @@ export async function handleOnRequest(context, { getActions = {}, postActions = 
     try {
         const url = new URL(request.url);
 
-        dbClient = getClient(env);
-        await dbClient.connect();
+        dbClient = getDbClient(env);
         const pool = createPool(dbClient);
 
         if (method === 'GET') {
@@ -76,9 +71,5 @@ export async function handleOnRequest(context, { getActions = {}, postActions = 
             error: 'Internal server error',
             message: error.message,
         }), { status: 500, headers });
-    } finally {
-        if (dbClient) {
-            await dbClient.end().catch(() => { });
-        }
     }
 }

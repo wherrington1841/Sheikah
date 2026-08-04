@@ -1,0 +1,13 @@
+name = "sheikah-push-alerts"
+main = "functions/workers/push-worker.js"
+compatibility_date = "2026-06-20"
+compatibility_flags = [ "nodejs_compat" ]
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+TIMEZONE_OFFSET = "360"
+
+[observability.logs]
+enabled = true

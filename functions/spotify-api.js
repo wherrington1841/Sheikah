@@ -79,16 +79,15 @@ export async function fetchSpotifyLikedTracks(accessToken) {
 }
 
 export async function syncLikedSongsPlaylist(env, accessToken) {
-  console.log('Fetching Spotify liked tracks...');
+  console.log('[Spotify Worker] Fetching Spotify liked tracks...');
   const trackUris = await fetchSpotifyLikedTracks(accessToken);
-  console.log(`Fetched ${trackUris.length} liked tracks.`);
+  console.log(`[Spotify Worker] Fetched ${trackUris.length} liked tracks.`);
 
   if (trackUris.length === 0) {
-    console.log('No liked tracks found. Skipping playlist update.');
+    console.log('[Spotify Worker] No liked tracks found. Skipping playlist update.');
     return;
   }
 
-  console.log('Fetching user profile...');
   const meRes = await fetch('https://api.spotify.com/v1/me', {
     headers: { Authorization: `Bearer ${accessToken}` }
   });
@@ -98,9 +97,7 @@ export async function syncLikedSongsPlaylist(env, accessToken) {
   }
   const meData = await meRes.json();
   const userId = meData.id;
-  console.log(`User ID: ${userId}`);
 
-  console.log('Checking existing playlists...');
   const PLAYLIST_NAME = 'Recently Liked Songs';
   let playlistId = null;
 
@@ -117,7 +114,6 @@ export async function syncLikedSongsPlaylist(env, accessToken) {
     const existing = data.items.find(p => p.name === PLAYLIST_NAME && p.owner.id === userId);
     if (existing) {
       playlistId = existing.id;
-      console.log(`Found existing playlist "${PLAYLIST_NAME}" with ID: ${playlistId}`);
       break;
     }
     nextUrl = data.next;
@@ -146,7 +142,6 @@ export async function syncLikedSongsPlaylist(env, accessToken) {
     console.log(`Created playlist with ID: ${playlistId}`);
   }
 
-  console.log(`Replacing tracks in playlist ${playlistId}...`);
   const replaceRes = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/items`, {
     method: 'PUT',
     headers: {
@@ -161,7 +156,7 @@ export async function syncLikedSongsPlaylist(env, accessToken) {
     const text = await replaceRes.text();
     throw new Error(`Failed to replace tracks: ${text}`);
   }
-  console.log('Playlist tracks successfully updated!');
+  console.log(`[Spotify Worker] Playlist tracks in playlist ${playlistId} successfully updated!`);
 }
 
 export async function getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool) {

@@ -1,30 +1,6 @@
 const STREMIO_API_URL = 'https://api.strem.io/api/datastoreGet';
 
 /**
- * Ensures the stremio_history table exists in PostgreSQL database.
- */
-export async function ensureStremioHistoryTable(client) {
-  await client.query(`
-    CREATE TABLE IF NOT EXISTS stremio_history (
-      id SERIAL PRIMARY KEY,
-      item_id VARCHAR(255) NOT NULL,
-      video_id VARCHAR(255),
-      type VARCHAR(50) NOT NULL,
-      title VARCHAR(255) NOT NULL,
-      season INTEGER,
-      episode INTEGER,
-      last_watched TIMESTAMP WITH TIME ZONE NOT NULL,
-      time_watched BIGINT DEFAULT 0,
-      duration BIGINT DEFAULT 0,
-      times_watched INTEGER DEFAULT 0,
-      raw_state JSONB,
-      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-      CONSTRAINT unique_stremio_watch_event UNIQUE (item_id, video_id, last_watched)
-    );
-  `);
-}
-
-/**
  * Fetches Stremio library items and inserts/syncs watch events into database.
  */
 export async function syncStremioHistory(env, client) {
@@ -35,8 +11,6 @@ export async function syncStremioHistory(env, client) {
   }
 
   try {
-    await ensureStremioHistoryTable(client);
-
     const response = await fetch(STREMIO_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

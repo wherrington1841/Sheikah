@@ -5,8 +5,8 @@ on:
     branches:
       - main
     paths:
-      - 'functions/sheikah-sync-worker.js'
-      - 'wrangler.sync.toml'
+      - 'functions/workers/**'
+      - 'wrangler.*.toml'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/deploy-worker.yml'
@@ -14,7 +14,7 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    name: Deploy Worker
+    name: Deploy Workers
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,7 +28,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Deploy Worker
-        run: npx wrangler deploy --config wrangler.sync.toml --message "Deployed via GitHub Actions by ${{ github.actor }}"
+      - name: Deploy Workers
+        run: npm run deploy-all-workers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
