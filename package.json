@@ -15,9 +15,11 @@
   "dependencies": {
     "@block65/webcrypto-web-push": "^1.0.2",
     "@neondatabase/serverless": "^1.1.0",
+    "@supabase/supabase-js": "^2.112.0",
     "dotenv": "^17.4.2",
     "pg": "^8.22.0",
     "plaid": "^37.0.0",
+    "postgres": "^3.4.9",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-plaid-link": "^4.1.1",

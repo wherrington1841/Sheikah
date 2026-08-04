@@ -11,7 +11,8 @@ TIMEZONE_OFFSET = "360"
 FORTNITE_USERNAME = "DarthWilbur"
 
 # Required Environment Variables (set via Cloudflare dashboard or wrangler secrets):
-# - DATABASE_URL: Neon PostgreSQL connection string
+# - SUPABASE_URL: Supabase Project URL (https://<project-id>.supabase.co)
+# - SUPABASE_ANON_KEY or SUPABASE_SERVICE_ROLE_KEY: Supabase API key
 # - SPOTIFY_CLIENT_ID: Spotify App client ID
 # - SPOTIFY_CLIENT_SECRET: Spotify App client secret
 # - SPOTIFY_REFRESH_TOKEN: Spotify refresh token for listening history sync

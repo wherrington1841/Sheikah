@@ -1,5 +1,4 @@
-import pg from 'pg';
-const { Client } = pg;
+import { getDbClient } from './db-client.js';
 import { getUserAccessToken } from './google-auth.js';
 import { generateJournalContent } from './journal-content.js';
 import { saveJournalDoc, checkJournalDocExists } from './google-drive-utils.js'
@@ -59,8 +58,8 @@ async function checkAndGenerateYesterdayJournal(env, pool, timezoneOffset) {
 
 export default {
   async scheduled(event, env, ctx) {
-    if (!env.DATABASE_URL) {
-      console.error('DATABASE_URL is not set.');
+    if (!env.SUPABASE_URL) {
+      console.error('SUPABASE_URL is not set.');
       return;
     }
 
@@ -86,10 +85,7 @@ export default {
       shouldSyncFortnite = await checkFortniteMatchCountChanged(env);
     }
 
-    const client = new Client({
-      connectionString: env.DATABASE_URL
-    });
-    await client.connect();
+    const client = getDbClient(env);
 
     // Check if we can skip further execution on a regular run if no due time alerts are enabled
     if (!shouldSyncFortnite && isRegularRun) {
@@ -239,21 +235,14 @@ export default {
 
       if (action === 'checkJournal') {
         const timezoneOffset = parseInt(env.TIMEZONE_OFFSET || '360', 10);
-        const client = new Client({
-          connectionString: env.DATABASE_URL
-        });
-        await client.connect();
+        const client = getDbClient(env);
         const dummyPool = {
           connect: async () => ({
             query: (sql, params) => client.query(sql, params),
             release: () => { }
           })
         };
-        try {
-          await checkAndGenerateYesterdayJournal(env, dummyPool, timezoneOffset);
-        } finally {
-          await client.end().catch(() => { });
-        }
+        await checkAndGenerateYesterdayJournal(env, dummyPool, timezoneOffset);
       } else if (action === 'syncPlaylist') {
         console.log('Manually syncing Spotify liked songs playlist...');
         const accessToken = await getSpotifyAccessToken(env);
