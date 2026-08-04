@@ -91,95 +91,35 @@ export async function syncStremioHistory(env, client) {
  * Retrieves Stremio history items for a given day from database (or API directly as fallback).
  */
 export async function getStremioHistoryForDay(env, localDate, timezoneOffset, pool) {
-  if (!localDate) return [];
+  if (!localDate || !pool) return [];
 
   const startLocalMs = new Date(`${localDate}T03:00:00Z`).getTime();
   const endLocalMs = startLocalMs + 24 * 60 * 60 * 1000 - 1;
   const startUtc = new Date(startLocalMs + timezoneOffset * 60 * 1000);
   const endUtc = new Date(endLocalMs + timezoneOffset * 60 * 1000);
 
-  if (pool) {
-    let client;
-    try {
-      client = await pool.connect();
-      const res = await client.query(
-        'SELECT * FROM stremio_history WHERE last_watched >= $1 AND last_watched <= $2 ORDER BY last_watched ASC',
-        [startUtc.toISOString(), endUtc.toISOString()]
-      );
-      if (res.rows && res.rows.length > 0) {
-        return res.rows.map(row => ({
-          id: row.item_id,
-          watched_at: row.last_watched,
-          type: row.type === 'series' || row.season || row.episode ? 'episode' : 'movie',
-          title: row.title,
-          show_title: row.type === 'series' ? row.title : null,
-          season: row.season,
-          number: row.episode,
-          time_watched: row.time_watched,
-          duration: row.duration
-        }));
-      }
-    } catch (err) {
-      console.warn('[Stremio API] Error querying stremio_history table:', err.message);
-    } finally {
-      if (client) client.release();
-    }
-  }
-
-  // Fallback to Stremio API if database query returns empty or pool isn't present
-  const authKey = env?.STREMIO_AUTH_KEY;
-  if (!authKey) return [];
-
+  let client;
   try {
-    const res = await fetch(STREMIO_API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        authKey: authKey.trim(),
-        collection: 'libraryItem',
-        all: true
-      })
-    });
-
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!data.result || !Array.isArray(data.result)) return [];
-
-    const items = [];
-    for (const item of data.result) {
-      if (!item.state || !item.state.lastWatched) continue;
-      const watchedAt = new Date(item.state.lastWatched);
-      if (watchedAt >= startUtc && watchedAt <= endUtc) {
-        let season = item.state.season || null;
-        let episode = item.state.episode || null;
-        if ((!season || !episode) && item.state.video_id) {
-          const parts = item.state.video_id.split(':');
-          if (parts.length >= 3) {
-            const parsedS = parseInt(parts[parts.length - 2], 10);
-            const parsedE = parseInt(parts[parts.length - 1], 10);
-            if (!isNaN(parsedS) && !isNaN(parsedE)) {
-              season = parsedS;
-              episode = parsedE;
-            }
-          }
-        }
-
-        const isEpisode = item.type === 'series' || season || episode;
-        items.push({
-          id: item._id,
-          watched_at: item.state.lastWatched,
-          type: isEpisode ? 'episode' : 'movie',
-          title: item.name || 'Media',
-          show_title: isEpisode ? item.name : null,
-          season: season,
-          number: episode,
-          year: item.year || null
-        });
-      }
-    }
-    return items;
+    client = await pool.connect();
+    const res = await client.query(
+      'SELECT * FROM stremio_history WHERE last_watched >= $1 AND last_watched <= $2 ORDER BY last_watched ASC',
+      [startUtc.toISOString(), endUtc.toISOString()]
+    );
+    return (res.rows || []).map(row => ({
+      id: row.item_id,
+      watched_at: row.last_watched,
+      type: row.type === 'series' || row.season || row.episode ? 'episode' : 'movie',
+      title: row.title,
+      show_title: row.type === 'series' ? row.title : null,
+      season: row.season,
+      number: row.episode,
+      time_watched: row.time_watched,
+      duration: row.duration
+    }));
   } catch (err) {
-    console.error('Error fetching Stremio library history fallback:', err);
+    console.warn('[Stremio API] Error querying stremio_history table:', err.message);
     return [];
+  } finally {
+    if (client) client.release();
   }
 }

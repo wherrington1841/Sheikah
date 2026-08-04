@@ -2,9 +2,9 @@ import { useState } from 'react';
 import {
   fetchTimelineSource,
   compileTimeline,
-  saveTimelineToGoogleDocs,
-  getUnknownLocations
+  saveTimelineToGoogleDocs
 } from '../utils/journalUtils';
+import { buildDailyTimeline, isSameLocation } from '../../functions/location-utils';
 
 export function useJournalTimeline({
   selectedDate,
@@ -231,7 +231,7 @@ export function useJournalTimeline({
       setRawChromeData(chromeData);
       setRawStremioData(stremioData);
 
-      const unknowns = getUnknownLocations(locationsData?.locations || [], locationsData?.locationNames || []);
+      const { unknownLocations: unknowns } = buildDailyTimeline(locationsData?.locations || [], locationsData?.locationNames || []);
 
       await new Promise(resolve => setTimeout(resolve, 400));
 
@@ -293,11 +293,38 @@ export function useJournalTimeline({
     }
   };
 
+  const handleIgnoreLocationForSession = (locToIgnore) => {
+    // 1. Remove from unknown locations UI list
+    let remainingUnknowns = [];
+    setUnknownLocationsToName(prev => {
+      remainingUnknowns = prev.filter(loc => !isSameLocation(loc, locToIgnore));
+      return remainingUnknowns;
+    });
+
+    // 2. Filter out raw locations matching this location for the session
+    let updatedLocData = rawLocationsData;
+    if (rawLocationsData?.locations) {
+      const filteredLocations = rawLocationsData.locations.filter(
+        loc => !isSameLocation(loc, locToIgnore)
+      );
+      updatedLocData = {
+        ...rawLocationsData,
+        locations: filteredLocations
+      };
+      setRawLocationsData(updatedLocData);
+    }
+
+    // 3. If no unknown locations remain, automatically compile the timeline
+    if (remainingUnknowns.length === 0) {
+      handleCompileTimelineWithCachedData(updatedLocData);
+    }
+  };
+
   const handleRefetchLocations = async (dateParam = selectedDate) => {
     try {
       const res = await fetchTimelineSource({ source: 'locations', selectedDate: dateParam });
       setRawLocationsData(res);
-      const unknowns = getUnknownLocations(res?.locations || [], res?.locationNames || []);
+      const { unknownLocations: unknowns } = buildDailyTimeline(res?.locations || [], res?.locationNames || []);
       setUnknownLocationsToName(unknowns);
 
       if (unknowns.length === 0) {
@@ -364,6 +391,7 @@ export function useJournalTimeline({
     handleGenerateDailyHistory,
     handleCompileTimelineWithCachedData,
     handleRefetchLocations,
+    handleIgnoreLocationForSession,
     handleSaveTimelineToGoogleDocs
   };
 }

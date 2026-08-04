@@ -38,15 +38,16 @@ async function handleSaveLocationName(body, env, pool, headers) {
         const loc = { latitude, longitude, address };
         const existing = findLocationNameEntry(loc, allNamesRes.rows);
         const rMeters = typeof radiusMeters === 'number' ? radiusMeters : 150;
+        const trimmedName = displayName && displayName.trim() ? displayName.trim() : null;
         if (existing) {
             await client.query(
                 'UPDATE location_names SET display_name = $1, radius_meters = $2 WHERE id = $3',
-                [displayName || null, rMeters, existing.id]
+                [trimmedName, rMeters, existing.id]
             );
         } else {
             await client.query(
                 'INSERT INTO location_names (display_name, address, latitude, longitude, radius_meters) VALUES ($1, $2, $3, $4, $5)',
-                [displayName || null, address || null, latitude || null, longitude || null, rMeters]
+                [trimmedName, address || null, latitude || null, longitude || null, rMeters]
             );
         }
         return new Response(JSON.stringify({ success: true }), { status: 200, headers });

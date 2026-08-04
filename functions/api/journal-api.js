@@ -1,5 +1,5 @@
 import { getUserAccessToken } from '../google-auth.js';
-import { getUnknownLocations, getLocationHistoryForDay, buildDailyTimeline } from '../location-utils.js';
+import { getLocationHistoryForDay, buildDailyTimeline } from '../location-utils.js';
 import { generateJournalContent, buildUnifiedTimelineBlocks, getCompletedTodosForDay, getNotesForDay } from '../journal-content.js';
 import { getChromeHistoryForDay, clusterChromeHistory, populateChromeHistorySummaries } from "../chrome-history-utils.js";
 import { handleOnRequest } from './_api-utils.js';
@@ -83,9 +83,12 @@ async function handleCompileTimeline(body, env, headers) {
   const { locations = [], locationNames = [], spotifyTracks = [], ytVideos = [], fortniteMatches = [], completedTodos = [], calendarEvents = [], notes = [], chromeHistory = [], stremioHistory = [], timezoneOffset = 0 } = body;
 
   let timeline = [];
+  let unknownLocations = [];
   try {
     if (locations.length > 0) {
-      timeline = buildDailyTimeline(locations, locationNames) || [];
+      const res = buildDailyTimeline(locations, locationNames);
+      timeline = res.timeline || [];
+      unknownLocations = res.unknownLocations || [];
     }
   } catch (err) {
     console.error('Error building daily timeline:', err);
@@ -101,7 +104,6 @@ async function handleCompileTimeline(body, env, headers) {
   }
 
   const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory });
-  const unknownLocations = getUnknownLocations(locations, locationNames);
 
   return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
 }
@@ -196,9 +198,12 @@ async function handlePreviewTimeline(url, env, pool, headers) {
     locationNames = namesRes.rows || [];
 
     let timeline = [];
+    let unknownLocations = [];
     try {
       if (locations.length > 0) {
-        timeline = buildDailyTimeline(locations, locationNames) || [];
+        const res = buildDailyTimeline(locations, locationNames);
+        timeline = res.timeline || [];
+        unknownLocations = res.unknownLocations || [];
       }
     } catch (err) {
       console.error('Error building daily timeline:', err);
@@ -214,7 +219,6 @@ async function handlePreviewTimeline(url, env, pool, headers) {
     }
 
     const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory });
-    const unknownLocations = getUnknownLocations(locations, locationNames);
 
     return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
   } finally {
