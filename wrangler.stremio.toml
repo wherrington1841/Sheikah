@@ -1,0 +1,10 @@
+name = "sheikah-stremio-sync"
+main = "functions/workers/stremio-worker.js"
+compatibility_date = "2026-06-20"
+compatibility_flags = [ "nodejs_compat" ]
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability.logs]
+enabled = true

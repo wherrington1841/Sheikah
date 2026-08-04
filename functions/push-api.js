@@ -58,7 +58,7 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
           continue;
         }
 
-        console.log(`Triggering daily digest for subscription ${row.endpoint.substring(0, 30)}...`);
+        console.log(`[Push Worker] Triggering daily digest for subscription ${row.endpoint.substring(0, 30)}...`);
         const assigneeFilterSql = getAssigneeFilterSql(row.digest_assignee);
         const tasksRes = await client.query(`
           SELECT title FROM todos 

@@ -53,6 +53,14 @@ async function runMigration() {
     `);
 
     await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS google_oauth_tokens (
+        id VARCHAR(50) PRIMARY KEY DEFAULT 'default',
+        refresh_token TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await targetClient.query(`
       CREATE TABLE IF NOT EXISTS research_projects (
         id VARCHAR(50) PRIMARY KEY,
         topic VARCHAR(255) NOT NULL,
@@ -198,6 +206,25 @@ async function runMigration() {
         year INTEGER,
         action VARCHAR(50),
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS stremio_history (
+        id SERIAL PRIMARY KEY,
+        item_id VARCHAR(255) NOT NULL,
+        video_id VARCHAR(255),
+        type VARCHAR(50) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        season INTEGER,
+        episode INTEGER,
+        last_watched TIMESTAMP WITH TIME ZONE NOT NULL,
+        time_watched BIGINT DEFAULT 0,
+        duration BIGINT DEFAULT 0,
+        times_watched INTEGER DEFAULT 0,
+        raw_state JSONB,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT unique_stremio_watch_event UNIQUE (item_id, video_id, last_watched)
       );
     `);
 

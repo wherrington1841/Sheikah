@@ -79,12 +79,12 @@ export async function fetchSpotifyLikedTracks(accessToken) {
 }
 
 export async function syncLikedSongsPlaylist(env, accessToken) {
-  console.log('Fetching Spotify liked tracks...');
+  console.log('[Spotify Worker] Fetching Spotify liked tracks...');
   const trackUris = await fetchSpotifyLikedTracks(accessToken);
-  console.log(`Fetched ${trackUris.length} liked tracks.`);
+  console.log(`[Spotify Worker] Fetched ${trackUris.length} liked tracks.`);
 
   if (trackUris.length === 0) {
-    console.log('No liked tracks found. Skipping playlist update.');
+    console.log('[Spotify Worker] No liked tracks found. Skipping playlist update.');
     return;
   }
 
@@ -156,7 +156,7 @@ export async function syncLikedSongsPlaylist(env, accessToken) {
     const text = await replaceRes.text();
     throw new Error(`Failed to replace tracks: ${text}`);
   }
-  console.log(`Playlist tracks in playlist ${playlistId} successfully updated!`);
+  console.log(`[Spotify Worker] Playlist tracks in playlist ${playlistId} successfully updated!`);
 }
 
 export async function getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool) {

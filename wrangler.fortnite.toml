@@ -1,0 +1,13 @@
+name = "sheikah-fortnite-sync"
+main = "functions/workers/fortnite-worker.js"
+compatibility_date = "2026-06-20"
+compatibility_flags = [ "nodejs_compat" ]
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+FORTNITE_USERNAME = "DarthWilbur"
+
+[observability.logs]
+enabled = true
