@@ -129,7 +129,7 @@ export default {
         console.error('Error during Stremio sync:', stremioErr.message);
       }
 
-// Hourly sync tasks
+      // Hourly sync tasks
       if (isHourly) {
         console.log('Hourly trigger: Syncing Spotify recently played tracks...');
         try {
@@ -138,33 +138,37 @@ export default {
           const apiItems = await fetchSpotifyRecentlyPlayed(accessToken);
 
           console.log(`Fetched ${apiItems.length} items. Inserting into database...`);
-          let addedCount = 0;
 
-          for (const item of apiItems) {
-            const played_at = item.played_at;
-            const track_id = item.track.id;
-            const title = item.track.name;
-            const artists = item.track.artists.map(a => a.name).join(', ');
-            const album = item.track.album.name;
-            const duration_ms = item.track.duration_ms;
-            const spotify_url = item.track.external_urls?.spotify || '';
+          if (apiItems.length > 0) {
+            const values = [];
+            const valueRows = [];
+            let paramIndex = 1;
+
+            for (const item of apiItems) {
+              const played_at = item.played_at;
+              const track_id = item.track.id;
+              const title = item.track.name;
+              const artists = item.track.artists.map(a => a.name).join(', ');
+              const album = item.track.album.name;
+              const duration_ms = item.track.duration_ms;
+              const spotify_url = item.track.external_urls?.spotify || '';
+
+              valueRows.push(`($${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++})`);
+              values.push(played_at, track_id, title, artists, album, duration_ms, spotify_url);
+            }
 
             try {
-              const result = await client.query(`
+              const batchQuery = `
                 INSERT INTO spotify_history (played_at, track_id, title, artists, album, duration_ms, spotify_url)
-                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                VALUES ${valueRows.join(', ')}
                 ON CONFLICT (played_at) DO NOTHING
-              `, [played_at, track_id, title, artists, album, duration_ms, spotify_url]);
-
-              if (result.rowCount > 0) {
-                addedCount++;
-              }
+              `;
+              const result = await client.query(batchQuery, values);
+              console.log(`Sync complete. Inserted batch (${result.rowCount || 0} row(s) affected).`);
             } catch (err) {
-              console.error(`Error saving track played at ${played_at}:`, err.message);
+              console.error('Error saving Spotify batch:', err.message);
             }
           }
-
-          console.log(`Sync complete. Added ${addedCount} new track(s) to database.`);
         } catch (spotifyErr) {
           console.error('Error during Spotify sync:', spotifyErr.message);
         }
@@ -179,7 +183,6 @@ export default {
       const localHour = localNow.getUTCHours();
       const localMinute = localNow.getUTCMinutes();
 
-      console.log(`Current local hour: ${localHour}, minute: ${localMinute} (offset: ${timezoneOffset})`);
       if ((localHour === 3 && localMinute < 5) || event.cron === 'manual' || event.cron === 'force-journal') {
         console.log('It is 3AM local time (or manual/force trigger). Checking if yesterday\'s journal exists...');
         await checkAndGenerateYesterdayJournal(env, dummyPool, timezoneOffset);

@@ -22,9 +22,7 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
     const localMinute = localNow.getUTCMinutes();
     const currentLocalMinutes = localHour * 60 + localMinute;
 
-    console.log('Fetching push subscriptions for daily digest reminders...');
     const subsRes = await client.query('SELECT * FROM push_subscriptions WHERE digest_enabled = TRUE');
-    console.log(`Found ${subsRes.rows.length} push subscription(s) for daily digests.`);
 
     if (subsRes.rows.length === 0) {
       return;
@@ -89,7 +87,6 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
 
           const payload = await buildPushPayload(message, subscription, vapid);
           const res = await fetch(subscription.endpoint, payload);
-          console.log(`Sent daily digest push for task "${task.title}" to ${row.endpoint.substring(0, 40)}... - Status: ${res.status}`);
           if (res.status === 410 || res.status === 404) {
             console.log(`Deleting invalid subscription: ${row.endpoint.substring(0, 40)}...`);
             await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [row.endpoint]);
