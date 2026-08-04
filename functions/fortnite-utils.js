@@ -9,23 +9,18 @@ export async function checkFortniteMatchCountChanged(env) {
   const username = env.FORTNITE_USERNAME;
   const accountId = env.FORTNITE_ACCOUNT_ID;
 
-  if (!apiKey || !username) return true;
+  if (!apiKey || !accountId) return true;
 
   try {
     const cache = caches.default;
-    const cacheKey = `https://local-cache.internal/fortnite-match-count/${accountId || username}`;
+    const cacheKey = `https://local-cache.internal/fortnite-match-count/${accountId}`;
     const cachedResponse = await cache.match(cacheKey);
 
     if (!cachedResponse) return true;
 
-    let url = 'https://fortnite-api.com/v2/stats/br/v2';
-    if (accountId) {
-      url += `/${accountId}`;
-    } else {
-      url += `?name=${encodeURIComponent(username)}`;
-    }
+    const url = `https://fortnite-api.com/v2/stats/br/v2/${accountId}`;
 
-    console.log(`Pre-check: Fetching Fortnite stats from: ${url}`);
+    console.log(`Pre-check: Fetching Fortnite stats for player: ${username || accountId}`);
     const response = await fetch(url, {
       headers: { 'Authorization': apiKey }
     });
@@ -54,8 +49,8 @@ export async function syncFortniteStats(env, client) {
   const username = env.FORTNITE_USERNAME;
   const accountId = env.FORTNITE_ACCOUNT_ID;
 
-  if (!apiKey || !username) {
-    console.warn('Missing Fortnite API key or username in environment.');
+  if (!apiKey || !accountId) {
+    console.warn('Missing Fortnite API key or account ID in environment.');
     return;
   }
 
@@ -87,7 +82,7 @@ export async function syncFortniteStats(env, client) {
     }
 
     // Helper to fetch player stats
-    async function fetchPlayerStats(playerIdOrName, isId = false) {
+    async function fetchPlayerStats(playerIdOrName, isId = false, displayName = null) {
       let url = 'https://fortnite-api.com/v2/stats/br/v2';
       if (isId) {
         url += `/${playerIdOrName}`;
@@ -95,7 +90,8 @@ export async function syncFortniteStats(env, client) {
         url += `?name=${encodeURIComponent(playerIdOrName)}`;
       }
 
-      console.log(`Fetching Fortnite stats from: ${url}`);
+      const playerLabel = displayName || playerIdOrName;
+      console.log(`Fetching Fortnite stats for player: ${playerLabel}`);
       const response = await fetch(url, {
         headers: {
           'Authorization': apiKey,
@@ -103,13 +99,13 @@ export async function syncFortniteStats(env, client) {
       });
 
       if (!response.ok) {
-        console.warn(`Failed to fetch Fortnite stats for ${playerIdOrName}: ${response.status}`);
+        console.warn(`Failed to fetch Fortnite stats for ${playerLabel}: ${response.status}`);
         return null;
       }
 
       const json = await response.json();
       if (json.status !== 200 || !json.data) {
-        console.warn(`Fortnite API returned error or empty data for ${playerIdOrName}: ${JSON.stringify(json)}`);
+        console.warn(`Fortnite API returned error or empty data for ${playerLabel}: ${JSON.stringify(json)}`);
         return null;
       }
       return json.data;
@@ -141,21 +137,17 @@ export async function syncFortniteStats(env, client) {
       ]);
     }
 
-    // 2. Fetch main player stats first
-    const mainQuery = accountId 
-      ? { id: accountId, isId: true } 
-      : { name: username, isId: false };
-
-    const mainData = await fetchPlayerStats(mainQuery.isId ? mainQuery.id : mainQuery.name, mainQuery.isId);
+    // 2. Fetch main player stats first (always using accountId)
+    const mainData = await fetchPlayerStats(accountId, true, username || accountId);
     if (!mainData) {
-      console.warn('Could not retrieve stats for the main player.');
+      console.warn(`Could not retrieve stats for main player (${username || accountId}).`);
       return;
     }
 
     const stats = mainData.stats?.all || {};
     const mainPlayer = {
       account_id: mainData.account?.id,
-      username: mainData.account?.name,
+      username: mainData.account?.name || username,
       stats: {
         solo: { kills: stats.solo?.kills || 0, matches: stats.solo?.matches || 0, wins: stats.solo?.wins || 0 },
         duo: { kills: stats.duo?.kills || 0, matches: stats.duo?.matches || 0, wins: stats.duo?.wins || 0 },
@@ -195,7 +187,7 @@ export async function syncFortniteStats(env, client) {
     }
 
     const friendPromises = friendsToFetch.map(async (p) => {
-      const data = await fetchPlayerStats(p.isId ? p.id : p.name, p.isId);
+      const data = await fetchPlayerStats(p.isId ? p.id : p.name, p.isId, p.originalName);
       if (!data) return null;
       const fStats = data.stats?.all || {};
       return {
