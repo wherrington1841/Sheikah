@@ -1,3 +1,5 @@
+import { sendPushNotification } from './push-api.js';
+
 const STREMIO_API_URL = 'https://api.strem.io/api/datastoreGet';
 
 /**
@@ -34,10 +36,28 @@ export async function syncStremioHistory(env, client) {
 
     const items = data.result || [];
     let addedCount = 0;
+    const validRows = [];
+    const insertedEvents = [];
+
+    // Fetch the latest synced timestamp to avoid processing historical items on recurring runs
+    let minTimestampCutoff = 0;
+    try {
+      const maxRes = await client.query('SELECT MAX(last_watched) AS max_watched FROM stremio_history');
+      if (maxRes.rows?.[0]?.max_watched) {
+        // 15-minute buffer in case of slight clock skews or out-of-order state updates
+        minTimestampCutoff = new Date(maxRes.rows[0].max_watched).getTime() - (15 * 60 * 1000);
+      }
+    } catch {
+      // Fallback: if table is empty or query fails, check all items
+    }
 
     for (const item of items) {
       const state = item.state || {};
       if (!state.lastWatched) continue;
+
+      if (minTimestampCutoff > 0 && new Date(state.lastWatched).getTime() < minTimestampCutoff) {
+        continue;
+      }
 
       const itemId = item._id;
       const videoId = state.video_id || null;
@@ -64,23 +84,70 @@ export async function syncStremioHistory(env, client) {
         }
       }
 
-      const res = await client.query(`
+      validRows.push([
+        itemId, videoId, type, title, season, episode, lastWatched, timeWatched, duration, timesWatched, JSON.stringify(state)
+      ]);
+    }
+
+    if (validRows.length === 0) return;
+
+    const BATCH_SIZE = 50;
+    for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
+      const chunk = validRows.slice(i, i + BATCH_SIZE);
+      const valuePlaceholders = [];
+      const queryParams = [];
+      let paramIdx = 1;
+
+      for (const row of chunk) {
+        const rowPlaceholders = [];
+        for (const val of row) {
+          queryParams.push(val);
+          rowPlaceholders.push(`$${paramIdx++}`);
+        }
+        valuePlaceholders.push(`(${rowPlaceholders.join(', ')})`);
+      }
+
+      const queryText = `
         INSERT INTO stremio_history (
           item_id, video_id, type, title, season, episode, last_watched, time_watched, duration, times_watched, raw_state
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        VALUES ${valuePlaceholders.join(', ')}
         ON CONFLICT ON CONSTRAINT unique_stremio_watch_event DO NOTHING
-      `, [
-        itemId, videoId, type, title, season, episode, lastWatched, timeWatched, duration, timesWatched, JSON.stringify(state)
-      ]);
+        RETURNING title, season, episode, type
+      `;
 
-      if (res.rowCount > 0) {
-        addedCount++;
+      const res = await client.query(queryText, queryParams);
+      if (res && res.rows) {
+        addedCount += res.rows.length;
+        insertedEvents.push(...res.rows);
       }
     }
 
     if (addedCount > 0) {
       console.log(`Synced ${addedCount} Stremio watch event(s).`);
+
+      // TEMPORARY: Send push notification when new Stremio watch events are saved (for worker monitoring)
+      try {
+        const notificationTitle = insertedEvents.length === 1
+          ? 'Stremio Watch Event Caught 🎬'
+          : `Stremio Watch Events Caught (${insertedEvents.length}) 🎬`;
+        const notificationBody = insertedEvents.map(e => {
+          if (e.season && e.episode) {
+            return `Watched ${e.title} S${String(e.season).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}`;
+          }
+          return `Watched ${e.title}`;
+        }).join('\n');
+
+        console.log(`[Stremio Worker] Sending push notification for ${insertedEvents.length} new watch event(s)...`);
+        await sendPushNotification(env, client, {
+          title: notificationTitle,
+          body: notificationBody,
+          url: '/journal'
+        });
+      } catch (pushErr) {
+        console.error('[Stremio Worker] Failed to send push notification:', pushErr.message);
+      }
+      // END TEMPORARY
     }
   } catch (err) {
     console.error('Error syncing Stremio history:', err.message);
@@ -91,95 +158,35 @@ export async function syncStremioHistory(env, client) {
  * Retrieves Stremio history items for a given day from database (or API directly as fallback).
  */
 export async function getStremioHistoryForDay(env, localDate, timezoneOffset, pool) {
-  if (!localDate) return [];
+  if (!localDate || !pool) return [];
 
   const startLocalMs = new Date(`${localDate}T03:00:00Z`).getTime();
   const endLocalMs = startLocalMs + 24 * 60 * 60 * 1000 - 1;
   const startUtc = new Date(startLocalMs + timezoneOffset * 60 * 1000);
   const endUtc = new Date(endLocalMs + timezoneOffset * 60 * 1000);
 
-  if (pool) {
-    let client;
-    try {
-      client = await pool.connect();
-      const res = await client.query(
-        'SELECT * FROM stremio_history WHERE last_watched >= $1 AND last_watched <= $2 ORDER BY last_watched ASC',
-        [startUtc.toISOString(), endUtc.toISOString()]
-      );
-      if (res.rows && res.rows.length > 0) {
-        return res.rows.map(row => ({
-          id: row.item_id,
-          watched_at: row.last_watched,
-          type: row.type === 'series' || row.season || row.episode ? 'episode' : 'movie',
-          title: row.title,
-          show_title: row.type === 'series' ? row.title : null,
-          season: row.season,
-          number: row.episode,
-          time_watched: row.time_watched,
-          duration: row.duration
-        }));
-      }
-    } catch (err) {
-      console.warn('[Stremio API] Error querying stremio_history table:', err.message);
-    } finally {
-      if (client) client.release();
-    }
-  }
-
-  // Fallback to Stremio API if database query returns empty or pool isn't present
-  const authKey = env?.STREMIO_AUTH_KEY;
-  if (!authKey) return [];
-
+  let client;
   try {
-    const res = await fetch(STREMIO_API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        authKey: authKey.trim(),
-        collection: 'libraryItem',
-        all: true
-      })
-    });
-
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!data.result || !Array.isArray(data.result)) return [];
-
-    const items = [];
-    for (const item of data.result) {
-      if (!item.state || !item.state.lastWatched) continue;
-      const watchedAt = new Date(item.state.lastWatched);
-      if (watchedAt >= startUtc && watchedAt <= endUtc) {
-        let season = item.state.season || null;
-        let episode = item.state.episode || null;
-        if ((!season || !episode) && item.state.video_id) {
-          const parts = item.state.video_id.split(':');
-          if (parts.length >= 3) {
-            const parsedS = parseInt(parts[parts.length - 2], 10);
-            const parsedE = parseInt(parts[parts.length - 1], 10);
-            if (!isNaN(parsedS) && !isNaN(parsedE)) {
-              season = parsedS;
-              episode = parsedE;
-            }
-          }
-        }
-
-        const isEpisode = item.type === 'series' || season || episode;
-        items.push({
-          id: item._id,
-          watched_at: item.state.lastWatched,
-          type: isEpisode ? 'episode' : 'movie',
-          title: item.name || 'Media',
-          show_title: isEpisode ? item.name : null,
-          season: season,
-          number: episode,
-          year: item.year || null
-        });
-      }
-    }
-    return items;
+    client = await pool.connect();
+    const res = await client.query(
+      'SELECT * FROM stremio_history WHERE last_watched >= $1 AND last_watched <= $2 ORDER BY last_watched ASC',
+      [startUtc.toISOString(), endUtc.toISOString()]
+    );
+    return (res.rows || []).map(row => ({
+      id: row.item_id,
+      watched_at: row.last_watched,
+      type: row.type === 'series' || row.season || row.episode ? 'episode' : 'movie',
+      title: row.title,
+      show_title: row.type === 'series' ? row.title : null,
+      season: row.season,
+      number: row.episode,
+      time_watched: row.time_watched,
+      duration: row.duration
+    }));
   } catch (err) {
-    console.error('Error fetching Stremio library history fallback:', err);
+    console.warn('[Stremio API] Error querying stremio_history table:', err.message);
     return [];
+  } finally {
+    if (client) client.release();
   }
 }

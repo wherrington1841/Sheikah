@@ -1,3 +1,6 @@
+// TEMPORARY: Push notification import for Fortnite match monitoring
+import { sendPushNotification } from './push-api.js';
+
 /**
  * Compares the cached Fortnite match count against the live API to determine
  * whether a full sync (and DB connection) is necessary.
@@ -274,41 +277,50 @@ export async function syncFortniteStats(env, client) {
       };
 
       let loggedMatchesCount = 0;
+      const newMatchDescriptions = [];
 
       if (deltaSoloMatches > 0) {
         const correlated = getCorrelatedFriends('solo');
+        const desc = makeDesc('Solo Match', deltaSoloKills, deltaSoloWins, correlated);
         await client.query(`
           INSERT INTO match_history (timestamp, game_mode, kills, description, friends)
           VALUES (NOW(), $1, $2, $3, $4)
-        `, ['Solo Match', deltaSoloKills, makeDesc('Solo Match', deltaSoloKills, deltaSoloWins, correlated), correlated.length > 0 ? correlated : null]);
+        `, ['Solo Match', deltaSoloKills, desc, correlated.length > 0 ? correlated : null]);
         loggedMatchesCount += deltaSoloMatches;
+        newMatchDescriptions.push(desc);
       }
 
       if (deltaDuoMatches > 0) {
         const correlated = getCorrelatedFriends('duo');
+        const desc = makeDesc('Duo Match', deltaDuoKills, deltaDuoWins, correlated);
         await client.query(`
           INSERT INTO match_history (timestamp, game_mode, kills, description, friends)
           VALUES (NOW(), $1, $2, $3, $4)
-        `, ['Duo Match', deltaDuoKills, makeDesc('Duo Match', deltaDuoKills, deltaDuoWins, correlated), correlated.length > 0 ? correlated : null]);
+        `, ['Duo Match', deltaDuoKills, desc, correlated.length > 0 ? correlated : null]);
         loggedMatchesCount += deltaDuoMatches;
+        newMatchDescriptions.push(desc);
       }
 
       if (deltaSquadMatches > 0) {
         const correlated = getCorrelatedFriends('squad');
+        const desc = makeDesc('Trio/Squad Match', deltaSquadKills, deltaSquadWins, correlated);
         await client.query(`
           INSERT INTO match_history (timestamp, game_mode, kills, description, friends)
           VALUES (NOW(), $1, $2, $3, $4)
-        `, ['Trio/Squad Match', deltaSquadKills, makeDesc('Trio/Squad Match', deltaSquadKills, deltaSquadWins, correlated), correlated.length > 0 ? correlated : null]);
+        `, ['Trio/Squad Match', deltaSquadKills, desc, correlated.length > 0 ? correlated : null]);
         loggedMatchesCount += deltaSquadMatches;
+        newMatchDescriptions.push(desc);
       }
 
       if (deltaTrioMatches > 0) {
         const correlated = getCorrelatedFriends('trio');
+        const desc = makeDesc('LTM Match', deltaTrioKills, deltaTrioWins, correlated);
         await client.query(`
           INSERT INTO match_history (timestamp, game_mode, kills, description, friends)
           VALUES (NOW(), $1, $2, $3, $4)
-        `, ['LTM Match', deltaTrioKills, makeDesc('LTM Match', deltaTrioKills, deltaTrioWins, correlated), correlated.length > 0 ? correlated : null]);
+        `, ['LTM Match', deltaTrioKills, desc, correlated.length > 0 ? correlated : null]);
         loggedMatchesCount += deltaTrioMatches;
+        newMatchDescriptions.push(desc);
       }
 
       const diffUnaccounted = deltaOverallMatches - loggedMatchesCount;
@@ -323,15 +335,17 @@ export async function syncFortniteStats(env, client) {
         const unaccountedWins = deltaOverallWins - (
           (deltaSoloMatches > 0 ? deltaSoloWins : 0) +
           (deltaDuoMatches > 0 ? deltaDuoWins : 0) +
-          (deltaSquadMatches > 0 ? deltaSquadWins : 0) +
+          (deltaSquadMatches > 0 ? deltaSquadKills : 0) +
           (deltaTrioMatches > 0 ? deltaTrioWins : 0)
         );
         const actualUnaccountedWins = Math.max(0, unaccountedWins);
+        const desc = makeDesc('Fortnite Match', unaccountedKills, actualUnaccountedWins);
 
         await client.query(`
           INSERT INTO match_history (timestamp, game_mode, kills, description)
           VALUES (NOW(), $1, $2, $3)
-        `, ['Fortnite Match', unaccountedKills, makeDesc('Fortnite Match', unaccountedKills, actualUnaccountedWins)]);
+        `, ['Fortnite Match', unaccountedKills, desc]);
+        newMatchDescriptions.push(desc);
       }
 
       // Save updated baselines for everyone who was fetched
@@ -339,6 +353,21 @@ export async function syncFortniteStats(env, client) {
         await saveBaseline(player);
       }
       console.log('Baselines updated to match current stats.');
+
+      // TEMPORARY: Send push notification if new matches were caught (for monitoring fortnite-worker)
+      if (newMatchDescriptions.length > 0) {
+        console.log(`[Fortnite Worker] Sending push notification for ${newMatchDescriptions.length} caught match(es)...`);
+        const title = newMatchDescriptions.length === 1
+          ? 'Fortnite Match Caught 🎮'
+          : `Fortnite Matches Caught (${newMatchDescriptions.length}) 🎮`;
+        const body = newMatchDescriptions.join('\n');
+        await sendPushNotification(env, client, {
+          title,
+          body,
+          url: '/journal'
+        });
+      }
+      // END TEMPORARY
 
       // Update Cloudflare cache with main player's overall match count
       try {

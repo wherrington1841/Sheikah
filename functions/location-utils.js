@@ -106,9 +106,16 @@ export function findLocationNameEntry(loc, locationNames) {
 }
 
 /**
+ * Returns true if a location entry has already been assigned a friendly display_name.
+ */
+export function isLocationNamed(loc, locationNames) {
+  const entry = findLocationNameEntry(loc, locationNames);
+  return Boolean(entry && entry.display_name && entry.display_name.trim());
+}
+
+/**
  * Returns the display label for a location entry.
  * Priority: location_names.display_name → address → lat,lon
- * A location_names entry with display_name = null means "always use address".
  */
 function getLocationLabel(loc, locationNames = []) {
   const entry = findLocationNameEntry(loc, locationNames);
@@ -121,55 +128,12 @@ function getLocationLabel(loc, locationNames = []) {
 }
 
 /**
- * Returns unique location entries that have NO matching row in location_names.
- * These are presented to the user for naming.
- *
- * Scans all location records for the day. Uses isSameLocation (150m radius)
- * for deduplication so two slightly-different GPS readings of the same physical
- * place produce only one prompt. Already-named locations are filtered out.
- *
- * A location with a location_names row (even with display_name = null) is
- * considered "known" and will not be returned.
- */
-export function getUnknownLocations(locations, locationNames) {
-  const unknown = [];
-
-  for (const loc of locations) {
-    if (findLocationNameEntry(loc, locationNames)) continue; // Already known
-
-    // Deduplicate using GPS radius so slightly-different readings of the same
-    // physical place don't each produce their own prompt.
-    const alreadyCaptured = unknown.some(u => isSameLocation(u, loc));
-    if (!alreadyCaptured) {
-      unknown.push({
-        latitude: loc.latitude,
-        longitude: loc.longitude,
-        address: loc.address || null,
-      });
-    }
-  }
-
-  return unknown;
-}
-
-/**
  * Builds a daily timeline of lifecycle events plus continuous location segments.
- *
- * Rules:
- * - "Left Home" / "Arrived Home" flush the current location segment then emit
- *   their marker (no location suffix — it's implied).
- * - Other lifecycle events (Charger, CarPlay, Alarm) emit their marker inline
- *   WITHOUT breaking the current location segment, so home/away ranges stay
- *   continuous across those events.
- * - All non-lifecycle records (GPS pings, app opens) update the current
- *   location segment. When the location changes, the old segment is flushed
- *   and a new one starts. Home periods are tracked exactly like away periods.
- * - The final timeline is sorted by start timestamp so location ranges and
- *   lifecycle markers interleave correctly.
+ * Also returns unknown/unnamed locations directly derived from the generated segments.
  *
  * @param {object[]} locations     - Raw rows from location_history, sorted ASC
  * @param {object[]} locationNames - Rows from location_names table
- * @returns {Array<{ timestamp: string, endTimestamp?: string, label: string }>}
+ * @returns {{ timeline: Array<{ timestamp: string, endTimestamp?: string, label: string }>, unknownLocations: Array }}
  */
 export function buildDailyTimeline(locations, locationNames = []) {
   const sorted = [...locations].sort(
@@ -177,6 +141,7 @@ export function buildDailyTimeline(locations, locationNames = []) {
   );
 
   const timeline = [];
+  const unknownLocations = [];
   let currentSegment = null; // { locEntry, locLabel, startTimestamp, endTimestamp }
 
   function flushSegment() {
@@ -185,7 +150,31 @@ export function buildDailyTimeline(locations, locationNames = []) {
       timestamp: currentSegment.startTimestamp,
       endTimestamp: currentSegment.endTimestamp,
       label: currentSegment.locLabel,
+      locEntry: currentSegment.locEntry,
     });
+
+    // If this location segment does not have a saved display_name, track it as an unknown location
+    const loc = currentSegment.locEntry;
+    if (loc && !isLocationNamed(loc, locationNames)) {
+      const existing = unknownLocations.find(u => isSameLocation(u, loc));
+      if (existing) {
+        if (currentSegment.startTimestamp && (!existing.firstTimestamp || new Date(currentSegment.startTimestamp) < new Date(existing.firstTimestamp))) {
+          existing.firstTimestamp = currentSegment.startTimestamp;
+        }
+        if (currentSegment.endTimestamp && (!existing.lastTimestamp || new Date(currentSegment.endTimestamp) > new Date(existing.lastTimestamp))) {
+          existing.lastTimestamp = currentSegment.endTimestamp;
+        }
+      } else {
+        unknownLocations.push({
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          address: loc.address || null,
+          firstTimestamp: currentSegment.startTimestamp || null,
+          lastTimestamp: currentSegment.endTimestamp || null,
+        });
+      }
+    }
+
     currentSegment = null;
   }
 
@@ -200,7 +189,15 @@ export function buildDailyTimeline(locations, locationNames = []) {
     } else if (LIFECYCLE_EVENT_NAMES.has(name)) {
       // Charger, CarPlay, Alarm — emit inline but don't break location tracking.
       timeline.push({ timestamp: entry.timestamp, label: name });
-      if (currentSegment && isSameLocation(currentSegment.locEntry, entry)) {
+      if (!currentSegment) {
+        const locLabel = getLocationLabel(entry, locationNames);
+        currentSegment = {
+          locEntry: entry,
+          locLabel,
+          startTimestamp: entry.timestamp,
+          endTimestamp: entry.timestamp,
+        };
+      } else if (isSameLocation(currentSegment.locEntry, entry)) {
         currentSegment.endTimestamp = entry.timestamp;
       }
 
@@ -233,5 +230,5 @@ export function buildDailyTimeline(locations, locationNames = []) {
   // Sort by start timestamp so location ranges and lifecycle markers interleave.
   timeline.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
-  return timeline;
+  return { timeline, unknownLocations };
 }

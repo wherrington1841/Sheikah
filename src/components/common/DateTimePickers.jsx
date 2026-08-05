@@ -117,7 +117,10 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
           onFocus={() => setOpen(true)}
-          onBlur={() => {
+          onBlur={(e) => {
+            if (ref.current && ref.current.contains(e.relatedTarget)) {
+              return
+            }
             parseAndCommitText(inputText)
             setOpen(false)
           }}
@@ -156,7 +159,10 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
       />
 
       {open && (
-        <div className={`absolute z-[60] ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-72 animate-fade-in ${popoverPlacement === 'top' ? 'bottom-full mb-1.5' : 'mt-1.5'}`}>
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          className={`absolute z-[60] ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-72 animate-fade-in ${popoverPlacement === 'top' ? 'bottom-full mb-1.5' : 'mt-1.5'}`}
+        >
           {/* Month navigation */}
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
             <button
@@ -457,7 +463,10 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
           onFocus={() => setOpen(true)}
-          onBlur={() => {
+          onBlur={(e) => {
+            if (ref.current && ref.current.contains(e.relatedTarget)) {
+              return
+            }
             parseAndCommitTimeText(inputText)
             setOpen(false)
           }}
@@ -492,7 +501,10 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
       <input type="hidden" value={value || ''} required={required} disabled={disabled} />
 
       {open && (
-        <div className={`absolute z-[60] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-56 animate-fade-in`}>
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          className={`absolute z-[60] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-56 animate-fade-in`}
+        >
           {/* Label row */}
           <div className="grid grid-cols-3 text-[9px] font-bold uppercase tracking-widest text-slate-400 px-3 pt-3 pb-1">
             <div className="text-center">Hour</div>

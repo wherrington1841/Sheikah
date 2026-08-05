@@ -1,3 +1,7 @@
+import { buildDailyTimeline } from '../../functions/location-utils.js';
+
+export { buildDailyTimeline };
+
 // Helper: convert blob to base64 string
 export const blobToBase64 = (blob) => {
   return new Promise((resolve, reject) => {
@@ -190,31 +194,6 @@ export function findLocationNameEntry(loc, locationNames) {
     }
   }
   return null;
-}
-
-// Filter out already named locations, returning only unknown ones
-export function getUnknownLocations(locations, locationNames) {
-  const unknown = [];
-
-  for (const loc of locations) {
-    if (findLocationNameEntry(loc, locationNames)) continue; // Already known
-
-    const alreadyCaptured = unknown.some(u => {
-      const dist = getDistanceMeters(
-        parseFloat(u.latitude), parseFloat(u.longitude),
-        parseFloat(loc.latitude), parseFloat(loc.longitude)
-      );
-      return dist < 150; // default 150m same-location grouping threshold
-    });
-    if (!alreadyCaptured) {
-      unknown.push({
-        latitude: parseFloat(loc.latitude),
-        longitude: parseFloat(loc.longitude),
-        address: loc.address || null,
-      });
-    }
-  }
-  return unknown;
 }
 
 // Get journal date based on a 3:00 AM cutoff

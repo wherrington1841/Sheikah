@@ -1,8 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3, CheckCircle2, Calendar, Globe, Tv } from 'lucide-react';
+import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3, CheckCircle2, Calendar, Globe, Tv, Clock, Trash2 } from 'lucide-react';
 import LocationEditModal from './LocationEditModal';
 import TimelinePreview from './TimelinePreview';
 import { saveLocationName, locationKey, fetchBatchLocationSuggestions } from '../../utils/journalUtils';
+
+function formatTimeString(isoString) {
+  if (!isoString) return null;
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return null;
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
+function formatLocationTimeRange(firstTs, lastTs) {
+  const startStr = formatTimeString(firstTs);
+  const endStr = formatTimeString(lastTs);
+
+  if (startStr && endStr && startStr !== endStr) {
+    return `${startStr} - ${endStr}`;
+  }
+  return startStr || endStr || null;
+}
 
 function StepTimeline({
   checkingAuth,
@@ -15,6 +32,7 @@ function StepTimeline({
   unknownLocationsToName = [],
   handleCompileTimelineWithCachedData,
   handleRefetchLocations,
+  handleIgnoreLocation,
   setError
 }) {
   const [activeLocationToEdit, setActiveLocationToEdit] = useState(null);
@@ -234,6 +252,7 @@ function StepTimeline({
                 const addr = loc.address
                   ? loc.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim()
                   : `${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)}`;
+                const timeLabel = formatLocationTimeRange(loc.firstTimestamp, loc.lastTimestamp);
                 return (
                   <div
                     key={idx}
@@ -250,7 +269,15 @@ function StepTimeline({
                     className="bg-white border border-slate-200 rounded-xl p-4 hover:border-blue-450 hover:shadow-md cursor-pointer transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 group min-w-0"
                   >
                     <div className="space-y-1 min-w-0 flex-1">
-                      <span className="text-xs font-mono text-slate-400 block">Location #{idx + 1}</span>
+                      <div className="flex items-center space-x-2">
+                        <span className="text-xs font-mono text-slate-400 block">Location #{idx + 1}</span>
+                        {timeLabel && (
+                          <span className="inline-flex items-center space-x-1 text-[11px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">
+                            <Clock className="w-3 h-3" />
+                            <span>{timeLabel}</span>
+                          </span>
+                        )}
+                      </div>
                       <p className="text-sm font-semibold text-slate-800 break-words sm:truncate" title={addr}>
                         {addr}
                       </p>
@@ -258,10 +285,27 @@ function StepTimeline({
                         {loc.latitude.toFixed(5)}, {loc.longitude.toFixed(5)}
                       </span>
                     </div>
-                    <span className="text-xs text-blue-650 font-semibold bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100 group-hover:bg-blue-600 group-hover:text-white group-hover:border-blue-600 transition-colors flex items-center space-x-1 flex-shrink-0 self-start sm:self-auto">
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Configure</span>
-                    </span>
+                    <div className="flex items-center space-x-2 flex-shrink-0 self-start sm:self-auto">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (handleIgnoreLocation) {
+                            handleIgnoreLocation(loc);
+                          }
+                        }}
+                        title="Remove location from timeline for today"
+                        className="text-xs text-rose-600 font-semibold bg-rose-50 hover:bg-rose-600 hover:text-white px-2.5 py-1 rounded-lg border border-rose-100 hover:border-rose-600 transition-colors flex items-center space-x-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
+
+                      <span className="text-xs text-blue-650 font-semibold bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100 group-hover:bg-blue-600 group-hover:text-white group-hover:border-blue-600 transition-colors flex items-center space-x-1">
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Configure</span>
+                      </span>
+                    </div>
                   </div>
                 );
               })}
@@ -272,7 +316,7 @@ function StepTimeline({
                 onClick={() => handleCompileTimelineWithCachedData()}
                 className="w-full sm:w-auto py-2.5 px-5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl text-sm transition-all shadow-sm text-center"
               >
-                Generate Timeline Anyway
+                Generate Timeline With Missing Location Names
               </button>
             </div>
           </div>

@@ -137,6 +137,7 @@ function JournalApp() {
     handleGenerateDailyHistory,
     handleCompileTimelineWithCachedData,
     handleRefetchLocations,
+    handleIgnoreLocationForSession,
     handleSaveTimelineToGoogleDocs
   } = useJournalTimeline({
     selectedDate,
@@ -503,6 +504,7 @@ function JournalApp() {
                 unknownLocationsToName={unknownLocationsToName}
                 handleCompileTimelineWithCachedData={handleCompileTimelineWithCachedData}
                 handleRefetchLocations={handleRefetchLocations}
+                handleIgnoreLocation={handleIgnoreLocationForSession}
                 setError={setError}
               />
             )}

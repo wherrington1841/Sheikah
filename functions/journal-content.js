@@ -58,7 +58,8 @@ export async function getNotesForDay(localDate, timezoneOffset, pool) {
   }
 }
 
-export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, options = {}) {
+export function buildUnifiedTimelineBlocks(timelineInput, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, options = {}) {
+  const timeline = Array.isArray(timelineInput) ? timelineInput : (timelineInput?.timeline || []);
   const transitions = [];
   const completedTodos = options.completedTodos || [];
   const notes = options.notes || [];
@@ -126,14 +127,14 @@ export function buildUnifiedTimelineBlocks(timeline, locations, locationNames, s
 
   // Collect all location segment boundaries and point events that serve as transition triggers
   timeline.forEach(item => {
-    if (item.endTimestamp && item.endTimestamp !== item.timestamp) {
+    if (item.locEntry) {
+      // Location stay segment (whether single ping or continuous range)
       transitions.push({
         time: new Date(item.timestamp).getTime(),
         type: 'start-location',
         label: item.label
       });
-      // Do not transition to Driving when Home segment ends; only transition on Left Home
-      if (item.label !== 'Home') {
+      if (item.endTimestamp && item.endTimestamp !== item.timestamp && item.label !== 'Home') {
         transitions.push({
           time: new Date(item.endTimestamp).getTime(),
           type: 'end-location',
@@ -637,7 +638,8 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     let timeline = [];
     try {
       if (locations.length > 0) {
-        timeline = buildDailyTimeline(locations, locationNames) || [];
+        const res = buildDailyTimeline(locations, locationNames);
+        timeline = (res && res.timeline) || [];
       }
     } catch (err) {
       console.error('Error building daily timeline:', err);

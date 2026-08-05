@@ -21,8 +21,7 @@ import { getUserAccessToken } from './functions/google-auth.js';
 import { generateJournalContent } from './functions/journal-content.js';
 import {
   getLocationHistoryForDay,
-  findLocationNameEntry,
-  getUnknownLocations
+  findLocationNameEntry
 } from './functions/location-utils.js';
 
 // ---------------------------------------------------------------------------
