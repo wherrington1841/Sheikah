@@ -486,17 +486,35 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
           placeholder="Select time…"
           className={`${inputCls} pr-7 flex-1 text-left cursor-text disabled:cursor-not-allowed`}
         />
-        <button
-          type="button"
-          tabIndex={-1}
-          disabled={disabled}
-          onClick={() => setOpen((o) => !o)}
-          className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer disabled:cursor-not-allowed"
-        >
-          <ChevronDown
-            className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-          />
-        </button>
+        {value && !required ? (
+          <button
+            type="button"
+            tabIndex={-1}
+            disabled={disabled}
+            onClick={(e) => {
+              e.stopPropagation()
+              onChange('')
+              setInputText('')
+            }}
+            title="Clear time"
+            aria-label="Clear time"
+            className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded transition-colors cursor-pointer disabled:cursor-not-allowed"
+          >
+            <X className="w-3.5 h-3.5 flex-shrink-0" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            tabIndex={-1}
+            disabled={disabled}
+            onClick={() => setOpen((o) => !o)}
+            className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer disabled:cursor-not-allowed"
+          >
+            <ChevronDown
+              className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+            />
+          </button>
+        )}
       </div>
       <input type="hidden" value={value || ''} required={required} disabled={disabled} />
 
@@ -539,12 +557,25 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
             </div>
           </div>
 
-          {/* Done button */}
-          <div className="px-3 pb-3 pt-1">
+          {/* Footer action buttons */}
+          <div className="flex items-center gap-2 px-3 pb-3 pt-1">
+            {value && !required && (
+              <button
+                type="button"
+                onClick={() => {
+                  onChange('')
+                  setInputText('')
+                  setOpen(false)
+                }}
+                className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all active:scale-95 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all active:scale-95 shadow-md shadow-blue-500/10"
+              className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all active:scale-95 shadow-md shadow-blue-500/10 cursor-pointer"
             >
               Done
             </button>

@@ -639,13 +639,17 @@ function TransactionModal({
                 value={formData.date ? format(parseLocalDate(formData.date), 'yyyy-MM-dd') : ''}
                 tabIndex={3}
                 onChange={(newDate) => {
-                  let timePart = '12:00:00'
+                  let timePart = ''
                   if (formData.date && formData.date.includes('T')) {
                     timePart = formData.date.split('T')[1]
                   } else if (formData.date && formData.date.includes(' ')) {
                     timePart = formData.date.split(' ')[1]
                   }
-                  updateFieldValue('date', `${newDate}T${timePart}`)
+                  if (timePart) {
+                    updateFieldValue('date', `${newDate}T${timePart}`)
+                  } else {
+                    updateFieldValue('date', newDate)
+                  }
                 }}
                 containerCls="flex-1 min-w-0"
                 inputCls="w-full h-[34px] sm:h-[36px] pl-2.5 pr-6 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
