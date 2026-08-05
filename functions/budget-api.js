@@ -1,4 +1,28 @@
 import { handleOnRequest } from './api/_api-utils.js';
+import {
+  handleGetCategories,
+  handleAddCategory,
+  handleUpdateCategory,
+  handleDeleteCategory
+} from './budget-categories-api.js';
+import {
+  handleGetPlaidConnections,
+  handleAddPlaidConnection,
+  handleUpdatePlaidConnection,
+  handleDeletePlaidConnection
+} from './budget-plaid-api.js';
+
+// Re-export handlers for modular usage
+export {
+  handleGetCategories,
+  handleAddCategory,
+  handleUpdateCategory,
+  handleDeleteCategory,
+  handleGetPlaidConnections,
+  handleAddPlaidConnection,
+  handleUpdatePlaidConnection,
+  handleDeletePlaidConnection
+};
 
 // ─── Transactions Handlers ───────────────────────────────────────────────────
 
@@ -9,6 +33,7 @@ async function handleGetAllData(url, env, pool, headers) {
   const searchParam = url.searchParams.get('search');
   const categoryIdParam = url.searchParams.get('categoryId');
   const typeParam = url.searchParams.get('type');
+  const accountIdParam = url.searchParams.get('accountId');
   const client = await pool.connect();
   try {
     let whereClauses = ['user_id = $1'];
@@ -56,6 +81,15 @@ async function handleGetAllData(url, env, pool, headers) {
       whereClauses.push("(type IS NULL OR type != 'investment_trade')");
     }
 
+    if (accountIdParam) {
+      if (accountIdParam === 'unassigned') {
+        whereClauses.push("(account_id IS NULL OR account_id = '')");
+      } else {
+        queryParams.push(accountIdParam);
+        whereClauses.push(`account_id = $${queryParams.length}`);
+      }
+    }
+
     const reviewedParam = url.searchParams.get('reviewed');
     if (reviewedParam === 'false') {
       whereClauses.push('(reviewed = false OR reviewed IS NULL)');
@@ -89,6 +123,8 @@ async function handleGetAllData(url, env, pool, headers) {
        FROM budget_transactions 
        WHERE ${whereClauses.join(' AND ')} 
        ${orderByClause}`;
+
+    const whereQueryParams = [...queryParams];
 
     if (limitParam) {
       const limit = parseInt(limitParam, 10);
@@ -130,7 +166,13 @@ async function handleGetAllData(url, env, pool, headers) {
       [userId]
     );
 
-    const total = txRes.rows.length > 0 ? txRes.rows[0].total : 0;
+    let total = 0;
+    if (txRes.rows.length > 0) {
+      total = txRes.rows[0].total;
+    } else {
+      const countRes = await client.query(`SELECT COUNT(*)::int AS count FROM budget_transactions WHERE ${whereClauses.join(' AND ')}`, whereQueryParams);
+      total = parseInt(countRes.rows[0]?.count || 0, 10);
+    }
     const unreviewedCount = parseInt(unreviewedRes.rows[0]?.count || 0, 10);
     const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
     const cleanTxs = txRes.rows.map(({ total: _, ...rest }) => rest);
@@ -155,6 +197,7 @@ async function handleGetTransactions(url, env, pool, headers) {
   const searchParam = url.searchParams.get('search');
   const categoryIdParam = url.searchParams.get('categoryId');
   const typeParam = url.searchParams.get('type');
+  const accountIdParam = url.searchParams.get('accountId');
   const client = await pool.connect();
   try {
     let whereClauses = ['user_id = $1'];
@@ -197,6 +240,18 @@ async function handleGetTransactions(url, env, pool, headers) {
         queryParams.push(typeParam);
         whereClauses.push(`type = $${queryParams.length}`);
       }
+    } else {
+      // By default, exclude investment trades from standard budget transaction lists
+      whereClauses.push("(type IS NULL OR type != 'investment_trade')");
+    }
+
+    if (accountIdParam) {
+      if (accountIdParam === 'unassigned') {
+        whereClauses.push("(account_id IS NULL OR account_id = '')");
+      } else {
+        queryParams.push(accountIdParam);
+        whereClauses.push(`account_id = $${queryParams.length}`);
+      }
     }
 
     const reviewedParam = url.searchParams.get('reviewed');
@@ -233,6 +288,8 @@ async function handleGetTransactions(url, env, pool, headers) {
        WHERE ${whereClauses.join(' AND ')} 
        ${orderByClause}`;
 
+    const whereQueryParams = [...queryParams];
+
     if (limitParam) {
       const limit = parseInt(limitParam, 10);
       const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
@@ -246,7 +303,13 @@ async function handleGetTransactions(url, env, pool, headers) {
       [userId]
     );
 
-    const total = res.rows.length > 0 ? res.rows[0].total : 0;
+    let total = 0;
+    if (res.rows.length > 0) {
+      total = res.rows[0].total;
+    } else {
+      const countRes = await client.query(`SELECT COUNT(*)::int AS count FROM budget_transactions WHERE ${whereClauses.join(' AND ')}`, whereQueryParams);
+      total = parseInt(countRes.rows[0]?.count || 0, 10);
+    }
     const unreviewedCount = parseInt(unreviewedRes.rows[0]?.count || 0, 10);
     const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
     const cleanTxs = res.rows.map(({ total: _, ...rest }) => rest);
@@ -363,6 +426,10 @@ async function handleImportCSV(body, env, pool, headers) {
     return new Response(JSON.stringify({ error: 'Data must be an array of transactions' }), { status: 400, headers });
   }
 
+  if (transactions.length === 0) {
+    return new Response(JSON.stringify({ imported: 0, skipped: 0, newImported: 0, insertedTransactions: [] }), { status: 200, headers });
+  }
+
   const client = await pool.connect();
   let imported = 0;
   let skipped = 0;
@@ -370,96 +437,129 @@ async function handleImportCSV(body, env, pool, headers) {
 
   try {
     await client.query('BEGIN');
+
+    // Find date range of incoming transactions to fetch relevant existing DB records in a single query
+    const dates = transactions.map(t => (t.date || '').substring(0, 10)).filter(Boolean).sort();
+    const minDateStr = dates.length > 0 ? dates[0] : new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString().substring(0, 10);
+    // Expand start date window by 15 days to account for pending vs posted date offsets
+    const startDateObj = new Date(minDateStr);
+    startDateObj.setDate(startDateObj.getDate() - 16);
+    const fetchMinDate = startDateObj.toISOString().substring(0, 10);
+
+    // Pre-fetch all user transactions in date range in 1 single bulk query
+    const existingDbRes = await client.query(
+      `SELECT id, status, amount, account_id, date::text FROM budget_transactions WHERE user_id = $1 AND date >= $2`,
+      [userId, fetchMinDate]
+    );
+
+    // Build fast in-memory lookup indices
+    const dbMapById = new Map();
+    const dbRows = existingDbRes.rows;
+    for (const row of dbRows) {
+      dbMapById.set(row.id, row);
+    }
+
     const insertedTransactions = [];
+
     for (const tx of transactions) {
       const id = tx.id || `plaid_${tx.transaction_id || tx.id}`;
+      const txAmount = parseFloat(tx.amount || 0);
+      const txAccountId = tx.accountId || null;
+      const txDate = (tx.date || '').substring(0, 10);
+      const isPosted = (tx.status || 'posted') === 'posted';
 
-      // If this posted transaction references a pending transaction ID, update the existing pending row to posted in-place
+      // 1. Check pendingTransactionId reference
       if (tx.pendingTransactionId) {
         const pendingDbId = `plaid_${tx.pendingTransactionId}`;
-        const pendingCheck = await client.query(
-          `SELECT id FROM budget_transactions WHERE (id = $1 OR id LIKE $2) AND user_id = $3 AND status = 'pending'`,
-          [pendingDbId, `%_${tx.pendingTransactionId}_%`, userId]
-        );
-        if (pendingCheck.rows.length > 0) {
-          const targetPendingId = pendingCheck.rows[0].id;
+        let pendingMatch = dbMapById.get(pendingDbId);
+        if (!pendingMatch) {
+          pendingMatch = dbRows.find(r => r.status === 'pending' && (r.id === pendingDbId || r.id.includes(`_${tx.pendingTransactionId}_`)));
+        }
+
+        if (pendingMatch && pendingMatch.status === 'pending') {
           await client.query(
             `UPDATE budget_transactions 
-             SET id = $1,
-                 status = 'posted',
-                 amount = $2,
-                 account_id = COALESCE(account_id, $3)
+             SET id = $1, status = 'posted', amount = $2, account_id = COALESCE(account_id, $3)
              WHERE id = $4 AND user_id = $5`,
-            [id, tx.amount || 0, tx.accountId || null, targetPendingId, userId]
+            [id, txAmount, txAccountId, pendingMatch.id, userId]
           );
+          // Update in-memory cache
+          dbMapById.delete(pendingMatch.id);
+          pendingMatch.id = id;
+          pendingMatch.status = 'posted';
+          pendingMatch.amount = txAmount;
+          if (txAccountId) pendingMatch.account_id = txAccountId;
+          dbMapById.set(id, pendingMatch);
+
           imported++;
           continue;
         }
       }
 
-      // Check if transaction already exists by exact ID
-      const existingIdCheck = await client.query(
-        `SELECT id, status FROM budget_transactions WHERE id = $1 AND user_id = $2`,
-        [id, userId]
-      );
-
-      if (existingIdCheck.rows.length > 0) {
-        const existingTx = existingIdCheck.rows[0];
-        if (existingTx.status === 'pending' && (tx.status || 'posted') === 'posted') {
+      // 2. Check if transaction already exists by exact ID
+      const existingTx = dbMapById.get(id);
+      if (existingTx) {
+        if (existingTx.status === 'pending' && isPosted) {
           await client.query(
             `UPDATE budget_transactions 
-             SET status = 'posted',
-                 amount = $1,
-                 account_id = COALESCE(account_id, $2)
+             SET status = 'posted', amount = $1, account_id = COALESCE(account_id, $2)
              WHERE id = $3 AND user_id = $4`,
-            [tx.amount || 0, tx.accountId || null, existingTx.id, userId]
+            [txAmount, txAccountId, existingTx.id, userId]
           );
+          existingTx.status = 'posted';
+          existingTx.amount = txAmount;
+          if (txAccountId) existingTx.account_id = txAccountId;
+
           imported++;
+          continue;
+        } else {
+          // Exact ID already exists and is posted; no-op
+          skipped++;
           continue;
         }
       }
 
-      if (existingIdCheck.rows.length === 0) {
-        // Check for duplicate by date (first 10 chars), amount, and account_id
-        const txDate = (tx.date || '').substring(0, 10);
-        const txAmount = parseFloat(tx.amount || 0);
-        const txAccountId = tx.accountId;
+      // 3. Check for fuzzy duplicate by date, amount, and account_id
+      const dupeMatch = dbRows.find(row => {
+        if (Math.abs(parseFloat(row.amount) - txAmount) >= 0.001) return false;
+        if (txAccountId && row.account_id && row.account_id !== txAccountId) return false;
 
-        const dupeCheck = await client.query(
-          `SELECT id, status FROM budget_transactions 
-           WHERE user_id = $1 
-             AND ABS(amount - $2) < 0.001 
-             AND ($3::text IS NULL OR $3::text = '' OR account_id = $3)
-             AND (
-               date::text LIKE $4
-               OR (status = 'pending' AND ABS(EXTRACT(EPOCH FROM (SUBSTRING(date::text FROM 1 FOR 10)::date - $5::date)) / 86400) <= 14)
-             )`,
-          [userId, txAmount, txAccountId, `${txDate}%`, txDate]
-        );
+        const rowDateStr = (row.date || '').substring(0, 10);
+        if (rowDateStr === txDate) return true;
 
-        if (dupeCheck.rows.length > 0) {
-          // Check if any matching duplicate is pending
-          const pendingDupe = dupeCheck.rows.find(row => row.status === 'pending');
-          if (pendingDupe && (tx.status || 'posted') === 'posted') {
-            // Update existing pending transaction to 'posted' status and set Plaid ID while keeping original date and user edits
-            await client.query(
-              `UPDATE budget_transactions 
-               SET id = $1,
-                   status = 'posted',
-                   amount = $2,
-                   account_id = COALESCE(account_id, $3)
-               WHERE id = $4 AND user_id = $5`,
-              [id, tx.amount || 0, tx.accountId || null, pendingDupe.id, userId]
-            );
-            imported++;
-            continue;
-          } else {
-            skipped++;
-            continue; // Skip inserting this duplicate transaction
-          }
+        if (row.status === 'pending') {
+          const rowTime = new Date(rowDateStr).getTime();
+          const txTime = new Date(txDate).getTime();
+          const diffDays = Math.abs(rowTime - txTime) / (1000 * 60 * 60 * 24);
+          if (diffDays <= 14) return true;
+        }
+        return false;
+      });
+
+      if (dupeMatch) {
+        if (dupeMatch.status === 'pending' && isPosted) {
+          await client.query(
+            `UPDATE budget_transactions 
+             SET id = $1, status = 'posted', amount = $2, account_id = COALESCE(account_id, $3)
+             WHERE id = $4 AND user_id = $5`,
+            [id, txAmount, txAccountId, dupeMatch.id, userId]
+          );
+          dbMapById.delete(dupeMatch.id);
+          dupeMatch.id = id;
+          dupeMatch.status = 'posted';
+          dupeMatch.amount = txAmount;
+          if (txAccountId) dupeMatch.account_id = txAccountId;
+          dbMapById.set(id, dupeMatch);
+
+          imported++;
+          continue;
+        } else {
+          skipped++;
+          continue;
         }
       }
 
+      // 4. Insert new transaction
       const res = await client.query(
         `INSERT INTO budget_transactions 
           (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account_id, note, recurring, reviewed)
@@ -475,14 +575,14 @@ async function handleImportCSV(body, env, pool, headers) {
           tx.date,
           tx.name || tx.description || 'Unknown',
           tx.originalDescription || tx.name || tx.description || 'Unknown',
-          tx.amount || 0,
+          txAmount,
           tx.status || 'posted',
           tx.categoryId || null,
           tx.category || '',
           tx.excluded || false,
           tx.tags || '',
           tx.type || 'regular',
-          tx.accountId || null,
+          txAccountId,
           tx.note || '',
           tx.recurring || false,
           tx.reviewed !== undefined ? tx.reviewed : false
@@ -491,6 +591,10 @@ async function handleImportCSV(body, env, pool, headers) {
 
       if (res.rowCount > 0) {
         imported++;
+        const newRow = { id, status: tx.status || 'posted', amount: txAmount, account_id: txAccountId, date: tx.date };
+        dbMapById.set(id, newRow);
+        dbRows.push(newRow);
+
         if (res.rows[0]?.is_new) {
           newImported++;
           insertedTransactions.push(tx);
@@ -501,6 +605,7 @@ async function handleImportCSV(body, env, pool, headers) {
         skipped++;
       }
     }
+
     await client.query('COMMIT');
     return new Response(JSON.stringify({ imported, skipped, newImported, insertedTransactions }), { status: 200, headers });
   } catch (err) {
@@ -511,235 +616,6 @@ async function handleImportCSV(body, env, pool, headers) {
   }
 }
 
-// ─── Categories Handlers ─────────────────────────────────────────────────────
-
-async function handleGetCategories(url, env, pool, headers) {
-  const userId = url.searchParams.get('userId') || 'default_user';
-  const yearParam = url.searchParams.get('year');
-  const monthParam = url.searchParams.get('month'); // 0-indexed or 1-indexed
-
-  const client = await pool.connect();
-  try {
-    let query;
-    let queryParams = [userId];
-
-    if (yearParam !== null && monthParam !== null && yearParam !== undefined && monthParam !== undefined) {
-      const year = parseInt(yearParam, 10);
-      const month = parseInt(monthParam, 10); // 0-indexed month (0 = Jan, 11 = Dec)
-      
-      const startDate = new Date(Date.UTC(year, month, 1)).toISOString().split('T')[0];
-      const endDate = new Date(Date.UTC(year, month + 1, 0)).toISOString().split('T')[0];
-
-      queryParams.push(startDate, endDate);
-
-      query = `
-        SELECT 
-          c.id, 
-          c.name, 
-          c.color, 
-          c.icon_id AS "iconId", 
-          c.budget,
-          COALESCE(SUM(t.amount), 0)::numeric AS spent
-        FROM budget_categories c
-        LEFT JOIN budget_transactions t ON (
-          t.category_id = c.id 
-          AND t.user_id = c.user_id 
-          AND (t.excluded = false OR t.excluded IS NULL)
-          AND t.date >= $2 
-          AND t.date <= $3
-        )
-        WHERE c.user_id = $1
-        GROUP BY c.id, c.name, c.color, c.icon_id, c.budget
-        ORDER BY c.id ASC
-      `;
-    } else {
-      query = `
-        SELECT id, name, color, icon_id AS "iconId", budget 
-        FROM budget_categories 
-        WHERE user_id = $1 
-        ORDER BY id ASC
-      `;
-    }
-
-    const res = await client.query(query, queryParams);
-    const categories = res.rows.map(row => ({
-      ...row,
-      spent: row.spent !== undefined ? parseFloat(row.spent) : 0
-    }));
-    return new Response(JSON.stringify({ categories }), { status: 200, headers });
-  } finally {
-    client.release();
-  }
-}
-
-async function handleAddCategory(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
-  const cat = body.data || body.category || {};
-
-  const client = await pool.connect();
-  try {
-    const res = await client.query(
-      `INSERT INTO budget_categories (user_id, name, color, icon_id, budget)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, name, color, icon_id AS "iconId", budget`,
-      [
-        userId,
-        cat.name || 'New Category',
-        cat.color || '#3b82f6',
-        cat.iconId || 0,
-        cat.budget || 0
-      ]
-    );
-    return new Response(JSON.stringify({ category: res.rows[0] }), { status: 200, headers });
-  } finally {
-    client.release();
-  }
-}
-
-async function handleUpdateCategory(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
-  const cat = body.data || body.category || {};
-
-  const client = await pool.connect();
-  try {
-    const res = await client.query(
-      `UPDATE budget_categories 
-       SET name = $1, color = $2, icon_id = $3, budget = $4
-       WHERE id = $5 AND user_id = $6
-       RETURNING id, name, color, icon_id AS "iconId", budget`,
-      [cat.name, cat.color || '#3b82f6', cat.iconId || 0, cat.budget || 0, cat.id, userId]
-    );
-    return new Response(JSON.stringify({ category: res.rows[0] }), { status: 200, headers });
-  } finally {
-    client.release();
-  }
-}
-
-async function handleDeleteCategory(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
-  const id = body.id || body.data?.id;
-
-  const client = await pool.connect();
-  try {
-    await client.query(`DELETE FROM budget_categories WHERE id = $1 AND user_id = $2`, [id, userId]);
-    return new Response(JSON.stringify({ success: true, deletedId: id }), { status: 200, headers });
-  } finally {
-    client.release();
-  }
-}
-
-// ─── Plaid Connections Handlers ──────────────────────────────────────────────
-
-async function handleGetPlaidConnections(url, env, pool, headers) {
-  const userId = url.searchParams.get('userId') || 'default_user';
-  const client = await pool.connect();
-  try {
-    const res = await client.query(
-      `SELECT 
-        id, 
-        institution_name AS "institutionName", 
-        access_token AS "accessToken", 
-        item_id AS "itemId", 
-        last_sync::text AS "lastSync", 
-        status, 
-        account_ids AS "accountIds", 
-        account_names AS "accountNames",
-        account_colors AS "accountColors",
-        created_date::text AS "createdDate" 
-       FROM budget_plaid_connections 
-       WHERE user_id = $1 
-       ORDER BY created_at DESC`,
-      [userId]
-    );
-    return new Response(JSON.stringify({ plaidConnections: res.rows }), { status: 200, headers });
-  } finally {
-    client.release();
-  }
-}
-
-async function handleAddPlaidConnection(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
-  const conn = body.data || body.connection || {};
-  const id = conn.id ? String(conn.id) : `conn_${Date.now()}`;
-
-  const client = await pool.connect();
-  try {
-    const res = await client.query(
-      `INSERT INTO budget_plaid_connections 
-        (id, user_id, institution_name, access_token, item_id, last_sync, status, account_ids, account_names, account_colors, created_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       ON CONFLICT (id) DO UPDATE SET
-        institution_name = EXCLUDED.institution_name,
-        access_token = EXCLUDED.access_token,
-        item_id = EXCLUDED.item_id,
-        last_sync = EXCLUDED.last_sync,
-        status = EXCLUDED.status,
-        account_ids = EXCLUDED.account_ids,
-        account_names = EXCLUDED.account_names,
-        account_colors = EXCLUDED.account_colors
-       RETURNING id, institution_name AS "institutionName", access_token AS "accessToken", item_id AS "itemId", last_sync::text AS "lastSync", status, account_ids AS "accountIds", account_names AS "accountNames", account_colors AS "accountColors", created_date::text AS "createdDate"`,
-      [
-        id,
-        userId,
-        conn.institutionName || '',
-        conn.accessToken || '',
-        conn.itemId || '',
-        conn.lastSync || new Date().toISOString(),
-        conn.status || 'active',
-        Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? conn.accountIds.split(',') : []),
-        JSON.stringify(conn.accountNames || {}),
-        JSON.stringify(conn.accountColors || {}),
-        conn.createdDate || new Date().toISOString()
-      ]
-    );
-    return new Response(JSON.stringify(res.rows[0]), { status: 200, headers });
-  } finally {
-    client.release();
-  }
-}
-
-async function handleUpdatePlaidConnection(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
-  const conn = body.data || body.connection || {};
-
-  const client = await pool.connect();
-  try {
-    const res = await client.query(
-      `UPDATE budget_plaid_connections 
-       SET institution_name = $1, access_token = $2, item_id = $3, last_sync = $4, status = $5, account_ids = $6, account_names = $7, account_colors = $8
-       WHERE id = $9 AND user_id = $10
-       RETURNING id, institution_name AS "institutionName", access_token AS "accessToken", item_id AS "itemId", last_sync::text AS "lastSync", status, account_ids AS "accountIds", account_names AS "accountNames", account_colors AS "accountColors", created_date::text AS "createdDate"`,
-      [
-        conn.institutionName || '',
-        conn.accessToken || '',
-        conn.itemId || '',
-        conn.lastSync || new Date().toISOString(),
-        conn.status || 'active',
-        Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? conn.accountIds.split(',') : []),
-        JSON.stringify(conn.accountNames || {}),
-        JSON.stringify(conn.accountColors || {}),
-        String(conn.id),
-        userId
-      ]
-    );
-    return new Response(JSON.stringify(res.rows[0]), { status: 200, headers });
-  } finally {
-    client.release();
-  }
-}
-
-async function handleDeletePlaidConnection(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
-  const id = String(body.id || body.data?.id);
-
-  const client = await pool.connect();
-  try {
-    await client.query(`DELETE FROM budget_plaid_connections WHERE id = $1 AND user_id = $2`, [id, userId]);
-    return new Response(JSON.stringify({ success: true, deletedId: id }), { status: 200, headers });
-  } finally {
-    client.release();
-  }
-}
 
 // ─── Entry Point ─────────────────────────────────────────────────────────────
 
@@ -747,12 +623,13 @@ export async function onRequest(context) {
   const url = new URL(context.request.url);
   const action = url.searchParams.get('action');
 
-  if (context.request.method === 'GET' && !action) {
+  let request = context.request;
+  if (request.method === 'GET' && !action) {
     url.searchParams.set('action', 'getAllData');
-    context.request = new Request(url.toString(), context.request);
+    request = new Request(url.toString(), context.request);
   }
 
-  return handleOnRequest(context, {
+  return handleOnRequest({ ...context, request }, {
     getActions: {
       getAllData: handleGetAllData,
       getTransactions: handleGetTransactions,
@@ -776,3 +653,4 @@ export async function onRequest(context) {
     }
   });
 }
+

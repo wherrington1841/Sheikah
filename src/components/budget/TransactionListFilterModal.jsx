@@ -8,8 +8,10 @@ import { setModalOpenState } from '../../App'
 function TransactionListFilterModal({
   categories,
   transactionTypes,
+  plaidConnections = [],
   selectedCategory,
   selectedType,
+  selectedAccount,
   onApplyFilters,
   onClose
 }) {
@@ -23,14 +25,16 @@ function TransactionListFilterModal({
   }
 
   const [localCategories, setLocalCategories] = useState(() => parseCategoryProp(selectedCategory))
-  const [localType, setLocalType] = useState(selectedType)
+  const [localType, setLocalType] = useState(selectedType || '')
+  const [localAccount, setLocalAccount] = useState(selectedAccount || '')
   const [showCategorySelector, setShowCategorySelector] = useState(false)
 
   // Update local state when props change
   useEffect(() => {
     setLocalCategories(parseCategoryProp(selectedCategory))
-    setLocalType(selectedType)
-  }, [selectedCategory, selectedType])
+    setLocalType(selectedType || '')
+    setLocalAccount(selectedAccount || '')
+  }, [selectedCategory, selectedType, selectedAccount])
 
   // Track modal open state for global scroll control
   useEffect(() => {
@@ -38,9 +42,9 @@ function TransactionListFilterModal({
     return () => setModalOpenState(false)
   }, [])
 
-  const handleApply = (cats = localCategories, type = localType) => {
+  const handleApply = (cats = localCategories, type = localType, acc = localAccount) => {
     const categoryParam = Array.isArray(cats) ? cats.join(',') : (cats || '')
-    onApplyFilters(categoryParam, type)
+    onApplyFilters(categoryParam, type, acc)
   }
 
   const handleTypeChange = (e) => {
@@ -59,10 +63,95 @@ function TransactionListFilterModal({
     return names.join(', ')
   }
 
+  // Account options setup
+  const effectivePlaidConnections = plaidConnections.length > 0 ? plaidConnections : (() => {
+    try {
+      const cached = localStorage.getItem('sheikah_budget_plaid_connections')
+      return cached ? JSON.parse(cached) : []
+    } catch (e) {
+      return []
+    }
+  })()
+
+  const getAccountOptionColor = (accountName, accountId, plaidConns = []) => {
+    if (!accountName) return undefined
+
+    for (const conn of plaidConns) {
+      if (conn.accountColors) {
+        if (accountId && conn.accountColors[accountId]) {
+          return conn.accountColors[accountId]
+        }
+        if (conn.accountNames) {
+          const matchEntry = Object.entries(conn.accountNames).find(([, name]) => {
+            const clean = name.replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()
+            return clean.toLowerCase() === accountName.toLowerCase()
+          })
+          if (matchEntry && conn.accountColors[matchEntry[0]]) {
+            return conn.accountColors[matchEntry[0]]
+          }
+        }
+      }
+    }
+
+    const lower = accountName.toLowerCase()
+    if (lower.includes('robinhood')) return '#10B981'
+    if (lower.includes('crypto') || lower.includes('bitcoin')) return '#F59E0B'
+    if (lower.includes('checking') || lower.includes('bank')) return '#3B82F6'
+    if (lower.includes('credit') || lower.includes('card')) return '#8B5CF6'
+    if (lower.includes('savings')) return '#06B6D4'
+    if (lower.includes('investment') || lower.includes('roth') || lower.includes('401k')) return '#6366F1'
+
+    const defaultColors = [
+      '#3B82F6', '#10B981', '#8B5CF6', '#F59E0B',
+      '#EC4899', '#06B6D4', '#6366F1', '#F97316', '#14B8A6'
+    ]
+    let hash = 0
+    for (let i = 0; i < accountName.length; i++) {
+      hash = accountName.charCodeAt(i) + ((hash << 5) - hash)
+    }
+    return defaultColors[Math.abs(hash) % defaultColors.length]
+  }
+
+  const accountOptions = [
+    { value: '', label: 'All Accounts' }
+  ]
+  const seenAccountValues = new Set([''])
+
+  effectivePlaidConnections.forEach(conn => {
+    const instName = conn.institutionName || conn.institution_name || ''
+    const namesMap = conn.accountNames || {}
+    const colorsMap = conn.accountColors || {}
+    Object.entries(namesMap).forEach(([accId, accName]) => {
+      const cleanName = accName.replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()
+      if (cleanName && !seenAccountValues.has(accId)) {
+        seenAccountValues.add(accId)
+        const accountColor = colorsMap[accId] || getAccountOptionColor(cleanName, accId, effectivePlaidConnections)
+        accountOptions.push({
+          value: accId,
+          label: instName ? `${instName} • ${cleanName}` : cleanName,
+          color: accountColor
+        })
+      }
+    })
+  })
+
+  // Move Unassigned to the bottom of the account list
+  accountOptions.push({ value: 'unassigned', label: 'Unassigned', color: '#94A3B8' })
+  seenAccountValues.add('unassigned')
+
+  if (localAccount && !seenAccountValues.has(localAccount)) {
+    accountOptions.push({
+      value: localAccount,
+      label: 'Account (' + localAccount.slice(0, 8) + ')',
+      color: getAccountOptionColor(localAccount, localAccount, effectivePlaidConnections)
+    })
+  }
+
   const handleClearAll = () => {
     setLocalCategories([])
     setLocalType('')
-    onApplyFilters('', '')
+    setLocalAccount('')
+    onApplyFilters('', '', '')
   }
 
   const handleClearCategory = (e) => {
@@ -75,7 +164,12 @@ function TransactionListFilterModal({
     setLocalType('')
   }
 
-  const hasActiveFilters = localCategories.length > 0 || Boolean(localType)
+  const handleClearAccount = (e) => {
+    e.stopPropagation()
+    setLocalAccount('')
+  }
+
+  const hasActiveFilters = localCategories.length > 0 || Boolean(localType) || Boolean(localAccount)
 
   return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
@@ -90,7 +184,7 @@ function TransactionListFilterModal({
         }}
       >
         {/* Header */}
-        <div className="relative flex items-center justify-between p-5 border-b border-slate-200">
+        <div className="relative flex items-center justify-between p-5 border-b border-slate-200 rounded-t-xl bg-white">
           <button
             type="button"
             onClick={onClose}
@@ -190,10 +284,41 @@ function TransactionListFilterModal({
               )}
             </div>
           </div>
+
+          {/* Account Dropdown */}
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Account
+            </label>
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Dropdown
+                  value={localAccount}
+                  onChange={(val) => setLocalAccount(val)}
+                  options={accountOptions}
+                  triggerCls={`w-full flex items-center justify-between px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 hover:border-blue-500 hover:bg-slate-100 transition-all font-medium text-sm text-left pr-4 ${
+                    localAccount ? 'text-blue-600 font-semibold' : 'text-slate-700'
+                  }`}
+                  listCls="absolute left-0 z-[100] mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden animate-fade-in max-h-60 overflow-y-auto"
+                  itemCls="w-full flex items-center justify-between px-4 py-2.5 text-sm text-left transition-colors"
+                />
+              </div>
+              {localAccount && (
+                <button
+                  type="button"
+                  onClick={handleClearAccount}
+                  className="p-3 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg transition-colors shadow-xs flex items-center justify-center flex-shrink-0"
+                  title="Clear account filter"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-slate-200 bg-slate-50/50 flex items-center justify-end gap-2">
+        <div className="p-4 border-t border-slate-200 bg-slate-50/50 rounded-b-xl flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}

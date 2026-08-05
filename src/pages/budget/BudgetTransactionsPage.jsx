@@ -22,7 +22,7 @@ function BudgetTransactionsPage() {
     }
   }, [lastSyncResult])
 
-  const initialFilters = location.state?.filters || { categoryId: '', type: '' }
+  const initialFilters = location.state?.filters || { categoryId: '', type: '', accountId: '' }
 
   const [loading, setLoadingState] = useState(false)
   const setLoading = (val) => {
@@ -41,33 +41,34 @@ function BudgetTransactionsPage() {
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState(initialFilters?.categoryId || '')
   const [selectedType, setSelectedType] = useState(initialFilters?.type || '')
+  const [selectedAccount, setSelectedAccount] = useState(initialFilters?.accountId || '')
 
   const PAGE_SIZE = 50
 
-  const buildFilterQuery = (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType) => {
+  const buildFilterQuery = (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType, currentAccount = selectedAccount) => {
     const params = new URLSearchParams()
     params.set('limit', String(PAGE_SIZE))
     params.set('offset', String(offsetVal))
     if (currentSearch) params.set('search', currentSearch)
     if (currentCat) params.set('categoryId', currentCat)
     if (currentType) params.set('type', currentType)
+    if (currentAccount) params.set('accountId', currentAccount)
     return params.toString()
   }
 
   useEffect(() => {
-    // Silent load when navigating to transactions page if transactions are already cached
-    const isInitial = !transactions || transactions.length === 0
-    loadData(0, search, selectedCategory, selectedType, true)
-  }, [search, selectedCategory, selectedType])
+    // Show loading indicator when searching or switching account/category/type filters
+    loadData(0, search, selectedCategory, selectedType, selectedAccount, false)
+  }, [search, selectedCategory, selectedType, selectedAccount])
 
   const [totalCount, setTotalCount] = useState(0)
 
-  const loadData = async (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType, silent = false) => {
+  const loadData = async (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType, currentAccount = selectedAccount, silent = false) => {
     if (!silent) {
       setLoading(true)
     }
     try {
-      const queryString = buildFilterQuery(offsetVal, currentSearch, currentCat, currentType)
+      const queryString = buildFilterQuery(offsetVal, currentSearch, currentCat, currentType, currentAccount)
       const response = await fetch(`/budget-api?${queryString}`, { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
@@ -79,7 +80,7 @@ function BudgetTransactionsPage() {
         if (fetchedCats && setCategories) setCategories(fetchedCats)
         if (fetchedConns && setPlaidConnections) setPlaidConnections(fetchedConns)
         setTotalCount(total)
-        setHasMore(data.hasMore ?? (fetchedTxs.length < total))
+        setHasMore(data.hasMore ?? (fetchedTxs.length < total && fetchedTxs.length >= PAGE_SIZE))
       }
     } catch (error) {
       console.error('Error loading data:', error)
@@ -95,7 +96,7 @@ function BudgetTransactionsPage() {
     setLoadingMore(true)
     try {
       const currentOffset = transactions.length
-      const queryString = buildFilterQuery(currentOffset, search, selectedCategory, selectedType)
+      const queryString = buildFilterQuery(currentOffset, search, selectedCategory, selectedType, selectedAccount)
       const response = await fetch(`/budget-api?action=getTransactions&${queryString}`, { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
@@ -107,7 +108,7 @@ function BudgetTransactionsPage() {
             const filteredNew = newTxs.filter(t => !existingIds.has(t.id))
             return [...prev, ...filteredNew]
           })
-          setHasMore(data.hasMore ?? (currentOffset + newTxs.length < total))
+          setHasMore(data.hasMore ?? (currentOffset + newTxs.length < total && newTxs.length >= PAGE_SIZE))
         } else {
           setHasMore(false)
         }
@@ -215,6 +216,8 @@ function BudgetTransactionsPage() {
         onCategoryChange={setSelectedCategory}
         selectedType={selectedType}
         onTypeChange={setSelectedType}
+        selectedAccount={selectedAccount}
+        onAccountChange={setSelectedAccount}
         totalCount={totalCount}
       />
 
