@@ -34,10 +34,27 @@ export async function syncStremioHistory(env, client) {
 
     const items = data.result || [];
     let addedCount = 0;
+    const validRows = [];
+
+    // Fetch the latest synced timestamp to avoid processing historical items on recurring runs
+    let minTimestampCutoff = 0;
+    try {
+      const maxRes = await client.query('SELECT MAX(last_watched) AS max_watched FROM stremio_history');
+      if (maxRes.rows?.[0]?.max_watched) {
+        // 15-minute buffer in case of slight clock skews or out-of-order state updates
+        minTimestampCutoff = new Date(maxRes.rows[0].max_watched).getTime() - (15 * 60 * 1000);
+      }
+    } catch {
+      // Fallback: if table is empty or query fails, check all items
+    }
 
     for (const item of items) {
       const state = item.state || {};
       if (!state.lastWatched) continue;
+
+      if (minTimestampCutoff > 0 && new Date(state.lastWatched).getTime() < minTimestampCutoff) {
+        continue;
+      }
 
       const itemId = item._id;
       const videoId = state.video_id || null;
@@ -64,18 +81,40 @@ export async function syncStremioHistory(env, client) {
         }
       }
 
-      const res = await client.query(`
+      validRows.push([
+        itemId, videoId, type, title, season, episode, lastWatched, timeWatched, duration, timesWatched, JSON.stringify(state)
+      ]);
+    }
+
+    if (validRows.length === 0) return;
+
+    const BATCH_SIZE = 50;
+    for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
+      const chunk = validRows.slice(i, i + BATCH_SIZE);
+      const valuePlaceholders = [];
+      const queryParams = [];
+      let paramIdx = 1;
+
+      for (const row of chunk) {
+        const rowPlaceholders = [];
+        for (const val of row) {
+          queryParams.push(val);
+          rowPlaceholders.push(`$${paramIdx++}`);
+        }
+        valuePlaceholders.push(`(${rowPlaceholders.join(', ')})`);
+      }
+
+      const queryText = `
         INSERT INTO stremio_history (
           item_id, video_id, type, title, season, episode, last_watched, time_watched, duration, times_watched, raw_state
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        VALUES ${valuePlaceholders.join(', ')}
         ON CONFLICT ON CONSTRAINT unique_stremio_watch_event DO NOTHING
-      `, [
-        itemId, videoId, type, title, season, episode, lastWatched, timeWatched, duration, timesWatched, JSON.stringify(state)
-      ]);
+      `;
 
-      if (res.rowCount > 0) {
-        addedCount++;
+      const res = await client.query(queryText, queryParams);
+      if (res && res.rowCount) {
+        addedCount += res.rowCount;
       }
     }
 
