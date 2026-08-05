@@ -1,3 +1,5 @@
+import { sendPushNotification } from './push-api.js';
+
 const STREMIO_API_URL = 'https://api.strem.io/api/datastoreGet';
 
 /**
@@ -35,6 +37,7 @@ export async function syncStremioHistory(env, client) {
     const items = data.result || [];
     let addedCount = 0;
     const validRows = [];
+    const insertedEvents = [];
 
     // Fetch the latest synced timestamp to avoid processing historical items on recurring runs
     let minTimestampCutoff = 0;
@@ -110,16 +113,41 @@ export async function syncStremioHistory(env, client) {
         )
         VALUES ${valuePlaceholders.join(', ')}
         ON CONFLICT ON CONSTRAINT unique_stremio_watch_event DO NOTHING
+        RETURNING title, season, episode, type
       `;
 
       const res = await client.query(queryText, queryParams);
-      if (res && res.rowCount) {
-        addedCount += res.rowCount;
+      if (res && res.rows) {
+        addedCount += res.rows.length;
+        insertedEvents.push(...res.rows);
       }
     }
 
     if (addedCount > 0) {
       console.log(`Synced ${addedCount} Stremio watch event(s).`);
+
+      // TEMPORARY: Send push notification when new Stremio watch events are saved (for worker monitoring)
+      try {
+        const notificationTitle = insertedEvents.length === 1
+          ? 'Stremio Watch Event Caught 🎬'
+          : `Stremio Watch Events Caught (${insertedEvents.length}) 🎬`;
+        const notificationBody = insertedEvents.map(e => {
+          if (e.season && e.episode) {
+            return `Watched ${e.title} S${String(e.season).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}`;
+          }
+          return `Watched ${e.title}`;
+        }).join('\n');
+
+        console.log(`[Stremio Worker] Sending push notification for ${insertedEvents.length} new watch event(s)...`);
+        await sendPushNotification(env, client, {
+          title: notificationTitle,
+          body: notificationBody,
+          url: '/journal'
+        });
+      } catch (pushErr) {
+        console.error('[Stremio Worker] Failed to send push notification:', pushErr.message);
+      }
+      // END TEMPORARY
     }
   } catch (err) {
     console.error('Error syncing Stremio history:', err.message);
