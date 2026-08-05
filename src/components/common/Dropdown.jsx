@@ -38,7 +38,7 @@ export default function Dropdown({
         >
           {selectedOpt?.color && (
             <span
-              className="w-2.5 h-2.5 rounded-full border border-black/10 shadow-sm flex-shrink-0"
+              className="w-2.5 h-2.5 rounded-full border border-black/10 shadow-sm flex-shrink-0 mr-1"
               style={{ backgroundColor: selectedOpt.color }}
             />
           )}
@@ -69,13 +69,13 @@ export default function Dropdown({
                     >
                       {opt.color && (
                         <span
-                          className="w-2.5 h-2.5 rounded-full border border-black/10 shadow-sm flex-shrink-0"
+                          className="w-2.5 h-2.5 rounded-full border border-black/10 shadow-sm flex-shrink-0 mr-1"
                           style={{ backgroundColor: opt.color }}
                         />
                       )}
-                      <span className="truncate">{opt.label}</span>
+                      <span className="flex-1 text-left truncate">{opt.label}</span>
                       {opt.value === value && (
-                        <span className="ml-auto font-bold" style={{ color: opt.color || '#3b82f6' }}>
+                        <span className="ml-2 font-bold flex-shrink-0" style={{ color: opt.color || '#3b82f6' }}>
                           ✓
                         </span>
                       )}

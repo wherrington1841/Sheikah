@@ -1,5 +1,13 @@
 // Service Worker for Push Notifications
 
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(clients.claim());
+});
+
 self.addEventListener('push', (event) => {
   let data = { title: 'Todo App', body: 'You have pending tasks!' };
 

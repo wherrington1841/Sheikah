@@ -25,15 +25,19 @@ function TransactionList({
   onCategoryChange,
   selectedType: propsSelectedType,
   onTypeChange,
+  selectedAccount: propsSelectedAccount,
+  onAccountChange,
   totalCount
 }) {
   const [internalSearchTerm, setInternalSearchTerm] = useState('')
   const [internalSelectedCategory, setInternalSelectedCategory] = useState(initialFilters?.categoryId || '')
   const [internalSelectedType, setInternalSelectedType] = useState(initialFilters?.type || '')
+  const [internalSelectedAccount, setInternalSelectedAccount] = useState(initialFilters?.accountId || '')
 
   const searchTerm = propsSearchTerm !== undefined ? propsSearchTerm : internalSearchTerm
   const selectedCategory = propsSelectedCategory !== undefined ? propsSelectedCategory : internalSelectedCategory
   const selectedType = propsSelectedType !== undefined ? propsSelectedType : internalSelectedType
+  const selectedAccount = propsSelectedAccount !== undefined ? propsSelectedAccount : internalSelectedAccount
 
   const [sortBy, setSortBy] = useState('date')
   const [sortOrder, setSortOrder] = useState('desc')
@@ -48,17 +52,20 @@ function TransactionList({
   const { ref: scrollContainerRef, contentHeight } = useAvailableHeight({
     bottomOffset: 16,
     minHeight: 300,
-    deps: [selectedCategory, selectedType]
+    deps: [selectedCategory, selectedType, selectedAccount]
   })
 
   // Set initial filters only once when component mounts or initialFilters are first provided
   useEffect(() => {
-    if (initialFilters && (initialFilters.categoryId || initialFilters.type)) {
+    if (initialFilters && (initialFilters.categoryId || initialFilters.type || initialFilters.accountId)) {
       if (onCategoryChange && initialFilters.categoryId) onCategoryChange(initialFilters.categoryId)
       else setInternalSelectedCategory(initialFilters.categoryId || '')
 
       if (onTypeChange && initialFilters.type) onTypeChange(initialFilters.type)
       else setInternalSelectedType(initialFilters.type || '')
+
+      if (onAccountChange && initialFilters.accountId) onAccountChange(initialFilters.accountId)
+      else setInternalSelectedAccount(initialFilters.accountId || '')
     }
   }, []) // Empty dependency array - only run once
 
@@ -82,9 +89,28 @@ function TransactionList({
     else setInternalSelectedType(type)
   }
 
+  const handleAccountChange = (accountId) => {
+    if (onAccountChange) onAccountChange(accountId)
+    else setInternalSelectedAccount(accountId)
+  }
+
   const handleSearchChange = (term) => {
     if (onSearchChange) onSearchChange(term)
     else setInternalSearchTerm(term)
+  }
+
+  const getAccountDisplayName = (accId) => {
+    if (!accId) return ''
+    if (accId === 'unassigned') return 'Unassigned'
+    if (plaidConnections) {
+      for (const conn of plaidConnections) {
+        if (conn.accountNames?.[accId]) {
+          const name = conn.accountNames[accId].replace(/[\uFFFD®™©]/g, '').replace(/\s+/g, ' ').trim()
+          return conn.institutionName ? `${conn.institutionName} • ${name}` : name
+        }
+      }
+    }
+    return `Account (${accId.slice(0, 8)})`
   }
 
   const filteredAndSortedTransactions = useMemo(() => {
@@ -152,12 +178,22 @@ function TransactionList({
         }
       }
 
+      // Check account filter
+      let matchesAccount = selectedAccount === '';
+      if (!matchesAccount) {
+        if (selectedAccount === 'unassigned') {
+          matchesAccount = !transaction.accountId;
+        } else {
+          matchesAccount = transaction.accountId === selectedAccount;
+        }
+      }
+
       // Always filter out investment_trade transactions
       if (transaction.type === 'investment_trade') {
         return false
       }
 
-      return matchesSearch && matchesCategory && matchesType
+      return matchesSearch && matchesCategory && matchesType && matchesAccount
     })
 
     // Sort transactions
@@ -173,7 +209,7 @@ function TransactionList({
 
       return sortOrder === 'desc' ? comparison : -comparison
     })
-  }, [transactions, searchTerm, selectedCategory, selectedType, sortBy, sortOrder, categories])
+  }, [transactions, searchTerm, selectedCategory, selectedType, selectedAccount, sortBy, sortOrder, categories, plaidConnections])
 
   // Group transactions by local date string (YYYY-MM-DD)
   const groupedTransactions = useMemo(() => {
@@ -469,14 +505,14 @@ function TransactionList({
             </span>
             <button
               onClick={() => setShowFilterModal(true)}
-              className={`p-1 rounded-md transition-colors relative flex items-center justify-center ${(selectedCategory || selectedType)
+              className={`p-1 rounded-md transition-colors relative flex items-center justify-center ${(selectedCategory || selectedType || selectedAccount)
                 ? 'bg-primary/10 text-primary'
                 : 'text-gray-500 hover:bg-gray-100'
                 }`}
               title="Open filters"
             >
               <Filter className="h-4 w-4" />
-              {(selectedCategory || selectedType) && (
+              {(selectedCategory || selectedType || selectedAccount) && (
                 <div className="absolute -top-1 -right-1 w-2 h-2 bg-primary rounded-full"></div>
               )}
             </button>
@@ -494,7 +530,7 @@ function TransactionList({
       </div>
 
       {/* Quick Filters */}
-      {(selectedCategory || selectedType) && (
+      {(selectedCategory || selectedType || selectedAccount) && (
         <div className="flex items-center gap-2 flex-wrap">
           {selectedCategory && (
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-blue-100 text-blue-700 border border-blue-200 shadow-xs">
@@ -515,6 +551,17 @@ function TransactionList({
               {selectedType.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
               <button
                 onClick={() => handleTypeChange('')}
+                className="hover:opacity-75 font-bold leading-none"
+              >
+                ×
+              </button>
+            </span>
+          )}
+          {selectedAccount && (
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-blue-100 text-blue-700 border border-blue-200 shadow-xs">
+              {getAccountDisplayName(selectedAccount)}
+              <button
+                onClick={() => handleAccountChange('')}
                 className="hover:opacity-75 font-bold leading-none"
               >
                 ×
@@ -550,7 +597,7 @@ function TransactionList({
             <>
               {/* Future Transactions Section */}
               {futureDates.length > 0 && (
-                <div className="bg-blue-50/70 border-b border-blue-100 py-1">
+                <div className="bg-blue-50/70 border-b border-blue-100 -mt-2 pt-2 pb-1">
                   <div className="space-y-0.5">
                     {futureDates.map((date, dateIndex) => {
                       const isLastOverall = pastDates.length === 0 && dateIndex === futureDates.length - 1
@@ -641,11 +688,14 @@ function TransactionList({
         <TransactionListFilterModal
           categories={categories}
           transactionTypes={transactionTypes}
+          plaidConnections={plaidConnections}
           selectedCategory={selectedCategory}
           selectedType={selectedType}
-          onApplyFilters={(category, type) => {
+          selectedAccount={selectedAccount}
+          onApplyFilters={(category, type, account) => {
             handleCategoryChange(category)
             handleTypeChange(type)
+            handleAccountChange(account)
             setShowFilterModal(false)
           }}
           onClose={() => setShowFilterModal(false)}

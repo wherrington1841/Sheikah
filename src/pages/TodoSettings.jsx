@@ -182,23 +182,25 @@ function TodoSettings() {
         throw new Error(errData.error || 'Failed to save subscription on server')
       }
 
-      // Initialize/sync default notification settings
-      await fetch('/todo-api', {
+      // Fetch and sync current server settings for this subscription endpoint
+      const settingsResp = await fetch('/todo-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'update-push-settings',
-          data: {
-            endpoint: subJson.endpoint,
-            digest_enabled: digestEnabled,
-            digest_times: digestTimes,
-            digest_assignee: digestAssignee,
-            due_time_enabled: dueTimeEnabled,
-            due_time_assignee: dueTimeAssignee,
-            due_time_offset_minutes: dueTimeOffsetMinutes
-          }
+          action: 'get-push-settings',
+          data: { endpoint: subJson.endpoint }
         })
       })
+
+      if (settingsResp.ok) {
+        const settings = await settingsResp.json()
+        setDigestEnabled(settings.digest_enabled)
+        setDigestTimes(settings.digest_times || ['09:00', '18:00'])
+        setDigestAssignee(settings.digest_assignee || 'all')
+        setDueTimeEnabled(settings.due_time_enabled)
+        setDueTimeAssignee(settings.due_time_assignee || 'all')
+        setDueTimeOffsetMinutes(settings.due_time_offset_minutes ?? 15)
+      }
 
       setIsSubscribed(true)
       setPushStatusMessage('Notifications successfully enabled!')

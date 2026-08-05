@@ -1,4 +1,7 @@
-import { buildPushPayload } from '@block65/webcrypto-web-push';
+async function getBuildPushPayload() {
+  const mod = await import('@block65/webcrypto-web-push');
+  return mod.buildPushPayload;
+}
 
 function getAssigneeFilterSql(assigneeSetting) {
   if (assigneeSetting === 'Will') {
@@ -85,6 +88,7 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
             }
           };
 
+          const buildPushPayload = await getBuildPushPayload();
           const payload = await buildPushPayload(message, subscription, vapid);
           const res = await fetch(subscription.endpoint, payload);
           if (res.status === 410 || res.status === 404) {
@@ -193,6 +197,7 @@ export async function sendDueTimeAlerts(env, client, localNow) {
               }
             };
 
+            const buildPushPayload = await getBuildPushPayload();
             const payload = await buildPushPayload(message, subscription, vapid);
             const res = await fetch(sub.endpoint, payload);
             console.log(`Sent due time push for task ${task.id} to ${sub.endpoint.substring(0, 40)}... - Status: ${res.status}`);
@@ -252,6 +257,7 @@ export async function sendPushNotification(env, client, { title, body, url = '/j
           }
         };
 
+        const buildPushPayload = await getBuildPushPayload();
         const payload = await buildPushPayload(message, subscription, vapid);
         const res = await fetch(sub.endpoint, payload);
         console.log(`[Push] Sent notification to ${sub.endpoint.substring(0, 40)}... - Status: ${res.status}`);

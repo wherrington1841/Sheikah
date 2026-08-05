@@ -1,0 +1,112 @@
+// ─── Plaid Connections Handlers ──────────────────────────────────────────────
+
+export async function handleGetPlaidConnections(url, env, pool, headers) {
+  const userId = url.searchParams.get('userId') || 'default_user';
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `SELECT 
+        id, 
+        institution_name AS "institutionName", 
+        access_token AS "accessToken", 
+        item_id AS "itemId", 
+        last_sync::text AS "lastSync", 
+        status, 
+        account_ids AS "accountIds", 
+        account_names AS "accountNames",
+        account_colors AS "accountColors",
+        created_date::text AS "createdDate" 
+       FROM budget_plaid_connections 
+       WHERE user_id = $1 
+       ORDER BY created_at DESC`,
+      [userId]
+    );
+    return new Response(JSON.stringify({ plaidConnections: res.rows }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+export async function handleAddPlaidConnection(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const conn = body.data || body.connection || {};
+  const id = conn.id ? String(conn.id) : `conn_${Date.now()}`;
+
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `INSERT INTO budget_plaid_connections 
+        (id, user_id, institution_name, access_token, item_id, last_sync, status, account_ids, account_names, account_colors, created_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       ON CONFLICT (id) DO UPDATE SET
+        institution_name = EXCLUDED.institution_name,
+        access_token = EXCLUDED.access_token,
+        item_id = EXCLUDED.item_id,
+        last_sync = EXCLUDED.last_sync,
+        status = EXCLUDED.status,
+        account_ids = EXCLUDED.account_ids,
+        account_names = EXCLUDED.account_names,
+        account_colors = EXCLUDED.account_colors
+       RETURNING id, institution_name AS "institutionName", access_token AS "accessToken", item_id AS "itemId", last_sync::text AS "lastSync", status, account_ids AS "accountIds", account_names AS "accountNames", account_colors AS "accountColors", created_date::text AS "createdDate"`,
+      [
+        id,
+        userId,
+        conn.institutionName || '',
+        conn.accessToken || '',
+        conn.itemId || '',
+        conn.lastSync || new Date().toISOString(),
+        conn.status || 'active',
+        Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? conn.accountIds.split(',') : []),
+        JSON.stringify(conn.accountNames || {}),
+        JSON.stringify(conn.accountColors || {}),
+        conn.createdDate || new Date().toISOString()
+      ]
+    );
+    return new Response(JSON.stringify(res.rows[0]), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+export async function handleUpdatePlaidConnection(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const conn = body.data || body.connection || {};
+
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `UPDATE budget_plaid_connections 
+       SET institution_name = $1, access_token = $2, item_id = $3, last_sync = $4, status = $5, account_ids = $6, account_names = $7, account_colors = $8
+       WHERE id = $9 AND user_id = $10
+       RETURNING id, institution_name AS "institutionName", access_token AS "accessToken", item_id AS "itemId", last_sync::text AS "lastSync", status, account_ids AS "accountIds", account_names AS "accountNames", account_colors AS "accountColors", created_date::text AS "createdDate"`,
+      [
+        conn.institutionName || '',
+        conn.accessToken || '',
+        conn.itemId || '',
+        conn.lastSync || new Date().toISOString(),
+        conn.status || 'active',
+        Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? conn.accountIds.split(',') : []),
+        JSON.stringify(conn.accountNames || {}),
+        JSON.stringify(conn.accountColors || {}),
+        String(conn.id),
+        userId
+      ]
+    );
+    return new Response(JSON.stringify(res.rows[0]), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+export async function handleDeletePlaidConnection(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const id = String(body.id || body.data?.id);
+
+  const client = await pool.connect();
+  try {
+    await client.query(`DELETE FROM budget_plaid_connections WHERE id = $1 AND user_id = $2`, [id, userId]);
+    return new Response(JSON.stringify({ success: true, deletedId: id }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}

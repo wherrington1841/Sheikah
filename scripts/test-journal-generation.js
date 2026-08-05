@@ -17,12 +17,12 @@ dotenv.config({ path: '.env.local' });
 import readline from 'readline';
 import pg from 'pg';
 const { Pool } = pg;
-import { getUserAccessToken } from './functions/google-auth.js';
-import { generateJournalContent } from './functions/journal-content.js';
+import { getUserAccessToken } from '../functions/google-auth.js';
+import { generateJournalContent } from '../functions/journal-content.js';
 import {
   getLocationHistoryForDay,
   findLocationNameEntry
-} from './functions/location-utils.js';
+} from '../functions/location-utils.js';
 
 // ---------------------------------------------------------------------------
 // Parse CLI arguments
@@ -201,7 +201,7 @@ async function main() {
     // -----------------------------------------------------------------------
     // Extract the timeline section
     let cleanTimeline = journalText.replace(/^[\s\S]*?---\n/, '');
-    
+
     // Remove the chrome details page breakdown at the end if present
     cleanTimeline = cleanTimeline.split('<div style="page-break-before: always;"></div>')[0];
 
