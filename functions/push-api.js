@@ -210,3 +210,62 @@ export async function sendDueTimeAlerts(env, client, localNow) {
     console.error('Error sending due time alerts:', err);
   }
 }
+
+// TEMPORARY: Generic push notification helper for worker monitoring
+export async function sendPushNotification(env, client, { title, body, url = '/journal', assignee = 'Will' }) {
+  try {
+    if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
+      console.warn('[Push] VAPID keys not configured. Skipping push notification.');
+      return;
+    }
+    const vapid = {
+      subject: env.VAPID_SUBJECT || 'mailto:will@example.com',
+      publicKey: env.VAPID_PUBLIC_KEY,
+      privateKey: env.VAPID_PRIVATE_KEY
+    };
+
+    let query = 'SELECT endpoint, keys_p256dh, keys_auth FROM push_subscriptions';
+    const params = [];
+    if (assignee) {
+      query += ' WHERE digest_assignee = $1';
+      params.push(assignee);
+    }
+
+    const subsRes = await client.query(query, params);
+    if (!subsRes.rows || subsRes.rows.length === 0) {
+      console.log(`[Push] No push subscriptions found in database for assignee: ${assignee || 'all'}.`);
+      return;
+    }
+
+    for (const sub of subsRes.rows) {
+      try {
+        const message = {
+          data: JSON.stringify({ title, body, url }),
+          options: { ttl: 60 * 60 }
+        };
+
+        const subscription = {
+          endpoint: sub.endpoint,
+          keys: {
+            p256dh: sub.keys_p256dh,
+            auth: sub.keys_auth
+          }
+        };
+
+        const payload = await buildPushPayload(message, subscription, vapid);
+        const res = await fetch(sub.endpoint, payload);
+        console.log(`[Push] Sent notification to ${sub.endpoint.substring(0, 40)}... - Status: ${res.status}`);
+        if (res.status === 410 || res.status === 404) {
+          console.log(`[Push] Deleting invalid subscription: ${sub.endpoint.substring(0, 40)}...`);
+          await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint]);
+        }
+      } catch (err) {
+        console.error(`[Push] Failed to send push notification to ${sub.endpoint.substring(0, 40)}...:`, err.message);
+      }
+    }
+  } catch (err) {
+    console.error('[Push] Error in sendPushNotification:', err);
+  }
+}
+// END TEMPORARY
+
