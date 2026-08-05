@@ -374,20 +374,50 @@ async function handleImportCSV(body, env, pool, headers) {
     for (const tx of transactions) {
       const id = tx.id || `plaid_${tx.transaction_id || tx.id}`;
 
-      // If this posted transaction references a pending transaction ID, check and clear out/update the pending row
+      // If this posted transaction references a pending transaction ID, update the existing pending row to posted in-place
       if (tx.pendingTransactionId) {
         const pendingDbId = `plaid_${tx.pendingTransactionId}`;
-        await client.query(
-          `DELETE FROM budget_transactions WHERE (id = $1 OR id LIKE $2) AND user_id = $3 AND status = 'pending'`,
+        const pendingCheck = await client.query(
+          `SELECT id FROM budget_transactions WHERE (id = $1 OR id LIKE $2) AND user_id = $3 AND status = 'pending'`,
           [pendingDbId, `%_${tx.pendingTransactionId}_%`, userId]
         );
+        if (pendingCheck.rows.length > 0) {
+          const targetPendingId = pendingCheck.rows[0].id;
+          await client.query(
+            `UPDATE budget_transactions 
+             SET id = $1,
+                 status = 'posted',
+                 amount = $2,
+                 account_id = COALESCE(account_id, $3)
+             WHERE id = $4 AND user_id = $5`,
+            [id, tx.amount || 0, tx.accountId || null, targetPendingId, userId]
+          );
+          imported++;
+          continue;
+        }
       }
 
       // Check if transaction already exists by exact ID
       const existingIdCheck = await client.query(
-        `SELECT id FROM budget_transactions WHERE id = $1 AND user_id = $2`,
+        `SELECT id, status FROM budget_transactions WHERE id = $1 AND user_id = $2`,
         [id, userId]
       );
+
+      if (existingIdCheck.rows.length > 0) {
+        const existingTx = existingIdCheck.rows[0];
+        if (existingTx.status === 'pending' && (tx.status || 'posted') === 'posted') {
+          await client.query(
+            `UPDATE budget_transactions 
+             SET status = 'posted',
+                 amount = $1,
+                 account_id = COALESCE(account_id, $2)
+             WHERE id = $3 AND user_id = $4`,
+            [tx.amount || 0, tx.accountId || null, existingTx.id, userId]
+          );
+          imported++;
+          continue;
+        }
+      }
 
       if (existingIdCheck.rows.length === 0) {
         // Check for duplicate by date (first 10 chars), amount, and account_id
@@ -396,17 +426,37 @@ async function handleImportCSV(body, env, pool, headers) {
         const txAccountId = tx.accountId;
 
         const dupeCheck = await client.query(
-          `SELECT id FROM budget_transactions 
+          `SELECT id, status FROM budget_transactions 
            WHERE user_id = $1 
-             AND date::text LIKE $2 
-             AND ABS(amount - $3) < 0.001 
-             AND ($4::text IS NULL OR $4::text = '' OR account_id = $4)`,
-          [userId, `${txDate}%`, txAmount, txAccountId]
+             AND ABS(amount - $2) < 0.001 
+             AND ($3::text IS NULL OR $3::text = '' OR account_id = $3)
+             AND (
+               date::text LIKE $4
+               OR (status = 'pending' AND ABS(EXTRACT(EPOCH FROM (SUBSTRING(date::text FROM 1 FOR 10)::date - $5::date)) / 86400) <= 14)
+             )`,
+          [userId, txAmount, txAccountId, `${txDate}%`, txDate]
         );
 
         if (dupeCheck.rows.length > 0) {
-          skipped++;
-          continue; // Skip inserting this duplicate transaction
+          // Check if any matching duplicate is pending
+          const pendingDupe = dupeCheck.rows.find(row => row.status === 'pending');
+          if (pendingDupe && (tx.status || 'posted') === 'posted') {
+            // Update existing pending transaction to 'posted' status and set Plaid ID while keeping original date and user edits
+            await client.query(
+              `UPDATE budget_transactions 
+               SET id = $1,
+                   status = 'posted',
+                   amount = $2,
+                   account_id = COALESCE(account_id, $3)
+               WHERE id = $4 AND user_id = $5`,
+              [id, tx.amount || 0, tx.accountId || null, pendingDupe.id, userId]
+            );
+            imported++;
+            continue;
+          } else {
+            skipped++;
+            continue; // Skip inserting this duplicate transaction
+          }
         }
       }
 
