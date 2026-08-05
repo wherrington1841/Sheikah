@@ -176,38 +176,53 @@ export async function syncFortniteStats(env, client) {
       return;
     }
 
-    console.log(`Detected matches played for main player: ${deltaOverallMatches} new match(es). Fetching friend stats...`);
+    // 3. Main player played matches! Check if any non-solo matches were played before fetching friend stats
+    const deltaSoloMatches = mainPlayer.stats.solo.matches - mainBaseline.solo_matches;
+    const deltaDuoMatches = mainPlayer.stats.duo.matches - mainBaseline.duo_matches;
+    const deltaSquadMatches = mainPlayer.stats.squad.matches - mainBaseline.squad_matches;
+    const deltaTrioMatches = mainPlayer.stats.trio.matches - mainBaseline.trio_matches;
+    
+    // Check if team/group matches or unaccounted matches were played
+    const loggedTeamMatches = deltaDuoMatches + deltaSquadMatches + deltaTrioMatches;
+    const isOnlySolo = deltaSoloMatches > 0 && loggedTeamMatches <= 0 && (deltaOverallMatches - deltaSoloMatches <= 0);
 
-    // 3. Main player played matches! Fetch friends stats for correlation
-    const friendsToFetch = [];
-    for (const friendName of friendsList) {
-      const cached = baselinesByUsername[friendName];
-      if (cached && cached.account_id && cached.account_id !== cached.username) {
-        friendsToFetch.push({ id: cached.account_id, isId: true, originalName: friendName });
-      } else {
-        friendsToFetch.push({ name: friendName, isId: false, originalName: friendName });
-      }
-    }
+    const friendResults = [];
+    if (isOnlySolo) {
+      console.log('Detected only Solo match(es) played for main player. Skipping friend stats fetch.');
+    } else {
+      console.log(`Detected matches played for main player (${deltaOverallMatches} new match(es)). Fetching friend stats...`);
 
-    const friendPromises = friendsToFetch.map(async (p) => {
-      const data = await fetchPlayerStats(p.isId ? p.id : p.name, p.isId, p.originalName);
-      if (!data) return null;
-      const fStats = data.stats?.all || {};
-      return {
-        account_id: data.account?.id,
-        username: data.account?.name,
-        originalName: p.originalName,
-        stats: {
-          solo: { kills: fStats.solo?.kills || 0, matches: fStats.solo?.matches || 0, wins: fStats.solo?.wins || 0 },
-          duo: { kills: fStats.duo?.kills || 0, matches: fStats.duo?.matches || 0, wins: fStats.duo?.wins || 0 },
-          squad: { kills: fStats.squad?.kills || 0, matches: fStats.squad?.matches || 0, wins: fStats.squad?.wins || 0 },
-          trio: { kills: fStats.ltm?.kills || 0, matches: fStats.ltm?.matches || 0, wins: fStats.ltm?.wins || 0 },
-          overall: { kills: fStats.overall?.kills || 0, matches: fStats.overall?.matches || 0, wins: fStats.overall?.wins || 0 }
+      const friendsToFetch = [];
+      for (const friendName of friendsList) {
+        const cached = baselinesByUsername[friendName];
+        if (cached && cached.account_id && cached.account_id !== cached.username) {
+          friendsToFetch.push({ id: cached.account_id, isId: true, originalName: friendName });
+        } else {
+          friendsToFetch.push({ name: friendName, isId: false, originalName: friendName });
         }
-      };
-    });
+      }
 
-    const friendResults = (await Promise.all(friendPromises)).filter(Boolean);
+      const friendPromises = friendsToFetch.map(async (p) => {
+        const data = await fetchPlayerStats(p.isId ? p.id : p.name, p.isId, p.originalName);
+        if (!data) return null;
+        const fStats = data.stats?.all || {};
+        return {
+          account_id: data.account?.id,
+          username: data.account?.name,
+          originalName: p.originalName,
+          stats: {
+            solo: { kills: fStats.solo?.kills || 0, matches: fStats.solo?.matches || 0, wins: fStats.solo?.wins || 0 },
+            duo: { kills: fStats.duo?.kills || 0, matches: fStats.duo?.matches || 0, wins: fStats.duo?.wins || 0 },
+            squad: { kills: fStats.squad?.kills || 0, matches: fStats.squad?.matches || 0, wins: fStats.squad?.wins || 0 },
+            trio: { kills: fStats.ltm?.kills || 0, matches: fStats.ltm?.matches || 0, wins: fStats.ltm?.wins || 0 },
+            overall: { kills: fStats.overall?.kills || 0, matches: fStats.overall?.matches || 0, wins: fStats.overall?.wins || 0 }
+          }
+        };
+      });
+
+      const fetchedResults = await Promise.all(friendPromises);
+      friendResults.push(...fetchedResults.filter(Boolean));
+    }
 
     // 4. Calculate deltas for friends who have baselines
     const friendsDeltas = [];
@@ -246,19 +261,15 @@ export async function syncFortniteStats(env, client) {
         return list;
       };
 
-      const deltaSoloMatches = mainPlayer.stats.solo.matches - mainBaseline.solo_matches;
       const deltaSoloKills = mainPlayer.stats.solo.kills - mainBaseline.solo_kills;
       const deltaSoloWins = mainPlayer.stats.solo.wins - (mainBaseline.solo_wins || 0);
 
-      const deltaDuoMatches = mainPlayer.stats.duo.matches - mainBaseline.duo_matches;
       const deltaDuoKills = mainPlayer.stats.duo.kills - mainBaseline.duo_kills;
       const deltaDuoWins = mainPlayer.stats.duo.wins - (mainBaseline.duo_wins || 0);
 
-      const deltaSquadMatches = mainPlayer.stats.squad.matches - mainBaseline.squad_matches;
       const deltaSquadKills = mainPlayer.stats.squad.kills - mainBaseline.squad_kills;
       const deltaSquadWins = mainPlayer.stats.squad.wins - (mainBaseline.squad_wins || 0);
 
-      const deltaTrioMatches = mainPlayer.stats.trio.matches - mainBaseline.trio_matches;
       const deltaTrioKills = mainPlayer.stats.trio.kills - mainBaseline.trio_kills;
       const deltaTrioWins = mainPlayer.stats.trio.wins - (mainBaseline.trio_wins || 0);
 
