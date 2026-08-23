@@ -563,12 +563,12 @@ function ShoppingListApp() {
                             className={`py-3 px-4 flex items-center justify-between bg-white select-none group sm:rounded-xl ${swipingItemId === item.id ? '' : 'transition-transform duration-200'
                               }`}
                           >
-                            <div className="flex items-center space-x-3 flex-1 min-w-0 pr-3">
+                            <div className="flex items-center space-x-2 sm:space-x-3 flex-1 min-w-0 pr-2 sm:pr-3">
                               <input
                                 type="checkbox"
                                 checked={item.checked}
                                 onChange={() => handleToggleChecked(item)}
-                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all flex-shrink-0"
+                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all shrink-0"
                               />
                               {editingItemId === item.id ? (
                                 <form
@@ -576,7 +576,7 @@ function ShoppingListApp() {
                                     e.preventDefault()
                                     handleUpdateItemName(item.id, editingNameText)
                                   }}
-                                  className="flex-shrink-0"
+                                  className="flex-1 min-w-0"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <input
@@ -595,12 +595,12 @@ function ShoppingListApp() {
                                       }
                                     }}
                                     autoFocus
-                                    className="text-sm font-medium text-slate-800 bg-white border border-emerald-500 rounded px-2 py-0.5 outline-none focus:ring-2 focus:ring-emerald-500/20 shadow-sm min-w-[120px] max-w-[200px]"
+                                    className="w-full text-sm font-medium text-slate-800 bg-white border border-emerald-500 rounded px-2 py-0.5 outline-none focus:ring-2 focus:ring-emerald-500/20 shadow-sm min-w-0"
                                   />
                                 </form>
                               ) : (
                                 <span
-                                  className={`text-sm truncate select-none cursor-pointer flex-shrink-0 hover:text-emerald-600 transition-colors ${item.checked ? 'text-slate-400 line-through' : 'text-slate-700 font-medium'
+                                  className={`text-sm line-clamp-2 break-words select-none cursor-pointer hover:text-emerald-600 transition-colors min-w-0 flex-1 ${item.checked ? 'text-slate-400 line-through' : 'text-slate-700 font-medium'
                                     }`}
                                   onClick={(e) => {
                                     e.stopPropagation()
@@ -612,14 +612,14 @@ function ShoppingListApp() {
                                 </span>
                               )}
 
-                              {/* Clickable quantity zone spanning between item name and category dropdown */}
-                              <div className="flex-1 flex justify-end min-w-0 px-2">
-                                <AmountBadge item={item} onUpdateAmount={handleUpdateAmount} />
+                              {/* Clickable quantity zone */}
+                              <div className="flex justify-end shrink-0 ml-auto">
+                                <AmountBadge item={item} onUpdateAmount={handleUpdateAmount} forceShow={editingItemId === item.id} />
                               </div>
                             </div>
 
                             {/* Inline Category Change Selector & Actions */}
-                            <div className="flex items-center space-x-2">
+                            <div className="flex items-center space-x-2 shrink-0">
                               <CategoryDropdown
                                 item={item}
                                 categories={categories}

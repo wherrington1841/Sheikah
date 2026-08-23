@@ -5,7 +5,7 @@ import { Hash, Check, X } from 'lucide-react'
  * AmountBadge displays an item's amount (e.g., "1 Dozen", "2 lbs") as a clickable badge.
  * Clicking the badge opens an inline edit input to update or clear the amount.
  */
-function AmountBadge({ item, onUpdateAmount }) {
+function AmountBadge({ item, onUpdateAmount, forceShow = false }) {
   const [editing, setEditing] = useState(false)
   const [amountValue, setAmountValue] = useState(item.amount || '')
   const inputRef = useRef(null)
@@ -41,8 +41,8 @@ function AmountBadge({ item, onUpdateAmount }) {
 
   if (editing) {
     return (
-      <div className="w-full flex justify-end" onClick={(e) => e.stopPropagation()}>
-        <div className="inline-flex items-center space-x-1 bg-emerald-50 border border-emerald-300 rounded-lg px-2 py-0.5 shadow-xs">
+      <div className="flex justify-end shrink-0 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+        <div className="inline-flex items-center space-x-1 bg-emerald-50 border border-emerald-300 rounded-lg px-2 py-0.5 shadow-xs whitespace-nowrap">
           <input
             ref={inputRef}
             type="text"
@@ -71,14 +71,14 @@ function AmountBadge({ item, onUpdateAmount }) {
   if (!item.amount) {
     return (
       <div
-        className="w-full flex justify-end cursor-pointer py-1 group/qty"
+        className={`${forceShow ? 'flex' : 'hidden group-hover:flex'} justify-end cursor-pointer py-1 shrink-0 whitespace-nowrap`}
         onClick={(e) => {
           e.stopPropagation()
           setEditing(true)
         }}
         title="Click to set quantity"
       >
-        <span className="opacity-0 group-hover:opacity-100 group-hover/qty:opacity-100 inline-flex items-center space-x-1 text-[11px] text-slate-400 hover:text-emerald-600 bg-slate-50 hover:bg-emerald-50 px-2 py-0.5 rounded-full border border-slate-200 hover:border-emerald-200 transition-all">
+        <span className="inline-flex items-center space-x-1 text-[11px] text-slate-400 hover:text-emerald-600 bg-slate-50 hover:bg-emerald-50 px-2 py-0.5 rounded-full border border-slate-200 hover:border-emerald-200 transition-all whitespace-nowrap">
           <Hash className="h-3 w-3" />
           <span>Set qty</span>
         </span>
@@ -88,14 +88,14 @@ function AmountBadge({ item, onUpdateAmount }) {
 
   return (
     <div
-      className="w-full flex justify-end cursor-pointer py-1"
+      className="flex justify-end cursor-pointer py-1 shrink-0 whitespace-nowrap"
       onClick={(e) => {
         e.stopPropagation()
         setEditing(true)
       }}
       title="Click to edit quantity"
     >
-      <span className="inline-flex items-center space-x-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-0.5 rounded-full border border-emerald-200 transition-all shadow-2xs">
+      <span className="inline-flex items-center space-x-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-0.5 rounded-full border border-emerald-200 transition-all shadow-2xs whitespace-nowrap">
         <span>{item.amount}</span>
       </span>
     </div>
