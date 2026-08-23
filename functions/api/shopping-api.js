@@ -13,7 +13,7 @@ async function handleGetItems(body, env, pool, headers) {
     const inactiveRes = await client.query(
       'SELECT * FROM shopping_items WHERE active = false ORDER BY last_purchased_at DESC NULLS LAST, name ASC LIMIT 50'
     );
-    const catRes = await client.query('SELECT * FROM shopping_categories ORDER BY name ASC');
+    const catRes = await client.query('SELECT * FROM shopping_categories ORDER BY display_order ASC, name ASC');
 
     return new Response(JSON.stringify({
       activeItems: activeRes.rows,
@@ -311,7 +311,7 @@ async function handleDeleteItem(body, env, pool, headers) {
 async function handleGetCategories(body, env, pool, headers) {
   const client = await pool.connect();
   try {
-    const res = await client.query('SELECT * FROM shopping_categories ORDER BY name ASC');
+    const res = await client.query('SELECT * FROM shopping_categories ORDER BY display_order ASC, name ASC');
     return new Response(JSON.stringify({ categories: res.rows }), { status: 200, headers });
   } finally {
     client.release();
@@ -336,11 +336,42 @@ async function handleAddCategory(body, env, pool, headers) {
       return new Response(JSON.stringify({ error: 'Category already exists' }), { status: 400, headers });
     }
 
+    const maxRes = await client.query('SELECT COALESCE(MAX(display_order), 0) + 1 AS next_order FROM shopping_categories');
+    const nextOrder = maxRes.rows[0]?.next_order || 1;
+
     const res = await client.query(
-      'INSERT INTO shopping_categories (name, icon, color) VALUES ($1, $2, $3) RETURNING *',
-      [trimmedName, iconName, colorValue]
+      'INSERT INTO shopping_categories (name, icon, color, display_order) VALUES ($1, $2, $3, $4) RETURNING *',
+      [trimmedName, iconName, colorValue, nextOrder]
     );
     return new Response(JSON.stringify({ category: res.rows[0] }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleReorderCategories(body, env, pool, headers) {
+  const { data } = body;
+  const { categories } = data || {}; // Array of { id, display_order } or category IDs in order
+  if (!Array.isArray(categories)) {
+    return new Response(JSON.stringify({ error: 'Invalid categories payload' }), { status: 400, headers });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (let i = 0; i < categories.length; i++) {
+      const item = categories[i];
+      const catId = typeof item === 'object' ? item.id : item;
+      const order = typeof item === 'object' && item.display_order !== undefined ? item.display_order : i;
+      await client.query('UPDATE shopping_categories SET display_order = $1 WHERE id = $2', [order, catId]);
+    }
+    await client.query('COMMIT');
+
+    const res = await client.query('SELECT * FROM shopping_categories ORDER BY display_order ASC, name ASC');
+    return new Response(JSON.stringify({ success: true, categories: res.rows }), { status: 200, headers });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
   } finally {
     client.release();
   }
@@ -427,6 +458,7 @@ export async function onRequest(context) {
       'get-categories': handleGetCategories,
       'add-category': handleAddCategory,
       'update-category': handleUpdateCategory,
+      'reorder-categories': handleReorderCategories,
       'delete-category': handleDeleteCategory,
     }
   });

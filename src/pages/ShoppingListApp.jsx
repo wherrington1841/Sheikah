@@ -424,10 +424,12 @@ function ShoppingListApp() {
     return acc
   }, {})
 
-  // Sort categories dynamically, putting 'Other' at the bottom
+  // Sort categories according to backend category display_order, putting any unknown category at bottom
+  const categoryOrderMap = new Map(categories.map((c, i) => [c.name, c.display_order ?? i]))
   const sortedCategories = Object.keys(groupedActive).sort((a, b) => {
-    if (a === 'Other') return 1
-    if (b === 'Other') return -1
+    const orderA = categoryOrderMap.has(a) ? categoryOrderMap.get(a) : 9999
+    const orderB = categoryOrderMap.has(b) ? categoryOrderMap.get(b) : 9999
+    if (orderA !== orderB) return orderA - orderB
     return a.localeCompare(b)
   })
 

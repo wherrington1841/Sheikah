@@ -235,9 +235,16 @@ async function runMigration() {
         name VARCHAR(100) NOT NULL UNIQUE,
         icon VARCHAR(50) NOT NULL DEFAULT 'Tag',
         color VARCHAR(50) NOT NULL DEFAULT '#10B981',
+        display_order INT DEFAULT 0,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    await targetClient.query(`
+      ALTER TABLE shopping_categories ADD COLUMN IF NOT EXISTS display_order INT DEFAULT 0;
+    `).catch(err => {
+      console.log('Note: ALTER TABLE shopping_categories ADD COLUMN display_order failed/skipped:', err.message);
+    });
 
     await targetClient.query(`
       CREATE TABLE IF NOT EXISTS shopping_items (
