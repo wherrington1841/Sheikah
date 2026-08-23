@@ -13,9 +13,9 @@ import { ShoppingCategoryIcon } from '../utils/shoppingCategoryIcons'
 import ShoppingListHeader from '../components/shopping-list/ShoppingListHeader'
 import AddItemForm from '../components/shopping-list/AddItemForm'
 import CategoryDropdown from '../components/shopping-list/CategoryDropdown'
+import AmountBadge from '../components/shopping-list/AmountBadge'
 import { usePullToRefresh } from '../hooks/usePullToRefresh'
 import { useInactivityRedirect } from '../hooks/useInactivityRedirect'
-
 
 function ShoppingListApp() {
   const navigate = useNavigate()
@@ -32,6 +32,8 @@ function ShoppingListApp() {
   const [openDropdownId, setOpenDropdownId] = useState(null)
   const [categories, setCategories] = useState([])
   const [showClearConfirm, setShowClearConfirm] = useState(false)
+  const [editingItemId, setEditingItemId] = useState(null)
+  const [editingNameText, setEditingNameText] = useState('')
 
   // Touch gesture states
   const [swipingItemId, setSwipingItemId] = useState(null)
@@ -61,7 +63,6 @@ function ShoppingListApp() {
     const deltaX = currentX - touchStartX
     const deltaY = currentY - touchStartY
 
-    // If vertical movement is dominant, ignore/cancel the swipe gesture (likely list scrolling)
     if (Math.abs(deltaY) > Math.abs(deltaX) && Math.abs(swipeX) < 5) {
       setSwipingItemId(null)
       return
@@ -105,8 +106,6 @@ function ShoppingListApp() {
     }
   }, [openDropdownId])
 
-
-
   async function fetchItems() {
     setLoading(true)
     setError(null)
@@ -130,9 +129,10 @@ function ShoppingListApp() {
     }
   }
 
-  const handleAddItem = async (e) => {
-    if (e) e.preventDefault()
-    const nameToAdd = newItemName.trim()
+
+  const handleAddItem = async (e, overrideName) => {
+    if (e && e.preventDefault) e.preventDefault()
+    const nameToAdd = (overrideName !== undefined ? overrideName : newItemName).trim()
     if (!nameToAdd) return
 
     setNewItemName('')
@@ -168,10 +168,8 @@ function ShoppingListApp() {
 
       setInactiveItems(prev => prev.filter(item => item.id !== addedItem.id))
 
-      // If it's a new item, trigger Gemini classification in the background
-      if (data.isNew) {
-        triggerBackgroundClassification(addedItem)
-      }
+      // Trigger Gemini parsing & classification in the background
+      triggerBackgroundClassification(addedItem, nameToAdd)
 
       // Keep input focused for rapid additions
       if (inputRef.current) {
@@ -184,37 +182,122 @@ function ShoppingListApp() {
     }
   }
 
-  const triggerBackgroundClassification = async (item) => {
+  const triggerBackgroundClassification = async (item, rawInput) => {
     try {
       const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'classify-item',
-          data: { id: item.id, name: item.name }
+          data: { id: item.id, name: item.name, rawInput: rawInput || item.name }
         })
       })
       const data = await response.json()
       if (response.ok && data.item) {
         const classifiedItem = data.item
-        setActiveItems(prev => {
-          const existing = prev.find(i => i.id === classifiedItem.id)
-          // Only update if it exists and is still categorized as 'Other' (user hasn't manually overridden it)
-          if (!existing || existing.category !== 'Other') return prev
+        const mergedFromId = data.mergedFromId
 
-          return prev.map(i => i.id === classifiedItem.id ? { ...i, category: classifiedItem.category } : i)
-            .sort((a, b) => {
-              if (a.category !== b.category) {
-                return a.category.localeCompare(b.category)
-              }
-              return a.name.localeCompare(b.name)
-            })
+        setActiveItems(prev => {
+          // If the item was merged into an existing item record (e.g. Grape Juice already existed in history),
+          // remove the temporary item ID and insert/update the merged record.
+          let updated = prev
+          if (mergedFromId) {
+            updated = prev.filter(i => i.id !== mergedFromId)
+          }
+
+          const exists = updated.some(i => i.id === classifiedItem.id)
+          if (exists) {
+            updated = updated.map(i => i.id === classifiedItem.id ? classifiedItem : i)
+          } else {
+            updated = [...updated, classifiedItem]
+          }
+
+          return updated.sort((a, b) => {
+            if (a.category !== b.category) {
+              return a.category.localeCompare(b.category)
+            }
+            return a.name.localeCompare(b.name)
+          })
         })
       }
     } catch (err) {
       console.error('Background classification failed:', err)
     }
   }
+
+  const handleUpdateAmount = async (itemId, newAmount) => {
+    // Optimistic update
+    setActiveItems(prev => prev.map(i => i.id === itemId ? { ...i, amount: newAmount } : i))
+
+    try {
+      const response = await fetch('/api/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-item-amount',
+          data: { id: itemId, amount: newAmount }
+        })
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || 'Failed to update item amount')
+      }
+    } catch (err) {
+      setError(err.message)
+      fetchItems()
+    }
+  }
+
+  const handleStartEditingName = (item) => {
+    setEditingItemId(item.id)
+    setEditingNameText(item.name)
+  }
+
+  const handleCancelEditingName = () => {
+    setEditingItemId(null)
+    setEditingNameText('')
+  }
+
+  const handleUpdateItemName = async (itemId, nameToSave) => {
+    const trimmed = (nameToSave !== undefined ? nameToSave : editingNameText).trim()
+    const item = activeItems.find(i => i.id === itemId)
+
+    setEditingItemId(null)
+
+    if (!item || !trimmed || trimmed === item.name) {
+      return
+    }
+
+    // Optimistic update
+    setActiveItems(prev =>
+      prev.map(i => i.id === itemId ? { ...i, name: trimmed } : i)
+        .sort((a, b) => {
+          if (a.category !== b.category) {
+            return a.category.localeCompare(b.category)
+          }
+          return a.name.localeCompare(b.name)
+        })
+    )
+
+    try {
+      const response = await fetch('/api/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-item-name',
+          data: { id: itemId, name: trimmed }
+        })
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || 'Failed to update item name')
+      }
+    } catch (err) {
+      setError(err.message)
+      fetchItems()
+    }
+  }
+
 
 
   const handleToggleChecked = async (item) => {
@@ -341,10 +424,12 @@ function ShoppingListApp() {
     return acc
   }, {})
 
-  // Sort categories dynamically, putting 'Other' at the bottom
+  // Sort categories according to backend category display_order, putting any unknown category at bottom
+  const categoryOrderMap = new Map(categories.map((c, i) => [c.name, c.display_order ?? i]))
   const sortedCategories = Object.keys(groupedActive).sort((a, b) => {
-    if (a === 'Other') return 1
-    if (b === 'Other') return -1
+    const orderA = categoryOrderMap.has(a) ? categoryOrderMap.get(a) : 9999
+    const orderB = categoryOrderMap.has(b) ? categoryOrderMap.get(b) : 9999
+    if (orderA !== orderB) return orderA - orderB
     return a.localeCompare(b)
   })
 
@@ -382,6 +467,8 @@ function ShoppingListApp() {
           loading={loading}
           submitting={submitting}
           inputRef={inputRef}
+          historicalItems={[...activeItems, ...inactiveItems]}
+          categories={categories}
         />
       </ShoppingListHeader>
 
@@ -478,24 +565,63 @@ function ShoppingListApp() {
                             className={`py-3 px-4 flex items-center justify-between bg-white select-none group sm:rounded-xl ${swipingItemId === item.id ? '' : 'transition-transform duration-200'
                               }`}
                           >
-                            <div className="flex items-center space-x-3 flex-1 min-w-0 pr-2">
+                            <div className="flex items-center space-x-2 sm:space-x-3 flex-1 min-w-0 pr-2 sm:pr-3">
                               <input
                                 type="checkbox"
                                 checked={item.checked}
                                 onChange={() => handleToggleChecked(item)}
-                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all"
+                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all shrink-0"
                               />
-                              <span
-                                className={`text-sm truncate select-none cursor-pointer ${item.checked ? 'text-slate-400 line-through' : 'text-slate-700 font-medium'
-                                  }`}
-                                onClick={() => handleToggleChecked(item)}
-                              >
-                                {item.name}
-                              </span>
+                              {editingItemId === item.id ? (
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault()
+                                    handleUpdateItemName(item.id, editingNameText)
+                                  }}
+                                  className="flex-1 min-w-0"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <input
+                                    type="text"
+                                    value={editingNameText}
+                                    onChange={(e) => setEditingNameText(e.target.value)}
+                                    onBlur={() => {
+                                      if (editingItemId === item.id) {
+                                        handleUpdateItemName(item.id, editingNameText)
+                                      }
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Escape') {
+                                        e.preventDefault()
+                                        handleCancelEditingName()
+                                      }
+                                    }}
+                                    autoFocus
+                                    className="w-full text-sm font-medium text-slate-800 bg-white border border-emerald-500 rounded px-2 py-0.5 outline-none focus:ring-2 focus:ring-emerald-500/20 shadow-sm min-w-0"
+                                  />
+                                </form>
+                              ) : (
+                                <span
+                                  className={`text-sm line-clamp-2 break-words select-none cursor-pointer hover:text-emerald-600 transition-colors min-w-0 flex-1 ${item.checked ? 'text-slate-400 line-through' : 'text-slate-700 font-medium'
+                                    }`}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    handleStartEditingName(item)
+                                  }}
+                                  title="Click to edit name"
+                                >
+                                  {item.name}
+                                </span>
+                              )}
+
+                              {/* Clickable quantity zone */}
+                              <div className="flex justify-end shrink-0 ml-auto">
+                                <AmountBadge item={item} onUpdateAmount={handleUpdateAmount} forceShow={editingItemId === item.id} />
+                              </div>
                             </div>
 
                             {/* Inline Category Change Selector & Actions */}
-                            <div className="flex items-center space-x-2">
+                            <div className="flex items-center space-x-2 shrink-0">
                               <CategoryDropdown
                                 item={item}
                                 categories={categories}

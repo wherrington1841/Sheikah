@@ -440,35 +440,56 @@ Evaluate and return the graded JSON response.
 }
 
 /**
- * Classify a shopping item's category using the Gemini API.
+ * Classify and parse a shopping item's name, amount, and category using the Gemini 3.1 Flash API.
  * 
  * @param {object} env - Environment variables.
- * @param {string} itemName - The name of the item.
+ * @param {string} rawInput - The raw input text (e.g., "2 Dozen Eggs" or "Milk").
  * @param {Array<string>} validCategories - The list of valid categories to match.
- * @returns {Promise<string>} The matched category name, or 'Other' if not matched.
+ * @returns {Promise<{ name: string|null, amount: string|null, category: string }>} The parsed result.
  */
-export async function classifyShoppingItem(env, itemName, validCategories) {
+export async function classifyShoppingItem(env, rawInput, validCategories) {
   const apiKey = getGeminiApiKey(env);
   const systemInstruction = getClassifyItemPrompt(validCategories);
 
-  const contents = [
-    {
-      parts: [{ text: itemName }]
-    }
-  ];
-
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`;
+  
   try {
-    const responseText = await callGemini(apiKey, systemInstruction, contents);
-    const category = responseText.trim();
+    const response = await fetch(geminiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: rawInput }] }],
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        generationConfig: { responseMimeType: 'application/json' }
+      })
+    });
 
-    // Case-insensitive match check
-    const matched = validCategories.find(c => c.toLowerCase() === category.toLowerCase());
-    return matched || 'Other';
+    if (!response.ok) {
+      console.error(`Gemini 3.1 Flash Lite classification failed with status ${response.status}`);
+      return { name: null, amount: null, category: 'Other' };
+    }
+
+    const result = await response.json();
+    const responseText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!responseText) {
+      return { name: null, amount: null, category: 'Other' };
+    }
+
+    const parsed = JSON.parse(responseText.trim());
+    const categoryRaw = parsed.category || 'Other';
+    const matchedCategory = validCategories.find(c => c.toLowerCase() === categoryRaw.toLowerCase()) || 'Other';
+
+    return {
+      name: parsed.name ? String(parsed.name).trim() : null,
+      amount: parsed.amount ? String(parsed.amount).trim() : null,
+      category: matchedCategory
+    };
   } catch (err) {
-    console.error('Gemini category fetch failed:', err);
-    return 'Other';
+    console.error('Gemini item parsing/classification error:', err);
+    return { name: null, amount: null, category: 'Other' };
   }
 }
+
 
 /**
  * Summarizes multiple groups of Chrome history visits in a single batch call.
