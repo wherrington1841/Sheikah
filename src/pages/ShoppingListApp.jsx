@@ -128,9 +128,9 @@ function ShoppingListApp() {
   }
 
 
-  const handleAddItem = async (e) => {
-    if (e) e.preventDefault()
-    const nameToAdd = newItemName.trim()
+  const handleAddItem = async (e, overrideName) => {
+    if (e && e.preventDefault) e.preventDefault()
+    const nameToAdd = (overrideName !== undefined ? overrideName : newItemName).trim()
     if (!nameToAdd) return
 
     setNewItemName('')
@@ -413,6 +413,8 @@ function ShoppingListApp() {
           loading={loading}
           submitting={submitting}
           inputRef={inputRef}
+          historicalItems={[...activeItems, ...inactiveItems]}
+          categories={categories}
         />
       </ShoppingListHeader>
 
