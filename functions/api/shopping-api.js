@@ -6,8 +6,6 @@ import { handleOnRequest } from './_api-utils.js';
 async function handleGetItems(body, env, pool, headers) {
   const client = await pool.connect();
   try {
-    // Ensure amount column exists
-    await client.query('ALTER TABLE shopping_items ADD COLUMN IF NOT EXISTS amount VARCHAR(255)');
 
     const activeRes = await client.query(
       'SELECT * FROM shopping_items WHERE active = true ORDER BY category ASC, name ASC'
@@ -163,6 +161,40 @@ async function handleUpdateItemAmount(body, env, pool, headers) {
   }
 }
 
+
+async function handleUpdateItemName(body, env, pool, headers) {
+  const { data } = body;
+  const { id, name } = data || {};
+  if (id === undefined || !name || !name.trim()) {
+    return new Response(JSON.stringify({ error: 'Item name cannot be empty' }), { status: 400, headers });
+  }
+  const trimmedName = name.trim();
+
+  const client = await pool.connect();
+  try {
+    const res = await client.query(
+      `UPDATE shopping_items 
+       SET name = $1 
+       WHERE id = $2 
+       RETURNING *`,
+      [trimmedName, id]
+    );
+
+    if (res.rows.length === 0) {
+      return new Response(JSON.stringify({ error: 'Item not found' }), { status: 404, headers });
+    }
+
+    return new Response(JSON.stringify({ item: res.rows[0] }), { status: 200, headers });
+  } catch (err) {
+    const isDuplicateKey = err.code === '23505' || err.message?.includes('duplicate key') || err.message?.includes('23505');
+    if (isDuplicateKey) {
+      return new Response(JSON.stringify({ error: 'An item with this name already exists' }), { status: 400, headers });
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
 
 async function handleToggleItemChecked(body, env, pool, headers) {
   const { data } = body;
@@ -385,6 +417,7 @@ export async function onRequest(context) {
       'get-items': handleGetItems,
       'add-item': handleAddItem,
       'classify-item': handleClassifyItem,
+      'update-item-name': handleUpdateItemName,
       'update-item-amount': handleUpdateItemAmount,
       'toggle-item-checked': handleToggleItemChecked,
       'update-item-category': handleUpdateItemCategory,

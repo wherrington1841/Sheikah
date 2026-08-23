@@ -59,6 +59,10 @@ function PastItemsApp() {
   // Category dropdown state
   const [openDropdownId, setOpenDropdownId] = useState(null)
 
+  // Item name editing state
+  const [editingItemId, setEditingItemId] = useState(null)
+  const [editingNameText, setEditingNameText] = useState('')
+
   // Mobile: purchased-date dialog
   const [purchasedDialogItem, setPurchasedDialogItem] = useState(null)
 
@@ -262,6 +266,51 @@ function PastItemsApp() {
       if (!response.ok) {
         const data = await response.json()
         throw new Error(data.error || 'Failed to update item category')
+      }
+    } catch (err) {
+      setError(err.message)
+      fetchItems() // reload to correct state on error
+    }
+  }
+
+  const handleStartEditingName = (item) => {
+    setEditingItemId(item.id)
+    setEditingNameText(item.name)
+  }
+
+  const handleCancelEditingName = () => {
+    setEditingItemId(null)
+    setEditingNameText('')
+  }
+
+  const handleUpdateItemName = async (itemId, nameToSave) => {
+    const trimmed = (nameToSave !== undefined ? nameToSave : editingNameText).trim()
+    const item = allItems.find((i) => i.id === itemId)
+
+    setEditingItemId(null)
+
+    if (!item || !trimmed || trimmed === item.name) {
+      return
+    }
+
+    // Optimistic update across both lists
+    const updateList = (list) =>
+      list.map((i) => (i.id === itemId ? { ...i, name: trimmed } : i))
+    setActiveItems((prev) => updateList(prev))
+    setInactiveItems((prev) => updateList(prev))
+
+    try {
+      const response = await fetch('/api/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-item-name',
+          data: { id: itemId, name: trimmed },
+        }),
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || 'Failed to update item name')
       }
     } catch (err) {
       setError(err.message)
@@ -508,9 +557,46 @@ function PastItemsApp() {
                             >
                               <div className="flex items-center space-x-3 flex-1 min-w-0 pr-2">
                                 <div className="flex flex-col min-w-0">
-                                  <span className="text-sm text-slate-500 truncate select-none font-medium">
-                                    {item.name}
-                                  </span>
+                                  {editingItemId === item.id ? (
+                                    <form
+                                      onSubmit={(e) => {
+                                        e.preventDefault()
+                                        handleUpdateItemName(item.id, editingNameText)
+                                      }}
+                                      className="flex-shrink-0"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <input
+                                        type="text"
+                                        value={editingNameText}
+                                        onChange={(e) => setEditingNameText(e.target.value)}
+                                        onBlur={() => {
+                                          if (editingItemId === item.id) {
+                                            handleUpdateItemName(item.id, editingNameText)
+                                          }
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Escape') {
+                                            e.preventDefault()
+                                            handleCancelEditingName()
+                                          }
+                                        }}
+                                        autoFocus
+                                        className="text-sm font-medium text-slate-800 bg-white border border-emerald-500 rounded px-2 py-0.5 outline-none focus:ring-2 focus:ring-emerald-500/20 shadow-sm min-w-[120px] max-w-[200px]"
+                                      />
+                                    </form>
+                                  ) : (
+                                    <span
+                                      className="text-sm text-slate-700 hover:text-emerald-600 font-medium truncate select-none cursor-pointer transition-colors"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        handleStartEditingName(item)
+                                      }}
+                                      title="Click to edit name"
+                                    >
+                                      {item.name}
+                                    </span>
+                                  )}
                                   {/* Desktop: last purchased date inline */}
                                   {item.last_purchased_at && (
                                     <span className="hidden sm:block text-[11px] text-slate-400 mt-0.5">

@@ -32,6 +32,8 @@ function ShoppingListApp() {
   const [openDropdownId, setOpenDropdownId] = useState(null)
   const [categories, setCategories] = useState([])
   const [showClearConfirm, setShowClearConfirm] = useState(false)
+  const [editingItemId, setEditingItemId] = useState(null)
+  const [editingNameText, setEditingNameText] = useState('')
 
   // Touch gesture states
   const [swipingItemId, setSwipingItemId] = useState(null)
@@ -239,6 +241,56 @@ function ShoppingListApp() {
       if (!response.ok) {
         const data = await response.json()
         throw new Error(data.error || 'Failed to update item amount')
+      }
+    } catch (err) {
+      setError(err.message)
+      fetchItems()
+    }
+  }
+
+  const handleStartEditingName = (item) => {
+    setEditingItemId(item.id)
+    setEditingNameText(item.name)
+  }
+
+  const handleCancelEditingName = () => {
+    setEditingItemId(null)
+    setEditingNameText('')
+  }
+
+  const handleUpdateItemName = async (itemId, nameToSave) => {
+    const trimmed = (nameToSave !== undefined ? nameToSave : editingNameText).trim()
+    const item = activeItems.find(i => i.id === itemId)
+
+    setEditingItemId(null)
+
+    if (!item || !trimmed || trimmed === item.name) {
+      return
+    }
+
+    // Optimistic update
+    setActiveItems(prev =>
+      prev.map(i => i.id === itemId ? { ...i, name: trimmed } : i)
+        .sort((a, b) => {
+          if (a.category !== b.category) {
+            return a.category.localeCompare(b.category)
+          }
+          return a.name.localeCompare(b.name)
+        })
+    )
+
+    try {
+      const response = await fetch('/api/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-item-name',
+          data: { id: itemId, name: trimmed }
+        })
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || 'Failed to update item name')
       }
     } catch (err) {
       setError(err.message)
@@ -518,13 +570,47 @@ function ShoppingListApp() {
                                 onChange={() => handleToggleChecked(item)}
                                 className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all flex-shrink-0"
                               />
-                              <span
-                                className={`text-sm truncate select-none cursor-pointer flex-shrink-0 ${item.checked ? 'text-slate-400 line-through' : 'text-slate-700 font-medium'
-                                  }`}
-                                onClick={() => handleToggleChecked(item)}
-                              >
-                                {item.name}
-                              </span>
+                              {editingItemId === item.id ? (
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault()
+                                    handleUpdateItemName(item.id, editingNameText)
+                                  }}
+                                  className="flex-shrink-0"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <input
+                                    type="text"
+                                    value={editingNameText}
+                                    onChange={(e) => setEditingNameText(e.target.value)}
+                                    onBlur={() => {
+                                      if (editingItemId === item.id) {
+                                        handleUpdateItemName(item.id, editingNameText)
+                                      }
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Escape') {
+                                        e.preventDefault()
+                                        handleCancelEditingName()
+                                      }
+                                    }}
+                                    autoFocus
+                                    className="text-sm font-medium text-slate-800 bg-white border border-emerald-500 rounded px-2 py-0.5 outline-none focus:ring-2 focus:ring-emerald-500/20 shadow-sm min-w-[120px] max-w-[200px]"
+                                  />
+                                </form>
+                              ) : (
+                                <span
+                                  className={`text-sm truncate select-none cursor-pointer flex-shrink-0 hover:text-emerald-600 transition-colors ${item.checked ? 'text-slate-400 line-through' : 'text-slate-700 font-medium'
+                                    }`}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    handleStartEditingName(item)
+                                  }}
+                                  title="Click to edit name"
+                                >
+                                  {item.name}
+                                </span>
+                              )}
 
                               {/* Clickable quantity zone spanning between item name and category dropdown */}
                               <div className="flex-1 flex justify-end min-w-0 px-2">
