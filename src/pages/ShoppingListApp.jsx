@@ -13,9 +13,9 @@ import { ShoppingCategoryIcon } from '../utils/shoppingCategoryIcons'
 import ShoppingListHeader from '../components/shopping-list/ShoppingListHeader'
 import AddItemForm from '../components/shopping-list/AddItemForm'
 import CategoryDropdown from '../components/shopping-list/CategoryDropdown'
+import AmountBadge from '../components/shopping-list/AmountBadge'
 import { usePullToRefresh } from '../hooks/usePullToRefresh'
 import { useInactivityRedirect } from '../hooks/useInactivityRedirect'
-
 
 function ShoppingListApp() {
   const navigate = useNavigate()
@@ -61,7 +61,6 @@ function ShoppingListApp() {
     const deltaX = currentX - touchStartX
     const deltaY = currentY - touchStartY
 
-    // If vertical movement is dominant, ignore/cancel the swipe gesture (likely list scrolling)
     if (Math.abs(deltaY) > Math.abs(deltaX) && Math.abs(swipeX) < 5) {
       setSwipingItemId(null)
       return
@@ -105,8 +104,6 @@ function ShoppingListApp() {
     }
   }, [openDropdownId])
 
-
-
   async function fetchItems() {
     setLoading(true)
     setError(null)
@@ -129,6 +126,7 @@ function ShoppingListApp() {
       setLoading(false)
     }
   }
+
 
   const handleAddItem = async (e) => {
     if (e) e.preventDefault()
@@ -168,10 +166,8 @@ function ShoppingListApp() {
 
       setInactiveItems(prev => prev.filter(item => item.id !== addedItem.id))
 
-      // If it's a new item, trigger Gemini classification in the background
-      if (data.isNew) {
-        triggerBackgroundClassification(addedItem)
-      }
+      // Trigger Gemini parsing & classification in the background
+      triggerBackgroundClassification(addedItem, nameToAdd)
 
       // Keep input focused for rapid additions
       if (inputRef.current) {
@@ -184,37 +180,72 @@ function ShoppingListApp() {
     }
   }
 
-  const triggerBackgroundClassification = async (item) => {
+  const triggerBackgroundClassification = async (item, rawInput) => {
     try {
       const response = await fetch('/api/shopping-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'classify-item',
-          data: { id: item.id, name: item.name }
+          data: { id: item.id, name: item.name, rawInput: rawInput || item.name }
         })
       })
       const data = await response.json()
       if (response.ok && data.item) {
         const classifiedItem = data.item
-        setActiveItems(prev => {
-          const existing = prev.find(i => i.id === classifiedItem.id)
-          // Only update if it exists and is still categorized as 'Other' (user hasn't manually overridden it)
-          if (!existing || existing.category !== 'Other') return prev
+        const mergedFromId = data.mergedFromId
 
-          return prev.map(i => i.id === classifiedItem.id ? { ...i, category: classifiedItem.category } : i)
-            .sort((a, b) => {
-              if (a.category !== b.category) {
-                return a.category.localeCompare(b.category)
-              }
-              return a.name.localeCompare(b.name)
-            })
+        setActiveItems(prev => {
+          // If the item was merged into an existing item record (e.g. Grape Juice already existed in history),
+          // remove the temporary item ID and insert/update the merged record.
+          let updated = prev
+          if (mergedFromId) {
+            updated = prev.filter(i => i.id !== mergedFromId)
+          }
+
+          const exists = updated.some(i => i.id === classifiedItem.id)
+          if (exists) {
+            updated = updated.map(i => i.id === classifiedItem.id ? classifiedItem : i)
+          } else {
+            updated = [...updated, classifiedItem]
+          }
+
+          return updated.sort((a, b) => {
+            if (a.category !== b.category) {
+              return a.category.localeCompare(b.category)
+            }
+            return a.name.localeCompare(b.name)
+          })
         })
       }
     } catch (err) {
       console.error('Background classification failed:', err)
     }
   }
+
+  const handleUpdateAmount = async (itemId, newAmount) => {
+    // Optimistic update
+    setActiveItems(prev => prev.map(i => i.id === itemId ? { ...i, amount: newAmount } : i))
+
+    try {
+      const response = await fetch('/api/shopping-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-item-amount',
+          data: { id: itemId, amount: newAmount }
+        })
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || 'Failed to update item amount')
+      }
+    } catch (err) {
+      setError(err.message)
+      fetchItems()
+    }
+  }
+
 
 
   const handleToggleChecked = async (item) => {
@@ -478,20 +509,25 @@ function ShoppingListApp() {
                             className={`py-3 px-4 flex items-center justify-between bg-white select-none group sm:rounded-xl ${swipingItemId === item.id ? '' : 'transition-transform duration-200'
                               }`}
                           >
-                            <div className="flex items-center space-x-3 flex-1 min-w-0 pr-2">
+                            <div className="flex items-center space-x-3 flex-1 min-w-0 pr-3">
                               <input
                                 type="checkbox"
                                 checked={item.checked}
                                 onChange={() => handleToggleChecked(item)}
-                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all"
+                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all flex-shrink-0"
                               />
                               <span
-                                className={`text-sm truncate select-none cursor-pointer ${item.checked ? 'text-slate-400 line-through' : 'text-slate-700 font-medium'
+                                className={`text-sm truncate select-none cursor-pointer flex-shrink-0 ${item.checked ? 'text-slate-400 line-through' : 'text-slate-700 font-medium'
                                   }`}
                                 onClick={() => handleToggleChecked(item)}
                               >
                                 {item.name}
                               </span>
+
+                              {/* Clickable quantity zone spanning between item name and category dropdown */}
+                              <div className="flex-1 flex justify-end min-w-0 px-2">
+                                <AmountBadge item={item} onUpdateAmount={handleUpdateAmount} />
+                              </div>
                             </div>
 
                             {/* Inline Category Change Selector & Actions */}

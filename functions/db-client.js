@@ -32,7 +32,12 @@ export function getDbClient(env) {
         const rows = await sql.unsafe(queryText, params);
         return { rows: Array.from(rows) };
       } catch (err) {
-        throw new Error(`Database query error: ${err.message}`);
+        const dbErr = new Error(`Database query error: ${err.message}`);
+        dbErr.code = err.code;
+        dbErr.detail = err.detail;
+        dbErr.constraint = err.constraint_name || err.constraint;
+        dbErr.cause = err;
+        throw dbErr;
       }
     }
   };
