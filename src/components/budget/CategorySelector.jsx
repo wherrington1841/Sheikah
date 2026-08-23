@@ -98,7 +98,7 @@ function CategorySelector({
   return createPortal(
     <div className={`modal-backdrop ${isNested ? 'nested' : ''}`} onClick={onClose}>
       <div
-        className="modal-content max-w-md bg-white border border-slate-200 rounded-xl shadow-xl w-full max-h-[85vh] flex flex-col overflow-hidden text-slate-800"
+        className="modal-content max-w-md bg-white border border-slate-200 rounded-xl shadow-xl w-full h-[85vh] flex flex-col overflow-hidden text-slate-800"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
