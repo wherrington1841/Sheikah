@@ -149,7 +149,17 @@ function TodoFilterModal({
 
           {/* Date Filter */}
           <div className="space-y-2 pt-1">
-            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Date Filter</label>
+            <div className="flex items-center justify-between">
+              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Date Filter</label>
+              {filterDate && (
+                <button
+                  onClick={() => onDateChange('')}
+                  className="text-[10px] text-blue-600 hover:underline font-semibold"
+                >
+                  Clear date filter
+                </button>
+              )}
+            </div>
             <DatePicker
               value={filterDate || ''}
               onChange={onDateChange}
