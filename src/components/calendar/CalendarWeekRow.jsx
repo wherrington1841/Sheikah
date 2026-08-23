@@ -1,6 +1,8 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import { Cake, Check } from 'lucide-react'
 import { getEventStyles, getEventsForDate, getLocalDateString, formatTime, getEventStartEnd, isBirthdayEvent, getBirthdayDisplayName } from './calendarHelpers'
+import { getOverdueStatus } from '../../utils/todoHelpers'
 
 /**
  * Renders a single week row used by both MonthView and TwoWeeksView.
@@ -202,6 +204,13 @@ export default function CalendarWeekRow({
   }, [rowSize, isFortnight, propMaxSlots, slots, weekRenderingItems, getEventHeight])
 
   const displayedRenderingItems = weekRenderingItems.filter(item => item.slotIndex < maxSlots)
+
+  const lastSlotByCol = Array(7).fill(-1)
+  displayedRenderingItems.forEach(item => {
+    for (let c = item.startCol; c <= item.endCol; c++) {
+      lastSlotByCol[c] = Math.max(lastSlotByCol[c], item.slotIndex)
+    }
+  })
 
   const totalEventsForCol = Array(7).fill(0)
   for (let c = 0; c < 7; c++) {
@@ -657,6 +666,69 @@ export default function CalendarWeekRow({
               }
             })
           })()}
+
+          {/* Fortnight desktop: Todolist tasks rendered underneath whatever calendar events exist for that date */}
+          {isFortnight && (
+            <div className="grid grid-cols-7 gap-x-1 absolute top-0 left-1 right-1 pointer-events-none">
+              {week.map((cell, c) => {
+                const dayTodos = getTodosForDate(cell.date, todos)
+                if (dayTodos.length === 0) return <div key={c} />
+
+                const sortedDayTodos = [...dayTodos].sort((a, b) => {
+                  if (!a.completed_at && b.completed_at) return -1
+                  if (a.completed_at && !b.completed_at) return 1
+                  return 0
+                })
+
+                const startSlot = lastSlotByCol[c] + 1
+                // Each fortnight slot row is min-h-[36px] + 6px margin = 42px
+                const topOffset = startSlot * 42
+                const dateStr = getLocalDateString(cell.date)
+                const isTodayDate = new Date().toDateString() === cell.date.toDateString()
+                const todoUrl = isTodayDate ? '/todo' : `/todo?date=${dateStr}`
+
+                return (
+                  <div
+                    key={c}
+                    style={{
+                      gridColumn: `${c + 1} / span 1`,
+                      marginTop: `${topOffset}px`,
+                    }}
+                    className="flex flex-col gap-0.5 pointer-events-none"
+                  >
+                    {sortedDayTodos.map(todo => {
+                      const isCompleted = !!todo.completed_at
+                      const isOverdue = getOverdueStatus(todo.due_date, todo.completed_at)
+                      const dotColorClass = isCompleted
+                        ? 'bg-emerald-500'
+                        : isOverdue
+                          ? 'bg-red-500'
+                          : 'bg-amber-500'
+
+                      return (
+                        <div
+                          key={todo.id}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onSelectDate(cell.date)
+                          }}
+                          className={`text-[10px] px-1.5 py-0.5 rounded border flex items-center gap-1.5 transition-all cursor-pointer shadow-sm pointer-events-auto ${
+                            isCompleted
+                              ? 'bg-slate-50 border-slate-200 text-slate-400 line-through'
+                              : 'bg-slate-50 border-slate-200 text-slate-700 font-medium hover:bg-slate-100'
+                          }`}
+                          title={todo.title}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${dotColorClass}`} />
+                          <span className="truncate flex-1">{todo.title}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
       </div>
 

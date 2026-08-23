@@ -4,7 +4,23 @@ import { getEventsForDate } from './calendarHelpers'
 
 export function useCalendarData() {
   const [currentDate, setCurrentDate] = useState(new Date())
-  const [view, setView] = useState('month') // 'month' | 'two-weeks' | 'day'
+  const [view, setView] = useState(() => {
+    if (typeof document !== 'undefined') {
+      const match = document.cookie.match(/(?:^|;\s*)sheikah-calendar-view=([^;]*)/)
+      const savedView = match ? decodeURIComponent(match[1]) : null
+      if (savedView === 'month' || savedView === 'two-weeks') {
+        return savedView
+      }
+    }
+    return 'month'
+  }) // 'month' | 'two-weeks' | 'day'
+
+  useEffect(() => {
+    if (view === 'month' || view === 'two-weeks') {
+      const expires = new Date(Date.now() + 365 * 864e5).toUTCString()
+      document.cookie = `sheikah-calendar-view=${encodeURIComponent(view)}; expires=${expires}; path=/; SameSite=Lax`
+    }
+  }, [view])
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(false)
   const [loadingCalendars, setLoadingCalendars] = useState(true)
@@ -101,11 +117,13 @@ export function useCalendarData() {
     }
   }, [])
 
-  // Redirect desktop viewport from day view to month view
+  // Redirect desktop viewport from day view to stored view (month or two-weeks)
   useEffect(() => {
     const handleResize = () => {
       if (window.innerWidth >= 768 && view === 'day') {
-        setView('month')
+        const match = document.cookie.match(/(?:^|;\s*)sheikah-calendar-view=([^;]*)/)
+        const savedView = match ? decodeURIComponent(match[1]) : null
+        setView(savedView === 'two-weeks' ? 'two-weeks' : 'month')
       }
     }
     window.addEventListener('resize', handleResize)
