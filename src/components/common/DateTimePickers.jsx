@@ -29,6 +29,24 @@ function useClickOutside(ref, onClose) {
   }, [ref, onClose])
 }
 
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(false)
+  useEffect(() => {
+    const checkMobile = () => {
+      const isTouch = (typeof window !== 'undefined') && (
+        window.matchMedia('(pointer: coarse)').matches ||
+        ('ontouchstart' in window) ||
+        window.innerWidth < 768
+      )
+      setIsMobile(isTouch)
+    }
+    checkMobile()
+    window.addEventListener('resize', checkMobile)
+    return () => window.removeEventListener('resize', checkMobile)
+  }, [])
+  return isMobile
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // DatePicker
 //
@@ -40,6 +58,7 @@ function useClickOutside(ref, onClose) {
 // ─────────────────────────────────────────────────────────────────────────────
 export function DatePicker({ value, onChange, inputCls, required, popoverPlacement = 'bottom', align = 'left', tabIndex, containerCls = '' }) {
   const [open, setOpen] = useState(false)
+  const isMobile = useIsMobile()
   const [viewDate, setViewDate] = useState(() => {
     const d = value ? parse(value, 'yyyy-MM-dd', new Date()) : new Date()
     return isValid(d) ? d : new Date()
@@ -115,8 +134,11 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
           type="text"
           tabIndex={tabIndex}
           value={inputText}
+          readOnly={isMobile}
+          inputMode={isMobile ? 'none' : undefined}
           onChange={(e) => setInputText(e.target.value)}
           onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
           onBlur={(e) => {
             if (ref.current && ref.current.contains(e.relatedTarget)) {
               return
@@ -138,7 +160,7 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
             }
           }}
           placeholder="Select date…"
-          className={`${inputCls} pr-7 flex-1 text-left cursor-text`}
+          className={`${inputCls} pr-7 flex-1 text-left ${isMobile ? 'cursor-pointer' : 'cursor-text'}`}
         />
         <button
           type="button"
@@ -367,6 +389,7 @@ function ScrollColumn({ items, selected, onSelect, format: fmt, loop = true }) {
 
 export function TimePicker({ value, onChange, inputCls, required, disabled, align = 'left', position = 'bottom', tabIndex, containerCls = '' }) {
   const [open, setOpen] = useState(false)
+  const isMobile = useIsMobile()
   const ref = useRef(null)
   const close = useCallback(() => setOpen(false), [])
   useClickOutside(ref, close)
@@ -460,9 +483,12 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
           type="text"
           tabIndex={tabIndex}
           disabled={disabled}
+          readOnly={isMobile}
+          inputMode={isMobile ? 'none' : undefined}
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
           onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
           onBlur={(e) => {
             if (ref.current && ref.current.contains(e.relatedTarget)) {
               return
@@ -484,7 +510,7 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
             }
           }}
           placeholder="Select time…"
-          className={`${inputCls} pr-7 flex-1 text-left cursor-text disabled:cursor-not-allowed`}
+          className={`${inputCls} pr-7 flex-1 text-left ${isMobile ? 'cursor-pointer' : 'cursor-text'} disabled:cursor-not-allowed`}
         />
         {value && !required ? (
           <button

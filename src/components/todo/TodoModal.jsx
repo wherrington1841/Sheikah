@@ -338,6 +338,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Due Date</label>
                 <DatePicker
                   value={dueDate || ''}
+                  popoverPlacement="top"
                   onChange={(v) => {
                     setDueDate(v)
                     if (!v) setDueTime('')
@@ -349,6 +350,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Due Time</label>
                 <TimePicker
                   value={dueTime || ''}
+                  position="top"
                   onChange={(v) => setDueTime(v)}
                   disabled={!dueDate}
                   align="right"
@@ -455,6 +457,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                   <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Completion Date</label>
                   <DatePicker
                     value={completedDate || ''}
+                    popoverPlacement="top"
                     onChange={(v) => {
                       setCompletedDate(v)
                       if (!v) setCompletedTime('')
@@ -466,6 +469,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                   <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Completion Time</label>
                   <TimePicker
                     value={completedTime || ''}
+                    position="top"
                     onChange={(v) => setCompletedTime(v)}
                     disabled={!completedDate}
                     align="right"
