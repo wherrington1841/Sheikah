@@ -88,11 +88,13 @@ async function handleGetAllData(url, env, pool, headers) {
 
     if (typeParam) {
       if (typeParam === 'income') {
-        whereClauses.push("(type = 'income' OR amount > 0)");
-      } else if (typeParam === 'expense') {
-        whereClauses.push("(type = 'expense' OR (amount < 0 AND (type IS NULL OR type != 'internal transfer')))");
+        whereClauses.push("type = 'income'");
+      } else if (typeParam === 'regular' || typeParam === 'expense') {
+        whereClauses.push("(type = 'expense' OR (type IS NULL AND (type != 'income' AND type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow')) OR (type != 'income' AND type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow'))");
       } else if (typeParam === 'internal transfer') {
         whereClauses.push("type = 'internal transfer'");
+      } else if (typeParam === 'savings outflow' || typeParam === 'savings_outflow') {
+        whereClauses.push("(type = 'savings outflow' OR type = 'savings_outflow')");
       } else {
         queryParams.push(typeParam);
         whereClauses.push(`type = $${queryParams.length}`);
@@ -222,10 +224,16 @@ async function handleGetTransactions(url, env, pool, headers) {
   const categoryIdParam = url.searchParams.get('categoryId');
   const typeParam = url.searchParams.get('type');
   const accountIdParam = url.searchParams.get('accountId');
+  const monthStrParam = url.searchParams.get('monthStr');
   const client = await pool.connect();
   try {
     let whereClauses = ['user_id = $1'];
     const queryParams = [userId];
+
+    if (monthStrParam) {
+      queryParams.push(`${monthStrParam}-%`);
+      whereClauses.push(`date::text LIKE $${queryParams.length}`);
+    }
 
     if (searchParam) {
       const trimmed = searchParam.trim();
@@ -255,11 +263,13 @@ async function handleGetTransactions(url, env, pool, headers) {
 
     if (typeParam) {
       if (typeParam === 'income') {
-        whereClauses.push("(type = 'income' OR amount > 0)");
-      } else if (typeParam === 'expense') {
-        whereClauses.push("(type = 'expense' OR (amount < 0 AND (type IS NULL OR type != 'internal transfer')))");
+        whereClauses.push("type = 'income'");
+      } else if (typeParam === 'regular' || typeParam === 'expense') {
+        whereClauses.push("(type = 'expense' OR (type IS NULL AND (type != 'income' AND type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow')) OR (type != 'income' AND type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow'))");
       } else if (typeParam === 'internal transfer') {
         whereClauses.push("type = 'internal transfer'");
+      } else if (typeParam === 'savings outflow' || typeParam === 'savings_outflow') {
+        whereClauses.push("(type = 'savings outflow' OR type = 'savings_outflow')");
       } else {
         queryParams.push(typeParam);
         whereClauses.push(`type = $${queryParams.length}`);
@@ -877,12 +887,13 @@ async function handleGetCashflow(url, env, pool, headers) {
     const res = await client.query(
       `SELECT 
         SUBSTRING(date::text, 1, 7) AS month,
-        SUM(CASE WHEN (type = 'income' OR (amount > 0 AND (type IS NULL OR type != 'internal transfer'))) THEN ABS(amount) ELSE 0 END)::float AS income,
-        SUM(CASE WHEN (type = 'expense' OR (amount < 0 AND (type IS NULL OR type != 'internal transfer'))) THEN ABS(amount) ELSE 0 END)::float AS expense
+        SUM(CASE WHEN type = 'income' THEN ABS(amount) ELSE 0 END)::float AS income,
+        ABS(SUM(CASE WHEN (type IS NULL OR (type != 'income' AND type != 'savings outflow' AND type != 'savings_outflow')) THEN amount ELSE 0 END))::float AS expense,
+        SUM(CASE WHEN (type = 'savings outflow' OR type = 'savings_outflow') THEN ABS(amount) ELSE 0 END)::float AS savings_outflow
        FROM budget_transactions 
        WHERE user_id = $1 
          AND (excluded = false OR excluded IS NULL)
-         AND (type IS NULL OR (type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow'))
+         AND (type IS NULL OR (type != 'internal transfer' AND type != 'investment_trade'))
          AND ${whereDateClause}
        GROUP BY SUBSTRING(date::text, 1, 7)
        ORDER BY month DESC

@@ -43,6 +43,13 @@ function CategoryDetailPane({
   // Filter transactions belonging to this category
   const categoryTransactions = useMemo(() => {
     if (!category || !category.id) return []
+    if (category.id === 'total_summary') {
+      return transactions.filter(tx => {
+        if (!tx || !tx.date || tx.excluded) return false
+        if (tx.type === 'income' || tx.type === 'internal transfer' || tx.type === 'savings outflow' || tx.type === 'savings_outflow') return false
+        return true
+      })
+    }
     return transactions.filter(tx => {
       if (!tx || !tx.date) return false
       // For standard expense categories, filter out excluded items and non-expense types

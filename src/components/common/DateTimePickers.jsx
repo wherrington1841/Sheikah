@@ -696,6 +696,10 @@ export function MonthWheelPicker({
 // WheelDatePicker (Scroll wheel date selector for Month / Day / Year)
 // ─────────────────────────────────────────────────────────────────────────────
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const FULL_MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+]
 
 export function WheelDatePicker({
   value,
@@ -706,7 +710,8 @@ export function WheelDatePicker({
   align = 'left',
   containerCls = '',
   minYear,
-  maxYear
+  maxYear,
+  mode = 'date' // 'date' (YYYY-MM-DD) or 'month' (YYYY-MM)
 }) {
   const [open, setOpen] = useState(false)
   const isMobile = useIsMobile()
@@ -714,9 +719,18 @@ export function WheelDatePicker({
   const close = useCallback(() => setOpen(false), [])
   useClickOutside(ref, close)
 
-  // Parse value or default to current date
+  // Parse value or default to current date/month
   const parseVal = (v) => {
     if (!v) return new Date()
+    if (mode === 'month') {
+      const [yStr, mStr] = v.split('-')
+      const y = parseInt(yStr, 10)
+      const m = parseInt(mStr, 10) - 1
+      if (!isNaN(y) && !isNaN(m) && m >= 0 && m <= 11) {
+        return new Date(y, m, 1)
+      }
+      return new Date()
+    }
     const d = parse(v, 'yyyy-MM-dd', new Date())
     return isValid(d) ? d : new Date()
   }
@@ -732,32 +746,38 @@ export function WheelDatePicker({
     setSelectedMonth(d.getMonth())
     setSelectedDay(d.getDate())
     setSelectedYear(d.getFullYear())
-  }, [value])
+  }, [value, mode])
 
   const years = React.useMemo(() => {
     const currentY = new Date().getFullYear()
-    const startY = minYear !== undefined ? minYear : currentY - 2
-    const endY = maxYear !== undefined ? maxYear : currentY + 50
+    const startY = minYear !== undefined ? minYear : currentY - 5
+    const endY = maxYear !== undefined ? maxYear : (mode === 'month' ? currentY + 5 : currentY + 50)
     const list = []
     for (let y = startY; y <= endY; y++) {
       list.push(y)
     }
     return list
-  }, [minYear, maxYear])
+  }, [minYear, maxYear, mode])
 
   // Days in selected month/year
   const daysInMonth = React.useMemo(() => {
+    if (mode === 'month') return []
     const total = new Date(selectedYear, selectedMonth + 1, 0).getDate()
     const list = []
     for (let d = 1; d <= total; d++) list.push(d)
     return list
-  }, [selectedMonth, selectedYear])
+  }, [selectedMonth, selectedYear, mode])
 
   const commitDate = (m, d, y) => {
-    const maxDays = new Date(y, m + 1, 0).getDate()
-    const validDay = Math.min(d, maxDays)
-    const formatted = format(new Date(y, m, validDay), 'yyyy-MM-dd')
-    onChange(formatted)
+    if (mode === 'month') {
+      const monthStr = String(m + 1).padStart(2, '0')
+      onChange(`${y}-${monthStr}`)
+    } else {
+      const maxDays = new Date(y, m + 1, 0).getDate()
+      const validDay = Math.min(d, maxDays)
+      const formatted = format(new Date(y, m, validDay), 'yyyy-MM-dd')
+      onChange(formatted)
+    }
   }
 
   const handleMonth = (m) => {
@@ -775,7 +795,11 @@ export function WheelDatePicker({
     commitDate(selectedMonth, selectedDay, y)
   }
 
-  const formattedDisplay = value ? format(parseVal(value), 'MMM d, yyyy') : ''
+  const formattedDisplay = value ? (
+    mode === 'month'
+      ? `${FULL_MONTH_NAMES[selectedMonth]} ${selectedYear}`
+      : format(parseVal(value), 'MMM d, yyyy')
+  ) : ''
 
   return (
     <div ref={ref} className={`relative ${containerCls}`}>
@@ -785,7 +809,7 @@ export function WheelDatePicker({
           value={formattedDisplay}
           readOnly
           onClick={() => setOpen(o => !o)}
-          placeholder="Select Date"
+          placeholder={mode === 'month' ? 'Select Month' : 'Select Date'}
           className={`${inputCls || "w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl font-medium text-slate-800 cursor-pointer shadow-2xs"} ${value && !required ? 'pr-8' : ''}`}
         />
         {value && !required && (
@@ -797,7 +821,7 @@ export function WheelDatePicker({
               setOpen(false)
             }}
             className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
-            title="Clear date"
+            title={mode === 'month' ? 'Clear month' : 'Clear date'}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -807,12 +831,12 @@ export function WheelDatePicker({
       {open && (
         <div
           onMouseDown={(e) => e.preventDefault()}
-          className={`absolute z-[100] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-64 animate-fade-in`}
+          className={`absolute z-[100] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden ${mode === 'month' ? 'w-56' : 'w-64'} animate-fade-in`}
         >
           {/* Header */}
-          <div className="grid grid-cols-3 text-[9px] font-bold uppercase tracking-widest text-slate-400 px-3 pt-3 pb-1">
+          <div className={`grid ${mode === 'month' ? 'grid-cols-2' : 'grid-cols-3'} text-[9px] font-bold uppercase tracking-widest text-slate-400 px-3 pt-3 pb-1`}>
             <div className="text-center">Month</div>
-            <div className="text-center">Day</div>
+            {mode !== 'month' && <div className="text-center">Day</div>}
             <div className="text-center">Year</div>
           </div>
 
@@ -821,7 +845,7 @@ export function WheelDatePicker({
             <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-white to-transparent z-10 pointer-events-none" />
             <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent z-10 pointer-events-none" />
 
-            <div className="grid grid-cols-3 divide-x divide-slate-100">
+            <div className={`grid ${mode === 'month' ? 'grid-cols-2' : 'grid-cols-3'} divide-x divide-slate-100`}>
               <ScrollColumn
                 items={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
                 selected={selectedMonth}
@@ -829,13 +853,15 @@ export function WheelDatePicker({
                 format={(m) => MONTH_NAMES[m]}
                 loop={false}
               />
-              <ScrollColumn
-                items={daysInMonth}
-                selected={selectedDay}
-                onSelect={handleDay}
-                format={(d) => String(d)}
-                loop={false}
-              />
+              {mode !== 'month' && (
+                <ScrollColumn
+                  items={daysInMonth}
+                  selected={selectedDay}
+                  onSelect={handleDay}
+                  format={(d) => String(d)}
+                  loop={false}
+                />
+              )}
               <ScrollColumn
                 items={years}
                 selected={selectedYear}

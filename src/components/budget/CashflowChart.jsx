@@ -6,7 +6,9 @@ import { format, parseISO } from 'date-fns'
 function CashflowChart({
   transactions: propTransactions = [],
   selectedMonth: propsSelectedMonth,
-  onMonthChange
+  onMonthChange,
+  onActiveMonthSelect,
+  onNavigateToTransactions
 }) {
   const [internalSelectedMonth, setInternalSelectedMonth] = useState(() => {
     const now = new Date()
@@ -185,6 +187,7 @@ function CashflowChart({
         fullLabel: fullLabel,
         income: Number(row.income) || 0,
         expense: Number(row.expense) || 0,
+        savingsOutflow: Number(row.savings_outflow || row.savingsOutflow) || 0,
         net: (Number(row.income) || 0) - (Number(row.expense) || 0)
       }
     })
@@ -204,14 +207,18 @@ function CashflowChart({
   const periodTotals = useMemo(() => {
     let totalIncome = 0
     let totalExpense = 0
+    let totalSavingsOutflow = 0
     chartData.forEach(d => {
       totalIncome += d.income
       totalExpense += d.expense
+      totalSavingsOutflow += (d.savingsOutflow || 0)
     })
+
     return {
       income: totalIncome,
       expense: totalExpense,
-      net: totalIncome - totalExpense
+      net: totalIncome - totalExpense,
+      savingsOutflow: totalSavingsOutflow
     }
   }, [chartData])
 
@@ -341,7 +348,10 @@ function CashflowChart({
             {chartData.map((entry) => (
               <div
                 key={entry.key}
-                onClick={() => setSelectedMonthLabel(entry.key)}
+                onClick={() => {
+                  setSelectedMonthLabel(entry.key)
+                  if (onActiveMonthSelect) onActiveMonthSelect(entry.key)
+                }}
                 className="flex-1 cursor-pointer"
                 title={`Select ${entry.fullLabel}`}
               />
@@ -379,7 +389,10 @@ function CashflowChart({
                     <Cell
                       key={`income-cell-${index}`}
                       className="cursor-pointer outline-none focus:outline-none"
-                      onClick={() => setSelectedMonthLabel(entry.key)}
+                      onClick={() => {
+                        setSelectedMonthLabel(entry.key)
+                        if (onActiveMonthSelect) onActiveMonthSelect(entry.key)
+                      }}
                     />
                   ))}
                 </Bar>
@@ -395,7 +408,10 @@ function CashflowChart({
                     <Cell
                       key={`expense-cell-${index}`}
                       className="cursor-pointer outline-none focus:outline-none"
-                      onClick={() => setSelectedMonthLabel(entry.key)}
+                      onClick={() => {
+                        setSelectedMonthLabel(entry.key)
+                        if (onActiveMonthSelect) onActiveMonthSelect(entry.key)
+                      }}
                     />
                   ))}
                 </Bar>
@@ -411,15 +427,31 @@ function CashflowChart({
               {activeMonthData.fullLabel || activeMonthData.label}
             </div>
             <div className="grid grid-cols-3 gap-2 text-center">
-              <div>
-                <span className="text-[10px] text-gray-500 font-medium block">Income</span>
-                <span className="text-xs font-semibold text-emerald-600">
+              <div
+                onClick={() => {
+                  if (onNavigateToTransactions && activeMonthData?.key) {
+                    onNavigateToTransactions({ type: 'income', monthStr: activeMonthData.key })
+                  }
+                }}
+                className="cursor-pointer hover:bg-emerald-100/50 p-1 rounded transition-colors group"
+                title="Click to view income transactions for this month"
+              >
+                <span className="text-[10px] text-gray-500 font-medium block group-hover:text-emerald-700">Income</span>
+                <span className="text-xs font-semibold text-emerald-600 group-hover:underline">
                   {formatCurrency(activeMonthData.income)}
                 </span>
               </div>
-              <div>
-                <span className="text-[10px] text-gray-500 font-medium block">Expenses</span>
-                <span className="text-xs font-semibold text-rose-500">
+              <div
+                onClick={() => {
+                  if (onNavigateToTransactions && activeMonthData?.key) {
+                    onNavigateToTransactions({ type: 'regular', monthStr: activeMonthData.key })
+                  }
+                }}
+                className="cursor-pointer hover:bg-rose-100/50 p-1 rounded transition-colors group"
+                title="Click to view regular transactions for this month"
+              >
+                <span className="text-[10px] text-gray-500 font-medium block group-hover:text-rose-700">Expenses</span>
+                <span className="text-xs font-semibold text-rose-500 group-hover:underline">
                   {formatCurrency(activeMonthData.expense)}
                 </span>
               </div>
@@ -439,7 +471,7 @@ function CashflowChart({
             <div className="text-[11px] font-bold text-emerald-900 text-center mb-1.5">
               {timeframe === 'CY' ? `${selectedMonth.year} Total` : timeframe === '12M' ? '12 Month Total' : '3 Month Total'}
             </div>
-            <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
               <div>
                 <span className="text-[10px] text-gray-600 font-medium block">Total Income</span>
                 <span className="text-xs font-bold text-emerald-700">
@@ -450,6 +482,20 @@ function CashflowChart({
                 <span className="text-[10px] text-gray-600 font-medium block">Total Expenses</span>
                 <span className="text-xs font-bold text-rose-600">
                   {formatCurrency(periodTotals.expense)}
+                </span>
+              </div>
+              <div
+                onClick={() => {
+                  if (onNavigateToTransactions) {
+                    onNavigateToTransactions({ type: 'savings outflow' })
+                  }
+                }}
+                className="cursor-pointer hover:bg-purple-100/50 rounded transition-colors group"
+                title="Click to view savings outflow transactions"
+              >
+                <span className="text-[10px] text-gray-600 font-medium block group-hover:text-purple-800">Savings Outflows</span>
+                <span className="text-xs font-bold text-purple-700 group-hover:underline">
+                  {formatCurrency(periodTotals.savingsOutflow)}
                 </span>
               </div>
               <div>

@@ -148,8 +148,58 @@ function Dashboard({
     })
   }
 
+  // Calculate total monthly budget across all categories (including goals)
+  const totalMonthlyBudget = useMemo(() => {
+    if (!categories || !Array.isArray(categories)) return 0
+    return categories.reduce((sum, cat) => {
+      return sum + Number(cat.budget || 0)
+    }, 0)
+  }, [categories])
+
+  // State to sync selected month between CashflowChart and CategorySpendingChart
+  const [categoryChartMonth, setCategoryChartMonth] = useState(() => {
+    const now = new Date()
+    return { year: now.getFullYear(), month: now.getMonth() }
+  })
+
+  const handleCashflowMonthSelect = (monthKey) => {
+    if (!monthKey) return
+    const [yStr, mStr] = monthKey.split('-')
+    const year = parseInt(yStr, 10)
+    const month = parseInt(mStr, 10) - 1
+    if (!isNaN(year) && !isNaN(month) && month >= 0 && month <= 11) {
+      setCategoryChartMonth({ year, month })
+    }
+  }
+
   return (
     <div className="space-y-4">
+      {/* Overview Stat Cards */}
+      {totalMonthlyBudget > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="card shadow-xs border border-gray-200 rounded-lg bg-white p-3.5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-gray-500 mb-0.5">Total Monthly Budget</p>
+              <h4 className="text-xl font-bold text-gray-900 mb-0">{formatCurrency(totalMonthlyBudget)}</h4>
+            </div>
+            <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 font-bold text-sm">
+              ${Math.floor(totalMonthlyBudget / 1000) > 0 ? `${(totalMonthlyBudget / 1000).toFixed(1)}k` : ''}
+            </div>
+          </div>
+          <div className="card shadow-xs border border-gray-200 rounded-lg bg-white p-3.5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-gray-500 mb-0.5">Action Needed</p>
+              <h4 className="text-xl font-bold text-gray-900 mb-0">
+                {unreviewedCount} <span className="text-xs font-normal text-gray-500">unreviewed</span>
+              </h4>
+            </div>
+            <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${unreviewedCount > 0 ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'}`}>
+              {unreviewedCount}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Review Transactions Card - Only shown when unreviewed transactions exist */}
       {unreviewedCount > 0 && (
         <div className="card shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden">
@@ -320,13 +370,33 @@ function Dashboard({
 
       {/* Visualizations Section */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <CashflowChart transactions={transactions} />
+        <CashflowChart
+          transactions={transactions}
+          onActiveMonthSelect={handleCashflowMonthSelect}
+          onNavigateToTransactions={onNavigateToTransactions}
+        />
         <CategorySpendingChart
           transactions={transactions}
           categories={categories}
-          onCategorySelect={(categoryName) => {
+          selectedMonth={categoryChartMonth}
+          onMonthChange={setCategoryChartMonth}
+          onCategorySelect={(categoryData) => {
             if (onNavigateToTransactions) {
-              onNavigateToTransactions({ category: categoryName })
+              const catName = typeof categoryData === 'object' ? categoryData.name : categoryData
+              const catId = typeof categoryData === 'object' ? categoryData.categoryId : null
+              const monthStr = typeof categoryData === 'object' ? categoryData.monthStr : null
+              
+              // Find matching category by ID or name
+              let matchedCat = null
+              if (catId) matchedCat = categories.find(c => String(c.id) === String(catId))
+              if (!matchedCat && catName) matchedCat = categories.find(c => c.name === catName)
+              
+              const filterCategoryId = matchedCat ? String(matchedCat.id) : (catName || '')
+              
+              onNavigateToTransactions({
+                categoryId: filterCategoryId,
+                monthStr: monthStr || ''
+              })
             }
           }}
         />

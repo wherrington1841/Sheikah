@@ -14,14 +14,13 @@ function CategorySpendingChart({
     const now = new Date()
     return { year: now.getFullYear(), month: now.getMonth() }
   })
-  const selectedMonth = propsSelectedMonth || internalSelectedMonth
+  const selectedMonth = propsSelectedMonth !== undefined ? propsSelectedMonth : internalSelectedMonth
   const setSelectedMonth = (updater) => {
+    const nextVal = typeof updater === 'function' ? updater(selectedMonth) : updater
     if (onMonthChange) {
-      const nextVal = typeof updater === 'function' ? updater(selectedMonth) : updater
       onMonthChange(nextVal)
-    } else {
-      setInternalSelectedMonth(updater)
     }
+    setInternalSelectedMonth(nextVal)
   }
 
   const [chartTransactions, setChartTransactions] = useState([])
@@ -246,7 +245,12 @@ function CategorySpendingChart({
                         key={`cell-${index}`}
                         fill={entry.color}
                         className="cursor-pointer hover:opacity-80 transition-opacity"
-                        onClick={() => onCategorySelect && onCategorySelect(entry.name)}
+                        onClick={() => {
+                          if (onCategorySelect) {
+                            const monthStr = `${selectedMonth.year}-${String(selectedMonth.month + 1).padStart(2, '0')}`
+                            onCategorySelect({ name: entry.name, categoryId: entry.categoryId, monthStr })
+                          }
+                        }}
                       />
                     ))}
                   </Pie>
@@ -264,7 +268,12 @@ function CategorySpendingChart({
               {chartData.items.map((item) => (
                 <div
                   key={item.name}
-                  onClick={() => onCategorySelect && onCategorySelect(item.name)}
+                  onClick={() => {
+                    if (onCategorySelect) {
+                      const monthStr = `${selectedMonth.year}-${String(selectedMonth.month + 1).padStart(2, '0')}`
+                      onCategorySelect({ name: item.name, categoryId: item.categoryId, monthStr })
+                    }
+                  }}
                   className="flex items-center justify-between text-xs p-1.5 rounded-md hover:bg-gray-50 cursor-pointer transition-colors"
                 >
                   <div className="flex items-center space-x-2 min-w-0">
