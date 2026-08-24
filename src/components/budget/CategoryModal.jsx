@@ -3,11 +3,14 @@ import { createPortal } from 'react-dom'
 import { Palette, Trash2, X, Save } from 'lucide-react'
 import { CategoryIcon, iconMap } from '../../utils/categoryIcons'
 import { setModalOpenState } from '../../App'
+import { WheelDatePicker } from '../common/DateTimePickers'
+import ColorPicker from '../common/ColorPicker'
 
 function CategoryModal({
   isOpen,
   onClose,
   category,
+  onAddCategory,
   onUpdateCategory,
   onDeleteCategory,
   predefinedColors = [
@@ -15,26 +18,64 @@ function CategoryModal({
     '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e'
   ]
 }) {
+  const isEditing = Boolean(category && category.id)
   const [formData, setFormData] = useState({
     name: '',
     color: '#3b82f6',
     iconId: 0,
-    budget: 0,
-    showIconPicker: false
+    budget: '',
+    categoryType: 'expense',
+    targetGoalAmount: '',
+    targetGoalDate: '',
+    showIconPicker: false,
+    showTypeDropdown: false
   })
   const [loading, setLoading] = useState(false)
 
+  // Helpers for formatted currency inputs
+  const formatNumberWithCommas = (val) => {
+    if (val === undefined || val === null || val === '') return ''
+    const str = val.toString()
+    const parts = str.split('.')
+    parts[0] = parts[0].replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+    if (parts.length > 1) {
+      return `${parts[0]}.${parts[1].slice(0, 2)}`
+    }
+    return parts[0]
+  }
+
+  const parseFormattedNumber = (val) => {
+    if (!val) return 0
+    const clean = val.toString().replace(/,/g, '')
+    const num = parseFloat(clean)
+    return isNaN(num) ? 0 : num
+  }
+
   useEffect(() => {
-    if (category) {
+    if (category && category.id) {
       setFormData({
         name: category.name || '',
         color: category.color || '#3b82f6',
         iconId: category.iconId !== undefined ? category.iconId : 0,
-        budget: category.budget !== undefined && category.budget !== null ? category.budget : 0,
+        budget: category.budget !== undefined && category.budget !== null ? formatNumberWithCommas(category.budget) : '',
+        categoryType: category.categoryType || 'expense',
+        targetGoalAmount: category.targetGoalAmount !== undefined && category.targetGoalAmount !== null ? formatNumberWithCommas(category.targetGoalAmount) : '',
+        targetGoalDate: category.targetGoalDate || '',
+        showIconPicker: false
+      })
+    } else {
+      setFormData({
+        name: '',
+        color: '#3b82f6',
+        iconId: 0,
+        budget: '',
+        categoryType: 'expense',
+        targetGoalAmount: '',
+        targetGoalDate: '',
         showIconPicker: false
       })
     }
-  }, [category])
+  }, [category, isOpen])
 
   useEffect(() => {
     if (isOpen) {
@@ -43,25 +84,101 @@ function CategoryModal({
     }
   }, [isOpen])
 
-  if (!isOpen || !category) return null
+  if (!isOpen) return null
+
+  // Helper to calculate remaining months to target date
+  const getRemainingMonths = (goalDateStr) => {
+    if (!goalDateStr) return 0
+    const now = new Date()
+    const currentYear = now.getFullYear()
+    const currentMonth = now.getMonth()
+
+    const targetDateObj = new Date(goalDateStr)
+    if (isNaN(targetDateObj.getTime())) return 0
+
+    const targetYear = targetDateObj.getFullYear()
+    const targetMonth = targetDateObj.getMonth()
+
+    const monthDiff = (targetYear - currentYear) * 12 + (targetMonth - currentMonth)
+    return Math.max(1, monthDiff + 1)
+  }
+
+  // Helper to calculate auto monthly contribution
+  const calculateAutoMonthlyContribution = (goalAmountStr, goalDateStr) => {
+    const goalAmt = parseFormattedNumber(goalAmountStr)
+    if (!goalAmt || !goalDateStr) return null
+
+    const totalMonths = getRemainingMonths(goalDateStr)
+    if (totalMonths <= 0) return null
+
+    const monthlyAmount = goalAmt / totalMonths
+    return formatNumberWithCommas(monthlyAmount.toFixed(2))
+  }
+
+  const handleCurrencyChange = (fieldName, rawVal) => {
+    // Allow digits and a single decimal point
+    const clean = rawVal.replace(/[^0-9.]/g, '')
+    const parts = clean.split('.')
+    if (parts.length > 2) return // Prevent multiple decimals
+    const formatted = formatNumberWithCommas(clean)
+
+    setFormData(prev => {
+      let updated = { ...prev, [fieldName]: formatted }
+
+      // Auto-recalculate monthly contribution if targetGoalAmount changes and targetGoalDate exists
+      if (fieldName === 'targetGoalAmount' && prev.categoryType === 'goal' && prev.targetGoalDate) {
+        const autoContrib = calculateAutoMonthlyContribution(formatted, prev.targetGoalDate)
+        if (autoContrib !== null) {
+          updated.budget = autoContrib
+        }
+      }
+
+      return updated
+    })
+  }
+
+  const handleTargetDateChange = (val) => {
+    setFormData(prev => {
+      let updated = { ...prev, targetGoalDate: val }
+      const autoContrib = calculateAutoMonthlyContribution(prev.targetGoalAmount, val)
+      if (autoContrib !== null) {
+        updated.budget = autoContrib
+      }
+      return updated
+    })
+  }
 
   const handleSubmit = (e) => {
     e.preventDefault()
     if (!formData.name.trim()) return
 
     onClose()
-    onUpdateCategory({
-      id: category.id,
+    const payload = {
       name: formData.name.trim(),
       color: formData.color,
       iconId: formData.iconId,
-      budget: Number(formData.budget) || 0
-    }).catch(err => {
-      console.error('Failed to save category edit:', err)
-    })
+      budget: parseFormattedNumber(formData.budget),
+      categoryType: formData.categoryType,
+      targetGoalAmount: parseFormattedNumber(formData.targetGoalAmount),
+      targetGoalDate: formData.targetGoalDate || null
+    }
+
+    if (isEditing) {
+      onUpdateCategory?.({
+        id: category.id,
+        ...payload
+      }).catch(err => {
+        console.error('Failed to save category edit:', err)
+      })
+    } else {
+      onAddCategory?.(payload).catch(err => {
+        console.error('Failed to create category:', err)
+      })
+    }
   }
 
   const handleDelete = () => {
+    if (!category?.id) return
     if (window.confirm('Are you sure you want to delete this category? This action cannot be undone.')) {
       onClose()
       onDeleteCategory(category.id).catch(err => {
@@ -76,7 +193,7 @@ function CategoryModal({
       onClick={onClose}
     >
       <div
-        className="modal-content max-w-md bg-white rounded-xl border border-gray-200 shadow-2xl p-6 w-full relative animate-in fade-in zoom-in-95 duration-200"
+        className="modal-content max-w-md bg-white rounded-xl border border-gray-200 shadow-2xl p-6 w-full relative animate-in fade-in zoom-in-95 duration-200 !overflow-visible"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
@@ -88,7 +205,7 @@ function CategoryModal({
               size="w-7 h-7"
             />
             <h3 className="text-lg font-bold text-gray-900">
-              Edit Category
+              {isEditing ? 'Edit Category' : 'Create Category'}
             </h3>
           </div>
           <button
@@ -104,7 +221,7 @@ function CategoryModal({
           {/* Category Name */}
           <div>
             <label htmlFor="edit-cat-name" className="block text-xs font-semibold text-gray-700 mb-1">
-              Category Name
+              Name
             </label>
             <input
               type="text"
@@ -117,129 +234,219 @@ function CategoryModal({
             />
           </div>
 
-          {/* Color Selection */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-2">
-              Color
-            </label>
-            <div className="flex gap-2 items-center flex-wrap">
-              {predefinedColors.map((color) => (
+          {/* Icon, Color & Category Type Selection Row */}
+          <div className="flex items-center gap-3">
+            {/* Icon Picker */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Icon
+              </label>
+              <div className="relative">
                 <button
-                  key={color}
                   type="button"
-                  onClick={() => setFormData(prev => ({ ...prev, color }))}
-                  className={`w-7 h-7 rounded-full border-2 transition-all cursor-pointer ${
-                    formData.color === color
-                      ? 'border-gray-900 scale-110 shadow-xs'
-                      : 'border-transparent hover:scale-105'
-                  }`}
-                  style={{ backgroundColor: color }}
+                  onClick={() => setFormData(prev => ({ ...prev, showIconPicker: !prev.showIconPicker, showTypeDropdown: false }))}
+                  className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-300 rounded-lg hover:border-gray-400 transition-colors text-sm font-medium text-gray-800 cursor-pointer h-[38px]"
+                >
+                  <CategoryIcon
+                    categoryName={formData.name}
+                    color={formData.color}
+                    iconId={formData.iconId}
+                    size="w-5 h-5"
+                  />
+                  <span className="text-xs text-gray-400">▼</span>
+                </button>
+
+                {formData.showIconPicker && (
+                  <div className="absolute top-full left-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl z-20 w-64 max-h-48 overflow-y-auto p-2">
+                    <div className="grid grid-cols-6 gap-1.5">
+                      {iconMap.map((IconComponent, index) => (
+                        <button
+                          key={index}
+                          type="button"
+                          onClick={() => {
+                            setFormData(prev => ({ ...prev, iconId: index, showIconPicker: false }))
+                          }}
+                          className={`p-2 rounded-lg border-2 transition-all flex items-center justify-center cursor-pointer ${formData.iconId === index
+                              ? 'border-primary bg-primary/10'
+                              : 'border-gray-100 hover:border-gray-300'
+                            }`}
+                        >
+                          <IconComponent
+                            className="w-5 h-5"
+                            style={{ color: formData.color }}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Color Picker Button */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Color
+              </label>
+              <div className="flex items-center h-[38px]">
+                <ColorPicker
+                  label=""
+                  color={formData.color}
+                  onChange={(c) => setFormData(prev => ({ ...prev, color: c }))}
+                  variant="inline"
                 />
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  const input = document.createElement('input')
-                  input.type = 'color'
-                  input.value = formData.color
-                  input.onchange = (e) => setFormData(prev => ({ ...prev, color: e.target.value }))
-                  input.click()
-                }}
-                className={`w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center cursor-pointer transition-all ${
-                  !predefinedColors.includes(formData.color) ? 'scale-110 border-gray-900 shadow-xs' : 'hover:scale-105'
-                }`}
-                title="Choose custom color"
-              >
-                <Palette className="w-3.5 h-3.5 text-gray-600" />
-              </button>
+              </div>
+            </div>
+
+            {/* Category Type Dropdown */}
+            <div className="flex-1">
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Type
+              </label>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setFormData(prev => ({ ...prev, showTypeDropdown: !prev.showTypeDropdown, showIconPicker: false }))}
+                  className="flex items-center justify-between w-full px-3 py-2 bg-white border border-gray-300 rounded-lg hover:border-gray-400 transition-colors text-xs font-semibold text-gray-800 cursor-pointer h-[38px]"
+                >
+                  <span>
+                    {formData.categoryType === 'goal' ? 'Savings Goal' : 'Monthly Expense'}
+                  </span>
+                  <span className="text-xs text-gray-400">▼</span>
+                </button>
+
+                {formData.showTypeDropdown && (
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-20 overflow-hidden py-1">
+                    <button
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, categoryType: 'expense', showTypeDropdown: false }))}
+                      className={`w-full px-3 py-2 text-xs font-semibold text-left flex items-center justify-between hover:bg-gray-50 cursor-pointer ${
+                        formData.categoryType === 'expense' ? 'bg-blue-50 text-blue-700' : 'text-gray-700'
+                      }`}
+                    >
+                      <span>Monthly Expense</span>
+                      {formData.categoryType === 'expense' && <span>✓</span>}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, categoryType: 'goal', showTypeDropdown: false }))}
+                      className={`w-full px-3 py-2 text-xs font-semibold text-left flex items-center justify-between hover:bg-gray-50 cursor-pointer ${
+                        formData.categoryType === 'goal' ? 'bg-purple-50 text-purple-700' : 'text-gray-700'
+                      }`}
+                    >
+                      <span>Savings Goal</span>
+                      {formData.categoryType === 'goal' && <span>✓</span>}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Icon Selection */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-              Icon
-            </label>
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setFormData(prev => ({ ...prev, showIconPicker: !prev.showIconPicker }))}
-                className="flex items-center gap-3 w-full px-3 py-2 bg-white border border-gray-300 rounded-lg hover:border-gray-400 transition-colors text-sm font-medium text-gray-800 cursor-pointer"
-              >
-                <CategoryIcon
-                  categoryName={formData.name}
-                  color={formData.color}
-                  iconId={formData.iconId}
-                  size="w-5 h-5"
-                />
-                <span className="flex-1 text-left">Select Icon</span>
-                <span className="text-xs text-gray-400">▼</span>
-              </button>
-
-              {formData.showIconPicker && (
-                <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl z-20 max-h-48 overflow-y-auto p-2">
-                  <div className="grid grid-cols-6 gap-1.5">
-                    {iconMap.map((IconComponent, index) => (
-                      <button
-                        key={index}
-                        type="button"
-                        onClick={() => {
-                          setFormData(prev => ({ ...prev, iconId: index, showIconPicker: false }))
-                        }}
-                        className={`p-2 rounded-lg border-2 transition-all flex items-center justify-center cursor-pointer ${
-                          formData.iconId === index
-                            ? 'border-primary bg-primary/10'
-                            : 'border-gray-100 hover:border-gray-300'
-                        }`}
-                      >
-                        <IconComponent
-                          className="w-5 h-5"
-                          style={{ color: formData.color }}
-                        />
-                      </button>
-                    ))}
+          {formData.categoryType === 'goal' ? (
+            <div className="p-3 bg-purple-50/60 rounded-xl border border-purple-100 space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="target-goal-amount" className="block text-xs font-semibold text-purple-900 mb-1">
+                    Target Savings Goal
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-purple-700 pointer-events-none">$</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      id="target-goal-amount"
+                      value={formData.targetGoalAmount}
+                      onChange={(e) => handleCurrencyChange('targetGoalAmount', e.target.value)}
+                      className="w-full pl-7 pr-3 py-2 text-sm bg-white border border-purple-200 rounded-lg focus:ring-2 focus:ring-purple-500/20 focus:border-purple-600 font-medium text-gray-900"
+                      placeholder="15,000.00"
+                    />
                   </div>
                 </div>
-              )}
-            </div>
-          </div>
+                <div>
+                  <label htmlFor="target-goal-date" className="block text-xs font-semibold text-purple-900 mb-1">
+                    Target Date
+                  </label>
+                  <WheelDatePicker
+                    value={formData.targetGoalDate}
+                    onChange={handleTargetDateChange}
+                    inputCls="w-full px-3 py-2 text-sm font-medium text-gray-900 bg-white border border-purple-200 hover:border-purple-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500/20 text-center transition-colors cursor-pointer"
+                    popoverPlacement="top"
+                    align="right"
+                  />
+                </div>
+              </div>
 
-          {/* Monthly Budget */}
-          <div>
-            <label htmlFor="edit-budget" className="block text-xs font-semibold text-gray-700 mb-1">
-              Monthly Budget ($)
-            </label>
-            <input
-              type="number"
-              id="edit-budget"
-              min="0"
-              step="0.01"
-              value={formData.budget}
-              onChange={(e) => setFormData(prev => ({ ...prev, budget: e.target.value }))}
-              className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary font-medium text-gray-900"
-              placeholder="0.00"
-            />
-          </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label htmlFor="monthly-contribution" className="block text-xs font-semibold text-purple-900">
+                    Monthly Contribution
+                  </label>
+                  {formData.targetGoalDate && (
+                    <span className="text-[11px] font-semibold text-purple-700">
+                      × {getRemainingMonths(formData.targetGoalDate)} {getRemainingMonths(formData.targetGoalDate) === 1 ? 'month' : 'months'}
+                      {formData.targetGoalAmount ? ` = $${formData.targetGoalAmount}` : ''}
+                    </span>
+                  )}
+                </div>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-purple-700 pointer-events-none">$</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    id="monthly-contribution"
+                    value={formData.budget}
+                    onChange={(e) => handleCurrencyChange('budget', e.target.value)}
+                    className="w-full pl-7 pr-3 py-2 text-sm bg-white border border-purple-200 rounded-lg focus:ring-2 focus:ring-purple-500/20 focus:border-purple-600 font-medium text-gray-900"
+                    placeholder="1,000.00"
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* Monthly Budget */
+            <div>
+              <label htmlFor="edit-budget" className="block text-xs font-semibold text-gray-700 mb-1">
+                Monthly Budget
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-gray-500 pointer-events-none">$</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  id="edit-budget"
+                  value={formData.budget}
+                  onChange={(e) => handleCurrencyChange('budget', e.target.value)}
+                  className="w-full pl-7 pr-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary font-medium text-gray-900"
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+          )}
+
 
           {/* Footer Actions */}
           <div className="flex items-center justify-between pt-3 border-t border-gray-100 mt-4">
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={loading}
-              className="p-2 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-              title="Delete Category"
-            >
-              <Trash2 className="w-5 h-5" />
-            </button>
+            {isEditing ? (
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={loading}
+                className="p-2 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                title="Delete Category"
+              >
+                <Trash2 className="w-5 h-5" />
+              </button>
+            ) : <div />}
 
             <button
               type="submit"
               disabled={loading}
-              className="p-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors cursor-pointer flex items-center justify-center shadow-xs"
-              title="Save Changes"
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+              title={isEditing ? 'Save Changes' : 'Create Category'}
             >
-              <Save className="w-5 h-5" />
+              <Save className="w-4 h-4" />
+              <span>{isEditing ? 'Save' : 'Create'}</span>
             </button>
           </div>
         </form>

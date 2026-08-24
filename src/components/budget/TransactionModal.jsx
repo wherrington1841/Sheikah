@@ -196,8 +196,9 @@ function TransactionModal({
       setIsLoading(true)
 
       if (isEditMode) {
-        // Find the category ID for the selected category (only for regular transactions)
-        const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
+        // Find the category ID for the selected category (for regular and savings outflow transactions)
+        const isCategorizable = formData.type === 'regular' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
+        const selectedCategory = isCategorizable ? categories.find(cat => cat.name === formData.category) : null
 
         // Update existing transaction
         const finalDescription = formData.description.trim() || formData.originalDescription || transaction.originalDescription || transaction.description || ''
@@ -208,7 +209,7 @@ function TransactionModal({
           amount: parseFloat(formData.amount),
           description: finalDescription,
           originalDescription: formData.originalDescription || transaction.originalDescription || finalDescription,
-          category: formData.type === 'regular' ? formData.category : '',
+          category: isCategorizable ? formData.category : '',
           categoryId: selectedCategory?.id || null,
           status: formData.status,
           tags: formData.tags,
@@ -230,8 +231,9 @@ function TransactionModal({
           handleModalClose()
         }
       } else {
-        // Find the category ID for the selected category (only for regular transactions)
-        const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
+        // Find the category ID for the selected category (for regular and savings outflow transactions)
+        const isCategorizable = formData.type === 'regular' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
+        const selectedCategory = isCategorizable ? categories.find(cat => cat.name === formData.category) : null
 
         // Create new transaction
         const finalDescription = formData.description.trim() || formData.originalDescription || ''
@@ -241,7 +243,7 @@ function TransactionModal({
           description: finalDescription,
           originalDescription: formData.originalDescription || finalDescription,
           categoryId: selectedCategory?.id || null,
-          category: formData.type === 'regular' ? formData.category : '',
+          category: isCategorizable ? formData.category : '',
           excluded: formData.excluded, // Always use form's excluded value
           amount: parseFloat(formData.amount),
           reviewed: formData.reviewed, // Include reviewed status
@@ -291,8 +293,9 @@ function TransactionModal({
     if (!isEditMode || !transaction || !hasChanges) return
 
     try {
-      // Find the category ID for the selected category (only for regular transactions)
-      const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
+      // Find the category ID for the selected category (for regular and savings outflow transactions)
+      const isCategorizable = formData.type === 'regular' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
+      const selectedCategory = isCategorizable ? categories.find(cat => cat.name === formData.category) : null
 
       // Update existing transaction
       const finalDescription = formData.description.trim() || formData.originalDescription || transaction.originalDescription || transaction.description || ''
@@ -303,7 +306,7 @@ function TransactionModal({
         amount: parseFloat(formData.amount) || 0,
         description: finalDescription,
         originalDescription: formData.originalDescription || transaction.originalDescription || finalDescription,
-        category: formData.type === 'regular' ? formData.category : '',
+        category: isCategorizable ? formData.category : '',
         categoryId: selectedCategory?.id || null,
         status: formData.status,
         tags: formData.tags,
@@ -320,7 +323,57 @@ function TransactionModal({
         await onUpdateTransaction(updatedTransaction)
       }
     } catch (error) {
-      console.error('Error saving transaction changes:', error)
+      console.error('Error saving transaction on close:', error)
+    }
+  }
+
+  // Helper function for editing fields
+  const startEditing = (field) => {
+    setEditingField(field)
+  }
+
+  const handleReview = async () => {
+    if (!validate()) return
+
+    try {
+      setIsLoading(true)
+      const isCategorizable = formData.type === 'regular' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
+      const selectedCategory = isCategorizable ? categories.find(cat => cat.name === formData.category) : null
+
+      const finalDescription = formData.description.trim() || formData.originalDescription || transaction?.originalDescription || transaction?.description || ''
+      const updatedTransaction = {
+        ...transaction,
+        date: formData.date,
+        type: formData.type,
+        amount: parseFloat(formData.amount),
+        description: finalDescription,
+        originalDescription: formData.originalDescription || transaction?.originalDescription || finalDescription,
+        category: isCategorizable ? formData.category : '',
+        categoryId: selectedCategory?.id || null,
+        status: formData.status,
+        tags: formData.tags,
+        excluded: formData.excluded,
+        recurring: formData.recurring,
+        accountId: formData.accountId,
+        note: formData.note,
+        reviewed: true,
+      }
+
+      setHasChanges(false)
+
+      if (onUpdateTransactionOptimistically) {
+        onUpdateTransactionOptimistically(updatedTransaction)
+      } else if (onUpdateTransaction) {
+        await onUpdateTransaction(updatedTransaction)
+      }
+
+      if (onClose) {
+        onClose()
+      }
+    } catch (error) {
+      console.error('Error reviewing transaction:', error)
+    } finally {
+      setIsLoading(false)
     }
   }
 
@@ -343,6 +396,7 @@ function TransactionModal({
   const transactionTypes = [
     { value: 'regular', label: 'Regular' },
     { value: 'income', label: 'Income' },
+    { value: 'savings outflow', label: 'Savings Outflow' },
     { value: 'internal transfer', label: 'Internal Transfer' },
   ]
 
@@ -442,55 +496,6 @@ function TransactionModal({
       setHasChanges(JSON.stringify(updated) !== JSON.stringify(originalData))
       return updated
     })
-  }
-
-  // Helper function for editing fields
-  const startEditing = (field) => {
-    setEditingField(field)
-  }
-
-  const handleReview = async () => {
-    if (!validate()) return
-
-    try {
-      setIsLoading(true)
-      const selectedCategory = formData.type === 'regular' ? categories.find(cat => cat.name === formData.category) : null
-
-      const finalDescription = formData.description.trim() || formData.originalDescription || transaction?.originalDescription || transaction?.description || ''
-      const updatedTransaction = {
-        ...transaction,
-        date: formData.date,
-        type: formData.type,
-        amount: parseFloat(formData.amount),
-        description: finalDescription,
-        originalDescription: formData.originalDescription || transaction?.originalDescription || finalDescription,
-        category: formData.type === 'regular' ? formData.category : '',
-        categoryId: selectedCategory?.id || null,
-        status: formData.status,
-        tags: formData.tags,
-        excluded: formData.excluded,
-        recurring: formData.recurring,
-        accountId: formData.accountId,
-        note: formData.note,
-        reviewed: true,
-      }
-
-      setHasChanges(false)
-
-      if (onUpdateTransactionOptimistically) {
-        onUpdateTransactionOptimistically(updatedTransaction)
-      } else if (onUpdateTransaction) {
-        await onUpdateTransaction(updatedTransaction)
-      }
-
-      if (onClose) {
-        onClose()
-      }
-    } catch (error) {
-      console.error('Error reviewing transaction:', error)
-    } finally {
-      setIsLoading(false)
-    }
   }
 
   // Handle Enter key to trigger review / submit when not actively editing an input field or picking category
@@ -731,14 +736,14 @@ function TransactionModal({
           </div>
 
           {/* Category Row */}
-          <div className={`flex flex-col transition-all duration-200 ${formData.type !== 'regular' ? 'opacity-40 pointer-events-none' : ''}`}>
+          <div className={`flex flex-col transition-all duration-200 ${(formData.type !== 'regular' && formData.type !== 'savings outflow') ? 'opacity-40 pointer-events-none' : ''}`}>
             <div className="flex items-center justify-between p-2 px-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all">
               <div className="flex items-center">
                 <Tag className="w-4 h-4 mr-2 text-blue-600" />
                 <span className="text-slate-600 text-sm font-medium">Category:</span>
               </div>
               <div className="flex items-center gap-2">
-                {formData.type !== 'regular' ? (
+                {(formData.type !== 'regular' && formData.type !== 'savings outflow') ? (
                   <button
                     disabled
                     className="px-3 py-1 text-sm text-slate-400 bg-slate-100 border border-slate-200 rounded-full cursor-not-allowed italic"

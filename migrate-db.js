@@ -310,7 +310,27 @@ async function runMigration() {
       );
     `);
 
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS budget_categories (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL DEFAULT 'default_user',
+        name VARCHAR(255) NOT NULL,
+        color VARCHAR(50) DEFAULT '#3b82f6',
+        icon_id INTEGER DEFAULT 0,
+        budget NUMERIC DEFAULT 0,
+        category_type VARCHAR(50) DEFAULT 'expense',
+        target_goal_amount NUMERIC DEFAULT 0,
+        target_goal_date VARCHAR(20)
+      );
+    `);
 
+    await targetClient.query(`
+      ALTER TABLE budget_categories ADD COLUMN IF NOT EXISTS category_type VARCHAR(50) DEFAULT 'expense';
+      ALTER TABLE budget_categories ADD COLUMN IF NOT EXISTS target_goal_amount NUMERIC DEFAULT 0;
+      ALTER TABLE budget_categories ADD COLUMN IF NOT EXISTS target_goal_date VARCHAR(20);
+    `).catch(err => {
+      console.log('Note: ALTER TABLE budget_categories ADD COLUMN goal columns failed/skipped:', err.message);
+    });
 
     await targetClient.query(`
       ALTER TABLE todos ALTER COLUMN due_date DROP NOT NULL;

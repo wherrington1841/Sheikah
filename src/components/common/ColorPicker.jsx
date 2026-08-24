@@ -32,10 +32,10 @@ export default function ColorPicker({ label, color, onChange, variant = 'block' 
           <button
             type="button"
             onClick={() => setShowColorPicker(!showColorPicker)}
-            className="p-1 bg-white hover:bg-slate-50 border border-slate-200 rounded-full flex items-center justify-center transition-colors cursor-pointer shadow-sm"
+            className="w-[38px] h-[38px] bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
             title={color}
           >
-            <span className="w-5 h-5 rounded-full block border border-slate-100 shadow-inner" style={{ backgroundColor: color }} />
+            <span className="w-5 h-5 rounded-md block border border-slate-100 shadow-xs" style={{ backgroundColor: color }} />
           </button>
         ) : (
           <button

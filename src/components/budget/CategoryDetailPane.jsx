@@ -40,17 +40,37 @@ function CategoryDetailPane({
     }
   }, [category?.id, onFetchCategoryTransactions])
 
-  // Filter transactions for this category
+  // Filter transactions belonging to this category
   const categoryTransactions = useMemo(() => {
-    if (!category || !transactions) return []
-
+    if (!category || !category.id) return []
     return transactions.filter(tx => {
       if (!tx || !tx.date) return false
-      if (tx.excluded) return false
-      if (tx.type === 'income' || tx.type === 'internal transfer') return false
+      // For standard expense categories, filter out excluded items and non-expense types
+      if (category.categoryType !== 'goal') {
+        if (tx.excluded) return false
+        if (tx.type === 'income' || tx.type === 'internal transfer' || tx.type === 'savings outflow' || tx.type === 'savings_outflow') return false
+      } else {
+        // For Goal categories, include transactions assigned to this category (unless explicitly user-excluded non-goal item)
+        // Keep savings outflows and transfer transactions assigned to this goal!
+      }
       return tx.categoryId === category.id
     })
   }, [category, transactions])
+
+  // Calculate cumulative saved balance for goal categories across all time
+  const totalGoalSaved = useMemo(() => {
+    if (category?.categoryType !== 'goal' || !categoryTransactions.length) return 0
+    return categoryTransactions.reduce((total, tx) => {
+      const amt = Number(tx.amount)
+      if (isNaN(amt)) return total
+      // Savings Outflow transactions draw down / subtract from the goal balance
+      if (tx.type === 'savings outflow' || tx.type === 'savings_outflow') {
+        return total - Math.abs(amt)
+      }
+      // Regular / transfer additions build the goal balance
+      return total + Math.abs(amt)
+    }, 0)
+  }, [category, categoryTransactions])
 
   // Calculate monthly spending for selected month
   const monthlySpending = useMemo(() => {
@@ -283,61 +303,111 @@ function CategoryDetailPane({
         </button>
       </div>
 
-      {/* Monthly Budget Summary Card */}
+      {/* Monthly / Savings Goal Summary Card */}
       <div className="p-4 bg-gray-50/80 border-b border-gray-100">
-        <div className="flex items-center justify-between mb-2">
-          <div>
-            <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wide">
-              {selectedMonthName}
-            </h4>
-            <div className="text-2xl font-bold text-gray-900 mt-0.5">
-              {formatCurrency(-monthlySpending)}
-              {currentBudget > 0 && (
-                <span className="text-xs font-normal text-gray-500 ml-1.5">
-                  of {formatCurrency(currentBudget)}
+        {category.categoryType === 'goal' ? (
+          <div className="space-y-3">
+            <div className="flex items-start justify-between">
+              <div>
+                <h4 className="text-xs font-bold text-purple-700 uppercase tracking-wide">
+                  Savings Goal Target
+                </h4>
+                <div className="text-2xl font-bold text-gray-900 mt-1">
+                  {formatCurrency(Number(category.targetGoalAmount || 0))}
+                </div>
+                {currentBudget > 0 && (
+                  <p className="text-xs font-medium text-gray-500 mt-0.5">
+                    {formatCurrency(currentBudget)} / month target
+                  </p>
+                )}
+              </div>
+
+              <div className="text-right">
+                <span className="text-xs text-gray-500 block font-medium">Total Saved</span>
+                <span className="text-lg font-bold text-purple-700 block mt-1">
+                  {formatCurrency(totalGoalSaved)}
                 </span>
+              </div>
+            </div>
+
+            {/* Goal Progress Bar */}
+            {Number(category.targetGoalAmount || 0) > 0 && (
+              <div>
+                <div className="w-full bg-purple-100 rounded-full h-2 overflow-hidden">
+                  <div
+                    className="h-2 rounded-full bg-purple-600 transition-all duration-300"
+                    style={{ width: `${Math.min((Math.max(0, totalGoalSaved) / Number(category.targetGoalAmount)) * 100, 100)}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-[11px] text-gray-500 mt-1 font-medium">
+                  <span>
+                    {category.targetGoalDate
+                      ? `Target: ${format(parseLocalDate(category.targetGoalDate), 'MMM d, yyyy')}`
+                      : 'Savings Goal'}
+                  </span>
+                  <span className="font-bold text-purple-700">
+                    {Math.round((Math.max(0, totalGoalSaved) / Number(category.targetGoalAmount)) * 100)}% Saved
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <div>
+                <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wide">
+                  {selectedMonthName}
+                </h4>
+                <div className="text-2xl font-bold text-gray-900 mt-0.5">
+                  {formatCurrency(-monthlySpending)}
+                  {currentBudget > 0 && (
+                    <span className="text-xs font-normal text-gray-500 ml-1.5">
+                      of {formatCurrency(currentBudget)}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {currentBudget > 0 && (
+                <div className="text-right">
+                  <span className="text-xs text-gray-500 block">Remaining</span>
+                  <span className={`text-base font-bold ${-monthlySpending > currentBudget ? 'text-red-600' : 'text-emerald-600'}`}>
+                    {formatCurrency(currentBudget + monthlySpending)}
+                  </span>
+                </div>
               )}
             </div>
+
+            {/* Progress Bar */}
+            {currentBudget > 0 && (() => {
+              const isGold = Math.abs(Math.abs(monthlySpending) - currentBudget) < 0.01
+              return (
+                <div className="mt-3">
+                  <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden relative">
+                    <div
+                      className="absolute top-0 bottom-0 w-0.5 bg-gray-900 opacity-70 z-10"
+                      style={{
+                        left: `${Math.min((getTargetSpending(currentBudget) / currentBudget) * 100, 100)}%`,
+                      }}
+                    />
+                    <div
+                      className={`h-2 rounded-full transition-all duration-300 ${isGold ? 'shiny-gold-bar' : ''}`}
+                      style={{
+                        width: `${Math.min((Math.abs(monthlySpending) / currentBudget) * 100, 100)}%`,
+                        backgroundColor: isGold ? undefined : getProgressColor(Math.abs(monthlySpending), currentBudget, getTargetSpending(currentBudget))
+                      }}
+                    />
+                  </div>
+                  <div className="flex justify-between text-[11px] text-gray-400 mt-1">
+                    <span>Target pacing</span>
+                    <span>{Math.round((Math.abs(monthlySpending) / currentBudget) * 100)}% spent</span>
+                  </div>
+                </div>
+              )
+            })()}
           </div>
-
-          {currentBudget > 0 && (
-            <div className="text-right">
-              <span className="text-xs text-gray-500 block">Remaining</span>
-              <span className={`text-base font-bold ${-monthlySpending > currentBudget ? 'text-red-600' : 'text-emerald-600'
-                }`}>
-                {formatCurrency(currentBudget + monthlySpending)}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Progress Bar */}
-        {currentBudget > 0 && (() => {
-          const isGold = Math.abs(Math.abs(monthlySpending) - currentBudget) < 0.01
-          return (
-            <div className="mt-3">
-              <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden relative">
-                <div
-                  className="absolute top-0 bottom-0 w-0.5 bg-gray-900 opacity-70 z-10"
-                  style={{
-                    left: `${Math.min((getTargetSpending(currentBudget) / currentBudget) * 100, 100)}%`,
-                  }}
-                />
-                <div
-                  className={`h-2 rounded-full transition-all duration-300 ${isGold ? 'shiny-gold-bar' : ''}`}
-                  style={{
-                    width: `${Math.min((Math.abs(monthlySpending) / currentBudget) * 100, 100)}%`,
-                    backgroundColor: isGold ? undefined : getProgressColor(Math.abs(monthlySpending), currentBudget, getTargetSpending(currentBudget))
-                  }}
-                />
-              </div>
-              <div className="flex justify-between text-[11px] text-gray-400 mt-1">
-                <span>Target pacing</span>
-                <span>{Math.round((Math.abs(monthlySpending) / currentBudget) * 100)}% spent</span>
-              </div>
-            </div>
-          )
-        })()}
+        )}
       </div>
 
       {/* Transactions Section */}
@@ -378,9 +448,19 @@ function CategoryDetailPane({
                           {tx.description}
                         </span>
                       </div>
-                      <span className={`text-xs font-bold shrink-0 ${tx.amount >= 0 ? 'text-emerald-600' : 'text-gray-900'
-                        }`}>
-                        {tx.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(tx.amount || 0))}
+                      <span className={`text-xs font-bold shrink-0 ${
+                        category.categoryType === 'goal'
+                          ? (tx.type === 'savings outflow' || tx.type === 'savings_outflow'
+                              ? 'text-rose-600'
+                              : 'text-emerald-600')
+                          : (tx.amount >= 0 ? 'text-emerald-600' : 'text-gray-900')
+                      }`}>
+                        {category.categoryType === 'goal'
+                          ? (tx.type === 'savings outflow' || tx.type === 'savings_outflow'
+                              ? `-${formatCurrency(Math.abs(tx.amount || 0))}`
+                              : `+${formatCurrency(Math.abs(tx.amount || 0))}`)
+                          : `${tx.amount >= 0 ? '+' : ''}${formatCurrency(Math.abs(tx.amount || 0))}`
+                        }
                       </span>
                     </div>
                   ))

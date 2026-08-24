@@ -129,7 +129,7 @@ function BudgetTransactionsPage() {
         body: JSON.stringify({ action: 'addTransaction', data: transaction }),
       })
       if (response.ok) {
-        await loadData(0, search, selectedCategory, selectedType, true)
+        await loadData(0, search, selectedCategory, selectedType, selectedAccount, true)
       }
     } catch (error) {
       console.error('Error adding transaction:', error)

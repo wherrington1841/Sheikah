@@ -882,7 +882,7 @@ async function handleGetCashflow(url, env, pool, headers) {
        FROM budget_transactions 
        WHERE user_id = $1 
          AND (excluded = false OR excluded IS NULL)
-         AND (type IS NULL OR (type != 'internal transfer' AND type != 'investment_trade'))
+         AND (type IS NULL OR (type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow'))
          AND ${whereDateClause}
        GROUP BY SUBSTRING(date::text, 1, 7)
        ORDER BY month DESC

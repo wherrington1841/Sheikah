@@ -117,7 +117,7 @@ function CategorySpendingChart({
 
     const filtered = activeTxs.filter(t => {
       if (t.excluded) return false
-      if (t.type === 'income' || t.type === 'internal transfer' || t.type === 'investment_trade') return false
+      if (t.type === 'income' || t.type === 'internal transfer' || t.type === 'investment_trade' || t.type === 'savings outflow' || t.type === 'savings_outflow') return false
       return true
     })
 
