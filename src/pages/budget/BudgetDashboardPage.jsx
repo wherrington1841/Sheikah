@@ -45,14 +45,14 @@ function BudgetDashboardPage() {
       const params = new URLSearchParams()
       params.set('limit', String(PAGE_SIZE))
       params.set('offset', String(offsetVal))
-      params.set('unreviewedFirst', 'true')
+      params.set('reviewed', 'false')
       const response = await fetch(`/budget-api?${params.toString()}`, { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
         const fetchedTxs = data.transactions || []
         const fetchedCats = data.categories || null
         const total = data.total ?? fetchedTxs.length
-        const unreviewedCount = data.unreviewedCount ?? fetchedTxs.filter(t => t.reviewed === false).length
+        const unreviewedCount = data.unreviewedCount ?? total
         if (setTransactions) setTransactions(fetchedTxs)
         if (fetchedCats && setCategories) setCategories(fetchedCats)
         setTotalCount(total)
@@ -76,7 +76,7 @@ function BudgetDashboardPage() {
       const params = new URLSearchParams()
       params.set('limit', String(PAGE_SIZE))
       params.set('offset', String(currentOffset))
-      params.set('unreviewedFirst', 'true')
+      params.set('reviewed', 'false')
       const response = await fetch(`/budget-api?${params.toString()}`, { method: 'GET' })
       if (response.ok) {
         const data = await response.json()

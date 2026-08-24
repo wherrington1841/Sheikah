@@ -59,7 +59,7 @@ function TransactionModal({
         category: transaction.category || '',
         status: transaction.status || 'posted',
         tags: transaction.tags || '',
-        excluded: transaction.type === 'internal transfer' || transaction.type === 'income' ? true : (transaction.excluded || false),
+        excluded: transaction.type === 'internal transfer' ? true : (transaction.excluded || false),
         recurring: transaction.recurring || false,
         institutionName: transaction.institutionName || transaction.institution || '',
         accountId: transaction.accountId || '',
@@ -110,9 +110,9 @@ function TransactionModal({
     setFormData(prev => {
       let updated = { ...prev, [name]: newValue }
 
-      // Auto-set excluded to true for internal transfer and income transactions
+      // Auto-set excluded to true for internal transfer transactions
       if (name === 'type') {
-        if (newValue === 'internal transfer' || newValue === 'income') {
+        if (newValue === 'internal transfer') {
           updated = { ...updated, excluded: true }
         }
       }
@@ -136,9 +136,9 @@ function TransactionModal({
     setFormData(prev => {
       let updated = { ...prev, [fieldName]: value }
 
-      // Auto-set excluded to true for internal transfer and income transactions
+      // Auto-set excluded to true for internal transfer transactions
       if (fieldName === 'type') {
-        if (value === 'internal transfer' || value === 'income') {
+        if (value === 'internal transfer') {
           updated = { ...updated, excluded: true }
         }
       }

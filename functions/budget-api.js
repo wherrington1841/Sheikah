@@ -34,10 +34,31 @@ async function handleGetAllData(url, env, pool, headers) {
   const categoryIdParam = url.searchParams.get('categoryId');
   const typeParam = url.searchParams.get('type');
   const accountIdParam = url.searchParams.get('accountId');
+  const yearParam = url.searchParams.get('year');
+  const monthParam = url.searchParams.get('month');
+  const startDateParam = url.searchParams.get('startDate');
+  const endDateParam = url.searchParams.get('endDate');
+  const monthStrParam = url.searchParams.get('monthStr');
   const client = await pool.connect();
   try {
     let whereClauses = ['user_id = $1'];
     const queryParams = [userId];
+
+    if (yearParam !== null && monthParam !== null && yearParam !== undefined && monthParam !== undefined) {
+      const year = parseInt(yearParam, 10);
+      const mNum = parseInt(monthParam, 10);
+      const mIndex = (mNum >= 1 && mNum <= 12) ? mNum - 1 : mNum;
+      const startDate = new Date(Date.UTC(year, mIndex, 1)).toISOString().split('T')[0];
+      const endDate = new Date(Date.UTC(year, mIndex + 1, 0)).toISOString().split('T')[0];
+      queryParams.push(startDate, endDate);
+      whereClauses.push(`date >= $${queryParams.length - 1} AND date <= $${queryParams.length}`);
+    } else if (startDateParam && endDateParam) {
+      queryParams.push(startDateParam, endDateParam);
+      whereClauses.push(`date >= $${queryParams.length - 1} AND date <= $${queryParams.length}`);
+    } else if (monthStrParam) {
+      queryParams.push(`${monthStrParam}-%`);
+      whereClauses.push(`date LIKE $${queryParams.length}`);
+    }
 
     if (searchParam) {
       const trimmed = searchParam.trim();
@@ -617,6 +638,59 @@ async function handleImportCSV(body, env, pool, headers) {
 }
 
 
+async function handleGetCashflow(url, env, pool, headers) {
+  const userId = url.searchParams.get('userId') || 'default_user';
+  const monthsParam = parseInt(url.searchParams.get('months') || '3', 10);
+  const yearParam = url.searchParams.get('year');
+  const monthParam = url.searchParams.get('month');
+
+  const client = await pool.connect();
+  try {
+    let whereDateClause = "date::text <= TO_CHAR(NOW(), 'YYYY-MM-DD')";
+    let queryParams = [userId];
+
+    if (yearParam !== null && yearParam !== undefined && (monthParam === null || monthParam === undefined)) {
+      const year = parseInt(yearParam, 10);
+      const startDate = `${year}-01-01`;
+      const endDate = `${year}-12-31`;
+      queryParams.push(startDate, endDate);
+      whereDateClause = `date >= $${queryParams.length - 1} AND date <= $${queryParams.length}`;
+    } else if (yearParam !== null && monthParam !== null && yearParam !== undefined && monthParam !== undefined) {
+      const year = parseInt(yearParam, 10);
+      const mNum = parseInt(monthParam, 10);
+      const mIndex = (mNum >= 1 && mNum <= 12) ? mNum - 1 : mNum;
+      const endDate = new Date(Date.UTC(year, mIndex + 1, 0)).toISOString().split('T')[0];
+      queryParams.push(endDate);
+      whereDateClause = `date <= $${queryParams.length}`;
+    }
+
+    queryParams.push(monthsParam);
+
+    const res = await client.query(
+      `SELECT 
+        SUBSTRING(date::text, 1, 7) AS month,
+        SUM(CASE WHEN (type = 'income' OR (amount > 0 AND (type IS NULL OR type != 'internal transfer'))) THEN ABS(amount) ELSE 0 END)::float AS income,
+        SUM(CASE WHEN (type = 'expense' OR (amount < 0 AND (type IS NULL OR type != 'internal transfer'))) THEN ABS(amount) ELSE 0 END)::float AS expense
+       FROM budget_transactions 
+       WHERE user_id = $1 
+         AND (excluded = false OR excluded IS NULL)
+         AND (type IS NULL OR (type != 'internal transfer' AND type != 'investment_trade'))
+         AND ${whereDateClause}
+       GROUP BY SUBSTRING(date::text, 1, 7)
+       ORDER BY month DESC
+       LIMIT $${queryParams.length}`,
+      queryParams
+    );
+
+    return new Response(JSON.stringify({
+      monthlyCashflow: res.rows.reverse()
+    }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+
 // ─── Entry Point ─────────────────────────────────────────────────────────────
 
 export async function onRequest(context) {
@@ -635,6 +709,7 @@ export async function onRequest(context) {
       getTransactions: handleGetTransactions,
       getCategories: handleGetCategories,
       getPlaidConnections: handleGetPlaidConnections,
+      getCashflow: handleGetCashflow,
     },
     postActions: {
       getTransactions: handleGetTransactions,
@@ -650,6 +725,7 @@ export async function onRequest(context) {
       addPlaidConnection: handleAddPlaidConnection,
       updatePlaidConnection: handleUpdatePlaidConnection,
       deletePlaidConnection: handleDeletePlaidConnection,
+      getCashflow: handleGetCashflow,
     }
   });
 }

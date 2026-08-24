@@ -373,9 +373,9 @@ function TransactionList({
               </p>
             </div>
 
-            {((transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income') || transaction.tags) && (
+            {((transaction.excluded && transaction.type !== 'internal transfer') || transaction.tags) && (
               <div className="flex items-center space-x-1 mt-0.5 flex-wrap">
-                {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
+                {transaction.excluded && transaction.type !== 'internal transfer' && (
                   <span className="badge bg-warning text-dark text-[10px] px-1 py-0.2 rounded">
                     Excluded
                   </span>
