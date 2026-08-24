@@ -310,7 +310,11 @@ function CategoryModal({
                   className="flex items-center justify-between w-full px-3 py-2 bg-white border border-gray-300 rounded-lg hover:border-gray-400 transition-colors text-xs font-semibold text-gray-800 cursor-pointer h-[38px]"
                 >
                   <span>
-                    {formData.categoryType === 'goal' ? 'Savings Goal' : 'Monthly Expense'}
+                    {formData.categoryType === 'income'
+                      ? 'Income Target'
+                      : formData.categoryType === 'goal'
+                      ? 'Savings Goal'
+                      : 'Monthly Expense'}
                   </span>
                   <span className="text-xs text-gray-400">▼</span>
                 </button>
@@ -326,6 +330,16 @@ function CategoryModal({
                     >
                       <span>Monthly Expense</span>
                       {formData.categoryType === 'expense' && <span>✓</span>}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, categoryType: 'income', showTypeDropdown: false, color: prev.color === '#3b82f6' ? '#10b981' : prev.color }))}
+                      className={`w-full px-3 py-2 text-xs font-semibold text-left flex items-center justify-between hover:bg-gray-50 cursor-pointer ${
+                        formData.categoryType === 'income' ? 'bg-emerald-50 text-emerald-700' : 'text-gray-700'
+                      }`}
+                    >
+                      <span>Income Target</span>
+                      {formData.categoryType === 'income' && <span>✓</span>}
                     </button>
                     <button
                       type="button"
@@ -401,6 +415,25 @@ function CategoryModal({
                     placeholder="1,000.00"
                   />
                 </div>
+              </div>
+            </div>
+          ) : formData.categoryType === 'income' ? (
+            /* Expected Monthly Income */
+            <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-100">
+              <label htmlFor="edit-budget" className="block text-xs font-semibold text-emerald-900 mb-1">
+                Expected Monthly Income Target
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-emerald-700 pointer-events-none">$</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  id="edit-budget"
+                  value={formData.budget}
+                  onChange={(e) => handleCurrencyChange('budget', e.target.value)}
+                  className="w-full pl-7 pr-3 py-2 text-sm bg-white border border-emerald-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 font-medium text-gray-900"
+                  placeholder="4,000.00"
+                />
               </div>
             </div>
           ) : (

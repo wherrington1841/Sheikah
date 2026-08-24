@@ -30,15 +30,15 @@ function CategoryDetailPane({
   const fetchedCategoryIdRef = React.useRef(null)
 
   useEffect(() => {
-    if (category && category.id && onFetchCategoryTransactions) {
+    if (category && category.id && onFetchCategoryTransactions && category.id !== 'total_summary') {
       if (fetchedCategoryIdRef.current === category.id) return
       fetchedCategoryIdRef.current = category.id
       setLoadingTransactions(true)
-      onFetchCategoryTransactions(category.id).finally(() => {
+      onFetchCategoryTransactions(category.id, category.categoryType).finally(() => {
         setLoadingTransactions(false)
       })
     }
-  }, [category?.id, onFetchCategoryTransactions])
+  }, [category?.id, category?.categoryType, onFetchCategoryTransactions])
 
   // Filter transactions belonging to this category
   const categoryTransactions = useMemo(() => {
@@ -52,15 +52,27 @@ function CategoryDetailPane({
     }
     return transactions.filter(tx => {
       if (!tx || !tx.date) return false
-      // For standard expense categories, filter out excluded items and non-expense types
-      if (category.categoryType !== 'goal') {
+      if (category.categoryType === 'income') {
+        if (tx.excluded) return false
+        if (tx.type === 'internal transfer' || tx.type === 'savings outflow' || tx.type === 'savings_outflow') return false
+        return (
+          tx.type === 'income' ||
+          tx.categoryId === category.id ||
+          (tx.categoryId !== undefined && tx.categoryId !== null && String(tx.categoryId) === String(category.id)) ||
+          (tx.category && category.name && tx.category.trim().toLowerCase() === category.name.trim().toLowerCase())
+        )
+      } else if (category.categoryType === 'goal') {
+        // For Goal categories, include transactions assigned to this category
+      } else {
+        // For standard expense categories, filter out excluded items and non-expense types
         if (tx.excluded) return false
         if (tx.type === 'income' || tx.type === 'internal transfer' || tx.type === 'savings outflow' || tx.type === 'savings_outflow') return false
-      } else {
-        // For Goal categories, include transactions assigned to this category (unless explicitly user-excluded non-goal item)
-        // Keep savings outflows and transfer transactions assigned to this goal!
       }
-      return tx.categoryId === category.id
+      return (
+        tx.categoryId === category.id ||
+        (tx.categoryId !== undefined && tx.categoryId !== null && String(tx.categoryId) === String(category.id)) ||
+        (tx.category && category.name && tx.category.trim().toLowerCase() === category.name.trim().toLowerCase())
+      )
     })
   }, [category, transactions])
 
@@ -265,38 +277,37 @@ function CategoryDetailPane({
     )
   }
 
-  const currentBudget = Number(category.budget) || 0
+  const currentBudget = Number(category?.budget || 0)
 
   return (
     <div className="card shadow-xs border border-gray-200 rounded-xl bg-white flex flex-col h-full overflow-hidden">
-      {/* Header */}
-      <div className="p-3 sm:p-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 relative">
-        <div className="flex items-center shrink-0 z-10">
+      {/* Category Header */}
+      <div className="p-4 border-b border-gray-100 flex items-center justify-between bg-white relative">
+        <div className="flex items-center space-x-3 min-w-0 pr-2">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="lg:hidden p-1.5 -ml-1 rounded-md text-gray-600 hover:bg-gray-200 hover:text-gray-900 transition-colors flex items-center justify-center cursor-pointer shrink-0"
+              className="lg:hidden p-1.5 -ml-1 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer shrink-0"
               title="Back to Categories"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
           )}
-        </div>
-
-        {/* Centered Category Icon & Title */}
-        <div className="flex items-center space-x-2 sm:space-x-2.5 min-w-0 mx-auto z-10 px-2">
-          <div className="shrink-0">
-            <CategoryIcon
-              categoryName={category.name}
-              color={category.color}
-              iconId={category.iconId}
-              size="w-7 h-7 sm:w-8 sm:h-8"
-            />
+          <CategoryIcon
+            categoryName={category.name}
+            color={category.color}
+            iconId={category.iconId}
+            size="w-8 h-8"
+          />
+          <div className="min-w-0">
+            <h3 className="text-base font-bold text-gray-900 truncate">
+              {category.name}
+            </h3>
+            <p className="text-xs text-gray-500 font-medium">
+              {category.categoryType === 'income' ? 'Income Target' : category.categoryType === 'goal' ? 'Savings Goal' : 'Monthly Expense Category'}
+            </p>
           </div>
-          <h3 className="text-base sm:text-lg font-bold text-gray-900 leading-tight truncate">
-            {category.name}
-          </h3>
         </div>
 
         <button
@@ -312,7 +323,45 @@ function CategoryDetailPane({
 
       {/* Monthly / Savings Goal Summary Card */}
       <div className="p-4 bg-gray-50/80 border-b border-gray-100">
-        {category.categoryType === 'goal' ? (
+        {category.categoryType === 'income' ? (
+          <div className="space-y-3">
+            <div className="flex items-start justify-between">
+              <div>
+                <h4 className="text-xs font-bold text-emerald-700 uppercase tracking-wide">
+                  Expected Income Target ({selectedMonthName})
+                </h4>
+                <div className="text-2xl font-bold text-gray-900 mt-1">
+                  {formatCurrency(currentBudget)}
+                </div>
+              </div>
+
+              <div className="text-right">
+                <span className="text-xs text-gray-500 block font-medium">Received Income</span>
+                <span className="text-lg font-bold text-emerald-600 block mt-1">
+                  {formatCurrency(Math.abs(monthlySpending))}
+                </span>
+              </div>
+            </div>
+
+            {/* Income Progress Bar */}
+            {currentBudget > 0 && (
+              <div>
+                <div className="w-full bg-emerald-100 rounded-full h-2 overflow-hidden">
+                  <div
+                    className="h-2 rounded-full bg-emerald-500 transition-all duration-300"
+                    style={{ width: `${Math.min((Math.abs(monthlySpending) / currentBudget) * 100, 100)}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-[11px] text-gray-500 mt-1 font-medium">
+                  <span>Progress to Target</span>
+                  <span className="font-bold text-emerald-700">
+                    {Math.round((Math.abs(monthlySpending) / currentBudget) * 100)}% Received
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : category.categoryType === 'goal' ? (
           <div className="space-y-3">
             <div className="flex items-start justify-between">
               <div>

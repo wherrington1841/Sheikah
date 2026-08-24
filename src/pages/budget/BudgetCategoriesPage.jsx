@@ -80,20 +80,19 @@ function BudgetCategoriesPage() {
     }
   }
 
-  const fetchCategoryTransactions = useCallback(async (categoryId) => {
+  const fetchCategoryTransactions = useCallback(async (categoryId, categoryType) => {
     try {
-      const res = await fetch(`/budget-api?categoryId=${categoryId}&limit=1000`, { method: 'GET' })
+      const url = categoryType === 'income'
+        ? `/budget-api?type=income&limit=1000`
+        : `/budget-api?categoryId=${categoryId}&limit=1000`
+      const res = await fetch(url, { method: 'GET' })
       if (res.ok) {
         const data = await res.json()
         if (data.transactions && setTransactions) {
           setTransactions(prev => {
             const existingIds = new Set(data.transactions.map(t => t.id))
             const remaining = (prev || []).filter(t => !existingIds.has(t.id))
-            const next = [...remaining, ...data.transactions]
-            if (prev && prev.length === next.length && prev.every((t, i) => t.id === next[i]?.id && t.updatedAt === next[i]?.updatedAt)) {
-              return prev
-            }
-            return next
+            return [...remaining, ...data.transactions]
           })
         }
       }
