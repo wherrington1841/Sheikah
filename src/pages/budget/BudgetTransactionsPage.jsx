@@ -22,7 +22,7 @@ function BudgetTransactionsPage() {
     }
   }, [lastSyncResult])
 
-  const initialFilters = location.state?.filters || { categoryId: '', type: '', accountId: '' }
+  const initialFilters = location.state?.filters || { categoryId: '', type: '', accountId: '', monthStr: '' }
 
   const [loading, setLoadingState] = useState(false)
   const setLoading = (val) => {
@@ -42,10 +42,11 @@ function BudgetTransactionsPage() {
   const [selectedCategory, setSelectedCategory] = useState(initialFilters?.categoryId || '')
   const [selectedType, setSelectedType] = useState(initialFilters?.type || '')
   const [selectedAccount, setSelectedAccount] = useState(initialFilters?.accountId || '')
+  const [selectedMonthStr, setSelectedMonthStr] = useState(initialFilters?.monthStr || '')
 
   const PAGE_SIZE = 50
 
-  const buildFilterQuery = (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType, currentAccount = selectedAccount) => {
+  const buildFilterQuery = (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType, currentAccount = selectedAccount, currentMonthStr = selectedMonthStr) => {
     const params = new URLSearchParams()
     params.set('limit', String(PAGE_SIZE))
     params.set('offset', String(offsetVal))
@@ -53,22 +54,23 @@ function BudgetTransactionsPage() {
     if (currentCat) params.set('categoryId', currentCat)
     if (currentType) params.set('type', currentType)
     if (currentAccount) params.set('accountId', currentAccount)
+    if (currentMonthStr) params.set('monthStr', currentMonthStr)
     return params.toString()
   }
 
   useEffect(() => {
     // Show loading indicator when searching or switching account/category/type filters
-    loadData(0, search, selectedCategory, selectedType, selectedAccount, false)
-  }, [search, selectedCategory, selectedType, selectedAccount])
+    loadData(0, search, selectedCategory, selectedType, selectedAccount, selectedMonthStr, false)
+  }, [search, selectedCategory, selectedType, selectedAccount, selectedMonthStr])
 
   const [totalCount, setTotalCount] = useState(0)
 
-  const loadData = async (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType, currentAccount = selectedAccount, silent = false) => {
+  const loadData = async (offsetVal = 0, currentSearch = search, currentCat = selectedCategory, currentType = selectedType, currentAccount = selectedAccount, currentMonthStr = selectedMonthStr, silent = false) => {
     if (!silent) {
       setLoading(true)
     }
     try {
-      const queryString = buildFilterQuery(offsetVal, currentSearch, currentCat, currentType, currentAccount)
+      const queryString = buildFilterQuery(offsetVal, currentSearch, currentCat, currentType, currentAccount, currentMonthStr)
       const response = await fetch(`/budget-api?${queryString}`, { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
@@ -96,7 +98,7 @@ function BudgetTransactionsPage() {
     setLoadingMore(true)
     try {
       const currentOffset = transactions.length
-      const queryString = buildFilterQuery(currentOffset, search, selectedCategory, selectedType, selectedAccount)
+      const queryString = buildFilterQuery(currentOffset, search, selectedCategory, selectedType, selectedAccount, selectedMonthStr)
       const response = await fetch(`/budget-api?action=getTransactions&${queryString}`, { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
@@ -129,7 +131,7 @@ function BudgetTransactionsPage() {
         body: JSON.stringify({ action: 'addTransaction', data: transaction }),
       })
       if (response.ok) {
-        await loadData(0, search, selectedCategory, selectedType, true)
+        await loadData(0, search, selectedCategory, selectedType, selectedAccount, true)
       }
     } catch (error) {
       console.error('Error adding transaction:', error)
@@ -196,6 +198,64 @@ function BudgetTransactionsPage() {
     }
   }
 
+  const splitTransaction = async (originalTransactionId, splits) => {
+    try {
+      const response = await fetch('/budget-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'splitTransaction',
+          originalTransactionId,
+          splits
+        }),
+      })
+      if (response.ok) {
+        const result = await response.json()
+        const createdTxs = result.createdTransactions || []
+        const deletedId = result.deletedId || originalTransactionId
+
+        setTransactions(prev => {
+          const filtered = prev.filter(t => t.id !== deletedId)
+          return [...createdTxs, ...filtered]
+        })
+        setTotalCount(prev => Math.max(0, prev - 1 + createdTxs.length))
+        setEditingTransaction(null)
+        loadData(0, search, selectedCategory, selectedType, selectedAccount, true)
+      }
+    } catch (error) {
+      console.error('Error splitting transaction:', error)
+    }
+  }
+
+  const amortizeTransaction = async (originalTransactionId, installments) => {
+    try {
+      const response = await fetch('/budget-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'amortizeTransaction',
+          originalTransactionId,
+          installments
+        }),
+      })
+      if (response.ok) {
+        const result = await response.json()
+        const createdTxs = result.createdTransactions || []
+        const deletedId = result.deletedId || originalTransactionId
+
+        setTransactions(prev => {
+          const filtered = prev.filter(t => t.id !== deletedId)
+          return [...createdTxs, ...filtered]
+        })
+        setTotalCount(prev => Math.max(0, prev - 1 + createdTxs.length))
+        setEditingTransaction(null)
+        loadData(0, search, selectedCategory, selectedType, selectedAccount, true)
+      }
+    } catch (error) {
+      console.error('Error amortizing transaction:', error)
+    }
+  }
+
   return (
     <>
       <TransactionList
@@ -205,6 +265,8 @@ function BudgetTransactionsPage() {
         onEditTransaction={(tx) => setEditingTransaction(tx)}
         onAddTransaction={addTransaction}
         onUpdateTransactionOptimistically={updateTransactionOptimistically}
+        onSplitTransaction={splitTransaction}
+        onAmortizeTransaction={amortizeTransaction}
         loading={loading}
         initialFilters={initialFilters}
         onLoadMore={loadMoreData}
@@ -218,6 +280,8 @@ function BudgetTransactionsPage() {
         onTypeChange={setSelectedType}
         selectedAccount={selectedAccount}
         onAccountChange={setSelectedAccount}
+        selectedMonthStr={selectedMonthStr}
+        onMonthStrChange={setSelectedMonthStr}
         totalCount={totalCount}
       />
 
@@ -229,6 +293,8 @@ function BudgetTransactionsPage() {
           onUpdateTransaction={updateTransaction}
           onUpdateTransactionOptimistically={updateTransactionOptimistically}
           onDeleteTransaction={deleteTransaction}
+          onSplitTransaction={splitTransaction}
+          onAmortizeTransaction={amortizeTransaction}
           onClose={() => setEditingTransaction(null)}
           loading={loading}
         />

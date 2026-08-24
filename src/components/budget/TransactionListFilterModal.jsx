@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { X, ChevronDown, Undo2 } from 'lucide-react'
 import CategorySelector from './CategorySelector'
 import Dropdown from '../common/Dropdown'
+import { WheelDatePicker } from '../common/DateTimePickers'
 import { setModalOpenState } from '../../App'
 
 function TransactionListFilterModal({
@@ -12,6 +13,7 @@ function TransactionListFilterModal({
   selectedCategory,
   selectedType,
   selectedAccount,
+  selectedMonthStr,
   onApplyFilters,
   onClose
 }) {
@@ -27,6 +29,7 @@ function TransactionListFilterModal({
   const [localCategories, setLocalCategories] = useState(() => parseCategoryProp(selectedCategory))
   const [localType, setLocalType] = useState(selectedType || '')
   const [localAccount, setLocalAccount] = useState(selectedAccount || '')
+  const [localMonthStr, setLocalMonthStr] = useState(selectedMonthStr || '')
   const [showCategorySelector, setShowCategorySelector] = useState(false)
 
   // Update local state when props change
@@ -34,7 +37,8 @@ function TransactionListFilterModal({
     setLocalCategories(parseCategoryProp(selectedCategory))
     setLocalType(selectedType || '')
     setLocalAccount(selectedAccount || '')
-  }, [selectedCategory, selectedType, selectedAccount])
+    setLocalMonthStr(selectedMonthStr || '')
+  }, [selectedCategory, selectedType, selectedAccount, selectedMonthStr])
 
   // Track modal open state for global scroll control
   useEffect(() => {
@@ -42,9 +46,9 @@ function TransactionListFilterModal({
     return () => setModalOpenState(false)
   }, [])
 
-  const handleApply = (cats = localCategories, type = localType, acc = localAccount) => {
+  const handleApply = (cats = localCategories, type = localType, acc = localAccount, monthStr = localMonthStr) => {
     const categoryParam = Array.isArray(cats) ? cats.join(',') : (cats || '')
-    onApplyFilters(categoryParam, type, acc)
+    onApplyFilters(categoryParam, type, acc, monthStr)
   }
 
   const handleTypeChange = (e) => {
@@ -151,7 +155,8 @@ function TransactionListFilterModal({
     setLocalCategories([])
     setLocalType('')
     setLocalAccount('')
-    onApplyFilters('', '', '')
+    setLocalMonthStr('')
+    onApplyFilters('', '', '', '')
   }
 
   const handleClearCategory = (e) => {
@@ -169,7 +174,12 @@ function TransactionListFilterModal({
     setLocalAccount('')
   }
 
-  const hasActiveFilters = localCategories.length > 0 || Boolean(localType) || Boolean(localAccount)
+  const handleClearMonth = (e) => {
+    e.stopPropagation()
+    setLocalMonthStr('')
+  }
+
+  const hasActiveFilters = localCategories.length > 0 || Boolean(localType) || Boolean(localAccount) || Boolean(localMonthStr)
 
   return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
@@ -214,6 +224,18 @@ function TransactionListFilterModal({
 
         {/* Content */}
         <div className="p-6 space-y-4 flex-1 overflow-visible">
+          {/* Month Filter Wheel Picker */}
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Month
+            </label>
+            <WheelDatePicker
+              mode="month"
+              value={localMonthStr}
+              onChange={(val) => setLocalMonthStr(val)}
+              containerCls="w-full"
+            />
+          </div>
           {/* Category Selection Trigger */}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">

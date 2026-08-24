@@ -310,7 +310,27 @@ async function runMigration() {
       );
     `);
 
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS budget_categories (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL DEFAULT 'default_user',
+        name VARCHAR(255) NOT NULL,
+        color VARCHAR(50) DEFAULT '#3b82f6',
+        icon_id INTEGER DEFAULT 0,
+        budget NUMERIC DEFAULT 0,
+        category_type VARCHAR(50) DEFAULT 'expense',
+        target_goal_amount NUMERIC DEFAULT 0,
+        target_goal_date VARCHAR(20)
+      );
+    `);
 
+    await targetClient.query(`
+      ALTER TABLE budget_categories ADD COLUMN IF NOT EXISTS category_type VARCHAR(50) DEFAULT 'expense';
+      ALTER TABLE budget_categories ADD COLUMN IF NOT EXISTS target_goal_amount NUMERIC DEFAULT 0;
+      ALTER TABLE budget_categories ADD COLUMN IF NOT EXISTS target_goal_date VARCHAR(20);
+    `).catch(err => {
+      console.log('Note: ALTER TABLE budget_categories ADD COLUMN goal columns failed/skipped:', err.message);
+    });
 
     await targetClient.query(`
       ALTER TABLE todos ALTER COLUMN due_date DROP NOT NULL;
@@ -453,8 +473,8 @@ async function runMigration() {
     await targetClient.query(`
       ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS original_description TEXT;
       UPDATE budget_transactions SET original_description = name WHERE original_description IS NULL;
-      ALTER TABLE budget_transactions ALTER COLUMN date TYPE VARCHAR(50);
       ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS account_id TEXT;
+      ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS split_parent_id TEXT;
       ALTER TABLE budget_plaid_connections ADD COLUMN IF NOT EXISTS account_names JSONB DEFAULT '{}'::jsonb;
       ALTER TABLE budget_plaid_connections ADD COLUMN IF NOT EXISTS account_colors JSONB DEFAULT '{}'::jsonb;
       ALTER TABLE budget_transactions DROP COLUMN IF EXISTS account;

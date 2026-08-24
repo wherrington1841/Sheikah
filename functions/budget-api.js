@@ -34,10 +34,31 @@ async function handleGetAllData(url, env, pool, headers) {
   const categoryIdParam = url.searchParams.get('categoryId');
   const typeParam = url.searchParams.get('type');
   const accountIdParam = url.searchParams.get('accountId');
+  const yearParam = url.searchParams.get('year');
+  const monthParam = url.searchParams.get('month');
+  const startDateParam = url.searchParams.get('startDate');
+  const endDateParam = url.searchParams.get('endDate');
+  const monthStrParam = url.searchParams.get('monthStr');
   const client = await pool.connect();
   try {
     let whereClauses = ['user_id = $1'];
     const queryParams = [userId];
+
+    if (yearParam !== null && monthParam !== null && yearParam !== undefined && monthParam !== undefined) {
+      const year = parseInt(yearParam, 10);
+      const mNum = parseInt(monthParam, 10);
+      const mIndex = (mNum >= 1 && mNum <= 12) ? mNum - 1 : mNum;
+      const startDate = new Date(Date.UTC(year, mIndex, 1)).toISOString().split('T')[0];
+      const endDate = new Date(Date.UTC(year, mIndex + 1, 0)).toISOString().split('T')[0];
+      queryParams.push(startDate, endDate);
+      whereClauses.push(`date >= $${queryParams.length - 1} AND date <= $${queryParams.length}`);
+    } else if (startDateParam && endDateParam) {
+      queryParams.push(startDateParam, endDateParam);
+      whereClauses.push(`date >= $${queryParams.length - 1} AND date <= $${queryParams.length}`);
+    } else if (monthStrParam) {
+      queryParams.push(`${monthStrParam}-%`);
+      whereClauses.push(`date LIKE $${queryParams.length}`);
+    }
 
     if (searchParam) {
       const trimmed = searchParam.trim();
@@ -67,11 +88,13 @@ async function handleGetAllData(url, env, pool, headers) {
 
     if (typeParam) {
       if (typeParam === 'income') {
-        whereClauses.push("(type = 'income' OR amount > 0)");
-      } else if (typeParam === 'expense') {
-        whereClauses.push("(type = 'expense' OR (amount < 0 AND (type IS NULL OR type != 'internal transfer')))");
+        whereClauses.push("type = 'income'");
+      } else if (typeParam === 'regular' || typeParam === 'expense') {
+        whereClauses.push("(type = 'expense' OR (type IS NULL AND (type != 'income' AND type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow')) OR (type != 'income' AND type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow'))");
       } else if (typeParam === 'internal transfer') {
         whereClauses.push("type = 'internal transfer'");
+      } else if (typeParam === 'savings outflow' || typeParam === 'savings_outflow') {
+        whereClauses.push("(type = 'savings outflow' OR type = 'savings_outflow')");
       } else {
         queryParams.push(typeParam);
         whereClauses.push(`type = $${queryParams.length}`);
@@ -80,6 +103,9 @@ async function handleGetAllData(url, env, pool, headers) {
       // By default, exclude investment trades from standard budget transaction lists
       whereClauses.push("(type IS NULL OR type != 'investment_trade')");
     }
+
+    // Exclude split_parent tombstones from transaction listings
+    whereClauses.push("(status IS NULL OR (status != 'split_parent' AND status != 'split_parent_posted'))");
 
     if (accountIdParam) {
       if (accountIdParam === 'unassigned') {
@@ -144,7 +170,7 @@ async function handleGetAllData(url, env, pool, headers) {
     );
 
     const unreviewedRes = await client.query(
-      `SELECT COUNT(*)::int AS count FROM budget_transactions WHERE user_id = $1 AND (reviewed = false OR reviewed IS NULL) AND (type IS NULL OR type != 'investment_trade')`,
+      `SELECT COUNT(*)::int AS count FROM budget_transactions WHERE user_id = $1 AND (reviewed = false OR reviewed IS NULL) AND (type IS NULL OR type != 'investment_trade') AND (status IS NULL OR (status != 'split_parent' AND status != 'split_parent_posted'))`,
       [userId]
     );
 
@@ -198,10 +224,16 @@ async function handleGetTransactions(url, env, pool, headers) {
   const categoryIdParam = url.searchParams.get('categoryId');
   const typeParam = url.searchParams.get('type');
   const accountIdParam = url.searchParams.get('accountId');
+  const monthStrParam = url.searchParams.get('monthStr');
   const client = await pool.connect();
   try {
     let whereClauses = ['user_id = $1'];
     const queryParams = [userId];
+
+    if (monthStrParam) {
+      queryParams.push(`${monthStrParam}-%`);
+      whereClauses.push(`date::text LIKE $${queryParams.length}`);
+    }
 
     if (searchParam) {
       const trimmed = searchParam.trim();
@@ -231,11 +263,13 @@ async function handleGetTransactions(url, env, pool, headers) {
 
     if (typeParam) {
       if (typeParam === 'income') {
-        whereClauses.push("(type = 'income' OR amount > 0)");
-      } else if (typeParam === 'expense') {
-        whereClauses.push("(type = 'expense' OR (amount < 0 AND (type IS NULL OR type != 'internal transfer')))");
+        whereClauses.push("type = 'income'");
+      } else if (typeParam === 'regular' || typeParam === 'expense') {
+        whereClauses.push("(type = 'expense' OR (type IS NULL AND (type != 'income' AND type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow')) OR (type != 'income' AND type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow'))");
       } else if (typeParam === 'internal transfer') {
         whereClauses.push("type = 'internal transfer'");
+      } else if (typeParam === 'savings outflow' || typeParam === 'savings_outflow') {
+        whereClauses.push("(type = 'savings outflow' OR type = 'savings_outflow')");
       } else {
         queryParams.push(typeParam);
         whereClauses.push(`type = $${queryParams.length}`);
@@ -244,6 +278,9 @@ async function handleGetTransactions(url, env, pool, headers) {
       // By default, exclude investment trades from standard budget transaction lists
       whereClauses.push("(type IS NULL OR type != 'investment_trade')");
     }
+
+    // Exclude split_parent tombstones from transaction listings
+    whereClauses.push("(status IS NULL OR (status != 'split_parent' AND status != 'split_parent_posted'))");
 
     if (accountIdParam) {
       if (accountIdParam === 'unassigned') {
@@ -299,7 +336,7 @@ async function handleGetTransactions(url, env, pool, headers) {
 
     const res = await client.query(queryText, queryParams);
     const unreviewedRes = await client.query(
-      `SELECT COUNT(*)::int AS count FROM budget_transactions WHERE user_id = $1 AND (reviewed = false OR reviewed IS NULL) AND (type IS NULL OR type != 'investment_trade')`,
+      `SELECT COUNT(*)::int AS count FROM budget_transactions WHERE user_id = $1 AND (reviewed = false OR reviewed IS NULL) AND (type IS NULL OR type != 'investment_trade') AND (status IS NULL OR (status != 'split_parent' AND status != 'split_parent_posted'))`,
       [userId]
     );
 
@@ -419,6 +456,161 @@ async function handleDeleteTransaction(body, env, pool, headers) {
   }
 }
 
+async function handleSplitTransaction(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const originalId = body.originalTransactionId || body.id;
+  const splits = body.splits || [];
+
+  if (!originalId || !Array.isArray(splits) || splits.length === 0) {
+    return new Response(JSON.stringify({ error: 'Missing originalTransactionId or splits array' }), { status: 400, headers });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const origRes = await client.query(
+      `SELECT * FROM budget_transactions WHERE id = $1 AND user_id = $2`,
+      [originalId, userId]
+    );
+
+    if (origRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return new Response(JSON.stringify({ error: 'Original transaction not found' }), { status: 404, headers });
+    }
+
+    const origTx = origRes.rows[0];
+    const createdTransactions = [];
+
+    for (let i = 0; i < splits.length; i++) {
+      const split = splits[i];
+      const newId = `${origTx.id}_split_${i + 1}_${Date.now()}`;
+      const name = split.description || split.name || origTx.name;
+      const amount = parseFloat(split.amount) || 0;
+
+      const insRes = await client.query(
+        `INSERT INTO budget_transactions 
+          (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account_id, note, recurring, reviewed, split_parent_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+         RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account_id AS "accountId", note, recurring, reviewed`,
+        [
+          newId,
+          userId,
+          origTx.date,
+          name,
+          origTx.original_description || origTx.name,
+          amount,
+          origTx.status || 'posted',
+          split.categoryId || null,
+          split.category || '',
+          split.excluded !== undefined ? split.excluded : (origTx.excluded || false),
+          split.tags !== undefined ? split.tags : (origTx.tags || ''),
+          origTx.type || 'regular',
+          origTx.account_id || null,
+          split.note !== undefined ? split.note : (origTx.note || ''),
+          false,
+          true,
+          originalId
+        ]
+      );
+      createdTransactions.push(insRes.rows[0]);
+    }
+
+    // Mark original parent transaction as a tombstone record (hidden from UI, tracks bank sync)
+    await client.query(
+      `UPDATE budget_transactions SET status = 'split_parent', excluded = true WHERE id = $1 AND user_id = $2`,
+      [originalId, userId]
+    );
+
+    await client.query('COMMIT');
+    return new Response(JSON.stringify({ success: true, createdTransactions, deletedId: originalId }), { status: 200, headers });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error splitting transaction:', error);
+    return new Response(JSON.stringify({ error: error.message }), { status: 500, headers });
+  } finally {
+    client.release();
+  }
+}
+
+async function handleAmortizeTransaction(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const originalId = body.originalTransactionId || body.id;
+  const installments = body.installments || [];
+
+  if (!originalId || !Array.isArray(installments) || installments.length === 0) {
+    return new Response(JSON.stringify({ error: 'Missing originalTransactionId or installments array' }), { status: 400, headers });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const origRes = await client.query(
+      `SELECT * FROM budget_transactions WHERE id = $1 AND user_id = $2`,
+      [originalId, userId]
+    );
+
+    if (origRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return new Response(JSON.stringify({ error: 'Original transaction not found' }), { status: 404, headers });
+    }
+
+    const origTx = origRes.rows[0];
+    const createdTransactions = [];
+
+    for (let i = 0; i < installments.length; i++) {
+      const inst = installments[i];
+      const newId = `${origTx.id}_amortized_${i + 1}_${Date.now()}`;
+      const name = inst.description || inst.name || origTx.name;
+      const amount = parseFloat(inst.amount) || 0;
+      const date = inst.date || origTx.date;
+
+      const insRes = await client.query(
+        `INSERT INTO budget_transactions 
+          (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account_id, note, recurring, reviewed, split_parent_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+         RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account_id AS "accountId", note, recurring, reviewed`,
+        [
+          newId,
+          userId,
+          date,
+          name,
+          origTx.original_description || origTx.name,
+          amount,
+          origTx.status || 'posted',
+          inst.categoryId || origTx.category_id || null,
+          inst.category || origTx.category || '',
+          inst.excluded !== undefined ? inst.excluded : (origTx.excluded || false),
+          inst.tags !== undefined ? inst.tags : (origTx.tags || ''),
+          origTx.type || 'regular',
+          origTx.account_id || null,
+          inst.note !== undefined ? inst.note : (origTx.note || ''),
+          false,
+          true,
+          originalId
+        ]
+      );
+      createdTransactions.push(insRes.rows[0]);
+    }
+
+    // Mark original parent transaction as a tombstone record (hidden from UI, tracks bank sync)
+    await client.query(
+      `UPDATE budget_transactions SET status = 'split_parent', excluded = true WHERE id = $1 AND user_id = $2`,
+      [originalId, userId]
+    );
+
+    await client.query('COMMIT');
+    return new Response(JSON.stringify({ success: true, createdTransactions, deletedId: originalId }), { status: 200, headers });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error amortizing transaction:', error);
+    return new Response(JSON.stringify({ error: error.message }), { status: 500, headers });
+  } finally {
+    client.release();
+  }
+}
+
 async function handleImportCSV(body, env, pool, headers) {
   const userId = body.userId || 'default_user';
   const transactions = body.data || [];
@@ -473,32 +665,64 @@ async function handleImportCSV(body, env, pool, headers) {
         const pendingDbId = `plaid_${tx.pendingTransactionId}`;
         let pendingMatch = dbMapById.get(pendingDbId);
         if (!pendingMatch) {
-          pendingMatch = dbRows.find(r => r.status === 'pending' && (r.id === pendingDbId || r.id.includes(`_${tx.pendingTransactionId}_`)));
+          pendingMatch = dbRows.find(r => r.id === pendingDbId || r.id.includes(`_${tx.pendingTransactionId}_`));
         }
 
-        if (pendingMatch && pendingMatch.status === 'pending') {
-          await client.query(
-            `UPDATE budget_transactions 
-             SET id = $1, status = 'posted', amount = $2, account_id = COALESCE(account_id, $3)
-             WHERE id = $4 AND user_id = $5`,
-            [id, txAmount, txAccountId, pendingMatch.id, userId]
-          );
-          // Update in-memory cache
-          dbMapById.delete(pendingMatch.id);
-          pendingMatch.id = id;
-          pendingMatch.status = 'posted';
-          pendingMatch.amount = txAmount;
-          if (txAccountId) pendingMatch.account_id = txAccountId;
-          dbMapById.set(id, pendingMatch);
+        if (pendingMatch) {
+          if (pendingMatch.status === 'split_parent' || pendingMatch.status === 'split_parent_posted') {
+            if (isPosted && pendingMatch.status === 'split_parent') {
+              await client.query(
+                `UPDATE budget_transactions SET status = 'split_parent_posted' WHERE id = $1 AND user_id = $2`,
+                [pendingMatch.id, userId]
+              );
+              await client.query(
+                `UPDATE budget_transactions SET status = 'posted' WHERE split_parent_id = $1 AND user_id = $2`,
+                [pendingMatch.id, userId]
+              );
+            }
+            skipped++;
+            continue;
+          }
 
-          imported++;
-          continue;
+          if (pendingMatch.status === 'pending') {
+            await client.query(
+              `UPDATE budget_transactions 
+               SET id = $1, status = 'posted', amount = $2, account_id = COALESCE(account_id, $3)
+               WHERE id = $4 AND user_id = $5`,
+              [id, txAmount, txAccountId, pendingMatch.id, userId]
+            );
+            // Update in-memory cache
+            dbMapById.delete(pendingMatch.id);
+            pendingMatch.id = id;
+            pendingMatch.status = 'posted';
+            pendingMatch.amount = txAmount;
+            if (txAccountId) pendingMatch.account_id = txAccountId;
+            dbMapById.set(id, pendingMatch);
+
+            imported++;
+            continue;
+          }
         }
       }
 
       // 2. Check if transaction already exists by exact ID
       const existingTx = dbMapById.get(id);
       if (existingTx) {
+        if (existingTx.status === 'split_parent' || existingTx.status === 'split_parent_posted') {
+          if (isPosted && existingTx.status === 'split_parent') {
+            await client.query(
+              `UPDATE budget_transactions SET status = 'split_parent_posted' WHERE id = $1 AND user_id = $2`,
+              [existingTx.id, userId]
+            );
+            await client.query(
+              `UPDATE budget_transactions SET status = 'posted' WHERE split_parent_id = $1 AND user_id = $2`,
+              [existingTx.id, userId]
+            );
+          }
+          skipped++;
+          continue;
+        }
+
         if (existingTx.status === 'pending' && isPosted) {
           await client.query(
             `UPDATE budget_transactions 
@@ -527,7 +751,7 @@ async function handleImportCSV(body, env, pool, headers) {
         const rowDateStr = (row.date || '').substring(0, 10);
         if (rowDateStr === txDate) return true;
 
-        if (row.status === 'pending') {
+        if (row.status === 'pending' || row.status === 'split_parent') {
           const rowTime = new Date(rowDateStr).getTime();
           const txTime = new Date(txDate).getTime();
           const diffDays = Math.abs(rowTime - txTime) / (1000 * 60 * 60 * 24);
@@ -537,6 +761,21 @@ async function handleImportCSV(body, env, pool, headers) {
       });
 
       if (dupeMatch) {
+        if (dupeMatch.status === 'split_parent' || dupeMatch.status === 'split_parent_posted' || dupeMatch.split_parent_id) {
+          if (isPosted && dupeMatch.status === 'split_parent') {
+            await client.query(
+              `UPDATE budget_transactions SET status = 'split_parent_posted' WHERE id = $1 AND user_id = $2`,
+              [dupeMatch.id, userId]
+            );
+            await client.query(
+              `UPDATE budget_transactions SET status = 'posted' WHERE split_parent_id = $1 AND user_id = $2`,
+              [dupeMatch.id, userId]
+            );
+          }
+          skipped++;
+          continue;
+        }
+
         if (dupeMatch.status === 'pending' && isPosted) {
           await client.query(
             `UPDATE budget_transactions 
@@ -617,6 +856,60 @@ async function handleImportCSV(body, env, pool, headers) {
 }
 
 
+async function handleGetCashflow(url, env, pool, headers) {
+  const userId = url.searchParams.get('userId') || 'default_user';
+  const monthsParam = parseInt(url.searchParams.get('months') || '3', 10);
+  const yearParam = url.searchParams.get('year');
+  const monthParam = url.searchParams.get('month');
+
+  const client = await pool.connect();
+  try {
+    let whereDateClause = "date::text <= TO_CHAR(NOW(), 'YYYY-MM-DD')";
+    let queryParams = [userId];
+
+    if (yearParam !== null && yearParam !== undefined && (monthParam === null || monthParam === undefined)) {
+      const year = parseInt(yearParam, 10);
+      const startDate = `${year}-01-01`;
+      const endDate = `${year}-12-31`;
+      queryParams.push(startDate, endDate);
+      whereDateClause = `date >= $${queryParams.length - 1} AND date <= $${queryParams.length}`;
+    } else if (yearParam !== null && monthParam !== null && yearParam !== undefined && monthParam !== undefined) {
+      const year = parseInt(yearParam, 10);
+      const mNum = parseInt(monthParam, 10);
+      const mIndex = (mNum >= 1 && mNum <= 12) ? mNum - 1 : mNum;
+      const endDate = new Date(Date.UTC(year, mIndex + 1, 0)).toISOString().split('T')[0];
+      queryParams.push(endDate);
+      whereDateClause = `date <= $${queryParams.length}`;
+    }
+
+    queryParams.push(monthsParam);
+
+    const res = await client.query(
+      `SELECT 
+        SUBSTRING(date::text, 1, 7) AS month,
+        SUM(CASE WHEN type = 'income' THEN ABS(amount) ELSE 0 END)::float AS income,
+        ABS(SUM(CASE WHEN (type IS NULL OR (type != 'income' AND type != 'savings outflow' AND type != 'savings_outflow')) THEN amount ELSE 0 END))::float AS expense,
+        SUM(CASE WHEN (type = 'savings outflow' OR type = 'savings_outflow') THEN ABS(amount) ELSE 0 END)::float AS savings_outflow
+       FROM budget_transactions 
+       WHERE user_id = $1 
+         AND (excluded = false OR excluded IS NULL)
+         AND (type IS NULL OR (type != 'internal transfer' AND type != 'investment_trade'))
+         AND ${whereDateClause}
+       GROUP BY SUBSTRING(date::text, 1, 7)
+       ORDER BY month DESC
+       LIMIT $${queryParams.length}`,
+      queryParams
+    );
+
+    return new Response(JSON.stringify({
+      monthlyCashflow: res.rows.reverse()
+    }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+
 // ─── Entry Point ─────────────────────────────────────────────────────────────
 
 export async function onRequest(context) {
@@ -635,12 +928,15 @@ export async function onRequest(context) {
       getTransactions: handleGetTransactions,
       getCategories: handleGetCategories,
       getPlaidConnections: handleGetPlaidConnections,
+      getCashflow: handleGetCashflow,
     },
     postActions: {
       getTransactions: handleGetTransactions,
       addTransaction: handleAddTransaction,
       updateTransaction: handleUpdateTransaction,
       deleteTransaction: handleDeleteTransaction,
+      splitTransaction: handleSplitTransaction,
+      amortizeTransaction: handleAmortizeTransaction,
       importCSV: handleImportCSV,
       getCategories: handleGetCategories,
       addCategory: handleAddCategory,
@@ -650,6 +946,7 @@ export async function onRequest(context) {
       addPlaidConnection: handleAddPlaidConnection,
       updatePlaidConnection: handleUpdatePlaidConnection,
       deletePlaidConnection: handleDeletePlaidConnection,
+      getCashflow: handleGetCashflow,
     }
   });
 }

@@ -611,3 +611,268 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
     </div>
   )
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MonthWheelPicker (Wheel-based scroll selector for number of months)
+// ─────────────────────────────────────────────────────────────────────────────
+export function MonthWheelPicker({
+  value = 6,
+  onChange,
+  min = 2,
+  max = 36,
+  containerCls = '',
+  position = 'bottom',
+  align = 'left'
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  const close = useCallback(() => setOpen(false), [])
+  useClickOutside(ref, close)
+
+  const items = React.useMemo(() => {
+    const list = []
+    for (let i = min; i <= max; i++) list.push(i)
+    return list
+  }, [min, max])
+
+  const handleSelect = (num) => {
+    onChange(num)
+    setOpen(false)
+  }
+
+  return (
+    <div ref={ref} className={`relative ${containerCls}`}>
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center justify-between bg-slate-50 border border-slate-300 hover:border-slate-400 p-2.5 rounded-xl transition-colors cursor-pointer text-left h-[38px]"
+      >
+        <span className="text-xs font-semibold text-slate-800">
+          {value} {value === 1 ? 'Month' : 'Months'}
+        </span>
+        <ChevronDown className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          className={`absolute z-[60] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden w-36 animate-fade-in`}
+        >
+          <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 px-3 pt-2.5 pb-1 text-center border-b border-slate-100">
+            Months
+          </div>
+
+          <div className="relative">
+            <div className="absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-white to-transparent z-10 pointer-events-none" />
+            <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white to-transparent z-10 pointer-events-none" />
+
+            <div className="px-2 py-1">
+              <ScrollColumn
+                items={items}
+                selected={value}
+                onSelect={handleSelect}
+                format={(n) => String(n)}
+                loop={false}
+              />
+            </div>
+          </div>
+
+          <div className="p-2 border-t border-slate-100 bg-slate-50">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="w-full py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-all cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WheelDatePicker (Scroll wheel date selector for Month / Day / Year)
+// ─────────────────────────────────────────────────────────────────────────────
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const FULL_MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+]
+
+export function WheelDatePicker({
+  value,
+  onChange,
+  inputCls,
+  required,
+  position = 'bottom',
+  align = 'left',
+  containerCls = '',
+  minYear,
+  maxYear,
+  mode = 'date' // 'date' (YYYY-MM-DD) or 'month' (YYYY-MM)
+}) {
+  const [open, setOpen] = useState(false)
+  const isMobile = useIsMobile()
+  const ref = useRef(null)
+  const close = useCallback(() => setOpen(false), [])
+  useClickOutside(ref, close)
+
+  // Parse value or default to current date/month
+  const parseVal = (v) => {
+    if (!v) return new Date()
+    if (mode === 'month') {
+      const [yStr, mStr] = v.split('-')
+      const y = parseInt(yStr, 10)
+      const m = parseInt(mStr, 10) - 1
+      if (!isNaN(y) && !isNaN(m) && m >= 0 && m <= 11) {
+        return new Date(y, m, 1)
+      }
+      return new Date()
+    }
+    const d = parse(v, 'yyyy-MM-dd', new Date())
+    return isValid(d) ? d : new Date()
+  }
+
+  const currentDate = parseVal(value)
+  const [selectedMonth, setSelectedMonth] = useState(currentDate.getMonth())
+  const [selectedDay, setSelectedDay] = useState(currentDate.getDate())
+  const [selectedYear, setSelectedYear] = useState(currentDate.getFullYear())
+
+  // Keep internal state updated on external value change
+  useEffect(() => {
+    const d = parseVal(value)
+    setSelectedMonth(d.getMonth())
+    setSelectedDay(d.getDate())
+    setSelectedYear(d.getFullYear())
+  }, [value, mode])
+
+  const years = React.useMemo(() => {
+    const currentY = new Date().getFullYear()
+    const startY = minYear !== undefined ? minYear : currentY - 5
+    const endY = maxYear !== undefined ? maxYear : (mode === 'month' ? currentY + 5 : currentY + 50)
+    const list = []
+    for (let y = startY; y <= endY; y++) {
+      list.push(y)
+    }
+    return list
+  }, [minYear, maxYear, mode])
+
+  // Days in selected month/year
+  const daysInMonth = React.useMemo(() => {
+    if (mode === 'month') return []
+    const total = new Date(selectedYear, selectedMonth + 1, 0).getDate()
+    const list = []
+    for (let d = 1; d <= total; d++) list.push(d)
+    return list
+  }, [selectedMonth, selectedYear, mode])
+
+  const commitDate = (m, d, y) => {
+    if (mode === 'month') {
+      const monthStr = String(m + 1).padStart(2, '0')
+      onChange(`${y}-${monthStr}`)
+    } else {
+      const maxDays = new Date(y, m + 1, 0).getDate()
+      const validDay = Math.min(d, maxDays)
+      const formatted = format(new Date(y, m, validDay), 'yyyy-MM-dd')
+      onChange(formatted)
+    }
+  }
+
+  const handleMonth = (m) => {
+    setSelectedMonth(m)
+    commitDate(m, selectedDay, selectedYear)
+  }
+
+  const handleDay = (d) => {
+    setSelectedDay(d)
+    commitDate(selectedMonth, d, selectedYear)
+  }
+
+  const handleYear = (y) => {
+    setSelectedYear(y)
+    commitDate(selectedMonth, selectedDay, y)
+  }
+
+  const formattedDisplay = value ? (
+    mode === 'month'
+      ? `${FULL_MONTH_NAMES[selectedMonth]} ${selectedYear}`
+      : format(parseVal(value), 'MMM d, yyyy')
+  ) : ''
+
+  return (
+    <div ref={ref} className={`relative ${containerCls}`}>
+      <div className="relative flex items-center">
+        <input
+          type="text"
+          value={formattedDisplay}
+          readOnly
+          onClick={() => setOpen(o => !o)}
+          placeholder={mode === 'month' ? 'Select Month' : 'Select Date'}
+          className={`${inputCls || "w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl font-medium text-slate-800 cursor-pointer shadow-2xs"} ${value && !required ? 'pr-8' : ''}`}
+        />
+        {value && !required && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onChange('')
+              setOpen(false)
+            }}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+            title={mode === 'month' ? 'Clear month' : 'Clear date'}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          className={`absolute z-[100] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden ${mode === 'month' ? 'w-56' : 'w-64'} animate-fade-in`}
+        >
+          {/* Header */}
+          <div className={`grid ${mode === 'month' ? 'grid-cols-2' : 'grid-cols-3'} text-[9px] font-bold uppercase tracking-widest text-slate-400 px-3 pt-3 pb-1`}>
+            <div className="text-center">Month</div>
+            {mode !== 'month' && <div className="text-center">Day</div>}
+            <div className="text-center">Year</div>
+          </div>
+
+          {/* Wheel columns */}
+          <div className="relative pb-2">
+            <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-white to-transparent z-10 pointer-events-none" />
+            <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent z-10 pointer-events-none" />
+
+            <div className={`grid ${mode === 'month' ? 'grid-cols-2' : 'grid-cols-3'} divide-x divide-slate-100`}>
+              <ScrollColumn
+                items={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+                selected={selectedMonth}
+                onSelect={handleMonth}
+                format={(m) => MONTH_NAMES[m]}
+                loop={false}
+              />
+              {mode !== 'month' && (
+                <ScrollColumn
+                  items={daysInMonth}
+                  selected={selectedDay}
+                  onSelect={handleDay}
+                  format={(d) => String(d)}
+                  loop={false}
+                />
+              )}
+              <ScrollColumn
+                items={years}
+                selected={selectedYear}
+                onSelect={handleYear}
+                format={(y) => String(y)}
+                loop={false}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

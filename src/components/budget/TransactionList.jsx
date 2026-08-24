@@ -1,7 +1,8 @@
 import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { format, isToday, isYesterday, parseISO } from 'date-fns'
-import { Search, Filter, ArrowUpDown, Loader2, Plus } from 'lucide-react'
+import { Search, Filter, ArrowUpDown, Loader2, Plus, GitFork } from 'lucide-react'
 import TransactionModal from './TransactionModal'
+import SplitTransactionModal from './SplitTransactionModal'
 import TransactionListFilterModal from './TransactionListFilterModal'
 import { CategoryIcon } from '../../utils/categoryIcons'
 import { parseLocalDate } from '../../utils/dateUtils'
@@ -14,6 +15,8 @@ function TransactionList({
   onEditTransaction,
   onAddTransaction,
   onUpdateTransactionOptimistically,
+  onSplitTransaction,
+  onAmortizeTransaction,
   loading,
   initialFilters,
   onLoadMore,
@@ -27,17 +30,22 @@ function TransactionList({
   onTypeChange,
   selectedAccount: propsSelectedAccount,
   onAccountChange,
+  selectedMonthStr: propsSelectedMonthStr,
+  onMonthStrChange,
   totalCount
 }) {
   const [internalSearchTerm, setInternalSearchTerm] = useState('')
   const [internalSelectedCategory, setInternalSelectedCategory] = useState(initialFilters?.categoryId || '')
   const [internalSelectedType, setInternalSelectedType] = useState(initialFilters?.type || '')
   const [internalSelectedAccount, setInternalSelectedAccount] = useState(initialFilters?.accountId || '')
+  const [internalSelectedMonthStr, setInternalSelectedMonthStr] = useState(initialFilters?.monthStr || '')
+  const [splitTargetTransaction, setSplitTargetTransaction] = useState(null)
 
   const searchTerm = propsSearchTerm !== undefined ? propsSearchTerm : internalSearchTerm
   const selectedCategory = propsSelectedCategory !== undefined ? propsSelectedCategory : internalSelectedCategory
   const selectedType = propsSelectedType !== undefined ? propsSelectedType : internalSelectedType
   const selectedAccount = propsSelectedAccount !== undefined ? propsSelectedAccount : internalSelectedAccount
+  const selectedMonthStr = propsSelectedMonthStr !== undefined ? propsSelectedMonthStr : internalSelectedMonthStr
 
   const [sortBy, setSortBy] = useState('date')
   const [sortOrder, setSortOrder] = useState('desc')
@@ -92,6 +100,11 @@ function TransactionList({
   const handleAccountChange = (accountId) => {
     if (onAccountChange) onAccountChange(accountId)
     else setInternalSelectedAccount(accountId)
+  }
+
+  const handleMonthStrChange = (monthStr) => {
+    if (onMonthStrChange) onMonthStrChange(monthStr)
+    else setInternalSelectedMonthStr(monthStr)
   }
 
   const handleSearchChange = (term) => {
@@ -170,11 +183,13 @@ function TransactionList({
       let matchesType = selectedType === '';
       if (!matchesType) {
         if (selectedType === 'income') {
-          matchesType = transaction.type === 'income' || transaction.amount > 0;
-        } else if (selectedType === 'expense') {
-          matchesType = transaction.type === 'expense' || (transaction.amount < 0 && transaction.type !== 'internal transfer');
+          matchesType = transaction.type === 'income';
+        } else if (selectedType === 'regular' || selectedType === 'expense') {
+          matchesType = transaction.type !== 'income' && transaction.type !== 'internal transfer' && transaction.type !== 'investment_trade' && transaction.type !== 'savings outflow' && transaction.type !== 'savings_outflow';
         } else if (selectedType === 'internal transfer') {
           matchesType = transaction.type === 'internal transfer';
+        } else if (selectedType === 'savings outflow' || selectedType === 'savings_outflow') {
+          matchesType = transaction.type === 'savings outflow' || transaction.type === 'savings_outflow';
         }
       }
 
@@ -287,9 +302,10 @@ function TransactionList({
   }
 
   const transactionTypes = [
-    { value: 'expense', label: 'Expenses' },
+    { value: 'regular', label: 'Regular' },
     { value: 'income', label: 'Income' },
-    { value: 'internal transfer', label: 'Transfers' }
+    { value: 'internal transfer', label: 'Transfers' },
+    { value: 'savings outflow', label: 'Savings Outflow' }
   ]
 
   const getCategoryColor = (categoryName, categoryId) => {
@@ -331,7 +347,7 @@ function TransactionList({
       <div
         key={`${transaction.id}-${date}-${index}`}
         onClick={() => onEditTransaction(transaction)}
-        className={`relative flex justify-between items-center py-2 px-3 cursor-pointer transition-colors ${isDarkSection
+        className={`group relative flex justify-between items-center py-2 px-3 cursor-pointer transition-colors ${isDarkSection
           ? 'hover:bg-slate-800/80 ' + (isUnreviewed ? 'bg-blue-900/30' : '')
           : 'hover:bg-gray-50 ' + (isUnreviewed ? 'bg-blue-50/30' : '')
           }`}
@@ -373,9 +389,9 @@ function TransactionList({
               </p>
             </div>
 
-            {((transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income') || transaction.tags) && (
+            {((transaction.excluded && transaction.type !== 'internal transfer') || transaction.tags) && (
               <div className="flex items-center space-x-1 mt-0.5 flex-wrap">
-                {transaction.excluded && transaction.type !== 'internal transfer' && transaction.type !== 'income' && (
+                {transaction.excluded && transaction.type !== 'internal transfer' && (
                   <span className="badge bg-warning text-dark text-[10px] px-1 py-0.2 rounded">
                     Excluded
                   </span>
@@ -392,12 +408,6 @@ function TransactionList({
 
         {/* Right side: Tags & Amount */}
         <div className={`flex-shrink-0 text-right ml-2 flex items-center space-x-1.5 ${isGreyedOut ? 'opacity-50' : ''}`}>
-          {transaction.status === 'pending' && (
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-              <span className="sm:hidden">P</span>
-              <span className="hidden sm:inline">Pending</span>
-            </span>
-          )}
           {(() => {
             let institutionName = transaction.institutionName || transaction.institution;
             let accountDisplayName = null;
@@ -469,16 +479,31 @@ function TransactionList({
               </span>
             );
           })()}
-          <div className="w-20 text-right flex-shrink-0">
-            <p className={`text-xs font-semibold mb-0 ${isGreyedOut
-              ? 'text-gray-400'
-              : transaction.amount >= 0
-                ? (isDarkSection ? 'text-emerald-400' : 'text-success')
-                : (isDarkSection ? 'text-slate-100' : 'text-gray-900')
-              }`}>
-              {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
-            </p>
+
+          {/* Fixed-position Status badge column (Pending / Savings Outflow) */}
+          <div className="w-5 sm:w-auto flex items-center justify-end flex-shrink-0 gap-1">
+            {(transaction.type === 'savings outflow' || transaction.type === 'savings_outflow') && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-purple-100 text-purple-800 border border-purple-200" title="Savings Outflow">
+                <span className="sm:hidden">S</span>
+                <span className="hidden sm:inline">Savings Outflow</span>
+              </span>
+            )}
+            {transaction.status === 'pending' && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                <span className="sm:hidden">P</span>
+                <span className="hidden sm:inline">Pending</span>
+              </span>
+            )}
           </div>
+
+          <p className={`text-xs font-semibold mb-0 min-w-[70px] text-right ${isGreyedOut
+            ? 'text-gray-400'
+            : transaction.amount >= 0
+              ? (isDarkSection ? 'text-emerald-400' : 'text-success')
+              : (isDarkSection ? 'text-slate-100' : 'text-gray-900')
+            }`}>
+            {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
+          </p>
         </div>
       </div>
     )
@@ -505,14 +530,14 @@ function TransactionList({
             </span>
             <button
               onClick={() => setShowFilterModal(true)}
-              className={`p-1 rounded-md transition-colors relative flex items-center justify-center ${(selectedCategory || selectedType || selectedAccount)
+              className={`p-1 rounded-md transition-colors relative flex items-center justify-center ${(selectedCategory || selectedType || selectedAccount || selectedMonthStr)
                 ? 'bg-primary/10 text-primary'
                 : 'text-gray-500 hover:bg-gray-100'
                 }`}
               title="Open filters"
             >
               <Filter className="h-4 w-4" />
-              {(selectedCategory || selectedType || selectedAccount) && (
+              {(selectedCategory || selectedType || selectedAccount || selectedMonthStr) && (
                 <div className="absolute -top-1 -right-1 w-2 h-2 bg-primary rounded-full"></div>
               )}
             </button>
@@ -530,8 +555,26 @@ function TransactionList({
       </div>
 
       {/* Quick Filters */}
-      {(selectedCategory || selectedType || selectedAccount) && (
+      {(selectedCategory || selectedType || selectedAccount || selectedMonthStr) && (
         <div className="flex items-center gap-2 flex-wrap">
+          {selectedMonthStr && (
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-xs">
+              {(() => {
+                try {
+                  const d = parseLocalDate(`${selectedMonthStr}-01`)
+                  return format(d, 'MMMM yyyy')
+                } catch (e) {
+                  return selectedMonthStr
+                }
+              })()}
+              <button
+                onClick={() => handleMonthStrChange('')}
+                className="hover:opacity-75 font-bold leading-none"
+              >
+                ×
+              </button>
+            </span>
+          )}
           {selectedCategory && (
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-blue-100 text-blue-700 border border-blue-200 shadow-xs">
               {String(selectedCategory)
@@ -692,13 +735,30 @@ function TransactionList({
           selectedCategory={selectedCategory}
           selectedType={selectedType}
           selectedAccount={selectedAccount}
-          onApplyFilters={(category, type, account) => {
+          selectedMonthStr={selectedMonthStr}
+          onApplyFilters={(category, type, account, monthStr) => {
             handleCategoryChange(category)
             handleTypeChange(type)
             handleAccountChange(account)
+            handleMonthStrChange(monthStr)
             setShowFilterModal(false)
           }}
           onClose={() => setShowFilterModal(false)}
+        />
+      )}
+
+      {/* Split Transaction Modal */}
+      {splitTargetTransaction && (
+        <SplitTransactionModal
+          transaction={splitTargetTransaction}
+          categories={categories}
+          onSaveSplit={async (txId, splits) => {
+            if (onSplitTransaction) {
+              await onSplitTransaction(txId, splits)
+            }
+            setSplitTargetTransaction(null)
+          }}
+          onClose={() => setSplitTargetTransaction(null)}
         />
       )}
     </div>

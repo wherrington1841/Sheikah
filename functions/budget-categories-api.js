@@ -26,22 +26,34 @@ export async function handleGetCategories(url, env, pool, headers) {
           c.color, 
           c.icon_id AS "iconId", 
           c.budget,
+          COALESCE(c.category_type, 'expense') AS "categoryType",
+          COALESCE(c.target_goal_amount, 0) AS "targetGoalAmount",
+          c.target_goal_date AS "targetGoalDate",
           COALESCE(SUM(t.amount), 0)::numeric AS spent
         FROM budget_categories c
         LEFT JOIN budget_transactions t ON (
           t.category_id = c.id 
           AND t.user_id = c.user_id 
           AND (t.excluded = false OR t.excluded IS NULL)
+          AND (t.type IS NULL OR (t.type != 'savings outflow' AND t.type != 'savings_outflow' AND t.type != 'internal transfer'))
           AND t.date >= $2 
           AND t.date <= $3
         )
         WHERE c.user_id = $1
-        GROUP BY c.id, c.name, c.color, c.icon_id, c.budget
+        GROUP BY c.id, c.name, c.color, c.icon_id, c.budget, c.category_type, c.target_goal_amount, c.target_goal_date
         ORDER BY c.id ASC
       `;
     } else {
       query = `
-        SELECT id, name, color, icon_id AS "iconId", budget 
+        SELECT 
+          id, 
+          name, 
+          color, 
+          icon_id AS "iconId", 
+          budget, 
+          COALESCE(category_type, 'expense') AS "categoryType",
+          COALESCE(target_goal_amount, 0) AS "targetGoalAmount",
+          target_goal_date AS "targetGoalDate"
         FROM budget_categories 
         WHERE user_id = $1 
         ORDER BY id ASC
@@ -51,7 +63,8 @@ export async function handleGetCategories(url, env, pool, headers) {
     const res = await client.query(query, queryParams);
     const categories = res.rows.map(row => ({
       ...row,
-      spent: row.spent !== undefined ? parseFloat(row.spent) : 0
+      spent: row.spent !== undefined ? parseFloat(row.spent) : 0,
+      targetGoalAmount: row.targetGoalAmount !== undefined ? parseFloat(row.targetGoalAmount) : 0
     }));
     return new Response(JSON.stringify({ categories }), { status: 200, headers });
   } finally {
@@ -66,15 +79,18 @@ export async function handleAddCategory(body, env, pool, headers) {
   const client = await pool.connect();
   try {
     const res = await client.query(
-      `INSERT INTO budget_categories (user_id, name, color, icon_id, budget)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, name, color, icon_id AS "iconId", budget`,
+      `INSERT INTO budget_categories (user_id, name, color, icon_id, budget, category_type, target_goal_amount, target_goal_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, name, color, icon_id AS "iconId", budget, COALESCE(category_type, 'expense') AS "categoryType", COALESCE(target_goal_amount, 0) AS "targetGoalAmount", target_goal_date AS "targetGoalDate"`,
       [
         userId,
         cat.name || 'New Category',
         cat.color || '#3b82f6',
         cat.iconId || 0,
-        cat.budget || 0
+        cat.budget || 0,
+        cat.categoryType || 'expense',
+        cat.targetGoalAmount || 0,
+        cat.targetGoalDate || null
       ]
     );
     return new Response(JSON.stringify({ category: res.rows[0] }), { status: 200, headers });
@@ -91,10 +107,20 @@ export async function handleUpdateCategory(body, env, pool, headers) {
   try {
     const res = await client.query(
       `UPDATE budget_categories 
-       SET name = $1, color = $2, icon_id = $3, budget = $4
-       WHERE id = $5 AND user_id = $6
-       RETURNING id, name, color, icon_id AS "iconId", budget`,
-      [cat.name, cat.color || '#3b82f6', cat.iconId || 0, cat.budget || 0, cat.id, userId]
+       SET name = $1, color = $2, icon_id = $3, budget = $4, category_type = $5, target_goal_amount = $6, target_goal_date = $7
+       WHERE id = $8 AND user_id = $9
+       RETURNING id, name, color, icon_id AS "iconId", budget, COALESCE(category_type, 'expense') AS "categoryType", COALESCE(target_goal_amount, 0) AS "targetGoalAmount", target_goal_date AS "targetGoalDate"`,
+      [
+        cat.name, 
+        cat.color || '#3b82f6', 
+        cat.iconId || 0, 
+        cat.budget || 0, 
+        cat.categoryType || 'expense', 
+        cat.targetGoalAmount || 0, 
+        cat.targetGoalDate || null, 
+        cat.id, 
+        userId
+      ]
     );
     return new Response(JSON.stringify({ category: res.rows[0] }), { status: 200, headers });
   } finally {
@@ -114,3 +140,4 @@ export async function handleDeleteCategory(body, env, pool, headers) {
     client.release();
   }
 }
+
