@@ -453,8 +453,8 @@ async function runMigration() {
     await targetClient.query(`
       ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS original_description TEXT;
       UPDATE budget_transactions SET original_description = name WHERE original_description IS NULL;
-      ALTER TABLE budget_transactions ALTER COLUMN date TYPE VARCHAR(50);
       ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS account_id TEXT;
+      ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS split_parent_id TEXT;
       ALTER TABLE budget_plaid_connections ADD COLUMN IF NOT EXISTS account_names JSONB DEFAULT '{}'::jsonb;
       ALTER TABLE budget_plaid_connections ADD COLUMN IF NOT EXISTS account_colors JSONB DEFAULT '{}'::jsonb;
       ALTER TABLE budget_transactions DROP COLUMN IF EXISTS account;

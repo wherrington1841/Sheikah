@@ -196,6 +196,64 @@ function BudgetTransactionsPage() {
     }
   }
 
+  const splitTransaction = async (originalTransactionId, splits) => {
+    try {
+      const response = await fetch('/budget-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'splitTransaction',
+          originalTransactionId,
+          splits
+        }),
+      })
+      if (response.ok) {
+        const result = await response.json()
+        const createdTxs = result.createdTransactions || []
+        const deletedId = result.deletedId || originalTransactionId
+
+        setTransactions(prev => {
+          const filtered = prev.filter(t => t.id !== deletedId)
+          return [...createdTxs, ...filtered]
+        })
+        setTotalCount(prev => Math.max(0, prev - 1 + createdTxs.length))
+        setEditingTransaction(null)
+        loadData(0, search, selectedCategory, selectedType, selectedAccount, true)
+      }
+    } catch (error) {
+      console.error('Error splitting transaction:', error)
+    }
+  }
+
+  const amortizeTransaction = async (originalTransactionId, installments) => {
+    try {
+      const response = await fetch('/budget-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'amortizeTransaction',
+          originalTransactionId,
+          installments
+        }),
+      })
+      if (response.ok) {
+        const result = await response.json()
+        const createdTxs = result.createdTransactions || []
+        const deletedId = result.deletedId || originalTransactionId
+
+        setTransactions(prev => {
+          const filtered = prev.filter(t => t.id !== deletedId)
+          return [...createdTxs, ...filtered]
+        })
+        setTotalCount(prev => Math.max(0, prev - 1 + createdTxs.length))
+        setEditingTransaction(null)
+        loadData(0, search, selectedCategory, selectedType, selectedAccount, true)
+      }
+    } catch (error) {
+      console.error('Error amortizing transaction:', error)
+    }
+  }
+
   return (
     <>
       <TransactionList
@@ -205,6 +263,8 @@ function BudgetTransactionsPage() {
         onEditTransaction={(tx) => setEditingTransaction(tx)}
         onAddTransaction={addTransaction}
         onUpdateTransactionOptimistically={updateTransactionOptimistically}
+        onSplitTransaction={splitTransaction}
+        onAmortizeTransaction={amortizeTransaction}
         loading={loading}
         initialFilters={initialFilters}
         onLoadMore={loadMoreData}
@@ -229,6 +289,8 @@ function BudgetTransactionsPage() {
           onUpdateTransaction={updateTransaction}
           onUpdateTransactionOptimistically={updateTransactionOptimistically}
           onDeleteTransaction={deleteTransaction}
+          onSplitTransaction={splitTransaction}
+          onAmortizeTransaction={amortizeTransaction}
           onClose={() => setEditingTransaction(null)}
           loading={loading}
         />

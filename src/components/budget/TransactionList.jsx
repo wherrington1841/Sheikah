@@ -1,7 +1,8 @@
 import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { format, isToday, isYesterday, parseISO } from 'date-fns'
-import { Search, Filter, ArrowUpDown, Loader2, Plus } from 'lucide-react'
+import { Search, Filter, ArrowUpDown, Loader2, Plus, GitFork } from 'lucide-react'
 import TransactionModal from './TransactionModal'
+import SplitTransactionModal from './SplitTransactionModal'
 import TransactionListFilterModal from './TransactionListFilterModal'
 import { CategoryIcon } from '../../utils/categoryIcons'
 import { parseLocalDate } from '../../utils/dateUtils'
@@ -14,6 +15,8 @@ function TransactionList({
   onEditTransaction,
   onAddTransaction,
   onUpdateTransactionOptimistically,
+  onSplitTransaction,
+  onAmortizeTransaction,
   loading,
   initialFilters,
   onLoadMore,
@@ -33,6 +36,7 @@ function TransactionList({
   const [internalSelectedCategory, setInternalSelectedCategory] = useState(initialFilters?.categoryId || '')
   const [internalSelectedType, setInternalSelectedType] = useState(initialFilters?.type || '')
   const [internalSelectedAccount, setInternalSelectedAccount] = useState(initialFilters?.accountId || '')
+  const [splitTargetTransaction, setSplitTargetTransaction] = useState(null)
 
   const searchTerm = propsSearchTerm !== undefined ? propsSearchTerm : internalSearchTerm
   const selectedCategory = propsSelectedCategory !== undefined ? propsSelectedCategory : internalSelectedCategory
@@ -331,7 +335,7 @@ function TransactionList({
       <div
         key={`${transaction.id}-${date}-${index}`}
         onClick={() => onEditTransaction(transaction)}
-        className={`relative flex justify-between items-center py-2 px-3 cursor-pointer transition-colors ${isDarkSection
+        className={`group relative flex justify-between items-center py-2 px-3 cursor-pointer transition-colors ${isDarkSection
           ? 'hover:bg-slate-800/80 ' + (isUnreviewed ? 'bg-blue-900/30' : '')
           : 'hover:bg-gray-50 ' + (isUnreviewed ? 'bg-blue-50/30' : '')
           }`}
@@ -392,12 +396,6 @@ function TransactionList({
 
         {/* Right side: Tags & Amount */}
         <div className={`flex-shrink-0 text-right ml-2 flex items-center space-x-1.5 ${isGreyedOut ? 'opacity-50' : ''}`}>
-          {transaction.status === 'pending' && (
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-              <span className="sm:hidden">P</span>
-              <span className="hidden sm:inline">Pending</span>
-            </span>
-          )}
           {(() => {
             let institutionName = transaction.institutionName || transaction.institution;
             let accountDisplayName = null;
@@ -469,16 +467,25 @@ function TransactionList({
               </span>
             );
           })()}
-          <div className="w-20 text-right flex-shrink-0">
-            <p className={`text-xs font-semibold mb-0 ${isGreyedOut
-              ? 'text-gray-400'
-              : transaction.amount >= 0
-                ? (isDarkSection ? 'text-emerald-400' : 'text-success')
-                : (isDarkSection ? 'text-slate-100' : 'text-gray-900')
-              }`}>
-              {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
-            </p>
+
+          {/* Fixed-position Pending badge column */}
+          <div className="w-5 sm:w-14 flex items-center justify-end flex-shrink-0">
+            {transaction.status === 'pending' && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                <span className="sm:hidden">P</span>
+                <span className="hidden sm:inline">Pending</span>
+              </span>
+            )}
           </div>
+
+          <p className={`text-xs font-semibold mb-0 min-w-[70px] text-right ${isGreyedOut
+            ? 'text-gray-400'
+            : transaction.amount >= 0
+              ? (isDarkSection ? 'text-emerald-400' : 'text-success')
+              : (isDarkSection ? 'text-slate-100' : 'text-gray-900')
+            }`}>
+            {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
+          </p>
         </div>
       </div>
     )
@@ -699,6 +706,21 @@ function TransactionList({
             setShowFilterModal(false)
           }}
           onClose={() => setShowFilterModal(false)}
+        />
+      )}
+
+      {/* Split Transaction Modal */}
+      {splitTargetTransaction && (
+        <SplitTransactionModal
+          transaction={splitTargetTransaction}
+          categories={categories}
+          onSaveSplit={async (txId, splits) => {
+            if (onSplitTransaction) {
+              await onSplitTransaction(txId, splits)
+            }
+            setSplitTargetTransaction(null)
+          }}
+          onClose={() => setSplitTargetTransaction(null)}
         />
       )}
     </div>

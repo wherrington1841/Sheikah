@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { format } from 'date-fns'
-import { Trash2, Tag, Hash, ToggleLeft, Plus, Check, X, Landmark } from 'lucide-react'
+import { Trash2, Tag, Hash, ToggleLeft, Plus, Check, X, Landmark, GitFork, Layers } from 'lucide-react'
 import CategorySelector from './CategorySelector'
+import SplitTransactionModal from './SplitTransactionModal'
+import SpreadTransactionModal from './SpreadTransactionModal'
 import Dropdown from '../common/Dropdown'
 import { setModalOpenState } from '../../App'
 import { DatePicker, TimePicker } from '../common/DateTimePickers'
@@ -16,11 +18,14 @@ function TransactionModal({
   onUpdateTransaction,
   onUpdateTransactionOptimistically,
   onDeleteTransaction,
+  onSplitTransaction,
+  onAmortizeTransaction,
   onClose = null, // null for full page mode, function for modal mode
 }) {
   const isEditMode = !!transaction
   const isModalMode = !!onClose
   const isReviewed = isEditMode && transaction ? (transaction.reviewed === true || transaction.reviewed === 'true' || transaction.reviewed === 1 || transaction.reviewed === '1') : true
+  const [showSplitModal, setShowSplitModal] = useState(false)
 
   const [formData, setFormData] = useState({
     date: format(new Date(), 'yyyy-MM-dd'),
@@ -37,6 +42,7 @@ function TransactionModal({
   })
 
   const [showCategoryPicker, setShowCategoryPicker] = useState(false)
+  const [showSpreadModal, setShowSpreadModal] = useState(false)
   const [errors, setErrors] = useState({})
   const [editingField, setEditingField] = useState(null)
   const [hasChanges, setHasChanges] = useState(false)
@@ -836,7 +842,7 @@ function TransactionModal({
 
         {/* Action Buttons */}
         <div className="flex items-center justify-between pt-2 mt-2">
-          <div>
+          <div className="flex items-center space-x-2">
             {isEditMode && onDeleteTransaction && (
               <button
                 type="button"
@@ -849,6 +855,30 @@ function TransactionModal({
                 <Trash2 className="w-5 h-5" />
               </button>
             )}
+            {isEditMode && (onSplitTransaction || onAmortizeTransaction) && (
+              <button
+                type="button"
+                onClick={() => setShowSplitModal(true)}
+                disabled={isLoading}
+                className="px-3 py-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:bg-blue-50 border border-blue-200 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
+                title="Split this transaction into multiple charges"
+              >
+                <GitFork className="w-3.5 h-3.5" />
+                <span>Split</span>
+              </button>
+            )}
+            {isEditMode && (onAmortizeTransaction || onSplitTransaction) && (
+              <button
+                type="button"
+                onClick={() => setShowSpreadModal(true)}
+                disabled={isLoading}
+                className="px-3 py-1.5 text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
+                title="Spread/amortize this charge evenly across multiple months"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Spread</span>
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-3">
             {!isEditMode && (
@@ -856,11 +886,10 @@ function TransactionModal({
                 type="button"
                 onClick={handleSubmit}
                 disabled={isLoading}
-                className={`flex items-center justify-center px-5 py-2 rounded-lg transition-all text-sm font-medium shadow-sm cursor-pointer ${
-                  isValid
+                className={`flex items-center justify-center px-5 py-2 rounded-lg transition-all text-sm font-medium shadow-sm cursor-pointer ${isValid
                     ? 'bg-blue-600 hover:bg-blue-700 text-white'
                     : 'bg-blue-300 text-white hover:bg-blue-400'
-                } disabled:opacity-50`}
+                  } disabled:opacity-50`}
               >
                 {isLoading ? 'Creating...' : 'Create'}
               </button>
@@ -917,6 +946,42 @@ function TransactionModal({
             isNested={true}
           />
         )}
+
+        {showSplitModal && (
+          <SplitTransactionModal
+            transaction={transaction}
+            categories={categories}
+            onSaveSplit={async (txId, splits) => {
+              setShowSplitModal(false)
+              if (onSplitTransaction) {
+                await onSplitTransaction(txId, splits)
+              }
+              if (onClose) {
+                onClose()
+              }
+            }}
+            onClose={() => setShowSplitModal(false)}
+          />
+        )}
+
+        {showSpreadModal && (
+          <SpreadTransactionModal
+            transaction={transaction}
+            categories={categories}
+            onSaveAmortization={async (txId, installments) => {
+              setShowSpreadModal(false)
+              if (onAmortizeTransaction) {
+                await onAmortizeTransaction(txId, installments)
+              } else if (onSplitTransaction) {
+                await onSplitTransaction(txId, installments)
+              }
+              if (onClose) {
+                onClose()
+              }
+            }}
+            onClose={() => setShowSpreadModal(false)}
+          />
+        )}
       </>,
       document.body
     )
@@ -928,6 +993,42 @@ function TransactionModal({
       <div className="bg-white border border-slate-200 rounded-xl shadow-md text-slate-800">
         {content}
       </div>
+
+      {showSplitModal && (
+        <SplitTransactionModal
+          transaction={transaction}
+          categories={categories}
+          onSaveSplit={async (txId, splits) => {
+            setShowSplitModal(false)
+            if (onSplitTransaction) {
+              await onSplitTransaction(txId, splits)
+            }
+            if (onClose) {
+              onClose()
+            }
+          }}
+          onClose={() => setShowSplitModal(false)}
+        />
+      )}
+
+      {showSpreadModal && (
+        <SpreadTransactionModal
+          transaction={transaction}
+          categories={categories}
+          onSaveAmortization={async (txId, installments) => {
+            setShowSpreadModal(false)
+            if (onAmortizeTransaction) {
+              await onAmortizeTransaction(txId, installments)
+            } else if (onSplitTransaction) {
+              await onSplitTransaction(txId, installments)
+            }
+            if (onClose) {
+              onClose()
+            }
+          }}
+          onClose={() => setShowSpreadModal(false)}
+        />
+      )}
     </div>
   )
 }

@@ -611,3 +611,83 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
     </div>
   )
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MonthWheelPicker (Wheel-based scroll selector for number of months)
+// ─────────────────────────────────────────────────────────────────────────────
+export function MonthWheelPicker({
+  value = 6,
+  onChange,
+  min = 2,
+  max = 36,
+  containerCls = '',
+  position = 'bottom',
+  align = 'left'
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  const close = useCallback(() => setOpen(false), [])
+  useClickOutside(ref, close)
+
+  const items = React.useMemo(() => {
+    const list = []
+    for (let i = min; i <= max; i++) list.push(i)
+    return list
+  }, [min, max])
+
+  const handleSelect = (num) => {
+    onChange(num)
+    setOpen(false)
+  }
+
+  return (
+    <div ref={ref} className={`relative ${containerCls}`}>
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center justify-between bg-slate-50 border border-slate-300 hover:border-slate-400 p-2.5 rounded-xl transition-colors cursor-pointer text-left h-[38px]"
+      >
+        <span className="text-xs font-semibold text-slate-800">
+          {value} {value === 1 ? 'Month' : 'Months'}
+        </span>
+        <ChevronDown className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          className={`absolute z-[60] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden w-36 animate-fade-in`}
+        >
+          <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 px-3 pt-2.5 pb-1 text-center border-b border-slate-100">
+            Months
+          </div>
+
+          <div className="relative">
+            <div className="absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-white to-transparent z-10 pointer-events-none" />
+            <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white to-transparent z-10 pointer-events-none" />
+
+            <div className="px-2 py-1">
+              <ScrollColumn
+                items={items}
+                selected={value}
+                onSelect={handleSelect}
+                format={(n) => String(n)}
+                loop={false}
+              />
+            </div>
+          </div>
+
+          <div className="p-2 border-t border-slate-100 bg-slate-50">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="w-full py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-all cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

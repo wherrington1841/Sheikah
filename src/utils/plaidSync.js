@@ -121,15 +121,32 @@ export const syncAllPlaidConnections = async (options = {}) => {
 
         const filteredInvestment = plaidInvestmentTransactions.filter(tx => tx.date && new Date(tx.date) >= new Date(startDate));
 
+        /**
+         * Convert UTC ISO timestamps from Plaid (e.g., '2026-08-23T21:04:33Z') to local system
+         * timezone ISO strings ('YYYY-MM-DDTHH:mm:ss') so local transaction times (e.g. 3:04 PM MDT)
+         * are preserved without raw UTC time offset display issues. Plain dates ('YYYY-MM-DD') are returned as-is.
+         */
+        const formatLocalIso = (dateStr) => {
+          if (!dateStr) return '';
+          if (!dateStr.includes('T') && !dateStr.includes(':')) return dateStr;
+          const d = new Date(dateStr);
+          if (isNaN(d.getTime())) return dateStr;
+          const pad = (n) => String(n).padStart(2, '0');
+          return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        };
+
         const transformedStandard = filteredStandard.map(tx => {
           const transactionId = `plaid_${tx.transaction_id || tx.id || 'tx'}`;
-          const resolvedUtcDate = tx.authorized_datetime || tx.datetime || tx.date || tx.authorized_date;
+          // Prefer high-precision timestamp if available (authorized_datetime / datetime), falling back to date string
+          const rawDate = tx.authorized_datetime || tx.datetime || tx.date || tx.authorized_date;
+          // Convert Plaid UTC timestamp into local system timezone ISO string
+          const resolvedDate = formatLocalIso(rawDate);
 
           return {
             id: transactionId,
             plaidTransactionId: tx.transaction_id || null,
             pendingTransactionId: tx.pending_transaction_id || null,
-            date: resolvedUtcDate,
+            date: resolvedDate,
             name: tx.name || tx.merchant_name || 'Unknown Transaction',
             amount: -tx.amount,
             status: tx.pending ? 'pending' : 'posted',
