@@ -55,9 +55,9 @@ async function handleGetAllData(url, env, pool, headers) {
     } else if (startDateParam && endDateParam) {
       queryParams.push(startDateParam, endDateParam);
       whereClauses.push(`date >= $${queryParams.length - 1} AND date <= $${queryParams.length}`);
-    } else if (monthStrParam) {
+    } else if (monthStrParam && /^\d{4}-\d{2}$/.test(monthStrParam)) {
       queryParams.push(`${monthStrParam}-%`);
-      whereClauses.push(`date LIKE $${queryParams.length}`);
+      whereClauses.push(`date::text LIKE $${queryParams.length}`);
     }
 
     if (searchParam) {
@@ -201,7 +201,10 @@ async function handleGetAllData(url, env, pool, headers) {
     }
     const unreviewedCount = parseInt(unreviewedRes.rows[0]?.count || 0, 10);
     const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
-    const cleanTxs = txRes.rows.map(({ total: _, ...rest }) => rest);
+    const cleanTxs = txRes.rows.map(({ total: _, ...rest }) => ({
+      ...rest,
+      amount: parseFloat(rest.amount || 0)
+    }));
 
     return new Response(JSON.stringify({
       transactions: cleanTxs,
@@ -230,7 +233,7 @@ async function handleGetTransactions(url, env, pool, headers) {
     let whereClauses = ['user_id = $1'];
     const queryParams = [userId];
 
-    if (monthStrParam) {
+    if (monthStrParam && /^\d{4}-\d{2}$/.test(monthStrParam)) {
       queryParams.push(`${monthStrParam}-%`);
       whereClauses.push(`date::text LIKE $${queryParams.length}`);
     }
@@ -513,7 +516,11 @@ async function handleSplitTransaction(body, env, pool, headers) {
           originalId
         ]
       );
-      createdTransactions.push(insRes.rows[0]);
+      const row = insRes.rows[0];
+      if (row && row.amount !== undefined) {
+        row.amount = parseFloat(row.amount || 0);
+      }
+      createdTransactions.push(row);
     }
 
     // Mark original parent transaction as a tombstone record (hidden from UI, tracks bank sync)
