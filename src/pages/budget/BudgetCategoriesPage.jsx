@@ -199,12 +199,38 @@ function BudgetCategoriesPage() {
     }
   }
 
+  const batchUpdateCategories = async (categoriesArray) => {
+    if (setCategories && Array.isArray(categoriesArray)) {
+      setCategories(prevCategories => {
+        const updateMap = new Map(categoriesArray.map(c => [c.id, c]))
+        return (prevCategories || []).map(cat => updateMap.has(cat.id) ? { ...cat, ...updateMap.get(cat.id) } : cat)
+      })
+    }
+
+    try {
+      const response = await fetch('/budget-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'batchUpdateCategories', categories: categoriesArray }),
+      })
+      if (response.ok) {
+        loadData(selectedMonth.year, selectedMonth.month, true)
+      } else {
+        loadData(selectedMonth.year, selectedMonth.month, true)
+      }
+    } catch (error) {
+      console.error('Error batch updating categories:', error)
+      loadData(selectedMonth.year, selectedMonth.month, true)
+    }
+  }
+
   return (
     <>
       <CategoryManager
         categories={categories}
         onAddCategory={addCategory}
         onUpdateCategory={updateCategory}
+        onBatchUpdateCategories={batchUpdateCategories}
         onDeleteCategory={deleteCategory}
         loading={loading}
         transactions={transactions}

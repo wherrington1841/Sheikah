@@ -3,7 +3,8 @@ import {
   handleGetCategories,
   handleAddCategory,
   handleUpdateCategory,
-  handleDeleteCategory
+  handleDeleteCategory,
+  handleBatchUpdateCategories
 } from './budget-categories-api.js';
 import {
   handleGetPlaidConnections,
@@ -18,6 +19,7 @@ export {
   handleAddCategory,
   handleUpdateCategory,
   handleDeleteCategory,
+  handleBatchUpdateCategories,
   handleGetPlaidConnections,
   handleAddPlaidConnection,
   handleUpdatePlaidConnection,
@@ -949,6 +951,7 @@ export async function onRequest(context) {
       addCategory: handleAddCategory,
       updateCategory: handleUpdateCategory,
       deleteCategory: handleDeleteCategory,
+      batchUpdateCategories: handleBatchUpdateCategories,
       getPlaidConnections: handleGetPlaidConnections,
       addPlaidConnection: handleAddPlaidConnection,
       updatePlaidConnection: handleUpdatePlaidConnection,

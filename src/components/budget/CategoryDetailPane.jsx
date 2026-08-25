@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo, useEffect, useRef, useCallback, useLayoutEffect } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
 import { Edit2, ArrowLeft, Loader2 } from 'lucide-react'
 import { CategoryIcon } from '../../utils/categoryIcons'
@@ -223,7 +223,88 @@ function CategoryDetailPane({
     })
   }, [categoryTransactions])
 
+  const scrollContainerRef = useRef(null)
+  const selectedMonthRef = useRef(selectedMonth)
+  const isScrollingRef = useRef(false)
 
+  const hasScrolledToCurrentRef = useRef(false)
+
+  useEffect(() => {
+    selectedMonthRef.current = selectedMonth
+  }, [selectedMonth])
+
+  // Reset scroll flag on category change
+  useEffect(() => {
+    hasScrolledToCurrentRef.current = false
+  }, [category?.id])
+
+  // Auto-scroll list to current month (skipping future months) on initial load or category change
+  useLayoutEffect(() => {
+    if (!scrollContainerRef.current || hasScrolledToCurrentRef.current || sortedAndGroupedTransactions.length === 0) return
+    const container = scrollContainerRef.current
+
+    const now = new Date()
+    const currentMonthKey = `${now.getFullYear()}-${now.getMonth()}`
+
+    let targetEl = container.querySelector(`[data-month="${currentMonthKey}"]`)
+
+    if (!targetEl) {
+      // Find the first month element that is current or past
+      const monthElements = container.querySelectorAll('[data-month]')
+      for (let el of monthElements) {
+        const mKey = el.getAttribute('data-month')
+        if (mKey) {
+          const [y, m] = mKey.split('-').map(Number)
+          if (y < now.getFullYear() || (y === now.getFullYear() && m <= now.getMonth())) {
+            targetEl = el
+            break
+          }
+        }
+      }
+    }
+
+    if (targetEl) {
+      const childRect = targetEl.getBoundingClientRect()
+      const containerRect = container.getBoundingClientRect()
+      const relativeTop = childRect.top - containerRect.top + container.scrollTop
+      container.scrollTop = Math.max(0, relativeTop)
+      hasScrolledToCurrentRef.current = true
+    }
+  }, [category?.id, sortedAndGroupedTransactions])
+
+  // Sturdy scroll handler to update selectedMonth based on visible month headers
+  const handleScroll = useCallback(() => {
+    if (isScrollingRef.current) return
+    isScrollingRef.current = true
+
+    requestAnimationFrame(() => {
+      isScrollingRef.current = false
+      const container = scrollContainerRef.current
+      if (!container) return
+
+      const monthElements = container.querySelectorAll('[data-month]')
+      if (!monthElements.length) return
+
+      const containerTop = container.getBoundingClientRect().top
+      let activeMonth = null
+
+      for (let i = 0; i < monthElements.length; i++) {
+        const el = monthElements[i]
+        const rect = el.getBoundingClientRect()
+        const relativeTop = rect.top - containerTop
+        const relativeBottom = rect.bottom - containerTop
+
+        if (relativeTop <= 80 && relativeBottom > 30) {
+          activeMonth = el.getAttribute('data-month')
+          break
+        }
+      }
+
+      if (activeMonth && activeMonth !== selectedMonthRef.current) {
+        setSelectedMonth(activeMonth)
+      }
+    })
+  }, [])
 
   // Target spending calculation
   const getTargetSpending = (budget) => {
@@ -467,9 +548,11 @@ function CategoryDetailPane({
       </div>
 
       {/* Transactions Section */}
-      <div className="p-2.5 sm:p-4 flex-1 flex flex-col min-h-0">
+      <div className="flex-1 flex flex-col min-h-0">
         <div
-          className="flex-1 overflow-y-auto space-y-3 min-h-0"
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="flex-1 overflow-y-auto space-y-2 min-h-0 pb-2"
         >
           {loadingTransactions ? (
             <div className="flex flex-col items-center justify-center py-8 space-y-2">
@@ -477,52 +560,72 @@ function CategoryDetailPane({
               <p className="text-xs text-gray-400 font-medium">Loading transactions...</p>
             </div>
           ) : sortedAndGroupedTransactions.length === 0 ? (
-            <div className="text-center py-8 bg-gray-50 rounded-lg border border-dashed border-gray-200">
+            <div className="mx-3 text-center py-8 bg-gray-50 rounded-lg border border-dashed border-gray-200 my-2">
               <p className="text-xs text-gray-500">No transactions in this category</p>
             </div>
           ) : (
-            sortedAndGroupedTransactions.map(({ monthName, monthKey, transactions }) => (
-              <div key={monthKey} data-month={monthKey} className="space-y-1">
-                <div className="sticky top-0 bg-white/95 backdrop-blur-xs py-1 px-1 border-b border-gray-100 text-[11px] font-bold text-gray-400 uppercase">
-                  {monthName}
-                </div>
+            sortedAndGroupedTransactions.map(({ monthName, monthKey, transactions }) => {
+              const [mYear, mMonth] = monthKey.split('-').map(Number)
+              const now = new Date()
+              const isFutureMonth = mYear > now.getFullYear() || (mYear === now.getFullYear() && mMonth > now.getMonth())
 
-                {transactions.length === 0 ? (
-                  <p className="text-xs text-gray-400 italic px-2 py-1">No transactions</p>
-                ) : (
-                  transactions.map((tx, idx) => (
-                    <div
-                      key={`${tx.id}-${idx}`}
-                      onClick={() => onEditTransaction(tx)}
-                      className="flex items-center justify-between px-1.5 py-2 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors group border border-transparent hover:border-gray-200"
-                    >
-                      <div className="flex items-center space-x-2 min-w-0 pr-2">
-                        <span className="text-xs font-medium text-gray-400 w-[38px] shrink-0">
-                          {formatCompactDate(tx.date)}
-                        </span>
-                        <span className="text-xs font-medium text-gray-900 truncate group-hover:text-primary transition-colors">
-                          {tx.description}
-                        </span>
-                      </div>
-                      <span className={`text-xs font-bold shrink-0 ${
-                        category.categoryType === 'goal'
-                          ? (tx.type === 'savings outflow' || tx.type === 'savings_outflow'
-                              ? 'text-rose-600'
-                              : 'text-emerald-600')
-                          : (tx.amount >= 0 ? 'text-emerald-600' : 'text-gray-900')
-                      }`}>
-                        {category.categoryType === 'goal'
-                          ? (tx.type === 'savings outflow' || tx.type === 'savings_outflow'
-                              ? `-${formatCurrency(Math.abs(tx.amount || 0))}`
-                              : `+${formatCurrency(Math.abs(tx.amount || 0))}`)
-                          : `${tx.amount >= 0 ? '+' : ''}${formatCurrency(Math.abs(tx.amount || 0))}`
-                        }
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-            ))
+              return (
+                <div
+                  key={monthKey}
+                  data-month={monthKey}
+                  className={isFutureMonth ? 'bg-blue-50/70 border-b border-blue-100/80 px-3 sm:px-4 pt-1 pb-2.5 space-y-1' : 'px-3 sm:px-4 pt-2 space-y-1'}
+                >
+                  <div className={`sticky top-0 backdrop-blur-xs py-1 px-0.5 text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+                    isFutureMonth
+                      ? 'bg-transparent text-blue-800'
+                      : 'bg-white/95 text-gray-400 border-b border-gray-100'
+                  }`}>
+                    {monthName}
+                  </div>
+
+                  {transactions.length === 0 ? (
+                    <p className="text-xs text-gray-400 italic px-1 py-1">No transactions</p>
+                  ) : (
+                    transactions.map((tx, idx) => {
+                      return (
+                        <div
+                          key={`${tx.id}-${idx}`}
+                          onClick={() => onEditTransaction(tx)}
+                          className={`flex items-center justify-between px-1.5 py-2 rounded-lg cursor-pointer transition-colors group ${
+                            isFutureMonth
+                              ? 'hover:bg-blue-100/50'
+                              : 'hover:bg-gray-50'
+                          }`}
+                        >
+                          <div className="flex items-center space-x-2 min-w-0 pr-2">
+                            <span className="text-xs font-medium text-gray-400 w-[38px] shrink-0">
+                              {formatCompactDate(tx.date)}
+                            </span>
+                            <span className="text-xs font-medium text-gray-900 truncate group-hover:text-primary transition-colors">
+                              {tx.description}
+                            </span>
+                          </div>
+                          <span className={`text-xs font-bold shrink-0 ${
+                            category.categoryType === 'goal'
+                              ? (tx.type === 'savings outflow' || tx.type === 'savings_outflow'
+                                ? 'text-rose-600'
+                                : 'text-emerald-600')
+                              : (tx.amount >= 0 ? 'text-emerald-600' : 'text-gray-900')
+                          }`}>
+                            {category.categoryType === 'goal'
+                              ? (tx.type === 'savings outflow' || tx.type === 'savings_outflow'
+                                ? `-${formatCurrency(Math.abs(tx.amount || 0))}`
+                                : `+${formatCurrency(Math.abs(tx.amount || 0))}`)
+                              : `${tx.amount >= 0 ? '+' : ''}${formatCurrency(Math.abs(tx.amount || 0))}`
+                            }
+                          </span>
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+              )
+            })
           )}
         </div>
       </div>

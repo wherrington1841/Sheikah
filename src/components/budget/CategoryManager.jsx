@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Plus, ChevronLeft, ChevronRight, Loader2, Sigma } from 'lucide-react'
+import { Plus, ChevronLeft, ChevronRight, Loader2, Sigma, Sparkles, Wallet, Scale } from 'lucide-react'
 import { CategoryIcon } from '../../utils/categoryIcons'
 import CategoryDetailPane from './CategoryDetailPane'
 import CategoryModal from './CategoryModal'
+import BudgetBalancingModal from './BudgetBalancingModal'
 import { getMonthYear } from '../../utils/dateUtils'
 
 import { useAvailableHeight } from '../../hooks/useAvailableHeight'
@@ -11,6 +12,7 @@ function CategoryManager({
   categories,
   onAddCategory,
   onUpdateCategory,
+  onBatchUpdateCategories,
   onDeleteCategory,
   loading,
   transactions = [],
@@ -26,6 +28,7 @@ function CategoryManager({
   const setIsAdding = externalSetIsAdding || setInternalIsAdding
   const [activeCategory, setActiveCategory] = useState(null)
   const [editingCategory, setEditingCategory] = useState(null)
+  const [showBalancingModal, setShowBalancingModal] = useState(false)
   const [internalSelectedMonth, setInternalSelectedMonth] = useState(() => {
     const now = new Date()
     return { year: now.getFullYear(), month: now.getMonth() }
@@ -239,54 +242,48 @@ function CategoryManager({
             }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-2 shrink-0 px-2">
+              {/* Far Left: Previous Month Arrow */}
               <button
                 type="button"
                 onClick={goToPreviousMonth}
                 disabled={loading}
-                className="p-1 rounded-md hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50"
+                className="p-1.5 rounded-lg hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                 title="Previous Month"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <div className="flex items-center space-x-1.5 min-w-[110px] justify-center">
+
+              {/* Center: Month Title */}
+              <div className="flex items-center space-x-1.5 min-w-[120px] justify-center">
                 <span className="text-sm font-bold text-gray-900 text-center">
                   {getMonthName(selectedMonth.month)} {selectedMonth.year}
                 </span>
                 {loading && <Loader2 className="w-3.5 h-3.5 text-blue-600 animate-spin shrink-0" />}
               </div>
-              <button
-                type="button"
-                onClick={goToNextMonth}
-                disabled={loading}
-                className="p-1 rounded-md hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50"
-                title="Next Month"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+
+              {/* Far Right: Next Month Arrow & Balance Button */}
+              <div className="flex items-center space-x-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={goToNextMonth}
+                  disabled={loading}
+                  className="p-1.5 rounded-lg hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50"
+                  title="Next Month"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowBalancingModal(true)}
+                  className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 hover:text-blue-800 border border-blue-200/80 rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+                  title="Open Zero-Based Budget Balancing Screen"
+                >
+                  <Scale className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span>Balance</span>
+                </button>
+              </div>
             </div>
-
-            {totals.incomeBudget > 0 && (() => {
-              const netPlanned = totals.incomeBudget - totals.budget
-              if (Math.abs(netPlanned) < 0.01) return null
-
-              const isPositive = netPlanned > 0
-              return (
-                <div className={`mx-1 mb-2 px-3 py-2 rounded-lg border shadow-2xs flex items-center justify-between text-xs transition-all duration-200 ${
-                  isPositive
-                    ? 'bg-emerald-50/90 border-emerald-200 text-emerald-900'
-                    : 'bg-rose-50/90 border-rose-200 text-rose-900'
-                }`}>
-                  <div className="flex items-center space-x-2">
-                    <span className={`w-2 h-2 rounded-full ${isPositive ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-                    <span className="font-medium text-gray-700">Unbudgeted:</span>
-                    <span className="font-bold text-sm">{formatCurrency(netPlanned)}</span>
-                  </div>
-                  <span className="text-[11px] text-gray-500 font-medium hidden sm:inline">
-                    {isPositive ? 'remaining to allocate' : 'overbudgeted'}
-                  </span>
-                </div>
-              )
-            })()}
 
             {loading ? (
               <div className="flex flex-col items-center justify-center py-12 space-y-3 flex-1">
@@ -553,7 +550,18 @@ function CategoryManager({
         onAddCategory={onAddCategory}
         onUpdateCategory={onUpdateCategory}
         onDeleteCategory={onDeleteCategory}
+        transactions={transactions}
         predefinedColors={predefinedColors}
+      />
+
+      {/* Zero-Based Budget Balancing Modal */}
+      <BudgetBalancingModal
+        isOpen={showBalancingModal}
+        onClose={() => setShowBalancingModal(false)}
+        categories={categories}
+        transactions={transactions}
+        onUpdateCategory={onUpdateCategory}
+        onBatchUpdateCategories={onBatchUpdateCategories}
       />
     </div>
   )
