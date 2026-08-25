@@ -82,9 +82,9 @@ function BudgetCategoriesPage() {
 
   const fetchCategoryTransactions = useCallback(async (categoryId, categoryType) => {
     try {
-      const url = categoryType === 'income'
-        ? `/budget-api?type=income&limit=1000`
-        : `/budget-api?categoryId=${categoryId}&limit=1000`
+      const url = categoryId
+        ? `/budget-api?categoryId=${categoryId}&limit=1000`
+        : `/budget-api?type=income&limit=1000`
       const res = await fetch(url, { method: 'GET' })
       if (res.ok) {
         const data = await res.json()

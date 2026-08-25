@@ -2,6 +2,7 @@ import { useMemo, useState, useEffect, useRef, useCallback } from 'react'
 import { format, isToday, isYesterday } from 'date-fns'
 import { CheckCircle, Clock, Loader2, ChevronDown, ChevronUp } from 'lucide-react'
 import { parseLocalDate, isDateToday, isDateYesterday } from '../../utils/dateUtils'
+import { CategoryIcon } from '../../utils/categoryIcons'
 import CategorySpendingChart from './CategorySpendingChart'
 import CashflowChart from './CashflowChart'
 
@@ -138,10 +139,9 @@ function Dashboard({
     return format(localDate, 'EEEE, MMMM d, yyyy')
   }
 
-  const handleMarkCurrentDayReviewed = () => {
-    const current = reviewTransactionsByDate[0]
-    if (!current || !onUpdateTransactionOptimistically) return
-    current.transactions.forEach((t) => {
+  const handleMarkDayReviewed = (group) => {
+    if (!group || !onUpdateTransactionOptimistically) return
+    group.transactions.forEach((t) => {
       if (t.reviewed === false || t.reviewed === 'false' || t.reviewed === 0 || t.reviewed === '0') {
         onUpdateTransactionOptimistically({ ...t, reviewed: true })
       }
@@ -155,6 +155,9 @@ function Dashboard({
       return sum + Number(cat.budget || 0)
     }, 0)
   }, [categories])
+
+  // State to toggle review transactions section collapse
+  const [isReviewSectionCollapsed, setIsReviewSectionCollapsed] = useState(false)
 
   // State to sync selected month between CashflowChart and CategorySpendingChart
   const [categoryChartMonth, setCategoryChartMonth] = useState(() => {
@@ -174,46 +177,31 @@ function Dashboard({
 
   return (
     <div className="space-y-4">
-      {/* Overview Stat Cards */}
-      {totalMonthlyBudget > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="card shadow-xs border border-gray-200 rounded-lg bg-white p-3.5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-gray-500 mb-0.5">Total Monthly Budget</p>
-              <h4 className="text-xl font-bold text-gray-900 mb-0">{formatCurrency(totalMonthlyBudget)}</h4>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 font-bold text-sm">
-              ${Math.floor(totalMonthlyBudget / 1000) > 0 ? `${(totalMonthlyBudget / 1000).toFixed(1)}k` : ''}
-            </div>
-          </div>
-          <div className="card shadow-xs border border-gray-200 rounded-lg bg-white p-3.5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-gray-500 mb-0.5">Action Needed</p>
-              <h4 className="text-xl font-bold text-gray-900 mb-0">
-                {unreviewedCount} <span className="text-xs font-normal text-gray-500">unreviewed</span>
-              </h4>
-            </div>
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${unreviewedCount > 0 ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'}`}>
-              {unreviewedCount}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Review Transactions Card - Only shown when unreviewed transactions exist */}
       {unreviewedCount > 0 && (
         <div className="card shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden">
-          <div className="card-header bg-gray-50 border-b border-gray-200 px-3.5 sm:px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center space-x-2 min-w-0">
-              <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-gray-500 flex-shrink-0" />
-              <h3 className="text-base sm:text-lg font-medium text-gray-900 mb-0 truncate">Review Transactions</h3>
+          <div
+            onClick={() => setIsReviewSectionCollapsed(prev => !prev)}
+            className={`card-header bg-gray-50 px-3.5 sm:px-4 py-2 flex items-center justify-between cursor-pointer select-none hover:bg-gray-100/80 transition-colors ${
+              isReviewSectionCollapsed ? '' : 'border-b border-gray-200'
+            }`}
+          >
+            <div className="flex items-center space-x-2">
+              <h3 className="text-sm font-bold text-gray-900 mb-0">Review Transactions</h3>
+              {isReviewSectionCollapsed ? (
+                <ChevronDown className="w-4 h-4 text-gray-500" />
+              ) : (
+                <ChevronUp className="w-4 h-4 text-gray-500" />
+              )}
             </div>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full border bg-amber-100 text-amber-800 border-amber-300">
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full border bg-amber-100 text-amber-800 border-amber-300">
               {unreviewedCount} Unreviewed
             </span>
           </div>
 
-          <div className="card-body p-4">
+          {!isReviewSectionCollapsed && (
+            <div className="card-body p-4 max-h-[500px] overflow-y-auto">
             {reviewTransactionsByDate.length === 0 ? (
               <div className="text-center py-8" ref={hasMoreServer ? lastDateElementCallback : null}>
                 {loadingMoreServer ? (
@@ -242,7 +230,7 @@ function Dashboard({
                 )}
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-2">
                 {reviewTransactionsByDate.map((group, groupIdx) => (
                   <div
                     key={group.date}
@@ -250,18 +238,16 @@ function Dashboard({
                     ref={groupIdx === reviewTransactionsByDate.length - 1 ? lastDateElementCallback : null}
                   >
                     {/* Date Header */}
-                    <div className="bg-gray-100 px-4 py-2 border-b border-gray-200 flex items-center justify-between">
-                      <h4 className="text-sm font-semibold text-gray-700 mb-0">
+                    <div className="bg-gray-100/80 px-3 py-1.5 border-b border-gray-200 flex items-center justify-between">
+                      <h4 className="text-xs font-semibold text-gray-700 mb-0">
                         {formatDate(group.date)}
                       </h4>
-                      {groupIdx === 0 && (
-                        <button
-                          onClick={handleMarkCurrentDayReviewed}
-                          className="btn btn-sm btn-outline-primary py-1 px-2 text-xs font-medium"
-                        >
-                          Mark Day Reviewed
-                        </button>
-                      )}
+                      <button
+                        onClick={() => handleMarkDayReviewed(group)}
+                        className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-[11px] font-medium transition-colors cursor-pointer"
+                      >
+                        Review
+                      </button>
                     </div>
 
                     {/* Transactions List */}
@@ -278,73 +264,74 @@ function Dashboard({
                           <div
                             key={`${transaction.id}-${index}`}
                             onClick={() => handleCardClick(transaction)}
-                            className={`relative flex items-center justify-between p-3 pl-4 hover:bg-gray-50 cursor-pointer transition-colors ${isUnreviewed ? 'bg-blue-50/30' : ''
-                              }`}
+                            className={`group relative flex items-center justify-between py-2 px-3 hover:bg-gray-50 cursor-pointer transition-colors ${
+                              isUnreviewed ? 'bg-blue-50/30' : ''
+                            }`}
                           >
                             {/* Left vertical sidebar line for unreviewed transactions */}
                             {isUnreviewed && (
                               <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500"></div>
                             )}
 
-                            <div className="flex items-center space-x-3 flex-1 min-w-0">
-                              {/* Category Color Dot */}
-                              <div className={`w-3.5 h-3.5 rounded-full flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
-                                <div
-                                  className="w-full h-full rounded-full"
-                                  style={{ backgroundColor: categoryColor }}
-                                ></div>
+                            <div className="flex items-center space-x-2.5 flex-1 min-w-0">
+                              {/* Category Icon or Transaction Type Indicator */}
+                              <div className={`flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
+                                {transaction.type === 'internal transfer' ? (
+                                  <div className="w-6 h-6 flex items-center justify-center bg-gray-200 text-gray-700 rounded-md">
+                                    <span className="text-[10px] font-bold">T</span>
+                                  </div>
+                                ) : transaction.type === 'income' ? (
+                                  <div className="w-6 h-6 flex items-center justify-center bg-emerald-100 text-emerald-700 rounded-md">
+                                    <span className="text-[10px] font-bold">I</span>
+                                  </div>
+                                ) : (
+                                  <CategoryIcon
+                                    categoryName={transaction.category || 'Uncategorized'}
+                                    color={categoryColor}
+                                    iconId={category?.iconId}
+                                    size="w-6 h-6"
+                                  />
+                                )}
                               </div>
 
                               {/* Transaction Details */}
-                              <div className={`flex-1 min-w-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
-                                <p className={`text-sm mb-0 truncate ${isUnreviewed
-                                  ? 'font-semibold text-blue-950 italic'
-                                  : 'font-medium text-gray-900'
+                              <div className={`flex-1 min-w-0 flex flex-col justify-center ${isGreyedOut ? 'opacity-50' : ''}`}>
+                                <div className="flex items-center space-x-1">
+                                  <p className={`text-xs mb-0 truncate ${
+                                    isUnreviewed
+                                      ? 'font-semibold text-blue-950 italic'
+                                      : 'font-medium text-gray-900'
                                   }`}>
-                                  {transaction.description}
-                                </p>
-
-                                <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                                  {transaction.type === 'internal transfer' && (
-                                    <span className="badge bg-secondary text-white text-xs px-2 py-0.5 rounded">
-                                      Transfer
-                                    </span>
-                                  )}
-                                  {transaction.type === 'income' && (
-                                    <span className="badge bg-success text-white text-xs px-2 py-0.5 rounded">
-                                      Income
-                                    </span>
-                                  )}
-                                  {transaction.category && (
-                                    <span
-                                      className="badge text-white text-xs px-2 py-0.5 rounded"
-                                      style={{ backgroundColor: categoryColor }}
-                                    >
-                                      {category?.name || transaction.category}
-                                    </span>
-                                  )}
-                                  {transaction.excluded && transaction.type !== 'internal transfer' && (
-                                    <span className="badge bg-warning text-dark text-xs px-2 py-0.5 rounded">
-                                      Excluded
-                                    </span>
-                                  )}
-                                  {transaction.tags && (
-                                    <span className="text-xs text-gray-500 truncate">
-                                      {transaction.tags.split(',').map(tag => `#${tag.trim()}`).join(' ')}
-                                    </span>
-                                  )}
+                                    {transaction.description}
+                                  </p>
                                 </div>
+
+                                {((transaction.excluded && transaction.type !== 'internal transfer') || transaction.tags) && (
+                                  <div className="flex items-center space-x-1 mt-0.5 flex-wrap">
+                                    {transaction.excluded && transaction.type !== 'internal transfer' && (
+                                      <span className="badge bg-warning text-dark text-[10px] px-1 py-0.2 rounded">
+                                        Excluded
+                                      </span>
+                                    )}
+                                    {transaction.tags && (
+                                      <span className="text-[10px] text-gray-500 truncate">
+                                        {transaction.tags.split(',').map(tag => `#${tag.trim()}`).join(' ')}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             </div>
 
                             {/* Amount */}
-                            <div className={`text-right ml-3 flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
-                              <p className={`text-sm font-semibold mb-0 ${isGreyedOut
-                                ? 'text-gray-400'
-                                : transaction.type === 'income'
-                                  ? 'text-success'
-                                  : 'text-gray-900'
-                                }`}>
+                            <div className={`text-right ml-2 flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
+                              <p className={`text-xs font-semibold mb-0 min-w-[70px] ${
+                                isGreyedOut
+                                  ? 'text-gray-400'
+                                  : transaction.type === 'income'
+                                    ? 'text-emerald-600'
+                                    : 'text-gray-900'
+                              }`}>
                                 {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
                               </p>
                             </div>
@@ -365,6 +352,7 @@ function Dashboard({
               </div>
             )}
           </div>
+          )}
         </div>
       )}
 
@@ -385,14 +373,14 @@ function Dashboard({
               const catName = typeof categoryData === 'object' ? categoryData.name : categoryData
               const catId = typeof categoryData === 'object' ? categoryData.categoryId : null
               const monthStr = typeof categoryData === 'object' ? categoryData.monthStr : null
-              
+
               // Find matching category by ID or name
               let matchedCat = null
               if (catId) matchedCat = categories.find(c => String(c.id) === String(catId))
               if (!matchedCat && catName) matchedCat = categories.find(c => c.name === catName)
-              
+
               const filterCategoryId = matchedCat ? String(matchedCat.id) : (catName || '')
-              
+
               onNavigateToTransactions({
                 categoryId: filterCategoryId,
                 monthStr: monthStr || ''

@@ -89,10 +89,25 @@ function CategoryManager({
             if (tx.type === 'savings outflow' || tx.type === 'savings_outflow' || tx.type === 'internal transfer') return total
             const { month: txMonth, year: txYear } = getMonthYear(tx.date)
             if (txMonth === selectedMonth.month && txYear === selectedMonth.year) {
-              const amt = Number(tx.amount)
               if (cat.categoryType === 'income') {
+                const isInvestmentSale = tx.category === 'Investment Income' ||
+                  cat.name === 'Investment Income' ||
+                  (tx.note && String(tx.note).includes('subtype: sell')) ||
+                  (tx.costBasis !== null && tx.costBasis !== undefined && tx.costBasis !== '')
+
+                if (isInvestmentSale) {
+                  let gain = 0
+                  if (tx.netGain !== null && tx.netGain !== undefined && !isNaN(Number(tx.netGain))) {
+                    gain = Number(tx.netGain)
+                  } else if (tx.costBasis !== null && tx.costBasis !== undefined && !isNaN(Number(tx.costBasis)) && !isNaN(Number(tx.amount))) {
+                    gain = Number(tx.amount) - Number(tx.costBasis)
+                  }
+                  return total + gain
+                }
+                const amt = Number(tx.amount)
                 return total + Math.abs(isNaN(amt) ? 0 : amt)
               }
+              const amt = Number(tx.amount)
               return total + (isNaN(amt) ? 0 : amt)
             }
           }

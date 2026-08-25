@@ -161,14 +161,89 @@ export const syncAllPlaidConnections = async (options = {}) => {
           };
         });
 
-        const transformedInvestment = filteredInvestment.map(tx => {
+        const parseStockInfo = (name) => {
+          if (!name) return null;
+          const match = name.match(/(buy|sell)\s+([\d\.]+)\s+shares?\s+of\s+(.+?)\s+for\s+\$([\d\.]+)/i);
+          if (match) {
+            return {
+              action: match[1].toLowerCase(),
+              shares: parseFloat(match[2]),
+              security: match[3].trim().toLowerCase(),
+              pricePerShare: parseFloat(match[4])
+            };
+          }
+          return null;
+        };
+
+        const sortedInvestments = [...filteredInvestment].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        const buyLots = {};
+
+        const transformedInvestment = sortedInvestments.map(tx => {
           const transactionId = `plaid_inv_${tx.investment_transaction_id || tx.id || 'tx'}`;
           const resolvedUtcDate = tx.date;
           // In Plaid investments, positive amount usually represents cash outflow (buying security), negative represents cash inflow (selling security/dividend)
           const netAmount = typeof tx.amount === 'number' ? -tx.amount : 0;
           const subtype = (tx.subtype || '').toLowerCase();
           const typeStr = (tx.type || '').toLowerCase();
-          const isTrade = subtype === 'buy' || subtype === 'sell' || typeStr === 'buy' || typeStr === 'sell';
+
+          const isSell = subtype === 'sell' || typeStr === 'sell' || subtype === 'dividend' || typeStr === 'dividend' || (netAmount > 0 && (subtype === 'cash' || typeStr === 'cash'));
+          const isBuy = subtype === 'buy' || typeStr === 'buy';
+          const isTrade = isBuy || isSell || subtype === 'trade' || typeStr === 'trade';
+
+          const stockInfo = parseStockInfo(tx.name);
+          let costBasis = tx.cost_basis !== undefined && tx.cost_basis !== null ? Math.abs(parseFloat(tx.cost_basis)) : null;
+
+          if (stockInfo) {
+            const actualAmount = Math.abs(netAmount);
+            const lotTotalCost = actualAmount > 0 ? actualAmount : (stockInfo.shares * stockInfo.pricePerShare);
+            const costPerShare = lotTotalCost / stockInfo.shares;
+
+            if (stockInfo.action === 'buy') {
+              if (!buyLots[stockInfo.security]) buyLots[stockInfo.security] = [];
+              buyLots[stockInfo.security].push({
+                shares: stockInfo.shares,
+                costPerShare: costPerShare
+              });
+            } else if (stockInfo.action === 'sell' && costBasis === null) {
+              const lots = buyLots[stockInfo.security] || [];
+              let sharesNeeded = stockInfo.shares;
+              let calculatedBasis = 0;
+              let totalSharesFound = 0;
+
+              for (const lot of lots) {
+                if (lot.shares <= 0) continue;
+                const take = Math.min(sharesNeeded, lot.shares);
+                calculatedBasis += take * lot.costPerShare;
+                lot.shares -= take;
+                sharesNeeded -= take;
+                totalSharesFound += take;
+                if (sharesNeeded <= 0) break;
+              }
+
+              if (sharesNeeded > 0) {
+                const avgPrice = totalSharesFound > 0
+                  ? (calculatedBasis / totalSharesFound)
+                  : stockInfo.pricePerShare;
+                calculatedBasis += sharesNeeded * avgPrice;
+              }
+
+              if (calculatedBasis > 0) {
+                costBasis = parseFloat(calculatedBasis.toFixed(2));
+              }
+            }
+          }
+
+          let netGain = null;
+          if (isSell) {
+            if (costBasis !== null) {
+              netGain = parseFloat((netAmount - costBasis).toFixed(2));
+            } else {
+              netGain = netAmount;
+            }
+          }
+
+          const resolvedType = isSell ? 'income' : (isTrade ? 'investment_trade' : 'regular');
+          const resolvedCategory = isSell ? 'Investment Income' : 'INVESTMENTS';
 
           return {
             id: transactionId,
@@ -177,10 +252,12 @@ export const syncAllPlaidConnections = async (options = {}) => {
             date: resolvedUtcDate,
             name: tx.name || `${tx.type} ${tx.subtype || ''}`.trim() || 'Investment Transaction',
             amount: netAmount,
+            costBasis: costBasis,
+            netGain: netGain,
             status: 'posted',
-            category: 'INVESTMENTS',
+            category: resolvedCategory,
             accountId: tx.account_id || null,
-            type: isTrade ? 'investment_trade' : 'regular',
+            type: resolvedType,
             note: tx.subtype ? `Investment subtype: ${tx.subtype}` : '',
             recurring: false,
             tags: '',

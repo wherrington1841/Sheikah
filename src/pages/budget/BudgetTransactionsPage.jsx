@@ -78,7 +78,13 @@ function BudgetTransactionsPage() {
         const fetchedCats = data.categories || null
         const fetchedConns = data.plaidConnections || []
         const total = data.total ?? fetchedTxs.length
-        if (setTransactions) setTransactions(fetchedTxs)
+        if (setTransactions) {
+          if (offsetVal === 0) {
+            setTransactions(fetchedTxs)
+          } else {
+            setTransactions(prev => [...prev, ...fetchedTxs])
+          }
+        }
         if (fetchedCats && setCategories) setCategories(fetchedCats)
         if (fetchedConns && setPlaidConnections) setPlaidConnections(fetchedConns)
         setTotalCount(total)

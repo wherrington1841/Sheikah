@@ -38,6 +38,8 @@ function TransactionModal({
     tags: '',
     excluded: false,
     note: '',
+    costBasis: '',
+    netGain: '',
     reviewed: true, // Default to true for manual additions
   })
 
@@ -70,6 +72,8 @@ function TransactionModal({
         institutionName: transaction.institutionName || transaction.institution || '',
         accountId: transaction.accountId || '',
         note: transaction.note || '',
+        costBasis: transaction.costBasis !== undefined && transaction.costBasis !== null ? transaction.costBasis.toString() : '',
+        netGain: transaction.netGain !== undefined && transaction.netGain !== null ? transaction.netGain.toString() : '',
         reviewed: isReviewedValue,
       }
 
@@ -92,6 +96,8 @@ function TransactionModal({
         institutionName: '',
         accountId: '',
         note: '',
+        costBasis: '',
+        netGain: '',
         reviewed: true, // Default to true for manual additions
       }
       setFormData(defaultData)
@@ -237,6 +243,10 @@ function TransactionModal({
 
         // Create new transaction
         const finalDescription = formData.description.trim() || formData.originalDescription || ''
+        const parsedCostBasis = formData.costBasis !== '' && formData.costBasis !== null && !isNaN(parseFloat(formData.costBasis)) ? parseFloat(formData.costBasis) : null
+        const parsedAmount = parseFloat(formData.amount) || 0
+        const calculatedNetGain = parsedCostBasis !== null ? (parsedAmount - parsedCostBasis) : (formData.type === 'income' ? parsedAmount : null)
+
         const newTransaction = {
           id: Date.now().toString(),
           ...formData,
@@ -245,7 +255,9 @@ function TransactionModal({
           categoryId: selectedCategory?.id || null,
           category: isCategorizable ? formData.category : '',
           excluded: formData.excluded, // Always use form's excluded value
-          amount: parseFloat(formData.amount),
+          amount: parsedAmount,
+          costBasis: parsedCostBasis,
+          netGain: calculatedNetGain,
           reviewed: formData.reviewed, // Include reviewed status
           createdAt: new Date().toISOString(),
         }
@@ -297,13 +309,19 @@ function TransactionModal({
       const isCategorizable = formData.type === 'regular' || formData.type === 'income' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
       const selectedCategory = isCategorizable ? categories.find(cat => cat.name === formData.category) : null
 
+      const parsedCostBasis = formData.costBasis !== '' && formData.costBasis !== null && !isNaN(parseFloat(formData.costBasis)) ? parseFloat(formData.costBasis) : null
+      const parsedAmount = parseFloat(formData.amount) || 0
+      const calculatedNetGain = parsedCostBasis !== null ? (parsedAmount - parsedCostBasis) : (formData.type === 'income' ? parsedAmount : null)
+
       // Update existing transaction
       const finalDescription = formData.description.trim() || formData.originalDescription || transaction.originalDescription || transaction.description || ''
       const updatedTransaction = {
         ...transaction,
         date: formData.date,
         type: formData.type,
-        amount: parseFloat(formData.amount) || 0,
+        amount: parsedAmount,
+        costBasis: parsedCostBasis,
+        netGain: calculatedNetGain,
         description: finalDescription,
         originalDescription: formData.originalDescription || transaction.originalDescription || finalDescription,
         category: isCategorizable ? formData.category : '',
@@ -340,12 +358,18 @@ function TransactionModal({
       const isCategorizable = formData.type === 'regular' || formData.type === 'income' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
       const selectedCategory = isCategorizable ? categories.find(cat => cat.name === formData.category) : null
 
+      const parsedCostBasis = formData.costBasis !== '' && formData.costBasis !== null && !isNaN(parseFloat(formData.costBasis)) ? parseFloat(formData.costBasis) : null
+      const parsedAmount = parseFloat(formData.amount) || 0
+      const calculatedNetGain = parsedCostBasis !== null ? (parsedAmount - parsedCostBasis) : (formData.type === 'income' ? parsedAmount : null)
+
       const finalDescription = formData.description.trim() || formData.originalDescription || transaction?.originalDescription || transaction?.description || ''
       const updatedTransaction = {
         ...transaction,
         date: formData.date,
         type: formData.type,
-        amount: parseFloat(formData.amount),
+        amount: parsedAmount,
+        costBasis: parsedCostBasis,
+        netGain: calculatedNetGain,
         description: finalDescription,
         originalDescription: formData.originalDescription || transaction?.originalDescription || finalDescription,
         category: isCategorizable ? formData.category : '',
@@ -398,6 +422,7 @@ function TransactionModal({
     { value: 'income', label: 'Income' },
     { value: 'savings outflow', label: 'Savings Outflow' },
     { value: 'internal transfer', label: 'Internal Transfer' },
+    { value: 'investment_trade', label: 'Investment Trade' },
   ]
 
   const statusOptions = [
@@ -768,10 +793,51 @@ function TransactionModal({
                 )}
               </div>
             </div>
-            {errors.category && (
-              <div className="text-red-500 text-xs text-right mt-1 px-1 font-medium">{errors.category}</div>
-            )}
+          {errors.category && (
+            <div className="text-red-500 text-xs text-right mt-1 px-1 font-medium">{errors.category}</div>
+          )}
+        </div>
+
+        {/* Cost Basis & Net Realized Gain Row (for Income / Investment Sales) */}
+        {(formData.type === 'income' || formData.type === 'investment_trade' || formData.category === 'Investment Income') && (
+          <div className="flex flex-col p-2.5 px-3 bg-gradient-to-r from-emerald-50/60 to-blue-50/60 border border-emerald-200/80 rounded-lg space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center">
+                <Landmark className="w-4 h-4 mr-2 text-emerald-600" />
+                <span className="text-slate-700 text-sm font-medium">Cost Basis (Purchase Cost):</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="text-slate-500 text-sm">$</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={formData.costBasis || ''}
+                  onChange={(e) => updateFieldValue('costBasis', e.target.value)}
+                  placeholder={formData.amount || '0.00'}
+                  className="w-28 h-7 px-2 bg-white border border-slate-300 rounded text-slate-800 text-right text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                />
+              </div>
+            </div>
+            {(() => {
+              const proceeds = parseFloat(formData.amount || 0);
+              const basis = formData.costBasis !== '' && formData.costBasis !== null && !isNaN(parseFloat(formData.costBasis))
+                ? parseFloat(formData.costBasis)
+                : null;
+              if (basis === null) return null;
+              const net = proceeds - basis;
+              const pct = basis > 0 ? ((net / basis) * 100).toFixed(1) : '0.0';
+              const isProfitable = net >= 0;
+              return (
+                <div className="flex items-center justify-between text-xs font-semibold pt-1 border-t border-emerald-200/60">
+                  <span className="text-slate-600">Net Realized Income:</span>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full ${isProfitable ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
+                    {isProfitable ? '+' : ''}{formatCurrency(net)} ({isProfitable ? '+' : ''}{pct}%)
+                  </span>
+                </div>
+              );
+            })()}
           </div>
+        )}
 
           {/* Excluded Row */}
           <div className={`flex items-center justify-between p-2 px-3 bg-slate-50 border border-slate-200 rounded-lg transition-all duration-200 ${formData.type !== 'regular' ? 'opacity-50' : 'hover:bg-slate-100'
