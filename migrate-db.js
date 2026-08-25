@@ -475,6 +475,15 @@ async function runMigration() {
       UPDATE budget_transactions SET original_description = name WHERE original_description IS NULL;
       ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS account_id TEXT;
       ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS split_parent_id TEXT;
+      ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS cost_basis NUMERIC;
+      ALTER TABLE budget_transactions ADD COLUMN IF NOT EXISTS net_gain NUMERIC;
+      UPDATE budget_transactions 
+      SET type = 'income', 
+          category = 'Investment Income',
+          net_gain = COALESCE(net_gain, amount)
+      WHERE (type = 'investment_trade' OR category = 'INVESTMENTS')
+        AND (note ILIKE '%subtype: sell%' OR name ILIKE '%sell%' OR name ILIKE '%sold%' OR note ILIKE '%subtype: dividend%' OR name ILIKE '%dividend%')
+        AND amount > 0;
       ALTER TABLE budget_plaid_connections ADD COLUMN IF NOT EXISTS account_names JSONB DEFAULT '{}'::jsonb;
       ALTER TABLE budget_plaid_connections ADD COLUMN IF NOT EXISTS account_colors JSONB DEFAULT '{}'::jsonb;
       ALTER TABLE budget_transactions DROP COLUMN IF EXISTS account;

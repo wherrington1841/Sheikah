@@ -24,7 +24,12 @@ function BudgetLayout() {
   const [transactions, setTransactions] = useState(() => {
     try {
       const cached = localStorage.getItem('sheikah_budget_transactions')
-      return cached ? JSON.parse(cached) : []
+      if (cached) {
+        const parsed = JSON.parse(cached)
+        // Purge any stale pre-migration investment_trade items from cache so fresh income transactions load
+        return parsed.filter(t => t.type !== 'investment_trade')
+      }
+      return []
     } catch (e) {
       return []
     }

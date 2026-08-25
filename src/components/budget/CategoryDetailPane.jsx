@@ -103,6 +103,20 @@ function CategoryDetailPane({
       return categoryTransactions.reduce((total, tx) => {
         const { month: txMonth, year: txYear } = getMonthYear(tx.date)
         if (txMonth === month && txYear === year) {
+          const isInvestmentSale = tx.category === 'Investment Income' ||
+            category?.name === 'Investment Income' ||
+            (tx.note && String(tx.note).includes('subtype: sell')) ||
+            (tx.costBasis !== null && tx.costBasis !== undefined && tx.costBasis !== '')
+
+          if (isInvestmentSale) {
+            let gain = 0
+            if (tx.netGain !== null && tx.netGain !== undefined && !isNaN(Number(tx.netGain))) {
+              gain = Number(tx.netGain)
+            } else if (tx.costBasis !== null && tx.costBasis !== undefined && !isNaN(Number(tx.costBasis)) && !isNaN(Number(tx.amount))) {
+              gain = Number(tx.amount) - Number(tx.costBasis)
+            }
+            return total + gain
+          }
           return total + (tx.amount || 0)
         }
         return total
@@ -114,6 +128,20 @@ function CategoryDetailPane({
     return categoryTransactions.reduce((total, tx) => {
       const { month: txMonth, year: txYear } = getMonthYear(tx.date)
       if (txMonth === month && txYear === year) {
+        const isInvestmentSale = tx.category === 'Investment Income' ||
+          category?.name === 'Investment Income' ||
+          (tx.note && String(tx.note).includes('subtype: sell')) ||
+          (tx.costBasis !== null && tx.costBasis !== undefined && tx.costBasis !== '')
+
+        if (isInvestmentSale) {
+          let gain = 0
+          if (tx.netGain !== null && tx.netGain !== undefined && !isNaN(Number(tx.netGain))) {
+            gain = Number(tx.netGain)
+          } else if (tx.costBasis !== null && tx.costBasis !== undefined && !isNaN(Number(tx.costBasis)) && !isNaN(Number(tx.amount))) {
+            gain = Number(tx.amount) - Number(tx.costBasis)
+          }
+          return total + gain
+        }
         const amt = Number(tx.amount)
         return total + (isNaN(amt) ? 0 : amt)
       }
@@ -287,6 +315,7 @@ function CategoryDetailPane({
 
       const containerTop = container.getBoundingClientRect().top
       let activeMonth = null
+      let closestDist = Infinity
 
       for (let i = 0; i < monthElements.length; i++) {
         const el = monthElements[i]
@@ -294,9 +323,12 @@ function CategoryDetailPane({
         const relativeTop = rect.top - containerTop
         const relativeBottom = rect.bottom - containerTop
 
-        if (relativeTop <= 80 && relativeBottom > 30) {
-          activeMonth = el.getAttribute('data-month')
-          break
+        if (relativeTop <= 150 && relativeBottom > 20) {
+          const dist = Math.abs(relativeTop)
+          if (dist < closestDist) {
+            closestDist = dist
+            activeMonth = el.getAttribute('data-month')
+          }
         }
       }
 
@@ -587,6 +619,22 @@ function CategoryDetailPane({
                     <p className="text-xs text-gray-400 italic px-1 py-1">No transactions</p>
                   ) : (
                     transactions.map((tx, idx) => {
+                      const isInvestmentSale = tx.category === 'Investment Income' ||
+                        category?.name === 'Investment Income' ||
+                        (tx.note && String(tx.note).includes('subtype: sell')) ||
+                        (tx.costBasis !== null && tx.costBasis !== undefined && tx.costBasis !== '')
+
+                      let displayAmt = tx.amount || 0
+                      if (isInvestmentSale) {
+                        if (tx.netGain !== null && tx.netGain !== undefined && !isNaN(Number(tx.netGain))) {
+                          displayAmt = Number(tx.netGain)
+                        } else if (tx.costBasis !== null && tx.costBasis !== undefined && !isNaN(Number(tx.costBasis)) && !isNaN(Number(tx.amount))) {
+                          displayAmt = Number(tx.amount) - Number(tx.costBasis)
+                        } else {
+                          displayAmt = 0
+                        }
+                      }
+
                       return (
                         <div
                           key={`${tx.id}-${idx}`}
@@ -610,13 +658,15 @@ function CategoryDetailPane({
                               ? (tx.type === 'savings outflow' || tx.type === 'savings_outflow'
                                 ? 'text-rose-600'
                                 : 'text-emerald-600')
-                              : (tx.amount >= 0 ? 'text-emerald-600' : 'text-gray-900')
+                              : isInvestmentSale
+                                ? (displayAmt < 0 ? 'text-rose-600' : 'text-gray-900')
+                                : (tx.amount >= 0 ? 'text-emerald-600' : 'text-gray-900')
                           }`}>
                             {category.categoryType === 'goal'
                               ? (tx.type === 'savings outflow' || tx.type === 'savings_outflow'
-                                ? `-${formatCurrency(Math.abs(tx.amount || 0))}`
-                                : `+${formatCurrency(Math.abs(tx.amount || 0))}`)
-                              : `${tx.amount >= 0 ? '+' : ''}${formatCurrency(Math.abs(tx.amount || 0))}`
+                                ? `-${formatCurrency(Math.abs(displayAmt))}`
+                                : `+${formatCurrency(Math.abs(displayAmt))}`)
+                              : `${displayAmt >= 0 ? '+' : ''}${formatCurrency(displayAmt)}`
                             }
                           </span>
                         </div>

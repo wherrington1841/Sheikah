@@ -97,6 +97,8 @@ async function handleGetAllData(url, env, pool, headers) {
         whereClauses.push("type = 'internal transfer'");
       } else if (typeParam === 'savings outflow' || typeParam === 'savings_outflow') {
         whereClauses.push("(type = 'savings outflow' OR type = 'savings_outflow')");
+      } else if (typeParam === 'investment_trade') {
+        whereClauses.push("(type = 'investment_trade' OR category = 'Investment Income')");
       } else {
         queryParams.push(typeParam);
         whereClauses.push(`type = $${queryParams.length}`);
@@ -126,9 +128,9 @@ async function handleGetAllData(url, env, pool, headers) {
     }
 
     const unreviewedFirstParam = url.searchParams.get('unreviewedFirst');
-    let orderByClause = 'ORDER BY date DESC, created_at DESC';
+    let orderByClause = 'ORDER BY date DESC, created_at DESC, id DESC';
     if (unreviewedFirstParam === 'true') {
-      orderByClause = 'ORDER BY (CASE WHEN (reviewed = false OR reviewed IS NULL) THEN 0 ELSE 1 END) ASC, date DESC, created_at DESC';
+      orderByClause = 'ORDER BY (CASE WHEN (reviewed = false OR reviewed IS NULL) THEN 0 ELSE 1 END) ASC, date DESC, created_at DESC, id DESC';
     }
 
     let queryText = `SELECT 
@@ -147,6 +149,8 @@ async function handleGetAllData(url, env, pool, headers) {
         note, 
         recurring, 
         reviewed,
+        cost_basis AS "costBasis",
+        net_gain AS "netGain",
         COUNT(*) OVER()::int AS total
        FROM budget_transactions 
        WHERE ${whereClauses.join(' AND ')} 
@@ -205,7 +209,9 @@ async function handleGetAllData(url, env, pool, headers) {
     const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
     const cleanTxs = txRes.rows.map(({ total: _, ...rest }) => ({
       ...rest,
-      amount: parseFloat(rest.amount || 0)
+      amount: parseFloat(rest.amount || 0),
+      costBasis: rest.costBasis !== null && rest.costBasis !== undefined ? parseFloat(rest.costBasis) : null,
+      netGain: rest.netGain !== null && rest.netGain !== undefined ? parseFloat(rest.netGain) : null,
     }));
 
     return new Response(JSON.stringify({
@@ -275,6 +281,8 @@ async function handleGetTransactions(url, env, pool, headers) {
         whereClauses.push("type = 'internal transfer'");
       } else if (typeParam === 'savings outflow' || typeParam === 'savings_outflow') {
         whereClauses.push("(type = 'savings outflow' OR type = 'savings_outflow')");
+      } else if (typeParam === 'investment_trade') {
+        whereClauses.push("(type = 'investment_trade' OR category = 'Investment Income')");
       } else {
         queryParams.push(typeParam);
         whereClauses.push(`type = $${queryParams.length}`);
@@ -304,9 +312,9 @@ async function handleGetTransactions(url, env, pool, headers) {
     }
 
     const unreviewedFirstParam = url.searchParams.get('unreviewedFirst');
-    let orderByClause = 'ORDER BY date DESC, created_at DESC';
+    let orderByClause = 'ORDER BY date DESC, created_at DESC, id DESC';
     if (unreviewedFirstParam === 'true') {
-      orderByClause = 'ORDER BY (CASE WHEN (reviewed = false OR reviewed IS NULL) THEN 0 ELSE 1 END) ASC, date DESC, created_at DESC';
+      orderByClause = 'ORDER BY (CASE WHEN (reviewed = false OR reviewed IS NULL) THEN 0 ELSE 1 END) ASC, date DESC, created_at DESC, id DESC';
     }
 
     let queryText = `SELECT 
@@ -325,6 +333,8 @@ async function handleGetTransactions(url, env, pool, headers) {
         note, 
         recurring, 
         reviewed,
+        cost_basis AS "costBasis",
+        net_gain AS "netGain",
         COUNT(*) OVER()::int AS total
        FROM budget_transactions 
        WHERE ${whereClauses.join(' AND ')} 
@@ -354,7 +364,12 @@ async function handleGetTransactions(url, env, pool, headers) {
     }
     const unreviewedCount = parseInt(unreviewedRes.rows[0]?.count || 0, 10);
     const offset = offsetParam ? parseInt(offsetParam, 10) : 0;
-    const cleanTxs = res.rows.map(({ total: _, ...rest }) => rest);
+    const cleanTxs = res.rows.map(({ total: _, ...rest }) => ({
+      ...rest,
+      amount: parseFloat(rest.amount || 0),
+      costBasis: rest.costBasis !== null && rest.costBasis !== undefined ? parseFloat(rest.costBasis) : null,
+      netGain: rest.netGain !== null && rest.netGain !== undefined ? parseFloat(rest.netGain) : null,
+    }));
 
     return new Response(JSON.stringify({
       transactions: cleanTxs,
@@ -376,9 +391,9 @@ async function handleAddTransaction(body, env, pool, headers) {
   try {
     const res = await client.query(
       `INSERT INTO budget_transactions 
-        (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account_id, note, recurring, reviewed)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account_id AS "accountId", note, recurring, reviewed`,
+        (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account_id, note, recurring, reviewed, cost_basis, net_gain)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account_id AS "accountId", note, recurring, reviewed, cost_basis AS "costBasis", net_gain AS "netGain"`,
       [
         id,
         userId,
@@ -395,7 +410,9 @@ async function handleAddTransaction(body, env, pool, headers) {
         tx.accountId || null,
         tx.note || '',
         tx.recurring || false,
-        tx.reviewed !== undefined ? tx.reviewed : true
+        tx.reviewed !== undefined ? tx.reviewed : true,
+        tx.costBasis !== undefined && tx.costBasis !== null ? parseFloat(tx.costBasis) : null,
+        tx.netGain !== undefined && tx.netGain !== null ? parseFloat(tx.netGain) : null
       ]
     );
     return new Response(JSON.stringify({ transaction: res.rows[0] }), { status: 200, headers });
@@ -417,9 +434,9 @@ async function handleUpdateTransaction(body, env, pool, headers) {
       `UPDATE budget_transactions 
        SET date = $1, name = $2, original_description = COALESCE(original_description, $3), amount = $4, status = $5, category_id = $6, category = $7, 
            excluded = $8, tags = $9, type = $10, account_id = $11, note = $12, 
-           recurring = $13, reviewed = $14
-       WHERE id = $15 AND user_id = $16
-       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account_id AS "accountId", note, recurring, reviewed`,
+           recurring = $13, reviewed = $14, cost_basis = $15, net_gain = $16
+       WHERE id = $17 AND user_id = $18
+       RETURNING id, date::text, name AS description, original_description AS "originalDescription", amount, status, category_id AS "categoryId", category, excluded, tags, type, account_id AS "accountId", note, recurring, reviewed, cost_basis AS "costBasis", net_gain AS "netGain"`,
       [
         tx.date,
         tx.name || tx.description || 'Untitled',
@@ -435,6 +452,8 @@ async function handleUpdateTransaction(body, env, pool, headers) {
         tx.note || '',
         tx.recurring || false,
         tx.reviewed !== undefined ? tx.reviewed : true,
+        tx.costBasis !== undefined && tx.costBasis !== null ? parseFloat(tx.costBasis) : null,
+        tx.netGain !== undefined && tx.netGain !== null ? parseFloat(tx.netGain) : null,
         tx.id,
         userId
       ]
@@ -810,12 +829,14 @@ async function handleImportCSV(body, env, pool, headers) {
       // 4. Insert new transaction
       const res = await client.query(
         `INSERT INTO budget_transactions 
-          (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account_id, note, recurring, reviewed)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+          (id, user_id, date, name, original_description, amount, status, category_id, category, excluded, tags, type, account_id, note, recurring, reviewed, cost_basis, net_gain)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
          ON CONFLICT (id) DO UPDATE SET
           amount = CASE WHEN budget_transactions.status = 'pending' THEN EXCLUDED.amount ELSE budget_transactions.amount END,
           status = EXCLUDED.status,
-          account_id = EXCLUDED.account_id
+          account_id = EXCLUDED.account_id,
+          cost_basis = COALESCE(budget_transactions.cost_basis, EXCLUDED.cost_basis),
+          net_gain = COALESCE(budget_transactions.net_gain, EXCLUDED.net_gain)
          RETURNING id, (xmax = 0) AS is_new`,
         [
           id,
@@ -833,7 +854,9 @@ async function handleImportCSV(body, env, pool, headers) {
           txAccountId,
           tx.note || '',
           tx.recurring || false,
-          tx.reviewed !== undefined ? tx.reviewed : false
+          tx.reviewed !== undefined ? tx.reviewed : false,
+          tx.costBasis !== undefined && tx.costBasis !== null ? parseFloat(tx.costBasis) : null,
+          tx.netGain !== undefined && tx.netGain !== null ? parseFloat(tx.netGain) : null
         ]
       );
 
@@ -896,7 +919,14 @@ async function handleGetCashflow(url, env, pool, headers) {
     const res = await client.query(
       `SELECT 
         SUBSTRING(date::text, 1, 7) AS month,
-        SUM(CASE WHEN type = 'income' THEN ABS(amount) ELSE 0 END)::float AS income,
+        SUM(
+          CASE 
+            WHEN (category = 'Investment Income' OR (note IS NOT NULL AND note LIKE '%subtype: sell%') OR cost_basis IS NOT NULL) 
+              THEN COALESCE(net_gain, CASE WHEN cost_basis IS NOT NULL THEN (amount - cost_basis) ELSE 0 END)
+            WHEN type = 'income' THEN COALESCE(net_gain, ABS(amount))
+            ELSE 0 
+          END
+        )::float AS income,
         ABS(SUM(CASE WHEN (type IS NULL OR (type != 'income' AND type != 'savings outflow' AND type != 'savings_outflow')) THEN amount ELSE 0 END))::float AS expense,
         SUM(CASE WHEN (type = 'savings outflow' OR type = 'savings_outflow') THEN ABS(amount) ELSE 0 END)::float AS savings_outflow
        FROM budget_transactions 

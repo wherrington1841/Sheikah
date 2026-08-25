@@ -190,6 +190,8 @@ function TransactionList({
           matchesType = transaction.type === 'internal transfer';
         } else if (selectedType === 'savings outflow' || selectedType === 'savings_outflow') {
           matchesType = transaction.type === 'savings outflow' || transaction.type === 'savings_outflow';
+        } else if (selectedType === 'investment_trade') {
+          matchesType = transaction.type === 'investment_trade' || transaction.category === 'Investment Income' || (transaction.note && transaction.note.includes('subtype: sell'));
         }
       }
 
@@ -203,8 +205,8 @@ function TransactionList({
         }
       }
 
-      // Always filter out investment_trade transactions
-      if (transaction.type === 'investment_trade') {
+      // Filter out investment_trade transactions unless specifically filtering for them
+      if (transaction.type === 'investment_trade' && selectedType !== 'investment_trade') {
         return false
       }
 
@@ -305,7 +307,8 @@ function TransactionList({
     { value: 'regular', label: 'Regular' },
     { value: 'income', label: 'Income' },
     { value: 'internal transfer', label: 'Transfers' },
-    { value: 'savings outflow', label: 'Savings Outflow' }
+    { value: 'savings outflow', label: 'Savings Outflow' },
+    { value: 'investment_trade', label: 'Investment Trades' }
   ]
 
   const getCategoryColor = (categoryName, categoryId) => {
@@ -367,6 +370,10 @@ function TransactionList({
             ) : transaction.type === 'income' ? (
               <div className="w-6 h-6 flex items-center justify-center bg-emerald-100 text-emerald-700 rounded-md">
                 <span className="text-[10px] font-bold">I</span>
+              </div>
+            ) : transaction.type === 'investment_trade' ? (
+              <div className="w-6 h-6 flex items-center justify-center bg-purple-100 text-purple-700 rounded-md">
+                <span className="text-[10px] font-bold">V</span>
               </div>
             ) : (
               <CategoryIcon
@@ -496,14 +503,45 @@ function TransactionList({
             )}
           </div>
 
-          <p className={`text-xs font-semibold mb-0 min-w-[70px] text-right ${isGreyedOut
-            ? 'text-gray-400'
-            : transaction.amount >= 0
-              ? (isDarkSection ? 'text-emerald-400' : 'text-success')
-              : (isDarkSection ? 'text-slate-100' : 'text-gray-900')
-            }`}>
-            {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
-          </p>
+          <div className="flex flex-col items-end">
+            {(() => {
+              const hasBasis = transaction.costBasis !== null && transaction.costBasis !== undefined && transaction.costBasis !== '' && !isNaN(parseFloat(transaction.costBasis))
+              const effectiveNet = hasBasis
+                ? (transaction.netGain !== null && transaction.netGain !== undefined ? parseFloat(transaction.netGain) : (parseFloat(transaction.amount || 0) - parseFloat(transaction.costBasis)))
+                : null
+
+              if (hasBasis && effectiveNet !== null) {
+                const isPositive = effectiveNet >= 0
+                return (
+                  <p className={`text-xs font-bold mb-0 text-right ${isGreyedOut ? 'text-gray-400' : (isPositive ? (isDarkSection ? 'text-slate-100' : 'text-gray-900') : (isDarkSection ? 'text-red-400' : 'text-red-600'))}`}>
+                    {isPositive ? '+' : ''}{formatCurrency(effectiveNet)}
+                  </p>
+                )
+              } else if (transaction.category === 'Investment Income' || (transaction.note && transaction.note.includes('subtype: sell'))) {
+                return (
+                  <>
+                    <p className={`text-xs font-semibold mb-0 min-w-[70px] text-right ${isGreyedOut ? 'text-gray-400' : (isDarkSection ? 'text-slate-100' : 'text-gray-900')}`}>
+                      +{formatCurrency(Math.abs(transaction.amount || 0))}
+                    </p>
+                    <span className="text-[10px] leading-tight font-medium text-blue-600 dark:text-blue-400 hover:underline">
+                      Set cost basis
+                    </span>
+                  </>
+                )
+              } else {
+                return (
+                  <p className={`text-xs font-semibold mb-0 min-w-[70px] text-right ${isGreyedOut
+                    ? 'text-gray-400'
+                    : transaction.amount >= 0
+                      ? (isDarkSection ? 'text-emerald-400' : 'text-success')
+                      : (isDarkSection ? 'text-slate-100' : 'text-gray-900')
+                    }`}>
+                    {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
+                  </p>
+                )
+              }
+            })()}
+          </div>
         </div>
       </div>
     )
@@ -591,7 +629,7 @@ function TransactionList({
           )}
           {selectedType && (
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-blue-100 text-blue-700 border border-blue-200 shadow-xs">
-              {selectedType.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
+              {selectedType.replace(/_/g, ' ').split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
               <button
                 onClick={() => handleTypeChange('')}
                 className="hover:opacity-75 font-bold leading-none"
