@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { Palette, Trash2, X, Save } from 'lucide-react'
+import { Palette, Trash2, X, Save, Sparkles } from 'lucide-react'
 import { CategoryIcon, iconMap } from '../../utils/categoryIcons'
 import { setModalOpenState } from '../../App'
 import { WheelDatePicker } from '../common/DateTimePickers'
 import ColorPicker from '../common/ColorPicker'
+import { getMonthYear } from '../../utils/dateUtils'
 
 function CategoryModal({
   isOpen,
@@ -13,10 +14,7 @@ function CategoryModal({
   onAddCategory,
   onUpdateCategory,
   onDeleteCategory,
-  predefinedColors = [
-    '#ef4444', '#f97316', '#eab308', '#84cc16', '#10b981',
-    '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e'
-  ]
+  transactions = []
 }) {
   const isEditing = Boolean(category && category.id)
   const [formData, setFormData] = useState({
@@ -35,6 +33,12 @@ function CategoryModal({
   // Helpers for formatted currency inputs
   const formatNumberWithCommas = (val) => {
     if (val === undefined || val === null || val === '') return ''
+    if (typeof val === 'number') {
+      const fixed = val.toFixed(2)
+      const parts = fixed.split('.')
+      parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+      return `${parts[0]}.${parts[1]}`
+    }
     const str = val.toString()
     const parts = str.split('.')
     parts[0] = parts[0].replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',')
@@ -57,9 +61,9 @@ function CategoryModal({
         name: category.name || '',
         color: category.color || '#3b82f6',
         iconId: category.iconId !== undefined ? category.iconId : 0,
-        budget: category.budget !== undefined && category.budget !== null ? formatNumberWithCommas(category.budget) : '',
+        budget: category.budget !== undefined && category.budget !== null ? formatNumberWithCommas(Number(category.budget)) : '',
         categoryType: category.categoryType || 'expense',
-        targetGoalAmount: category.targetGoalAmount !== undefined && category.targetGoalAmount !== null ? formatNumberWithCommas(category.targetGoalAmount) : '',
+        targetGoalAmount: category.targetGoalAmount !== undefined && category.targetGoalAmount !== null ? formatNumberWithCommas(Number(category.targetGoalAmount)) : '',
         targetGoalDate: category.targetGoalDate || '',
         showIconPicker: false
       })
@@ -83,6 +87,87 @@ function CategoryModal({
       return () => setModalOpenState(false)
     }
   }, [isOpen])
+
+  // Calculate historical spending suggestions for this category
+  const historicalSuggestions = useMemo(() => {
+    if (!category || !category.id || !transactions || transactions.length === 0) return []
+
+    const catTxs = transactions.filter(tx => {
+      if (!tx || !tx.date || tx.excluded) return false
+      if (formData.categoryType === 'income') {
+        if (tx.type === 'internal transfer' || tx.type === 'savings outflow' || tx.type === 'savings_outflow') return false
+        return (
+          tx.type === 'income' ||
+          tx.categoryId === category.id ||
+          (tx.categoryId !== undefined && tx.categoryId !== null && String(tx.categoryId) === String(category.id)) ||
+          (tx.category && category.name && tx.category.trim().toLowerCase() === category.name.trim().toLowerCase())
+        )
+      } else if (formData.categoryType === 'goal') {
+        return (
+          tx.categoryId === category.id ||
+          (tx.categoryId !== undefined && tx.categoryId !== null && String(tx.categoryId) === String(category.id)) ||
+          (tx.category && category.name && tx.category.trim().toLowerCase() === category.name.trim().toLowerCase())
+        )
+      } else {
+        if (tx.type === 'income' || tx.type === 'internal transfer' || tx.type === 'savings outflow' || tx.type === 'savings_outflow') return false
+        return (
+          tx.categoryId === category.id ||
+          (tx.categoryId !== undefined && tx.categoryId !== null && String(tx.categoryId) === String(category.id)) ||
+          (tx.category && category.name && tx.category.trim().toLowerCase() === category.name.trim().toLowerCase())
+        )
+      }
+    })
+
+    if (catTxs.length === 0) return []
+
+    // Group net spending by YYYY-MM using getMonthYear (avoids timezone issues)
+    const monthlyNetTotals = {}
+    catTxs.forEach(tx => {
+      const { month: txMonth, year: txYear } = getMonthYear(tx.date)
+      const monthKey = `${txYear}-${String(txMonth + 1).padStart(2, '0')}`
+      const amt = Number(tx.amount)
+      if (isNaN(amt)) return
+
+      // In Sheikah, expense amounts are negative (e.g. -93.02), so net spending is -amt.
+      // Income transactions are positive (e.g. +4000).
+      const netVal = formData.categoryType === 'income' ? amt : -amt
+      monthlyNetTotals[monthKey] = (monthlyNetTotals[monthKey] || 0) + netVal
+    })
+
+    const getPastMonthKey = (baseYear, baseMonth, monthsBack) => {
+      const d = new Date(baseYear, baseMonth - monthsBack, 1)
+      const y = d.getFullYear()
+      const m = String(d.getMonth() + 1).padStart(2, '0')
+      return `${y}-${m}`
+    }
+
+    const now = new Date()
+    const baseYear = now.getFullYear()
+    const baseMonth = now.getMonth()
+
+    const getMonthValue = (key) => Math.max(0, monthlyNetTotals[key] || 0)
+
+    const suggestions = []
+
+    // 1. Last Month (1 calendar month prior to current in-progress month)
+    const lastMoKey = getPastMonthKey(baseYear, baseMonth, 1)
+    const lastMoVal = getMonthValue(lastMoKey)
+    suggestions.push({ label: 'Last Mo', value: lastMoVal })
+
+    // 2. 3-Month Average (3 prior completed calendar months)
+    const keys3 = [1, 2, 3].map(i => getPastMonthKey(baseYear, baseMonth, i))
+    const sum3 = keys3.reduce((acc, k) => acc + getMonthValue(k), 0)
+    const avg3 = sum3 / 3
+    suggestions.push({ label: '3-Mo Avg', value: avg3 })
+
+    // 3. 6-Month Average (6 prior completed calendar months)
+    const keys6 = [1, 2, 3, 4, 5, 6].map(i => getPastMonthKey(baseYear, baseMonth, i))
+    const sum6 = keys6.reduce((acc, k) => acc + getMonthValue(k), 0)
+    const avg6 = sum6 / 6
+    suggestions.push({ label: '6-Mo Avg', value: avg6 })
+
+    return suggestions
+  }, [category, transactions, formData.categoryType])
 
   if (!isOpen) return null
 
@@ -267,8 +352,8 @@ function CategoryModal({
                             setFormData(prev => ({ ...prev, iconId: index, showIconPicker: false }))
                           }}
                           className={`p-2 rounded-lg border-2 transition-all flex items-center justify-center cursor-pointer ${formData.iconId === index
-                              ? 'border-primary bg-primary/10'
-                              : 'border-gray-100 hover:border-gray-300'
+                            ? 'border-primary bg-primary/10'
+                            : 'border-gray-100 hover:border-gray-300'
                             }`}
                         >
                           <IconComponent
@@ -310,7 +395,11 @@ function CategoryModal({
                   className="flex items-center justify-between w-full px-3 py-2 bg-white border border-gray-300 rounded-lg hover:border-gray-400 transition-colors text-xs font-semibold text-gray-800 cursor-pointer h-[38px]"
                 >
                   <span>
-                    {formData.categoryType === 'goal' ? 'Savings Goal' : 'Monthly Expense'}
+                    {formData.categoryType === 'income'
+                      ? 'Income Target'
+                      : formData.categoryType === 'goal'
+                        ? 'Savings Goal'
+                        : 'Monthly Expense'}
                   </span>
                   <span className="text-xs text-gray-400">▼</span>
                 </button>
@@ -320,19 +409,26 @@ function CategoryModal({
                     <button
                       type="button"
                       onClick={() => setFormData(prev => ({ ...prev, categoryType: 'expense', showTypeDropdown: false }))}
-                      className={`w-full px-3 py-2 text-xs font-semibold text-left flex items-center justify-between hover:bg-gray-50 cursor-pointer ${
-                        formData.categoryType === 'expense' ? 'bg-blue-50 text-blue-700' : 'text-gray-700'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs font-semibold text-left flex items-center justify-between hover:bg-gray-50 cursor-pointer ${formData.categoryType === 'expense' ? 'bg-blue-50 text-blue-700' : 'text-gray-700'
+                        }`}
                     >
                       <span>Monthly Expense</span>
                       {formData.categoryType === 'expense' && <span>✓</span>}
                     </button>
                     <button
                       type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, categoryType: 'income', showTypeDropdown: false, color: prev.color === '#3b82f6' ? '#10b981' : prev.color }))}
+                      className={`w-full px-3 py-2 text-xs font-semibold text-left flex items-center justify-between hover:bg-gray-50 cursor-pointer ${formData.categoryType === 'income' ? 'bg-emerald-50 text-emerald-700' : 'text-gray-700'
+                        }`}
+                    >
+                      <span>Income Target</span>
+                      {formData.categoryType === 'income' && <span>✓</span>}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setFormData(prev => ({ ...prev, categoryType: 'goal', showTypeDropdown: false }))}
-                      className={`w-full px-3 py-2 text-xs font-semibold text-left flex items-center justify-between hover:bg-gray-50 cursor-pointer ${
-                        formData.categoryType === 'goal' ? 'bg-purple-50 text-purple-700' : 'text-gray-700'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs font-semibold text-left flex items-center justify-between hover:bg-gray-50 cursor-pointer ${formData.categoryType === 'goal' ? 'bg-purple-50 text-purple-700' : 'text-gray-700'
+                        }`}
                     >
                       <span>Savings Goal</span>
                       {formData.categoryType === 'goal' && <span>✓</span>}
@@ -403,6 +499,48 @@ function CategoryModal({
                 </div>
               </div>
             </div>
+          ) : formData.categoryType === 'income' ? (
+            /* Expected Monthly Income */
+            <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-100">
+              <label htmlFor="edit-budget" className="block text-xs font-semibold text-emerald-900 mb-1">
+                Expected Monthly Income Target
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-emerald-700 pointer-events-none">$</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  id="edit-budget"
+                  value={formData.budget}
+                  onChange={(e) => handleCurrencyChange('budget', e.target.value)}
+                  className="w-full pl-7 pr-3 py-2 text-sm bg-white border border-emerald-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 font-medium text-gray-900"
+                  placeholder="4,000.00"
+                />
+              </div>
+              {/* Clickable Suggestions Based on History */}
+              {isEditing && historicalSuggestions.length > 0 && (
+                <div className="mt-2 pt-1.5">
+                  <div className="flex items-center gap-1 mb-1 text-[11px] font-semibold text-emerald-800">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Based on history:</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {historicalSuggestions.map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() => handleCurrencyChange('budget', opt.value.toFixed(2))}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-white hover:bg-emerald-100 hover:border-emerald-300 border border-emerald-200 rounded-lg text-emerald-900 transition-all cursor-pointer shadow-2xs active:scale-95"
+                        title={`Set target to ${opt.label}: $${opt.value.toFixed(2)}`}
+                      >
+                        <span className="text-[10px] uppercase font-bold text-emerald-600/70">{opt.label}:</span>
+                        <span className="font-semibold">${formatNumberWithCommas(opt.value.toFixed(2))}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           ) : (
             /* Monthly Budget */
             <div>
@@ -421,6 +559,30 @@ function CategoryModal({
                   placeholder="0.00"
                 />
               </div>
+
+              {/* Clickable Suggestions Based on History */}
+              {isEditing && historicalSuggestions.length > 0 && (
+                <div className="mt-2.5 pt-2 border-t border-gray-100">
+                  <div className="flex items-center gap-1 mb-1.5 text-[11px] font-semibold text-gray-500">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Suggest based on history:</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {historicalSuggestions.map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() => handleCurrencyChange('budget', opt.value.toFixed(2))}
+                        className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium bg-gray-50 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 border border-gray-200 rounded-lg text-gray-700 transition-all cursor-pointer shadow-2xs active:scale-95"
+                        title={`Set budget to ${opt.label}: $${opt.value.toFixed(2)}`}
+                      >
+                        <span className="text-[10px] uppercase font-bold text-gray-400">{opt.label}:</span>
+                        <span className="font-semibold text-gray-900">${formatNumberWithCommas(opt.value.toFixed(2))}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Plus, ChevronLeft, ChevronRight, Loader2, Sigma } from 'lucide-react'
+import { Plus, ChevronLeft, ChevronRight, Loader2, Sigma, Sparkles, Wallet, Scale } from 'lucide-react'
 import { CategoryIcon } from '../../utils/categoryIcons'
 import CategoryDetailPane from './CategoryDetailPane'
 import CategoryModal from './CategoryModal'
+import BudgetBalancingModal from './BudgetBalancingModal'
 import { getMonthYear } from '../../utils/dateUtils'
 
 import { useAvailableHeight } from '../../hooks/useAvailableHeight'
@@ -11,6 +12,7 @@ function CategoryManager({
   categories,
   onAddCategory,
   onUpdateCategory,
+  onBatchUpdateCategories,
   onDeleteCategory,
   loading,
   transactions = [],
@@ -26,6 +28,7 @@ function CategoryManager({
   const setIsAdding = externalSetIsAdding || setInternalIsAdding
   const [activeCategory, setActiveCategory] = useState(null)
   const [editingCategory, setEditingCategory] = useState(null)
+  const [showBalancingModal, setShowBalancingModal] = useState(false)
   const [internalSelectedMonth, setInternalSelectedMonth] = useState(() => {
     const now = new Date()
     return { year: now.getFullYear(), month: now.getMonth() }
@@ -66,10 +69,13 @@ function CategoryManager({
     return localCategories.map(cat => {
       const budget = Number(cat.budget || 0)
       let spent = cat.spent
-      if (spent === undefined || spent === null || cat.categoryType === 'goal') {
+      if (spent === undefined || spent === null || cat.categoryType === 'goal' || cat.categoryType === 'income') {
         spent = transactions.reduce((total, tx) => {
-          if (!tx || !tx.date) return total
-          if (tx.categoryId === cat.id) {
+          const isMatch = (cat.categoryType === 'income' && tx.type === 'income') ||
+            tx.categoryId === cat.id ||
+            (tx.categoryId !== undefined && tx.categoryId !== null && String(tx.categoryId) === String(cat.id)) ||
+            (tx.category && cat.name && tx.category.trim().toLowerCase() === cat.name.trim().toLowerCase())
+          if (isMatch) {
             // For Goal categories, calculate cumulative saved balance
             if (cat.categoryType === 'goal') {
               const amt = Number(tx.amount)
@@ -84,6 +90,9 @@ function CategoryManager({
             const { month: txMonth, year: txYear } = getMonthYear(tx.date)
             if (txMonth === selectedMonth.month && txYear === selectedMonth.year) {
               const amt = Number(tx.amount)
+              if (cat.categoryType === 'income') {
+                return total + Math.abs(isNaN(amt) ? 0 : amt)
+              }
               return total + (isNaN(amt) ? 0 : amt)
             }
           }
@@ -93,16 +102,25 @@ function CategoryManager({
       const remaining = Math.max(budget - spent, 0)
       const utilization = budget > 0 ? Math.min(spent / budget, 1) : 0
       return { ...cat, spent: isNaN(spent) ? 0 : spent, remaining, utilization }
-    }).sort((a, b) => Math.abs(b.spent || 0) - Math.abs(a.spent || 0))
+    }).sort((a, b) => {
+      if (a.categoryType === 'income' && b.categoryType !== 'income') return -1
+      if (a.categoryType !== 'income' && b.categoryType === 'income') return 1
+      return Math.abs(b.spent || 0) - Math.abs(a.spent || 0)
+    })
   }, [localCategories, transactions, selectedMonth])
 
-  // Calculate total monthly budget and total spent across all categories (including goals)
+  // Calculate total monthly expense budget, spent, and income totals across categories
   const totals = useMemo(() => {
     return allCategories.reduce((acc, cat) => {
-      acc.budget += Number(cat.budget || 0)
-      acc.spent += Number(cat.spent || 0)
+      if (cat.categoryType === 'income') {
+        acc.incomeBudget += Number(cat.budget || 0)
+        acc.incomeSpent += Number(cat.spent || 0)
+      } else {
+        acc.budget += Number(cat.budget || 0)
+        acc.spent += Number(cat.spent || 0)
+      }
       return acc
-    }, { budget: 0, spent: 0 })
+    }, { budget: 0, spent: 0, incomeBudget: 0, incomeSpent: 0 })
   }, [allCategories])
 
   useEffect(() => {
@@ -224,30 +242,47 @@ function CategoryManager({
             }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-2 shrink-0 px-2">
+              {/* Far Left: Previous Month Arrow */}
               <button
                 type="button"
                 onClick={goToPreviousMonth}
                 disabled={loading}
-                className="p-1 rounded-md hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50"
+                className="p-1.5 rounded-lg hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                 title="Previous Month"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <div className="flex items-center space-x-1.5 min-w-[110px] justify-center">
+
+              {/* Center: Month Title */}
+              <div className="flex items-center space-x-1.5 min-w-[120px] justify-center">
                 <span className="text-sm font-bold text-gray-900 text-center">
                   {getMonthName(selectedMonth.month)} {selectedMonth.year}
                 </span>
                 {loading && <Loader2 className="w-3.5 h-3.5 text-blue-600 animate-spin shrink-0" />}
               </div>
-              <button
-                type="button"
-                onClick={goToNextMonth}
-                disabled={loading}
-                className="p-1 rounded-md hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50"
-                title="Next Month"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+
+              {/* Far Right: Next Month Arrow & Balance Button */}
+              <div className="flex items-center space-x-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={goToNextMonth}
+                  disabled={loading}
+                  className="p-1.5 rounded-lg hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50"
+                  title="Next Month"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowBalancingModal(true)}
+                  className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 hover:text-blue-800 border border-blue-200/80 rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+                  title="Open Zero-Based Budget Balancing Screen"
+                >
+                  <Scale className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span>Balance</span>
+                </button>
+              </div>
             </div>
 
             {loading ? (
@@ -257,9 +292,11 @@ function CategoryManager({
               </div>
             ) : (
               <div className="divide-y divide-gray-100 flex-1 overflow-y-auto min-h-0 pr-0.5">
-                {/* Total Category Row */}
                 {(() => {
-                  const isSelected = activeCategory?.id === 'total_summary'
+                  const incomeCategories = allCategories.filter(c => c.categoryType === 'income')
+                  const expenseCategories = allCategories.filter(c => c.categoryType !== 'income')
+
+                  const isTotalSelected = activeCategory?.id === 'total_summary'
                   const absSpent = Math.abs(totals.spent || 0)
                   const targetSpending = getTargetSpending(totals.budget)
                   const isGold = Math.abs(absSpent - totals.budget) < 0.01 && totals.budget > 0
@@ -276,72 +313,7 @@ function CategoryManager({
                     color: dynamicColor
                   }
 
-                  return (
-                    <div
-                      key="total_summary"
-                      onClick={() => handleSelectCategory(totalCategoryObj)}
-                      className={`grid grid-cols-12 gap-2 items-center py-2.5 px-1 rounded-lg transition-all cursor-pointer group ${
-                        isSelected ? 'bg-primary/10 font-semibold' : 'hover:bg-gray-50'
-                      }`}
-                    >
-                      {/* Icon */}
-                      <div className="col-span-1 flex justify-center items-center">
-                        <div className="w-6 h-6 flex items-center justify-center">
-                          <Sigma size={19.2} style={{ color: dynamicColor }} className="transition-colors duration-200" />
-                        </div>
-                      </div>
-
-                      {/* Name */}
-                      <div className="col-span-5 flex items-center min-w-0 pr-1">
-                        <span className={`text-xs truncate font-bold ${isSelected ? 'text-primary' : 'text-gray-900'}`}>
-                          Total
-                        </span>
-                      </div>
-
-                      {/* Amount Spent */}
-                      <div className="col-span-2 text-right">
-                        <span className="text-xs font-bold text-gray-900">
-                          {totals.spent === 0 ? formatCurrency(0) : totals.spent >= 0 ? `-${formatCurrency(totals.spent)}` : formatCurrency(Math.abs(totals.spent))}
-                        </span>
-                      </div>
-
-                      {/* Progress Bar */}
-                      <div className="col-span-2">
-                        {totals.budget > 0 && (
-                          <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden relative">
-                            <div
-                              className="absolute top-0 bottom-0 w-0.5 bg-gray-900 z-10 opacity-70"
-                              style={{
-                                left: `${Math.min((targetSpending / totals.budget) * 100, 100)}%`,
-                              }}
-                            />
-                            <div
-                              className={`h-1.5 rounded-full transition-all duration-300 relative z-0 ${isGold ? 'shiny-gold-bar' : ''}`}
-                              style={{
-                                width: `${Math.min((absSpent / totals.budget) * 100, 100)}%`,
-                                backgroundColor: isGold ? undefined : dynamicColor
-                              }}
-                            />
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Total Budgeted */}
-                      <div className="col-span-2 text-right">
-                        <span className="text-xs font-bold text-gray-900">
-                          {formatCurrency(totals.budget)}
-                        </span>
-                      </div>
-                    </div>
-                  )
-                })()}
-
-                {allCategories.length === 0 ? (
-                  <div className="text-center py-8 flex-1 flex items-center justify-center">
-                    <p className="text-gray-500 text-sm mb-0">No categories created yet</p>
-                  </div>
-                ) : (
-                  allCategories.map((category) => {
+                  const renderCategoryRow = (category) => {
                     const isSelected = activeCategory?.id === category.id
                     return (
                       <div
@@ -365,7 +337,9 @@ function CategoryManager({
                         {/* Name */}
                         <div className="col-span-5 flex items-center min-w-0 pr-1">
                           <span className={`text-xs truncate ${
-                            category.categoryType === 'goal'
+                            category.categoryType === 'income'
+                              ? (isSelected ? 'text-emerald-800 font-bold' : 'text-emerald-700 font-semibold group-hover:text-emerald-900')
+                              : category.categoryType === 'goal'
                               ? (isSelected ? 'text-purple-800 font-bold' : 'text-purple-700 font-semibold group-hover:text-purple-900')
                               : (isSelected ? 'text-primary font-bold' : 'text-gray-900 font-medium group-hover:text-primary')
                           }`}>
@@ -373,19 +347,41 @@ function CategoryManager({
                           </span>
                         </div>
 
-                        {/* Amount Spent / Saved */}
+                        {/* Amount Spent / Received / Saved */}
                         <div className="col-span-2 text-right">
-                          <span className={`text-xs font-semibold ${category.categoryType === 'goal' ? 'text-purple-700 font-bold' : 'text-gray-900'}`}>
-                            {category.categoryType === 'goal'
-                              ? formatCurrency(Math.abs(category.spent))
-                              : category.spent === 0 ? formatCurrency(0) : category.spent >= 0 ? `-${formatCurrency(category.spent)}` : formatCurrency(Math.abs(category.spent))
-                            }
-                          </span>
+                          {(() => {
+                            const isOverBudget = category.categoryType !== 'income' && category.categoryType !== 'goal' && category.budget > 0 && Math.abs(category.spent) > category.budget
+                            return (
+                              <span className={`text-xs font-semibold ${
+                                isOverBudget
+                                  ? 'text-red-600 font-bold'
+                                  : category.categoryType === 'income'
+                                  ? 'text-emerald-600 font-bold'
+                                  : category.categoryType === 'goal'
+                                  ? 'text-purple-700 font-bold'
+                                  : 'text-gray-900'
+                              }`}>
+                                {category.categoryType === 'income'
+                                  ? formatCurrency(Math.abs(category.spent))
+                                  : category.categoryType === 'goal'
+                                  ? formatCurrency(Math.abs(category.spent))
+                                  : category.spent === 0 ? formatCurrency(0) : category.spent >= 0 ? `-${formatCurrency(category.spent)}` : formatCurrency(Math.abs(category.spent))
+                                }
+                              </span>
+                            )
+                          })()}
                         </div>
 
                         {/* Progress Bar */}
                         <div className="col-span-2">
-                          {category.categoryType === 'goal' && (category.budget > 0 || category.targetGoalAmount > 0) ? (
+                          {category.categoryType === 'income' && category.budget > 0 ? (
+                            <div className="w-full bg-emerald-100 rounded-full h-1.5 overflow-hidden">
+                              <div
+                                className="h-1.5 rounded-full bg-emerald-500 transition-all duration-300"
+                                style={{ width: `${Math.min((Math.abs(category.spent) / category.budget) * 100, 100)}%` }}
+                              />
+                            </div>
+                          ) : category.categoryType === 'goal' && (category.budget > 0 || category.targetGoalAmount > 0) ? (
                             <div className="w-full bg-purple-100 rounded-full h-1.5 overflow-hidden">
                               <div
                                 className="h-1.5 rounded-full bg-purple-600 transition-all duration-300"
@@ -416,7 +412,11 @@ function CategoryManager({
 
                         {/* Budget / Goal Target */}
                         <div className="col-span-2 text-right">
-                          {category.categoryType === 'goal' ? (
+                          {category.categoryType === 'income' ? (
+                            <span className="text-xs text-emerald-700 font-bold" title="Expected Monthly Income">
+                              {formatCurrency(category.budget || 0)}
+                            </span>
+                          ) : category.categoryType === 'goal' ? (
                             <span className="text-xs text-purple-700 font-bold" title={`Total Goal: ${formatCurrency(category.targetGoalAmount || 0)}`}>
                               {formatCurrency(category.budget || 0)}
                             </span>
@@ -428,8 +428,84 @@ function CategoryManager({
                         </div>
                       </div>
                     )
-                  })
-                )}
+                  }
+
+                  if (allCategories.length === 0) {
+                    return (
+                      <div className="text-center py-8 flex-1 flex items-center justify-center">
+                        <p className="text-gray-500 text-sm mb-0">No categories created yet</p>
+                      </div>
+                    )
+                  }
+
+                  return (
+                    <>
+                      {/* Income Categories (displayed above Total) */}
+                      {incomeCategories.map(renderCategoryRow)}
+
+                      {/* Total Category Row */}
+                      <div
+                        key="total_summary"
+                        onClick={() => handleSelectCategory(totalCategoryObj)}
+                        className={`grid grid-cols-12 gap-2 items-center py-2.5 px-1 rounded-lg transition-all cursor-pointer group ${
+                          isTotalSelected ? 'bg-primary/10 font-semibold' : 'hover:bg-gray-50'
+                        }`}
+                      >
+                        {/* Icon */}
+                        <div className="col-span-1 flex justify-center items-center">
+                          <div className="w-6 h-6 flex items-center justify-center">
+                            <Sigma size={19.2} style={{ color: dynamicColor }} className="transition-colors duration-200" />
+                          </div>
+                        </div>
+
+                        {/* Name */}
+                        <div className="col-span-5 flex items-center min-w-0 pr-1">
+                          <span className={`text-xs truncate font-bold ${isTotalSelected ? 'text-primary' : 'text-gray-900'}`}>
+                            Total
+                          </span>
+                        </div>
+
+                        {/* Amount Spent */}
+                        <div className="col-span-2 text-right">
+                          <span className={`text-xs font-bold ${totals.budget > 0 && Math.abs(totals.spent) > totals.budget ? 'text-red-600' : 'text-gray-900'}`}>
+                            {totals.spent === 0 ? formatCurrency(0) : totals.spent >= 0 ? `-${formatCurrency(totals.spent)}` : formatCurrency(Math.abs(totals.spent))}
+                          </span>
+                        </div>
+
+                        {/* Progress Bar */}
+                        <div className="col-span-2">
+                          {totals.budget > 0 && (
+                            <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden relative">
+                              <div
+                                className="absolute top-0 bottom-0 w-0.5 bg-gray-900 z-10 opacity-70"
+                                style={{
+                                  left: `${Math.min((targetSpending / totals.budget) * 100, 100)}%`,
+                                }}
+                              />
+                              <div
+                                className={`h-1.5 rounded-full transition-all duration-300 relative z-0 ${isGold ? 'shiny-gold-bar' : ''}`}
+                                style={{
+                                  width: `${Math.min((absSpent / totals.budget) * 100, 100)}%`,
+                                  backgroundColor: isGold ? undefined : dynamicColor
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Total Budgeted */}
+                        <div className="col-span-2 text-right">
+                          <span className="text-xs font-bold text-gray-900">
+                            {formatCurrency(totals.budget)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Expense & Goal Categories (displayed below Total) */}
+                      {expenseCategories.map(renderCategoryRow)}
+                    </>
+                  )
+                })()}
               </div>
             )}
           </div>
@@ -474,7 +550,18 @@ function CategoryManager({
         onAddCategory={onAddCategory}
         onUpdateCategory={onUpdateCategory}
         onDeleteCategory={onDeleteCategory}
+        transactions={transactions}
         predefinedColors={predefinedColors}
+      />
+
+      {/* Zero-Based Budget Balancing Modal */}
+      <BudgetBalancingModal
+        isOpen={showBalancingModal}
+        onClose={() => setShowBalancingModal(false)}
+        categories={categories}
+        transactions={transactions}
+        onUpdateCategory={onUpdateCategory}
+        onBatchUpdateCategories={onBatchUpdateCategories}
       />
     </div>
   )

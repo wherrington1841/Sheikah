@@ -197,7 +197,7 @@ function TransactionModal({
 
       if (isEditMode) {
         // Find the category ID for the selected category (for regular and savings outflow transactions)
-        const isCategorizable = formData.type === 'regular' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
+        const isCategorizable = formData.type === 'regular' || formData.type === 'income' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
         const selectedCategory = isCategorizable ? categories.find(cat => cat.name === formData.category) : null
 
         // Update existing transaction
@@ -232,7 +232,7 @@ function TransactionModal({
         }
       } else {
         // Find the category ID for the selected category (for regular and savings outflow transactions)
-        const isCategorizable = formData.type === 'regular' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
+        const isCategorizable = formData.type === 'regular' || formData.type === 'income' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
         const selectedCategory = isCategorizable ? categories.find(cat => cat.name === formData.category) : null
 
         // Create new transaction
@@ -294,7 +294,7 @@ function TransactionModal({
 
     try {
       // Find the category ID for the selected category (for regular and savings outflow transactions)
-      const isCategorizable = formData.type === 'regular' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
+      const isCategorizable = formData.type === 'regular' || formData.type === 'income' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
       const selectedCategory = isCategorizable ? categories.find(cat => cat.name === formData.category) : null
 
       // Update existing transaction
@@ -337,7 +337,7 @@ function TransactionModal({
 
     try {
       setIsLoading(true)
-      const isCategorizable = formData.type === 'regular' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
+      const isCategorizable = formData.type === 'regular' || formData.type === 'income' || formData.type === 'savings outflow' || formData.type === 'savings_outflow'
       const selectedCategory = isCategorizable ? categories.find(cat => cat.name === formData.category) : null
 
       const finalDescription = formData.description.trim() || formData.originalDescription || transaction?.originalDescription || transaction?.description || ''
@@ -736,14 +736,14 @@ function TransactionModal({
           </div>
 
           {/* Category Row */}
-          <div className={`flex flex-col transition-all duration-200 ${(formData.type !== 'regular' && formData.type !== 'savings outflow') ? 'opacity-40 pointer-events-none' : ''}`}>
+          <div className={`flex flex-col transition-all duration-200 ${(formData.type !== 'regular' && formData.type !== 'income' && formData.type !== 'savings outflow') ? 'opacity-40 pointer-events-none' : ''}`}>
             <div className="flex items-center justify-between p-2 px-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all">
               <div className="flex items-center">
                 <Tag className="w-4 h-4 mr-2 text-blue-600" />
                 <span className="text-slate-600 text-sm font-medium">Category:</span>
               </div>
               <div className="flex items-center gap-2">
-                {(formData.type !== 'regular' && formData.type !== 'savings outflow') ? (
+                {(formData.type !== 'regular' && formData.type !== 'income' && formData.type !== 'savings outflow') ? (
                   <button
                     disabled
                     className="px-3 py-1 text-sm text-slate-400 bg-slate-100 border border-slate-200 rounded-full cursor-not-allowed italic"

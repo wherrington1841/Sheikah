@@ -141,3 +141,56 @@ export async function handleDeleteCategory(body, env, pool, headers) {
   }
 }
 
+export async function handleBatchUpdateCategories(body, env, pool, headers) {
+  const userId = body.userId || 'default_user';
+  const categories = body.categories || body.data || [];
+
+  if (!Array.isArray(categories) || categories.length === 0) {
+    return new Response(JSON.stringify({ categories: [], success: true }), { status: 200, headers });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const updatedCategories = [];
+
+    for (const cat of categories) {
+      if (!cat || !cat.id) continue;
+      const res = await client.query(
+        `UPDATE budget_categories 
+         SET name = COALESCE($1, name), 
+             color = COALESCE($2, color), 
+             icon_id = COALESCE($3, icon_id), 
+             budget = COALESCE($4, budget), 
+             category_type = COALESCE($5, category_type), 
+             target_goal_amount = COALESCE($6, target_goal_amount), 
+             target_goal_date = $7
+         WHERE id = $8 AND user_id = $9
+         RETURNING id, name, color, icon_id AS "iconId", budget, COALESCE(category_type, 'expense') AS "categoryType", COALESCE(target_goal_amount, 0) AS "targetGoalAmount", target_goal_date AS "targetGoalDate"`,
+        [
+          cat.name || null,
+          cat.color || null,
+          cat.iconId !== undefined ? cat.iconId : null,
+          cat.budget !== undefined ? cat.budget : null,
+          cat.categoryType || null,
+          cat.targetGoalAmount !== undefined ? cat.targetGoalAmount : null,
+          cat.targetGoalDate !== undefined ? cat.targetGoalDate : null,
+          cat.id,
+          userId
+        ]
+      );
+      if (res.rows.length > 0) {
+        updatedCategories.push(res.rows[0]);
+      }
+    }
+
+    await client.query('COMMIT');
+    return new Response(JSON.stringify({ categories: updatedCategories, success: true }), { status: 200, headers });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+

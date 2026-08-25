@@ -131,7 +131,7 @@ function BudgetTransactionsPage() {
         body: JSON.stringify({ action: 'addTransaction', data: transaction }),
       })
       if (response.ok) {
-        await loadData(0, search, selectedCategory, selectedType, selectedAccount, true)
+        await loadData(0, search, selectedCategory, selectedType, selectedAccount, selectedMonthStr, true)
       }
     } catch (error) {
       console.error('Error adding transaction:', error)
@@ -220,7 +220,7 @@ function BudgetTransactionsPage() {
         })
         setTotalCount(prev => Math.max(0, prev - 1 + createdTxs.length))
         setEditingTransaction(null)
-        loadData(0, search, selectedCategory, selectedType, selectedAccount, true)
+        loadData(0, search, selectedCategory, selectedType, selectedAccount, selectedMonthStr, true)
       }
     } catch (error) {
       console.error('Error splitting transaction:', error)
@@ -249,7 +249,7 @@ function BudgetTransactionsPage() {
         })
         setTotalCount(prev => Math.max(0, prev - 1 + createdTxs.length))
         setEditingTransaction(null)
-        loadData(0, search, selectedCategory, selectedType, selectedAccount, true)
+        loadData(0, search, selectedCategory, selectedType, selectedAccount, selectedMonthStr, true)
       }
     } catch (error) {
       console.error('Error amortizing transaction:', error)
