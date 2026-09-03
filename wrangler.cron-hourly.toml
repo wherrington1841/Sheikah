@@ -1,0 +1,14 @@
+name = "sheikah-cron-hourly"
+main = "functions/workers/cron-hourly-worker.js"
+compatibility_date = "2026-06-20"
+compatibility_flags = [ "nodejs_compat" ]
+
+[triggers]
+crons = ["0 * * * *"]
+
+[[services]]
+binding = "SPOTIFY_WORKER"
+service = "sheikah-spotify-sync"
+
+[observability.logs]
+enabled = true

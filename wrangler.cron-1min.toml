@@ -1,0 +1,14 @@
+name = "sheikah-cron-1min"
+main = "functions/workers/cron-1min-worker.js"
+compatibility_date = "2026-06-20"
+compatibility_flags = [ "nodejs_compat" ]
+
+[triggers]
+crons = ["* * * * *"]
+
+[[services]]
+binding = "FORTNITE_WORKER"
+service = "sheikah-fortnite-sync"
+
+[observability.logs]
+enabled = true
