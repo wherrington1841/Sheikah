@@ -193,6 +193,36 @@ export function UserProvider({ children }) {
     }
   }
 
+  const updateUser = async ({ userId, name, color, password }) => {
+    if (!userId) return { success: false, error: 'User ID is required' }
+
+    try {
+      const res = await fetch('/users-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'updateUser',
+          userId,
+          name: name ? name.trim() : undefined,
+          color,
+          password: password ? password.trim() : undefined
+        })
+      })
+
+      if (res.ok) {
+        const data = await res.json()
+        await fetchUsers()
+        return { success: true, user: data.user }
+      } else {
+        const errData = await res.json().catch(() => ({}))
+        return { success: false, error: errData.error || 'Failed to update user' }
+      }
+    } catch (err) {
+      console.error('Failed to update user in database:', err)
+      return { success: false, error: 'Failed to update user' }
+    }
+  }
+
   return (
     <UserContext.Provider value={{
       currentUser,
@@ -203,6 +233,7 @@ export function UserProvider({ children }) {
       logout,
       setUserPassword,
       addUser,
+      updateUser,
       refreshUsers: fetchUsers
     }}>
       {children}

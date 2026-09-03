@@ -6,6 +6,7 @@ import { DatePicker, TimePicker } from '../common/DateTimePickers'
 import Dropdown from '../common/Dropdown'
 import Autocomplete from '../common/Autocomplete'
 import { useAudioRecorder } from '../../hooks/useAudioRecorder'
+import { useUser } from '../../context/UserContext'
 
 const repeatTypeOptions = [
   { value: 'one-time', label: 'One-time only' },
@@ -16,6 +17,7 @@ const repeatTypeOptions = [
 ]
 
 function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee = '', defaultDueDate = '', defaultDependsOnId = null, todos = [], onAddFollowUp }) {
+  const { users } = useUser()
   const [title, setTitle] = useState('')
   const [assignedTo, setAssignedTo] = useState('')
   const [repeatType, setRepeatType] = useState('one-time')
@@ -142,7 +144,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
   useEffect(() => {
     if (todo) {
       setTitle(todo.title || '')
-      setAssignedTo(todo.assigned_to || '')
+      const matchedUser = users.find(u => u.id === todo.assigned_to || u.name?.toLowerCase() === todo.assigned_to?.toLowerCase())
+      setAssignedTo(matchedUser ? matchedUser.id : (todo.assigned_to || ''))
       setRepeatType(todo.repeat_type || 'one-time')
       setRepeatValue(todo.repeat_value || 1)
       setDueDate(todo.due_date || '')
@@ -168,7 +171,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       }
     } else {
       setTitle('')
-      setAssignedTo(defaultAssignee)
+      const matchedDefaultUser = users.find(u => u.id === defaultAssignee || u.name?.toLowerCase() === defaultAssignee?.toLowerCase())
+      setAssignedTo(matchedDefaultUser ? matchedDefaultUser.id : defaultAssignee)
       setRepeatType('one-time')
       setRepeatValue(1)
       setDueDate(defaultDueDate)
@@ -182,7 +186,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       setShowTags(false)
     }
     setShowDependencySelector(false)
-  }, [todo, isOpen, defaultAssignee, defaultDueDate, defaultDependsOnId])
+  }, [todo, isOpen, defaultAssignee, defaultDueDate, defaultDependsOnId, users])
 
   if (!isOpen) return null
 
@@ -309,26 +313,24 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                   type="button"
                   onClick={() => setAssignedTo('')}
                   className={`flex-1 py-2 text-xs font-medium transition-colors ${!assignedTo ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
-                  style={!assignedTo ? { backgroundColor: getAssigneeColor('') } : {}}
+                  style={!assignedTo ? { backgroundColor: getAssigneeColor('', users) } : {}}
                 >
                   None
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setAssignedTo('Will')}
-                  className={`flex-1 py-2 text-xs font-medium transition-colors ${assignedTo === 'Will' ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
-                  style={assignedTo === 'Will' ? { backgroundColor: getAssigneeColor('Will') } : {}}
-                >
-                  Will
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAssignedTo('Jonathon')}
-                  className={`flex-1 py-2 text-xs font-medium transition-colors ${assignedTo === 'Jonathon' ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
-                  style={assignedTo === 'Jonathon' ? { backgroundColor: getAssigneeColor('Jonathon') } : {}}
-                >
-                  Jonathon
-                </button>
+                {users.map(u => {
+                  const isSelected = assignedTo === u.id || assignedTo === u.name
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => setAssignedTo(u.id)}
+                      className={`flex-1 py-2 text-xs font-medium transition-colors ${isSelected ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                      style={isSelected ? { backgroundColor: getAssigneeColor(u.id, users) } : {}}
+                    >
+                      {u.name}
+                    </button>
+                  )
+                })}
               </div>
             </div>
 

@@ -10,6 +10,8 @@ import {
   getTagBadgeStyle
 } from '../../utils/todoHelpers'
 
+import { useUser } from '../../context/UserContext'
+
 function TodoTable({
   viewFilter,
   paginatedTodos,
@@ -22,6 +24,7 @@ function TodoTable({
   onEdit,
   completingTodoIds = new Set()
 }) {
+  const { users } = useUser()
   return (
     <div className="flex-1 flex flex-col space-y-4 min-h-0">
       <div className="flex-1 flex flex-col bg-white border border-slate-200/60 rounded-xl p-4 shadow-sm min-h-0">
@@ -40,7 +43,8 @@ function TodoTable({
             </thead>
             <tbody>
               {paginatedTodos.map((todo) => {
-                const assigneeColor = getAssigneeColor(todo.assigned_to)
+                const assigneeColor = getAssigneeColor(todo.assigned_to, users)
+                const assignedUser = users.find(u => u.id === todo.assigned_to || u.name?.toLowerCase() === todo.assigned_to?.toLowerCase())
                 const displayDate = viewFilter === 'future'
                   ? todo.due_date
                   : getLocalDateString(new Date(todo.completed_at))
@@ -136,9 +140,9 @@ function TodoTable({
                             color: assigneeColor,
                             borderColor: `${assigneeColor}30`
                           }}
-                          title={todo.assigned_to === 'me' || todo.assigned_to === 'Will' ? 'Will' : todo.assigned_to}
+                          title={assignedUser ? assignedUser.name : todo.assigned_to}
                         >
-                          {todo.assigned_to === 'me' || todo.assigned_to === 'Will' ? 'W' : todo.assigned_to[0]}
+                          {assignedUser ? (assignedUser.avatar || assignedUser.name[0].toUpperCase()) : todo.assigned_to[0]}
                         </span>
                       ) : (
                         <span className="text-[10px] text-slate-400">-</span>

@@ -20,9 +20,11 @@ import TodoGroupedList from '../components/todo/TodoGroupedList'
 import DependencyTreeItem from '../components/todo/DependencyTreeItem'
 import { useInactivityRedirect } from '../hooks/useInactivityRedirect'
 import { useAvailableHeight } from '../hooks/useAvailableHeight'
+import { useUser } from '../context/UserContext'
 
 function TodoApp() {
   const navigate = useNavigate()
+  const { users } = useUser()
   const [searchParams, setSearchParams] = useSearchParams()
   const filterDate = searchParams.get('date')
   const [todos, setTodos] = useState([])
@@ -337,7 +339,7 @@ function TodoApp() {
     if (assigneeFilter === 'all') {
       return true
     } else {
-      return todo.assigned_to === assigneeFilter || !todo.assigned_to
+      return !todo.assigned_to || todo.assigned_to === assigneeFilter
     }
   })
 

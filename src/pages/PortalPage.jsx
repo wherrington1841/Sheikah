@@ -49,6 +49,8 @@ function PortalPage() {
           const dueCount = data.todos.filter((t) => {
             if (t.completed_at) return false
             if (!t.due_date) return false
+            const isAssignedToUserOrUnassigned = !t.assigned_to || t.assigned_to === currentUser.id
+            if (!isAssignedToUserOrUnassigned) return false
             return t.due_date <= today
           }).length
           setTodoBadgeCount(dueCount)

@@ -144,6 +144,66 @@ async function handleSetUserPassword(body, env, pool, headers) {
   }
 }
 
+async function handleUpdateUser(body, env, pool, headers) {
+  const { userId, name, color, password } = body;
+  if (!userId) {
+    return new Response(JSON.stringify({ error: 'UserId is required' }), { status: 400, headers });
+  }
+
+  const updates = [];
+  const values = [];
+  let paramIdx = 1;
+
+  if (name && name.trim()) {
+    const cleanName = name.trim();
+    updates.push(`name = $${paramIdx++}`);
+    values.push(cleanName);
+
+    updates.push(`avatar = $${paramIdx++}`);
+    values.push(cleanName.charAt(0).toUpperCase());
+  }
+
+  if (color) {
+    updates.push(`color = $${paramIdx++}`);
+    values.push(color);
+  }
+
+  if (password && password.trim()) {
+    const hashedPassword = await hashPassword(password);
+    updates.push(`password = $${paramIdx++}`);
+    values.push(hashedPassword);
+  }
+
+  if (updates.length === 0) {
+    return new Response(JSON.stringify({ success: true, message: 'No fields to update' }), { status: 200, headers });
+  }
+
+  values.push(userId);
+  const query = `
+    UPDATE users 
+    SET ${updates.join(', ')}
+    WHERE id = $${paramIdx}
+    RETURNING id, name, color, avatar, is_default AS "isDefault"
+  `;
+
+  const client = await pool.connect();
+  try {
+    const res = await client.query(query, values);
+    if (res.rows.length === 0) {
+      return new Response(JSON.stringify({ error: 'User not found' }), { status: 404, headers });
+    }
+
+    const updatedUser = {
+      ...res.rows[0],
+      hasPassword: true
+    };
+
+    return new Response(JSON.stringify({ success: true, user: updatedUser }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
 export async function onRequest(context) {
   const url = new URL(context.request.url);
   const action = url.searchParams.get('action');
@@ -163,6 +223,7 @@ export async function onRequest(context) {
       verifyPassword: handleVerifyPassword,
       addUser: handleAddUser,
       setUserPassword: handleSetUserPassword,
+      updateUser: handleUpdateUser,
     }
   });
 }

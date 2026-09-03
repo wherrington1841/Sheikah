@@ -22,17 +22,28 @@ export const todoComparator = (a, b) => {
 }
 
 /**
- * Returns color code based on assignee from local settings or defaults
+ * Returns color code based on assignee from user profile, local unassigned setting, or defaults
  */
-export const getAssigneeColor = (assignee) => {
+export const getAssigneeColor = (assignee, users = []) => {
   if (!assignee) {
     return localStorage.getItem('todo-color-unassigned') || '#10b981' // Green color for unassigned
   }
-  const isWill = assignee === 'me' || assignee === 'Will'
+
+  // Find user by ID first, then by name
+  const user = Array.isArray(users)
+    ? users.find(u => u.id === assignee || u.name?.toLowerCase() === String(assignee).toLowerCase())
+    : null
+
+  if (user) {
+    return user.color || '#3b82f6'
+  }
+
+  // Legacy string name fallbacks
+  const isWill = assignee === 'me' || assignee === 'Will' || assignee === 'default_user'
   if (isWill) {
-    return localStorage.getItem('todo-color-will') || '#ef4444' // Red color for Will
+    return '#ef4444' // Red color for Will
   } else {
-    return localStorage.getItem('todo-color-jonathon') || '#3b82f6' // Blue color for Jonathon
+    return '#3b82f6'
   }
 }
 

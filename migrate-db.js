@@ -381,6 +381,14 @@ async function runMigration() {
       console.log('Note: ALTER TABLE todos ADD COLUMN tags failed/skipped:', err.message);
     });
 
+    // Migrate assigned_to names to user_ids if legacy names exist
+    await targetClient.query(`
+      UPDATE todos SET assigned_to = 'default_user' WHERE assigned_to = 'Will' OR assigned_to = 'me';
+      UPDATE todos SET assigned_to = users.id FROM users WHERE LOWER(todos.assigned_to) = LOWER(users.name);
+    `).catch(err => {
+      console.log('Note: Migrating assigned_to names to user_ids failed/skipped:', err.message);
+    });
+
     // Populate completed_at if it's null and completed is true
     const checkCompletedCol = await targetClient.query(`
       SELECT column_name 
