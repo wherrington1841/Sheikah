@@ -16,6 +16,7 @@ import {
 import { getLocalDateString } from '../utils/todoHelpers'
 import { useUser } from '../context/UserContext'
 import UserLoginModal from '../components/common/UserLoginModal'
+import Header from '../components/common/Header'
 
 function PortalPage() {
   const { currentUser, isAuthenticated, logout } = useUser()
@@ -141,60 +142,60 @@ function PortalPage() {
     }
   ]
 
+  const userActions = (
+    <div className="flex items-center gap-2">
+      {/* User Profile Login / Switch Button */}
+      {currentUser ? (
+        <button
+          onClick={() => setIsUserModalOpen(true)}
+          title="Switch User Profile or Manage Account"
+          className="flex items-center gap-2 text-xs font-semibold text-slate-700 hover:text-slate-900 transition-all cursor-pointer group"
+        >
+          <div
+            className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-sm group-hover:scale-105 transition-transform"
+            style={{ backgroundColor: currentUser.color || '#6366f1' }}
+          >
+            {currentUser.avatar || currentUser.name.charAt(0).toUpperCase()}
+          </div>
+          <span className="hidden sm:inline">{currentUser.name}</span>
+        </button>
+      ) : (
+        <button
+          onClick={() => setIsUserModalOpen(true)}
+          className="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
+        >
+          <User className="w-4 h-4" />
+          <span>Log In</span>
+        </button>
+      )}
+
+      <Link
+        to="/control"
+        title="Control Panel / Settings"
+        className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 hover:border-slate-300 shadow-sm transition-all flex items-center gap-2 text-xs font-semibold"
+      >
+        <Settings className="w-4 h-4" />
+        <span className="hidden sm:inline">Control Panel</span>
+      </Link>
+    </div>
+  )
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col items-center justify-start py-8 px-4 sm:px-6">
+    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans">
+      <Header
+        title="Sheikah Portal"
+        subtitle={new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+        backTo={null}
+        desktopRight={userActions}
+        mobileRight={userActions}
+      />
+
       <UserLoginModal
         isOpen={isUserModalOpen}
         onClose={() => setIsUserModalOpen(false)}
       />
 
-      <div className="max-w-3xl w-full space-y-8">
-        {/* Header */}
-        <div className="border-b border-slate-200 pb-5 flex items-center justify-between">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-              Sheikah Portal
-            </h1>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">
-              {new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {/* User Profile Login / Switch Button */}
-            {currentUser ? (
-              <button
-                onClick={() => setIsUserModalOpen(true)}
-                title="Switch User Profile or Manage Account"
-                className="p-1.5 pr-3 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300 shadow-sm transition-all flex items-center gap-2 text-xs font-semibold cursor-pointer"
-              >
-                <div
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-sm"
-                  style={{ backgroundColor: currentUser.color || '#6366f1' }}
-                >
-                  {currentUser.avatar || currentUser.name.charAt(0).toUpperCase()}
-                </div>
-                <span>{currentUser.name}</span>
-              </button>
-            ) : (
-              <button
-                onClick={() => setIsUserModalOpen(true)}
-                className="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
-              >
-                <User className="w-4 h-4" />
-                <span>Log In</span>
-              </button>
-            )}
-
-            <Link
-              to="/control"
-              title="Control Panel / Settings"
-              className="p-2.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 hover:border-slate-300 shadow-sm transition-all flex items-center gap-2 text-xs font-semibold"
-            >
-              <Settings className="w-4 h-4" />
-              <span className="hidden sm:inline">Control Panel</span>
-            </Link>
-          </div>
-        </div>
+      <main className="flex-1 max-w-3xl w-full mx-auto space-y-8 py-8 px-4 sm:px-6">
 
         {/* Favorites Section (Main 3 Side-by-Side on One Row) */}
         <div>
@@ -256,7 +257,7 @@ function PortalPage() {
             })}
           </div>
         </div>
-      </div>
+      </main>
     </div>
   )
 }
