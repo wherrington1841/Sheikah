@@ -2,7 +2,7 @@ import React from 'react'
 import { Check, User, RefreshCw, Calendar, Clock, Lock, Plus } from 'lucide-react'
 import { getAssigneeColor, getOverdueStatus, getDaysLate, getRepeatLabel, formatCompletedAt, formatTimeStr, formatDueDate, getTagBadgeStyle, getAgeBadgeInfo } from '../../utils/todoHelpers'
 
-function TodoItem({ todo, onToggleComplete, onEdit }) {
+function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJustCompleted = false }) {
   const isOverdue = getOverdueStatus(todo.due_date, todo.completed_at)
   const daysLate = getDaysLate(todo.due_date, todo.completed_at)
   const assigneeColor = getAssigneeColor(todo.assigned_to)
@@ -14,17 +14,24 @@ function TodoItem({ todo, onToggleComplete, onEdit }) {
 
   const hasBadges = todo.due_date || todo.repeat_type !== 'one-time' || todo.completed_at || isFloating || todo.depends_on_id || (todo.tags && todo.tags.length > 0)
 
+  const isCompleted = !!todo.completed_at || isCompleting
+
   return (
     <div
       onClick={() => onEdit(todo)}
-      className={`cursor-pointer border border-l-4 rounded-xl p-3 transition-all duration-200 flex flex-row items-stretch gap-3 ${todo.completed_at
-          ? 'bg-slate-50 border-slate-200/60 opacity-60'
-          : todo.isBlocked
-            ? 'bg-slate-100/60 border-slate-350 opacity-70 hover:bg-slate-100/80'
-            : isOverdue
-              ? 'bg-red-50/50 border-red-200 hover:bg-red-50/80'
-              : 'bg-white border-slate-200 hover:bg-slate-55/30'
-        }`}
+      className={`cursor-pointer border border-l-4 rounded-xl p-3 transition-all duration-200 flex flex-row items-stretch gap-3 ${
+        isCompleting
+          ? 'animate-todo-completing bg-slate-50 border-slate-200/60 z-10'
+          : isJustCompleted
+            ? 'animate-todo-arrival bg-slate-50 border-slate-200/60 opacity-60'
+            : todo.completed_at
+              ? 'bg-slate-50 border-slate-200/60 opacity-60'
+              : todo.isBlocked
+                ? 'bg-slate-100/60 border-slate-350 opacity-70 hover:bg-slate-100/80'
+                : isOverdue
+                  ? 'bg-red-50/50 border-red-200 hover:bg-red-50/80'
+                  : 'bg-white border-slate-200 hover:bg-slate-55/30'
+      }`}
       style={{ borderLeftColor: todo.isBlocked ? '#cbd5e1' : assigneeColor }}
     >
       {/* Checkbox button - centered rounded square */}
@@ -37,21 +44,26 @@ function TodoItem({ todo, onToggleComplete, onEdit }) {
           }
           onToggleComplete(todo)
         }}
-        className={`flex-shrink-0 w-9 h-9 self-center rounded-lg flex items-center justify-center border transition-all ${todo.isBlocked ? 'cursor-not-allowed' : 'hover:scale-95 active:scale-90 duration-150'
-          }`}
+        className={`flex-shrink-0 w-9 h-9 self-center rounded-lg flex items-center justify-center border transition-all ${
+          todo.isBlocked ? 'cursor-not-allowed' : 'hover:scale-95 active:scale-90 duration-150'
+        }`}
         style={{
-          borderColor: todo.completed_at ? 'transparent' : todo.isBlocked ? '#cbd5e1' : `${assigneeColor}30`,
-          backgroundColor: todo.completed_at ? assigneeColor : todo.isBlocked ? '#f1f5f9' : `${assigneeColor}08`,
-          color: todo.completed_at ? '#ffffff' : todo.isBlocked ? '#94a3b8' : 'transparent'
+          borderColor: isCompleted ? 'transparent' : todo.isBlocked ? '#cbd5e1' : `${assigneeColor}30`,
+          backgroundColor: isCompleted ? assigneeColor : todo.isBlocked ? '#f1f5f9' : `${assigneeColor}08`,
+          color: isCompleted ? '#ffffff' : todo.isBlocked ? '#94a3b8' : 'transparent'
         }}
       >
-        {todo.isBlocked ? <Lock className="h-3.5 w-3.5 text-slate-400" /> : <Check className="h-4 w-4 stroke-[3px]" />}
+        {todo.isBlocked ? (
+          <Lock className="h-3.5 w-3.5 text-slate-400" />
+        ) : (
+          <Check className={`h-4 w-4 stroke-[3px] ${isCompleting ? 'animate-check-pop' : ''}`} />
+        )}
       </button>
 
       {/* Content Column */}
       <div className="flex-1 min-w-0 flex flex-col justify-center gap-1.5">
         <div className="flex items-center justify-between gap-3 w-full">
-          <p className={`text-sm font-semibold break-words ${todo.completed_at ? 'line-through text-slate-400 font-medium' : todo.isBlocked ? 'text-slate-500 font-medium' : 'text-slate-800'}`}>
+          <p className={`text-sm font-semibold break-words ${isCompleted ? 'line-through text-slate-400 font-medium' : todo.isBlocked ? 'text-slate-500 font-medium' : 'text-slate-800'}`}>
             {todo.title}
           </p>
 

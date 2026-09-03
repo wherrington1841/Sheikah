@@ -18,7 +18,7 @@ import TodoHeader from '../components/todo/TodoHeader'
 import TodoGroupedList from '../components/todo/TodoGroupedList'
 import { useInactivityRedirect } from '../hooks/useInactivityRedirect'
 
-const DependencyTreeItem = ({ todo, childrenMap, onToggleComplete, onEdit }) => {
+const DependencyTreeItem = ({ todo, childrenMap, onToggleComplete, onEdit, completingTodoIds }) => {
   const children = childrenMap[todo.id] || []
   return (
     <div className="space-y-2">
@@ -26,6 +26,7 @@ const DependencyTreeItem = ({ todo, childrenMap, onToggleComplete, onEdit }) => 
         todo={todo}
         onToggleComplete={onToggleComplete}
         onEdit={onEdit}
+        isCompleting={completingTodoIds ? completingTodoIds.has(todo.id) : false}
       />
       {children.length > 0 && (
         <div className="pl-6 border-l-2 border-slate-200/80 ml-4 space-y-3 mt-2">
@@ -36,6 +37,7 @@ const DependencyTreeItem = ({ todo, childrenMap, onToggleComplete, onEdit }) => 
               childrenMap={childrenMap}
               onToggleComplete={onToggleComplete}
               onEdit={onEdit}
+              completingTodoIds={completingTodoIds}
             />
           ))}
         </div>
@@ -249,6 +251,9 @@ function TodoApp() {
     }
   }
 
+  const [completingTodoIds, setCompletingTodoIds] = useState(new Set())
+  const [justCompletedTodoIds, setJustCompletedTodoIds] = useState(new Set())
+
   const handleToggleComplete = async (todo) => {
     const nextCompletedVal = !todo.completed_at
 
@@ -258,13 +263,49 @@ function TodoApp() {
       }
     }
 
-    try {
-      const now = new Date()
-      const year = now.getFullYear()
-      const month = String(now.getMonth() + 1).padStart(2, '0')
-      const day = String(now.getDate()).padStart(2, '0')
-      const localDateStr = `${year}-${month}-${day}`
+    const previousTodos = todos
+    const now = new Date()
+    const year = now.getFullYear()
+    const month = String(now.getMonth() + 1).padStart(2, '0')
+    const day = String(now.getDate()).padStart(2, '0')
+    const localDateStr = `${year}-${month}-${day}`
+    const targetCompletedAt = nextCompletedVal ? now.toISOString() : null
 
+    // If completing the task, give a satisfying slide-down animation before shifting groups
+    if (nextCompletedVal) {
+      setCompletingTodoIds(prev => new Set(prev).add(todo.id))
+      await new Promise(resolve => setTimeout(resolve, 480))
+      setCompletingTodoIds(prev => {
+        const next = new Set(prev)
+        next.delete(todo.id)
+        return next
+      })
+      // Briefly animate arrival at the bottom / Done section
+      setJustCompletedTodoIds(prev => new Set(prev).add(todo.id))
+      setTimeout(() => {
+        setJustCompletedTodoIds(prev => {
+          const next = new Set(prev)
+          next.delete(todo.id)
+          return next
+        })
+      }, 500)
+    }
+
+    // Optimistic update so the UI reacts immediately
+    setTodos(prev => {
+      const nextList = prev.map(t => {
+        if (t.id === todo.id) {
+          return {
+            ...t,
+            completed_at: targetCompletedAt
+          }
+        }
+        return t
+      })
+      return nextList.sort(todoComparator)
+    })
+
+    try {
       const response = await fetch('/todo-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -282,10 +323,10 @@ function TodoApp() {
         throw new Error(data.error || 'Failed to update task')
       }
 
-      // Update state
+      // Reconcile state with authoritative server response (e.g., repeating task clone)
       setTodos(prev => {
         let nextList = prev.map(t => t.id === todo.id ? data.todo : t)
-        if (data.newTodo) {
+        if (data.newTodo && !nextList.some(t => t.id === data.newTodo.id)) {
           nextList.push(data.newTodo)
         }
         return nextList.sort(todoComparator)
@@ -295,6 +336,8 @@ function TodoApp() {
         showFeedback(`Repeating task advanced to ${data.newTodo.due_date}!`)
       }
     } catch (err) {
+      // Rollback to previous state on error
+      setTodos(previousTodos)
       setError(err.message)
     }
   }
@@ -561,6 +604,7 @@ function TodoApp() {
                     childrenMap={childrenMap}
                     onToggleComplete={handleToggleComplete}
                     onEdit={handleOpenEditModal}
+                    completingTodoIds={completingTodoIds}
                   />
                 ))
               })()}
@@ -572,6 +616,8 @@ function TodoApp() {
               doneTasks={doneTasks}
               onToggleComplete={handleToggleComplete}
               onEdit={handleOpenEditModal}
+              completingTodoIds={completingTodoIds}
+              justCompletedTodoIds={justCompletedTodoIds}
             />
           ) : (
             viewFilter === 'future' || viewFilter === 'past' ? (
@@ -588,6 +634,7 @@ function TodoApp() {
                     itemsPerPage={ITEMS_PER_PAGE}
                     onToggleComplete={handleToggleComplete}
                     onEdit={handleOpenEditModal}
+                    completingTodoIds={completingTodoIds}
                   />
                 </div>
                 {/* Mobile View Standard List */}
@@ -598,6 +645,7 @@ function TodoApp() {
                       todo={todo}
                       onToggleComplete={handleToggleComplete}
                       onEdit={handleOpenEditModal}
+                      isCompleting={completingTodoIds.has(todo.id)}
                     />
                   ))}
                 </div>
@@ -610,6 +658,7 @@ function TodoApp() {
                     todo={todo}
                     onToggleComplete={handleToggleComplete}
                     onEdit={handleOpenEditModal}
+                    isCompleting={completingTodoIds.has(todo.id)}
                   />
                 ))}
               </div>

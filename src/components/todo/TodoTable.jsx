@@ -19,7 +19,8 @@ function TodoTable({
   totalPages,
   itemsPerPage,
   onToggleComplete,
-  onEdit
+  onEdit,
+  completingTodoIds = new Set()
 }) {
   return (
     <div className="flex-1 flex flex-col space-y-4 min-h-0">
@@ -43,13 +44,15 @@ function TodoTable({
                 const displayDate = viewFilter === 'future'
                   ? todo.due_date
                   : getLocalDateString(new Date(todo.completed_at))
+                const isCompleting = completingTodoIds.has(todo.id)
+                const isCompleted = !!todo.completed_at || isCompleting
                 
                 return (
                   <tr
                     key={todo.id}
                     onClick={() => onEdit(todo)}
                     className={`hover:bg-slate-50/50 border-b border-slate-100/80 cursor-pointer group transition-colors ${
-                      todo.isBlocked ? 'bg-slate-50/40 opacity-75' : ''
+                      isCompleting ? 'animate-todo-completing bg-slate-50/70' : todo.isBlocked ? 'bg-slate-50/40 opacity-75' : ''
                     }`}
                   >
                     {/* Checkbox */}
@@ -66,12 +69,16 @@ function TodoTable({
                           todo.isBlocked ? 'cursor-not-allowed text-slate-400' : 'hover:scale-95 active:scale-90'
                         }`}
                         style={{
-                          borderColor: todo.completed_at ? 'transparent' : todo.isBlocked ? '#cbd5e1' : `${assigneeColor}30`,
-                          backgroundColor: todo.completed_at ? assigneeColor : todo.isBlocked ? '#f1f5f9' : `${assigneeColor}08`,
-                          color: todo.completed_at ? '#ffffff' : todo.isBlocked ? '#94a3b8' : 'transparent'
+                          borderColor: isCompleted ? 'transparent' : todo.isBlocked ? '#cbd5e1' : `${assigneeColor}30`,
+                          backgroundColor: isCompleted ? assigneeColor : todo.isBlocked ? '#f1f5f9' : `${assigneeColor}08`,
+                          color: isCompleted ? '#ffffff' : todo.isBlocked ? '#94a3b8' : 'transparent'
                         }}
                       >
-                        {todo.isBlocked ? <Lock className="h-3 w-3 text-slate-400" /> : <Check className="h-3 w-3 stroke-[3px]" />}
+                        {todo.isBlocked ? (
+                          <Lock className="h-3 w-3 text-slate-400" />
+                        ) : (
+                          <Check className={`h-3 w-3 stroke-[3px] ${isCompleting ? 'animate-check-pop' : ''}`} />
+                        )}
                       </button>
                     </td>
                     
@@ -86,7 +93,7 @@ function TodoTable({
                     <td className="py-3 px-3 break-words">
                       <div className="min-w-0">
                         <div className="flex items-center flex-wrap gap-1.5 mb-1">
-                          <span className={`text-sm font-medium ${todo.completed_at ? 'line-through text-slate-400 font-normal' : todo.isBlocked ? 'text-slate-500 font-medium' : 'text-slate-800'}`}>
+                          <span className={`text-sm font-medium ${isCompleted ? 'line-through text-slate-400 font-normal' : todo.isBlocked ? 'text-slate-500 font-medium' : 'text-slate-800'}`}>
                             {todo.title}
                           </span>
                         </div>
