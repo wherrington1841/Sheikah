@@ -14,8 +14,7 @@
     "deploy-stremio-worker": "wrangler deploy --config wrangler.stremio.toml",
     "deploy-push-worker": "wrangler deploy --config wrangler.push.toml",
     "deploy-spotify-worker": "wrangler deploy --config wrangler.spotify.toml",
-    "deploy-journal-worker": "wrangler deploy --config wrangler.journal.toml",
-    "deploy-all-workers": "wrangler deploy --config wrangler.fortnite.toml && wrangler deploy --config wrangler.stremio.toml && wrangler deploy --config wrangler.push.toml && wrangler deploy --config wrangler.spotify.toml && wrangler deploy --config wrangler.journal.toml"
+    "deploy-all-workers": "wrangler deploy --config wrangler.fortnite.toml && wrangler deploy --config wrangler.stremio.toml && wrangler deploy --config wrangler.push.toml && wrangler deploy --config wrangler.spotify.toml"
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "^1.0.2",
