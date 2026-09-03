@@ -32,12 +32,10 @@ async function syncPlaidData(env, pool) {
   }
 
   const client = await pool.connect();
-  const userId = 'default_user';
 
   try {
     const connRes = await client.query(
-      `SELECT id, institution_name, access_token, item_id, status FROM budget_plaid_connections WHERE user_id = $1 AND status = 'active'`,
-      [userId]
+      `SELECT id, user_id, institution_name, access_token, item_id, status FROM budget_plaid_connections WHERE status = 'active'`
     );
 
     if (connRes.rows.length === 0) {
@@ -63,7 +61,9 @@ async function syncPlaidData(env, pool) {
     const endDate = new Date().toISOString().split('T')[0];
     const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
-    const allTransformed = [];
+    let totalImported = 0;
+    let totalSkipped = 0;
+    let totalFetched = 0;
 
     for (const conn of connRes.rows) {
       try {
@@ -118,7 +118,8 @@ async function syncPlaidData(env, pool) {
         });
         const filteredInvestment = plaidInvestmentTransactions.filter(tx => tx.date && new Date(tx.date) >= new Date(startDate));
 
-        const userPrefix = userId ? `${userId}_` : '';
+        const connUserId = conn.user_id;
+        const userPrefix = connUserId ? `${connUserId}_` : '';
 
         const transformedStandard = filteredStandard.map(tx => {
           const transactionId = `plaid_${userPrefix}${tx.transaction_id || tx.id || 'tx'}`;
@@ -226,7 +227,16 @@ async function syncPlaidData(env, pool) {
           };
         });
 
-        allTransformed.push(...transformedStandard, ...transformedInvestment);
+        const connTransformed = [...transformedStandard, ...transformedInvestment];
+        totalFetched += connTransformed.length;
+
+        if (connTransformed.length > 0) {
+          const mockHeaders = { get: () => 'application/json' };
+          const importRes = await handleImportCSV({ userId: connUserId, data: connTransformed }, env, pool, mockHeaders);
+          const importData = await importRes.json();
+          totalImported += (importData.newImported || 0);
+          totalSkipped += (importData.skipped || 0);
+        }
 
         // Update connection last_sync timestamp
         await client.query(
@@ -238,17 +248,8 @@ async function syncPlaidData(env, pool) {
       }
     }
 
-    if (allTransformed.length > 0) {
-      console.log(`[Plaid Worker] Importing ${allTransformed.length} total fetched transactions into DB...`);
-      const mockHeaders = { get: () => 'application/json' };
-      const importRes = await handleImportCSV({ userId, data: allTransformed }, env, pool, mockHeaders);
-      const importData = await importRes.json();
-      console.log(`[Plaid Worker] Import complete. New inserted: ${importData.newImported || 0}, Skipped: ${importData.skipped || 0}`);
-      return { success: true, imported: importData.newImported || 0, skipped: importData.skipped || 0, fetched: allTransformed.length };
-    } else {
-      console.log('[Plaid Worker] No transactions fetched to import.');
-      return { success: true, imported: 0, fetched: 0 };
-    }
+    console.log(`[Plaid Worker] Worker sync finished. Total fetched: ${totalFetched}, New inserted: ${totalImported}, Skipped: ${totalSkipped}`);
+    return { success: true, imported: totalImported, skipped: totalSkipped, fetched: totalFetched };
   } finally {
     client.release();
   }

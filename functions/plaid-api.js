@@ -286,7 +286,8 @@ export async function onRequest(context) {
       const body = JSON.parse(bodyText);
       
       if (body.action === 'createLinkToken') {
-        const linkToken = await createLinkToken(client, body.userId || 'default_user');
+        const userId = body.userId || `user_${Date.now()}`;
+        const linkToken = await createLinkToken(client, userId);
         return new Response(JSON.stringify({ link_token: linkToken }), { status: 200, headers });
       }
 

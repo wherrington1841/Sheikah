@@ -27,10 +27,17 @@ export {
   handleDeletePlaidConnection
 };
 
+async function resolveUserId(client, providedUserId) {
+  if (providedUserId && String(providedUserId).trim()) return String(providedUserId).trim();
+  const res = await client.query(`SELECT id FROM users WHERE is_default = TRUE LIMIT 1`);
+  if (res.rows.length > 0) return res.rows[0].id;
+  const fallback = await client.query(`SELECT id FROM users ORDER BY created_at ASC LIMIT 1`);
+  return fallback.rows[0]?.id || '';
+}
+
 // ─── Transactions Handlers ───────────────────────────────────────────────────
 
 async function handleGetAllData(url, env, pool, headers) {
-  const userId = url.searchParams.get('userId') || 'default_user';
   const limitParam = url.searchParams.get('limit');
   const offsetParam = url.searchParams.get('offset');
   const searchParam = url.searchParams.get('search');
@@ -43,6 +50,7 @@ async function handleGetAllData(url, env, pool, headers) {
   const endDateParam = url.searchParams.get('endDate');
   const monthStrParam = url.searchParams.get('monthStr');
   const client = await pool.connect();
+  const userId = await resolveUserId(client, url.searchParams.get('userId'));
   try {
     let whereClauses = ['user_id = $1'];
     const queryParams = [userId];
@@ -229,7 +237,6 @@ async function handleGetAllData(url, env, pool, headers) {
 }
 
 async function handleGetTransactions(url, env, pool, headers) {
-  const userId = url.searchParams.get('userId') || 'default_user';
   const limitParam = url.searchParams.get('limit');
   const offsetParam = url.searchParams.get('offset');
   const searchParam = url.searchParams.get('search');
@@ -238,6 +245,7 @@ async function handleGetTransactions(url, env, pool, headers) {
   const accountIdParam = url.searchParams.get('accountId');
   const monthStrParam = url.searchParams.get('monthStr');
   const client = await pool.connect();
+  const userId = await resolveUserId(client, url.searchParams.get('userId'));
   try {
     let whereClauses = ['user_id = $1'];
     const queryParams = [userId];
@@ -384,11 +392,11 @@ async function handleGetTransactions(url, env, pool, headers) {
 }
 
 async function handleAddTransaction(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const tx = body.data || body.transaction || {};
   const id = tx.id || `txn_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     const res = await client.query(
       `INSERT INTO budget_transactions 
@@ -423,13 +431,13 @@ async function handleAddTransaction(body, env, pool, headers) {
 }
 
 async function handleUpdateTransaction(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const tx = body.data || body.transaction || {};
   if (!tx.id) {
     return new Response(JSON.stringify({ error: 'Missing transaction id' }), { status: 400, headers });
   }
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     const res = await client.query(
       `UPDATE budget_transactions 
@@ -466,13 +474,13 @@ async function handleUpdateTransaction(body, env, pool, headers) {
 }
 
 async function handleDeleteTransaction(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const id = body.id || body.data?.id;
   if (!id) {
     return new Response(JSON.stringify({ error: 'Missing transaction id' }), { status: 400, headers });
   }
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     await client.query(`DELETE FROM budget_transactions WHERE id = $1 AND user_id = $2`, [id, userId]);
     return new Response(JSON.stringify({ success: true, deletedId: id }), { status: 200, headers });
@@ -482,7 +490,6 @@ async function handleDeleteTransaction(body, env, pool, headers) {
 }
 
 async function handleSplitTransaction(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const originalId = body.originalTransactionId || body.id;
   const splits = body.splits || [];
 
@@ -491,6 +498,7 @@ async function handleSplitTransaction(body, env, pool, headers) {
   }
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     await client.query('BEGIN');
 
@@ -563,7 +571,6 @@ async function handleSplitTransaction(body, env, pool, headers) {
 }
 
 async function handleAmortizeTransaction(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const originalId = body.originalTransactionId || body.id;
   const installments = body.installments || [];
 
@@ -572,6 +579,7 @@ async function handleAmortizeTransaction(body, env, pool, headers) {
   }
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     await client.query('BEGIN');
 
@@ -641,7 +649,6 @@ async function handleAmortizeTransaction(body, env, pool, headers) {
 }
 
 export async function handleImportCSV(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const transactions = body.data || [];
   if (!Array.isArray(transactions)) {
     return new Response(JSON.stringify({ error: 'Data must be an array of transactions' }), { status: 400, headers });
@@ -652,6 +659,7 @@ export async function handleImportCSV(body, env, pool, headers) {
   }
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   let imported = 0;
   let skipped = 0;
   let newImported = 0;
@@ -898,12 +906,12 @@ export async function handleImportCSV(body, env, pool, headers) {
 
 
 async function handleGetCashflow(url, env, pool, headers) {
-  const userId = url.searchParams.get('userId') || 'default_user';
   const monthsParam = parseInt(url.searchParams.get('months') || '3', 10);
   const yearParam = url.searchParams.get('year');
   const monthParam = url.searchParams.get('month');
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, url.searchParams.get('userId'));
   try {
     let whereDateClause = "date::text <= TO_CHAR(NOW(), 'YYYY-MM-DD')";
     let queryParams = [userId];

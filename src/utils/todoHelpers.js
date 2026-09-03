@@ -38,13 +38,7 @@ export const getAssigneeColor = (assignee, users = []) => {
     return user.color || '#3b82f6'
   }
 
-  // Legacy string name fallbacks
-  const isWill = assignee === 'me' || assignee === 'Will' || assignee === 'default_user'
-  if (isWill) {
-    return '#ef4444' // Red color for Will
-  } else {
-    return '#3b82f6'
-  }
+  return localStorage.getItem('todo-color-unassigned') || '#10b981'
 }
 
 /**

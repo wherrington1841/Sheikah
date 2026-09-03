@@ -15,12 +15,9 @@ async function main() {
   const client = await pool.connect();
 
   try {
-    const userId = 'default_user';
-
-    // 1. Fetch Plaid connections from database
+    // 1. Fetch active Plaid connections for ALL users from database
     const connRes = await client.query(
-      `SELECT id, institution_name, access_token, item_id, status FROM budget_plaid_connections WHERE user_id = $1 AND status = 'active'`,
-      [userId]
+      `SELECT id, user_id, institution_name, access_token, item_id, status FROM budget_plaid_connections WHERE status = 'active'`
     );
 
     if (connRes.rows.length === 0) {
@@ -28,7 +25,7 @@ async function main() {
       return;
     }
 
-    console.log(`🔍  Found ${connRes.rows.length} active Plaid connection(s):\n`);
+    console.log(`🔍  Found ${connRes.rows.length} active Plaid connection(s) across all users:\n`);
 
     const configuration = new Configuration({
       basePath: PlaidEnvironments[process.env.PLAID_ENV || 'sandbox'],
@@ -46,7 +43,7 @@ async function main() {
 
     for (const conn of connRes.rows) {
       console.log(`==================================================`);
-      console.log(`🏦  Institution: ${conn.institution_name} (Item ID: ${conn.item_id})`);
+      console.log(`🏦  Institution: ${conn.institution_name} (User: ${conn.user_id}, Item ID: ${conn.item_id})`);
       console.log(`==================================================`);
 
       // Get accounts

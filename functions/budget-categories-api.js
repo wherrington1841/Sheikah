@@ -1,11 +1,19 @@
 // ─── Categories Handlers ─────────────────────────────────────────────────────
 
+async function resolveUserId(client, providedUserId) {
+  if (providedUserId && String(providedUserId).trim()) return String(providedUserId).trim();
+  const res = await client.query(`SELECT id FROM users WHERE is_default = TRUE LIMIT 1`);
+  if (res.rows.length > 0) return res.rows[0].id;
+  const fallback = await client.query(`SELECT id FROM users ORDER BY created_at ASC LIMIT 1`);
+  return fallback.rows[0]?.id || '';
+}
+
 export async function handleGetCategories(url, env, pool, headers) {
-  const userId = url.searchParams.get('userId') || 'default_user';
   const yearParam = url.searchParams.get('year');
   const monthParam = url.searchParams.get('month'); // 0-indexed or 1-indexed
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, url.searchParams.get('userId'));
   try {
     let query;
     let queryParams = [userId];
@@ -92,10 +100,10 @@ export async function handleGetCategories(url, env, pool, headers) {
 }
 
 export async function handleAddCategory(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const cat = body.data || body.category || {};
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     const res = await client.query(
       `INSERT INTO budget_categories (user_id, name, color, icon_id, budget, category_type, target_goal_amount, target_goal_date)
@@ -119,10 +127,10 @@ export async function handleAddCategory(body, env, pool, headers) {
 }
 
 export async function handleUpdateCategory(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const cat = body.data || body.category || {};
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     const res = await client.query(
       `UPDATE budget_categories 
@@ -148,10 +156,10 @@ export async function handleUpdateCategory(body, env, pool, headers) {
 }
 
 export async function handleDeleteCategory(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const id = body.id || body.data?.id;
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     await client.query(`DELETE FROM budget_categories WHERE id = $1 AND user_id = $2`, [id, userId]);
     return new Response(JSON.stringify({ success: true, deletedId: id }), { status: 200, headers });
@@ -161,7 +169,6 @@ export async function handleDeleteCategory(body, env, pool, headers) {
 }
 
 export async function handleBatchUpdateCategories(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const categories = body.categories || body.data || [];
 
   if (!Array.isArray(categories) || categories.length === 0) {
@@ -169,6 +176,7 @@ export async function handleBatchUpdateCategories(body, env, pool, headers) {
   }
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     await client.query('BEGIN');
     const updatedCategories = [];

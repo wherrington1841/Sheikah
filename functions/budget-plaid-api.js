@@ -63,9 +63,17 @@ function stringifyObjectForDb(val) {
   return JSON.stringify(val);
 }
 
+async function resolveUserId(client, providedUserId) {
+  if (providedUserId && String(providedUserId).trim()) return String(providedUserId).trim();
+  const res = await client.query(`SELECT id FROM users WHERE is_default = TRUE LIMIT 1`);
+  if (res.rows.length > 0) return res.rows[0].id;
+  const fallback = await client.query(`SELECT id FROM users ORDER BY created_at ASC LIMIT 1`);
+  return fallback.rows[0]?.id || '';
+}
+
 export async function handleGetPlaidConnections(url, env, pool, headers) {
-  const userId = url.searchParams.get('userId') || 'default_user';
   const client = await pool.connect();
+  const userId = await resolveUserId(client, url.searchParams.get('userId'));
   try {
     const res = await client.query(
       `SELECT 
@@ -92,11 +100,11 @@ export async function handleGetPlaidConnections(url, env, pool, headers) {
 }
 
 export async function handleAddPlaidConnection(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const conn = body.data || body.connection || {};
   const id = conn.id ? String(conn.id) : `conn_${Date.now()}`;
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     const res = await client.query(
       `INSERT INTO budget_plaid_connections 
@@ -133,10 +141,10 @@ export async function handleAddPlaidConnection(body, env, pool, headers) {
 }
 
 export async function handleUpdatePlaidConnection(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const conn = body.data || body.connection || {};
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     const res = await client.query(
       `UPDATE budget_plaid_connections 
@@ -163,10 +171,10 @@ export async function handleUpdatePlaidConnection(body, env, pool, headers) {
 }
 
 export async function handleDeletePlaidConnection(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const id = String(body.id || body.data?.id);
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     await client.query(`DELETE FROM budget_plaid_connections WHERE id = $1 AND user_id = $2`, [id, userId]);
     return new Response(JSON.stringify({ success: true, deletedId: id }), { status: 200, headers });
