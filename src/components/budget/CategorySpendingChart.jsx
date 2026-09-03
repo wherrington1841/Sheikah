@@ -62,7 +62,7 @@ function CategorySpendingChart({
       const monthStr = `${targetYear}-${String(targetMonth).padStart(2, '0')}`
 
       try {
-        const res = await fetch(`/budget-api?year=${targetYear}&month=${targetMonth}&unreviewedFirst=false`, {
+        const res = await fetch(`/budget-api?year=${targetYear}&month=${selectedMonth.month}&unreviewedFirst=false`, {
           method: 'GET',
           signal: controller.signal
         })

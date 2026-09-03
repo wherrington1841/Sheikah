@@ -77,7 +77,7 @@ function CashflowChart({
     const fetchCashflowData = async () => {
       setLoading(true)
       const targetYear = selectedMonth.year
-      const targetMonth = selectedMonth.month + 1 // 1-indexed for backend API
+      const targetMonth = selectedMonth.month // 0-indexed for backend API
 
       try {
         let url = `/budget-api?action=getCashflow&months=3&year=${targetYear}&month=${targetMonth}`

@@ -12,7 +12,8 @@ export async function handleGetCategories(url, env, pool, headers) {
 
     if (yearParam !== null && monthParam !== null && yearParam !== undefined && monthParam !== undefined) {
       const year = parseInt(yearParam, 10);
-      const month = parseInt(monthParam, 10); // 0-indexed month (0 = Jan, 11 = Dec)
+      const mNum = parseInt(monthParam, 10);
+      const month = (mNum >= 0 && mNum <= 11) ? mNum : mNum - 1;
       
       const startDate = new Date(Date.UTC(year, month, 1)).toISOString().split('T')[0];
       const endDate = new Date(Date.UTC(year, month + 1, 0)).toISOString().split('T')[0];
@@ -29,13 +30,31 @@ export async function handleGetCategories(url, env, pool, headers) {
           COALESCE(c.category_type, 'expense') AS "categoryType",
           COALESCE(c.target_goal_amount, 0) AS "targetGoalAmount",
           c.target_goal_date AS "targetGoalDate",
-          COALESCE(SUM(t.amount), 0)::numeric AS spent
+          COALESCE(SUM(
+            CASE 
+              WHEN COALESCE(c.category_type, 'expense') = 'income' THEN
+                CASE 
+                  WHEN t.category = 'Investment Income' OR c.name = 'Investment Income' OR t.net_gain IS NOT NULL OR t.cost_basis IS NOT NULL THEN
+                    COALESCE(t.net_gain, t.amount - COALESCE(t.cost_basis, 0))
+                  ELSE ABS(t.amount)
+                END
+              ELSE t.amount
+            END
+          ), 0)::numeric AS spent
         FROM budget_categories c
         LEFT JOIN budget_transactions t ON (
-          t.category_id = c.id 
+          (
+            t.category_id = c.id 
+            OR (
+              COALESCE(c.category_type, 'expense') = 'income' 
+              AND (t.type = 'income' OR t.category = 'Investment Income' OR LOWER(c.name) = 'investment income')
+              AND (t.category_id IS NULL OR t.category_id = c.id OR (t.category IS NOT NULL AND LOWER(TRIM(t.category)) = LOWER(TRIM(c.name))))
+            )
+          )
           AND t.user_id = c.user_id 
           AND (t.excluded = false OR t.excluded IS NULL)
           AND (t.type IS NULL OR (t.type != 'savings outflow' AND t.type != 'savings_outflow' AND t.type != 'internal transfer'))
+          AND (t.status IS NULL OR (t.status != 'split_parent' AND t.status != 'split_parent_posted'))
           AND t.date >= $2 
           AND t.date <= $3
         )
