@@ -119,7 +119,7 @@ Connect your repository to Cloudflare Pages:
 
 Alternatively, deploy via Wrangler CLI:
 ```bash
-npm run build && npx wrangler pages deploy dist
+npm run build && npx wrangler pages deploy dist --branch main
 ```
 
 ### Deploying the Sync Worker

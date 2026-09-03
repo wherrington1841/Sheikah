@@ -38,8 +38,7 @@ function ShoppingListApp() {
   // Touch gesture states
   const [swipingItemId, setSwipingItemId] = useState(null)
   const [swipeX, setSwipeX] = useState(0)
-  const [touchStartX, setTouchStartX] = useState(null)
-  const [touchStartY, setTouchStartY] = useState(null)
+  const touchStartRef = useRef({ x: 0, y: 0, itemId: null, isSwiping: false })
 
   const { pullOffset, pullState, mainContainerRef } = usePullToRefresh({
     onRefresh: fetchItems,
@@ -50,36 +49,51 @@ function ShoppingListApp() {
 
   const handleTouchStart = (e, itemId) => {
     if (e.touches.length !== 1) return
-    setTouchStartX(e.touches[0].clientX)
-    setTouchStartY(e.touches[0].clientY)
-    setSwipingItemId(itemId)
-    setOpenDropdownId(null)
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      itemId,
+      isSwiping: false
+    }
   }
 
   const handleTouchMove = (e) => {
-    if (touchStartX === null || touchStartY === null || swipingItemId === null) return
+    const { x: startX, y: startY, itemId, isSwiping } = touchStartRef.current
+    if (!itemId) return
+
     const currentX = e.touches[0].clientX
     const currentY = e.touches[0].clientY
-    const deltaX = currentX - touchStartX
-    const deltaY = currentY - touchStartY
+    const deltaX = currentX - startX
+    const deltaY = currentY - startY
 
-    if (Math.abs(deltaY) > Math.abs(deltaX) && Math.abs(swipeX) < 5) {
-      setSwipingItemId(null)
-      return
+    if (!isSwiping) {
+      if (Math.abs(deltaY) > Math.abs(deltaX)) {
+        touchStartRef.current.itemId = null
+        return
+      }
+      if (deltaX < -10 && Math.abs(deltaX) > Math.abs(deltaY)) {
+        touchStartRef.current.isSwiping = true
+        setSwipingItemId(itemId)
+        setOpenDropdownId(null)
+      } else {
+        return
+      }
     }
 
-    const clampedDelta = Math.max(-120, Math.min(0, deltaX))
-    setSwipeX(clampedDelta)
+    if (touchStartRef.current.isSwiping) {
+      const clampedDelta = Math.max(-120, Math.min(0, deltaX))
+      setSwipeX(clampedDelta)
+    }
   }
 
   const handleTouchEnd = (item) => {
-    if (swipingItemId === item.id) {
+    const { isSwiping } = touchStartRef.current
+    if (isSwiping && swipingItemId === item.id) {
       if (swipeX < -95) {
         handleDeleteItem(item.id, true)
       }
     }
-    setTouchStartX(null)
-    setTouchStartY(null)
+    touchStartRef.current = { x: 0, y: 0, itemId: null, isSwiping: false }
     setSwipingItemId(null)
     setSwipeX(0)
   }
@@ -474,7 +488,7 @@ function ShoppingListApp() {
 
       {/* Pull-to-refresh UI Indicator */}
       <div
-        className={`md:hidden flex items-center justify-center overflow-hidden transition-all duration-150 ease-out bg-slate-50 ${pullOffset > 0 ? 'border-b border-slate-100' : ''}`}
+        className={`md:hidden flex items-center justify-center overflow-hidden bg-slate-50 ${pullState === 'idle' ? 'transition-all duration-150 ease-out' : ''} ${pullOffset > 0 ? 'border-b border-slate-100' : ''}`}
         style={{
           height: pullState === 'refreshing' ? '0px' : `${pullOffset}px`,
           opacity: pullState === 'refreshing' ? 0 : (pullOffset > 0 ? 1 : 0),
@@ -562,23 +576,29 @@ function ShoppingListApp() {
                             style={{
                               transform: `translateX(${swipingItemId === item.id ? swipeX : 0}px)`,
                             }}
-                            className={`py-3 px-4 flex items-center justify-between bg-white select-none group sm:rounded-xl ${swipingItemId === item.id ? '' : 'transition-transform duration-200'
+                            className={`py-3 px-4 flex items-center justify-between gap-2.5 sm:gap-3 bg-white select-none group sm:rounded-xl ${swipingItemId === item.id ? '' : 'transition-transform duration-200'
                               }`}
                           >
-                            <div className="flex items-center space-x-2 sm:space-x-3 flex-1 min-w-0 pr-2 sm:pr-3">
-                              <input
-                                type="checkbox"
-                                checked={item.checked}
-                                onChange={() => handleToggleChecked(item)}
-                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all shrink-0"
+                            {/* Category Selector on Left */}
+                            <div className="shrink-0">
+                              <CategoryDropdown
+                                item={item}
+                                categories={categories}
+                                openDropdownId={openDropdownId}
+                                setOpenDropdownId={setOpenDropdownId}
+                                onUpdateCategory={handleUpdateCategory}
                               />
+                            </div>
+
+                            {/* Item Name (Middle) */}
+                            <div className="flex-1 min-w-0">
                               {editingItemId === item.id ? (
                                 <form
                                   onSubmit={(e) => {
                                     e.preventDefault()
                                     handleUpdateItemName(item.id, editingNameText)
                                   }}
-                                  className="flex-1 min-w-0"
+                                  className="w-full min-w-0"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <input
@@ -613,23 +633,31 @@ function ShoppingListApp() {
                                   {item.name}
                                 </span>
                               )}
-
-                              {/* Clickable quantity zone */}
-                              <div className="flex justify-end shrink-0 ml-auto">
-                                <AmountBadge item={item} onUpdateAmount={handleUpdateAmount} forceShow={editingItemId === item.id} />
-                              </div>
                             </div>
 
-                            {/* Inline Category Change Selector & Actions */}
-                            <div className="flex items-center space-x-2 shrink-0">
-                              <CategoryDropdown
-                                item={item}
-                                categories={categories}
-                                openDropdownId={openDropdownId}
-                                setOpenDropdownId={setOpenDropdownId}
-                                onUpdateCategory={handleUpdateCategory}
+                            {/* Right Side: Quantity + Checkbox + Actions */}
+                            <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+                              {/* Clickable quantity zone */}
+                              <div
+                                className="flex justify-end shrink-0"
+                                onClick={(e) => e.stopPropagation()}
+                                onTouchStart={(e) => e.stopPropagation()}
+                              >
+                                <AmountBadge item={item} onUpdateAmount={handleUpdateAmount} />
+                              </div>
+
+                              {/* Checkbox on Right */}
+                              <input
+                                type="checkbox"
+                                checked={item.checked}
+                                onChange={() => handleToggleChecked(item)}
+                                onTouchStart={(e) => e.stopPropagation()}
+                                onTouchEnd={(e) => e.stopPropagation()}
+                                onClick={(e) => e.stopPropagation()}
+                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all shrink-0"
                               />
 
+                              {/* Remove button (desktop) */}
                               <button
                                 onClick={() => handleDeleteItem(item.id, true)}
                                 className="hidden sm:inline-block p-1 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-md transition-colors"
