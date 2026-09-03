@@ -2,6 +2,7 @@ export default {
   async scheduled(event, env, ctx) {
     console.log('[Cron 5Min] Executing 5-minute tasks...');
 
+    const targets = ['Push', 'Stremio'];
     const results = await Promise.allSettled([
       env.PUSH_WORKER.fetch('http://internal/scheduled')
         .then(res => res.json())
@@ -13,8 +14,7 @@ export default {
 
     results.forEach((res, i) => {
       if (res.status === 'rejected') {
-        const target = i === 0 ? 'Push' : 'Stremio';
-        console.error(`[Cron 5Min] Error calling ${target} worker:`, res.reason);
+        console.error(`[Cron 5Min] Error calling ${targets[i]} worker:`, res.reason);
       }
     });
   },

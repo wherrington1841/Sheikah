@@ -1,0 +1,13 @@
+name = "sheikah-plaid-sync"
+main = "functions/workers/plaid-worker.js"
+compatibility_date = "2026-06-20"
+compatibility_flags = [ "nodejs_compat" ]
+
+[triggers]
+crons = []
+
+[observability.logs]
+enabled = true
+
+[vars]
+PLAID_ENV = "production"

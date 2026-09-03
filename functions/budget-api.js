@@ -639,7 +639,7 @@ async function handleAmortizeTransaction(body, env, pool, headers) {
   }
 }
 
-async function handleImportCSV(body, env, pool, headers) {
+export async function handleImportCSV(body, env, pool, headers) {
   const userId = body.userId || 'default_user';
   const transactions = body.data || [];
   if (!Array.isArray(transactions)) {
