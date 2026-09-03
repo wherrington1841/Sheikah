@@ -1,5 +1,68 @@
 // ─── Plaid Connections Handlers ──────────────────────────────────────────────
 
+export function parsePlaidConnection(row) {
+  if (!row) return row;
+
+  let accountNames = row.accountNames;
+  while (typeof accountNames === 'string') {
+    try {
+      accountNames = JSON.parse(accountNames);
+    } catch (e) {
+      accountNames = {};
+      break;
+    }
+  }
+  if (!accountNames || typeof accountNames !== 'object' || Array.isArray(accountNames)) {
+    accountNames = {};
+  }
+
+  let accountColors = row.accountColors;
+  while (typeof accountColors === 'string') {
+    try {
+      accountColors = JSON.parse(accountColors);
+    } catch (e) {
+      accountColors = {};
+      break;
+    }
+  }
+  if (!accountColors || typeof accountColors !== 'object' || Array.isArray(accountColors)) {
+    accountColors = {};
+  }
+
+  let accountIds = row.accountIds;
+  if (typeof accountIds === 'string') {
+    try {
+      accountIds = JSON.parse(accountIds);
+    } catch (e) {
+      accountIds = accountIds ? accountIds.split(',').map(s => s.trim()).filter(Boolean) : [];
+    }
+  }
+  if (!Array.isArray(accountIds)) {
+    accountIds = [];
+  }
+
+  return {
+    ...row,
+    accountIds,
+    accountNames,
+    accountColors
+  };
+}
+
+function stringifyObjectForDb(val) {
+  if (typeof val === 'string') {
+    try {
+      val = JSON.parse(val);
+    } catch (e) {
+      return '{}';
+    }
+  }
+  if (!val || typeof val !== 'object' || Array.isArray(val)) {
+    return '{}';
+  }
+  return JSON.stringify(val);
+}
+
 export async function handleGetPlaidConnections(url, env, pool, headers) {
   const userId = url.searchParams.get('userId') || 'default_user';
   const client = await pool.connect();
@@ -21,7 +84,8 @@ export async function handleGetPlaidConnections(url, env, pool, headers) {
        ORDER BY created_at DESC`,
       [userId]
     );
-    return new Response(JSON.stringify({ plaidConnections: res.rows }), { status: 200, headers });
+    const parsed = res.rows.map(parsePlaidConnection);
+    return new Response(JSON.stringify({ plaidConnections: parsed }), { status: 200, headers });
   } finally {
     client.release();
   }
@@ -56,13 +120,13 @@ export async function handleAddPlaidConnection(body, env, pool, headers) {
         conn.itemId || '',
         conn.lastSync || new Date().toISOString(),
         conn.status || 'active',
-        Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? conn.accountIds.split(',') : []),
-        JSON.stringify(conn.accountNames || {}),
-        JSON.stringify(conn.accountColors || {}),
+        Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? String(conn.accountIds).split(',') : []),
+        stringifyObjectForDb(conn.accountNames),
+        stringifyObjectForDb(conn.accountColors),
         conn.createdDate || new Date().toISOString()
       ]
     );
-    return new Response(JSON.stringify(res.rows[0]), { status: 200, headers });
+    return new Response(JSON.stringify(parsePlaidConnection(res.rows[0])), { status: 200, headers });
   } finally {
     client.release();
   }
@@ -85,14 +149,14 @@ export async function handleUpdatePlaidConnection(body, env, pool, headers) {
         conn.itemId || '',
         conn.lastSync || new Date().toISOString(),
         conn.status || 'active',
-        Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? conn.accountIds.split(',') : []),
-        JSON.stringify(conn.accountNames || {}),
-        JSON.stringify(conn.accountColors || {}),
+        Array.isArray(conn.accountIds) ? conn.accountIds : (conn.accountIds ? String(conn.accountIds).split(',') : []),
+        stringifyObjectForDb(conn.accountNames),
+        stringifyObjectForDb(conn.accountColors),
         String(conn.id),
         userId
       ]
     );
-    return new Response(JSON.stringify(res.rows[0]), { status: 200, headers });
+    return new Response(JSON.stringify(parsePlaidConnection(res.rows[0])), { status: 200, headers });
   } finally {
     client.release();
   }

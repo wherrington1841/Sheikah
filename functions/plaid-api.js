@@ -17,21 +17,38 @@ function getPlaidClient(env) {
   return plaidClient;
 }
 
-// Create a link token for initializing Plaid Link
 async function createLinkToken(client, userId) {
-  try {
-    const request = {
-      user: { client_user_id: userId },
-      client_name: 'Budget App',
-      products: ['transactions'],
-      additional_consented_products: ['liabilities', 'investments'],
-      country_codes: ['US'],
-      language: 'en'
-    };
+  const request = {
+    user: { client_user_id: userId },
+    client_name: 'Budget App',
+    products: ['transactions'],
+    additional_consented_products: ['liabilities', 'investments'],
+    country_codes: ['US'],
+    language: 'en'
+  };
 
+  try {
     const response = await client.linkTokenCreate(request);
     return response.data.link_token;
   } catch (error) {
+    if (error.response?.data?.error_code === 'INVALID_PRODUCT') {
+      console.warn('Plaid account not enabled for requested products, retrying with fallbacks:', error.response?.data?.error_message);
+      try {
+        // Fallback 1: remove investments
+        const reqNoInv = { ...request, additional_consented_products: ['liabilities'] };
+        const resNoInv = await client.linkTokenCreate(reqNoInv);
+        return resNoInv.data.link_token;
+      } catch (err1) {
+        if (err1.response?.data?.error_code === 'INVALID_PRODUCT') {
+          // Fallback 2: base products only
+          const reqBase = { ...request };
+          delete reqBase.additional_consented_products;
+          const resBase = await client.linkTokenCreate(reqBase);
+          return resBase.data.link_token;
+        }
+        throw err1;
+      }
+    }
     console.error('Error creating link token:', error);
     throw error;
   }

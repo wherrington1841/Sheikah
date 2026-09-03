@@ -3,7 +3,7 @@ let lastSyncTimestamp = 0;
 const SYNC_COOLDOWN_MS = 3 * 60 * 1000; // 3 minute cooldown for automatic page load syncs
 
 export const syncAllPlaidConnections = async (options = {}) => {
-  const { silent = false, force = false, onProgress, days = 30 } = options;
+  const { userId, silent = false, force = false, onProgress, days = 30 } = options;
 
   const now = Date.now();
   if (!force && (now - lastSyncTimestamp < SYNC_COOLDOWN_MS)) {
@@ -23,7 +23,8 @@ export const syncAllPlaidConnections = async (options = {}) => {
   inFlightPromise = (async () => {
     try {
       // 1. Load active Plaid connections
-      const response = await fetch('/budget-api?action=getPlaidConnections');
+      const uParam = userId ? `&userId=${encodeURIComponent(userId)}` : '';
+      const response = await fetch(`/budget-api?action=getPlaidConnections${uParam}`);
       if (!response.ok) throw new Error('Failed to load Plaid connections');
 
       const data = await response.json();
@@ -138,8 +139,11 @@ export const syncAllPlaidConnections = async (options = {}) => {
           return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
         };
 
+        const userPrefix = userId ? `${userId}_` : '';
+
         const transformedStandard = filteredStandard.map(tx => {
-          const transactionId = `plaid_${tx.transaction_id || tx.id || 'tx'}`;
+          const transactionId = `plaid_${userPrefix}${tx.transaction_id || tx.id || 'tx'}`;
+          const pendingTxId = tx.pending_transaction_id ? `plaid_${userPrefix}${tx.pending_transaction_id}` : null;
           // Prefer high-precision timestamp if available (authorized_datetime / datetime), falling back to date string
           const rawDate = tx.authorized_datetime || tx.datetime || tx.date || tx.authorized_date;
           // Convert Plaid UTC timestamp into local system timezone ISO string
@@ -148,7 +152,7 @@ export const syncAllPlaidConnections = async (options = {}) => {
           return {
             id: transactionId,
             plaidTransactionId: tx.transaction_id || null,
-            pendingTransactionId: tx.pending_transaction_id || null,
+            pendingTransactionId: pendingTxId,
             date: resolvedDate,
             name: tx.name || tx.merchant_name || 'Unknown Transaction',
             amount: -tx.amount,
@@ -182,7 +186,7 @@ export const syncAllPlaidConnections = async (options = {}) => {
         const buyLots = {};
 
         const transformedInvestment = sortedInvestments.map(tx => {
-          const transactionId = `plaid_inv_${tx.investment_transaction_id || tx.id || 'tx'}`;
+          const transactionId = `plaid_inv_${userPrefix}${tx.investment_transaction_id || tx.id || 'tx'}`;
           const resolvedUtcDate = tx.date;
           // In Plaid investments, positive amount usually represents cash outflow (buying security), negative represents cash inflow (selling security/dividend)
           const netAmount = typeof tx.amount === 'number' ? -tx.amount : 0;
@@ -287,6 +291,7 @@ export const syncAllPlaidConnections = async (options = {}) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'importCSV',
+          userId,
           data: allTransformedTransactions
         })
       });

@@ -10,7 +10,8 @@ import {
   handleGetPlaidConnections,
   handleAddPlaidConnection,
   handleUpdatePlaidConnection,
-  handleDeletePlaidConnection
+  handleDeletePlaidConnection,
+  parsePlaidConnection
 } from './budget-plaid-api.js';
 
 // Re-export handlers for modular usage
@@ -217,7 +218,7 @@ async function handleGetAllData(url, env, pool, headers) {
     return new Response(JSON.stringify({
       transactions: cleanTxs,
       categories: catRes.rows,
-      plaidConnections: plaidConnRes.rows,
+      plaidConnections: plaidConnRes.rows.map(parsePlaidConnection),
       total,
       unreviewedCount,
       hasMore: offset + cleanTxs.length < total
@@ -682,7 +683,11 @@ export async function handleImportCSV(body, env, pool, headers) {
     const insertedTransactions = [];
 
     for (const tx of transactions) {
-      const id = tx.id || `plaid_${tx.transaction_id || tx.id}`;
+      let rawId = tx.id || `plaid_${tx.transaction_id || tx.id}`;
+      let id = rawId;
+      if (userId && !rawId.startsWith(`${userId}_`) && !rawId.includes(`_${userId}_`)) {
+        id = `${userId}_${rawId}`;
+      }
       const txAmount = parseFloat(tx.amount || 0);
       const txAccountId = tx.accountId || null;
       const txDate = (tx.date || '').substring(0, 10);
@@ -690,7 +695,11 @@ export async function handleImportCSV(body, env, pool, headers) {
 
       // 1. Check pendingTransactionId reference
       if (tx.pendingTransactionId) {
-        const pendingDbId = `plaid_${tx.pendingTransactionId}`;
+        let pendingRaw = tx.pendingTransactionId.startsWith('plaid_') ? tx.pendingTransactionId : `plaid_${tx.pendingTransactionId}`;
+        let pendingDbId = pendingRaw;
+        if (userId && !pendingRaw.startsWith(`${userId}_`) && !pendingRaw.includes(`_${userId}_`)) {
+          pendingDbId = `${userId}_${pendingRaw}`;
+        }
         let pendingMatch = dbMapById.get(pendingDbId);
         if (!pendingMatch) {
           pendingMatch = dbRows.find(r => r.id === pendingDbId || r.id.includes(`_${tx.pendingTransactionId}_`));

@@ -53,6 +53,18 @@ async function runMigration() {
     `);
 
     await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id VARCHAR(255) PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        color VARCHAR(50) DEFAULT '#3b82f6',
+        avatar VARCHAR(10),
+        password TEXT DEFAULT '',
+        is_default BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await targetClient.query(`
       CREATE TABLE IF NOT EXISTS google_oauth_tokens (
         id VARCHAR(50) PRIMARY KEY DEFAULT 'default',
         refresh_token TEXT NOT NULL,

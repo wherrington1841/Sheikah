@@ -1,0 +1,219 @@
+import React, { createContext, useContext, useState, useEffect } from 'react'
+
+const UserContext = createContext(null)
+
+export function UserProvider({ children }) {
+  const [users, setUsers] = useState(() => {
+    try {
+      const savedUsers = localStorage.getItem('sheikah_users')
+      if (savedUsers) {
+        const parsed = JSON.parse(savedUsers)
+        if (Array.isArray(parsed)) {
+          return parsed
+        }
+      }
+      return []
+    } catch (e) {
+      return []
+    }
+  })
+
+  const [currentUserId, setCurrentUserId] = useState(() => {
+    try {
+      const sessionUser = sessionStorage.getItem('sheikah_authenticated_user_id')
+      return sessionUser || ''
+    } catch (e) {
+      return ''
+    }
+  })
+
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    try {
+      const sessionUser = sessionStorage.getItem('sheikah_authenticated_user_id')
+      return Boolean(sessionUser)
+    } catch (e) {
+      return false
+    }
+  })
+
+  // Fetch users from PostgreSQL database on mount & sync
+  const fetchUsers = async () => {
+    try {
+      const res = await fetch('/users-api')
+      if (res.ok) {
+        const data = await res.json()
+        if (Array.isArray(data.users)) {
+          setUsers(data.users)
+          try {
+            localStorage.setItem('sheikah_users', JSON.stringify(data.users))
+          } catch (e) {}
+        }
+      }
+    } catch (err) {
+      console.warn('Unable to fetch users from database:', err)
+    }
+  }
+
+  useEffect(() => {
+    fetchUsers()
+  }, [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('sheikah_users', JSON.stringify(users))
+    } catch (e) {
+      console.error('Failed to save users to localStorage:', e)
+    }
+  }, [users])
+
+  useEffect(() => {
+    try {
+      if (isAuthenticated && currentUserId) {
+        sessionStorage.setItem('sheikah_authenticated_user_id', currentUserId)
+        localStorage.setItem('sheikah_active_user_id', currentUserId)
+      } else {
+        sessionStorage.removeItem('sheikah_authenticated_user_id')
+      }
+    } catch (e) {
+      console.error('Failed to save active user id:', e)
+    }
+  }, [currentUserId, isAuthenticated])
+
+  const currentUser = isAuthenticated
+    ? (users.find(u => u.id === currentUserId) || null)
+    : null
+
+  const loginUser = async (userId, password = '') => {
+    const user = users.find(u => u.id === userId)
+    if (!user) {
+      return { success: false, error: 'User not found' }
+    }
+
+    if (!password || !password.trim()) {
+      return { success: false, error: 'Password is required' }
+    }
+
+    try {
+      const res = await fetch('/users-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'verifyPassword',
+          userId,
+          password: password.trim()
+        })
+      })
+
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.error || 'Incorrect password' }
+      }
+    } catch (err) {
+      console.error('Password verification error:', err)
+      return { success: false, error: 'Failed to verify password' }
+    }
+
+    setCurrentUserId(userId)
+    setIsAuthenticated(true)
+    return { success: true }
+  }
+
+  const logout = () => {
+    setIsAuthenticated(false)
+    setCurrentUserId('')
+    try {
+      sessionStorage.removeItem('sheikah_authenticated_user_id')
+    } catch (e) {}
+  }
+
+  const setUserPassword = async (userId, newPassword) => {
+    if (!newPassword || !newPassword.trim()) {
+      return { success: false, error: 'Password is required' }
+    }
+
+    const cleanPassword = newPassword.trim()
+    try {
+      const res = await fetch('/users-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'setUserPassword',
+          userId,
+          password: cleanPassword
+        })
+      })
+
+      if (res.ok) {
+        await fetchUsers()
+        return { success: true }
+      } else {
+        const errData = await res.json().catch(() => ({}))
+        return { success: false, error: errData.error || 'Failed to update password' }
+      }
+    } catch (err) {
+      console.error('Failed to update password in database:', err)
+      return { success: false, error: 'Failed to update password' }
+    }
+  }
+
+  const addUser = async ({ name, color, password }) => {
+    if (!name || !name.trim()) return { success: false, error: 'Name is required' }
+    if (!password || !password.trim()) return { success: false, error: 'Password is required' }
+
+    const cleanName = name.trim()
+    const cleanPassword = password.trim()
+
+    try {
+      const res = await fetch('/users-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'addUser',
+          name: cleanName,
+          color: color || '#3b82f6',
+          password: cleanPassword
+        })
+      })
+
+      if (res.ok) {
+        const data = await res.json()
+        if (data.user) {
+          setUsers(prev => [...prev.filter(u => u.id !== data.user.id), data.user])
+          setCurrentUserId(data.user.id)
+          setIsAuthenticated(true)
+          return { success: true, user: data.user }
+        }
+      } else {
+        const errData = await res.json().catch(() => ({}))
+        return { success: false, error: errData.error || 'Failed to create user' }
+      }
+    } catch (err) {
+      console.error('Failed to create user in database:', err)
+      return { success: false, error: 'Failed to create user' }
+    }
+  }
+
+  return (
+    <UserContext.Provider value={{
+      currentUser,
+      currentUserId,
+      isAuthenticated,
+      users,
+      loginUser,
+      logout,
+      setUserPassword,
+      addUser,
+      refreshUsers: fetchUsers
+    }}>
+      {children}
+    </UserContext.Provider>
+  )
+}
+
+export function useUser() {
+  const context = useContext(UserContext)
+  if (!context) {
+    throw new Error('useUser must be used within a UserProvider')
+  }
+  return context
+}

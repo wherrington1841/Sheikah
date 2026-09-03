@@ -10,16 +10,32 @@ import {
   Sliders,
   Tv,
   Star,
-  Settings
+  Settings,
+  User
 } from 'lucide-react'
 import { getLocalDateString } from '../utils/todoHelpers'
+import { useUser } from '../context/UserContext'
+import UserLoginModal from '../components/common/UserLoginModal'
 
 function PortalPage() {
+  const { currentUser, isAuthenticated, logout } = useUser()
   const [todoBadgeCount, setTodoBadgeCount] = useState(null)
   const [shoppingBadgeCount, setShoppingBadgeCount] = useState(null)
   const [budgetBadgeCount, setBudgetBadgeCount] = useState(null)
+  const [isUserModalOpen, setIsUserModalOpen] = useState(false)
+
+  // Sync login modal state with authentication status
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser) {
+      setIsUserModalOpen(true)
+    } else {
+      setIsUserModalOpen(false)
+    }
+  }, [isAuthenticated, currentUser])
 
   useEffect(() => {
+    if (!currentUser) return
+
     // Fetch Todo badge count (due today or overdue)
     fetch('/todo-api', {
       method: 'POST',
@@ -54,8 +70,8 @@ function PortalPage() {
       })
       .catch(() => { })
 
-    // Fetch Budget unreviewed transactions count
-    fetch('/budget-api?limit=1&reviewed=false')
+    // Fetch Budget unreviewed transactions count for active user
+    fetch(`/budget-api?limit=1&reviewed=false&userId=${encodeURIComponent(currentUser.id)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && typeof data.unreviewedCount === 'number') {
@@ -65,7 +81,7 @@ function PortalPage() {
         }
       })
       .catch(() => { })
-  }, [])
+  }, [currentUser])
 
   // Pinned Favorites (Top 3 Apps) - Render side-by-side on one row
   const favorites = [
@@ -125,6 +141,11 @@ function PortalPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col items-center justify-start py-8 px-4 sm:px-6">
+      <UserLoginModal
+        isOpen={isUserModalOpen}
+        onClose={() => setIsUserModalOpen(false)}
+      />
+
       <div className="max-w-3xl w-full space-y-8">
         {/* Header */}
         <div className="border-b border-slate-200 pb-5 flex items-center justify-between">
@@ -136,14 +157,41 @@ function PortalPage() {
               {new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
             </p>
           </div>
-          <Link
-            to="/control"
-            title="Control Panel / Settings"
-            className="p-2.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 hover:border-slate-300 shadow-sm transition-all flex items-center gap-2 text-xs font-semibold"
-          >
-            <Settings className="w-4 h-4" />
-            <span className="hidden sm:inline">Control Panel</span>
-          </Link>
+          <div className="flex items-center gap-2">
+            {/* User Profile Login / Switch Button */}
+            {currentUser ? (
+              <button
+                onClick={() => setIsUserModalOpen(true)}
+                title="Switch User Profile or Manage Account"
+                className="p-1.5 pr-3 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300 shadow-sm transition-all flex items-center gap-2 text-xs font-semibold cursor-pointer"
+              >
+                <div
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-sm"
+                  style={{ backgroundColor: currentUser.color || '#6366f1' }}
+                >
+                  {currentUser.avatar || currentUser.name.charAt(0).toUpperCase()}
+                </div>
+                <span>{currentUser.name}</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => setIsUserModalOpen(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <User className="w-4 h-4" />
+                <span>Log In</span>
+              </button>
+            )}
+
+            <Link
+              to="/control"
+              title="Control Panel / Settings"
+              className="p-2.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 hover:border-slate-300 shadow-sm transition-all flex items-center gap-2 text-xs font-semibold"
+            >
+              <Settings className="w-4 h-4" />
+              <span className="hidden sm:inline">Control Panel</span>
+            </Link>
+          </div>
         </div>
 
         {/* Favorites Section (Main 3 Side-by-Side on One Row) */}

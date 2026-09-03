@@ -76,7 +76,8 @@ function BudgetBalancingModal({
 
       // Fetch all transactions so 3-month averages are 100% accurate for every category
       let isMounted = true
-      fetch('/budget-api?limit=1000')
+      const uParam = userId ? `&userId=${encodeURIComponent(userId)}` : ''
+      fetch(`/budget-api?limit=1000${uParam}`)
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (isMounted && data && Array.isArray(data.transactions)) {

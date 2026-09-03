@@ -2,6 +2,7 @@ import { useMemo, useState, useEffect } from 'react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { PieChart as PieChartIcon, Loader2, ChevronLeft, ChevronRight } from 'lucide-react'
 import { CategoryIcon } from '../../utils/categoryIcons'
+import { useUser } from '../../context/UserContext'
 
 function CategorySpendingChart({
   transactions: propTransactions = [],
@@ -10,6 +11,9 @@ function CategorySpendingChart({
   selectedMonth: propsSelectedMonth,
   onMonthChange
 }) {
+  const { currentUser } = useUser()
+  const userId = currentUser?.id || ''
+
   const [internalSelectedMonth, setInternalSelectedMonth] = useState(() => {
     const now = new Date()
     return { year: now.getFullYear(), month: now.getMonth() }
@@ -62,7 +66,8 @@ function CategorySpendingChart({
       const monthStr = `${targetYear}-${String(targetMonth).padStart(2, '0')}`
 
       try {
-        const res = await fetch(`/budget-api?year=${targetYear}&month=${selectedMonth.month}&unreviewedFirst=false`, {
+        const uParam = userId ? `&userId=${encodeURIComponent(userId)}` : ''
+        const res = await fetch(`/budget-api?year=${targetYear}&month=${selectedMonth.month}&unreviewedFirst=false${uParam}`, {
           method: 'GET',
           signal: controller.signal
         })

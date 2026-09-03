@@ -118,15 +118,18 @@ async function syncPlaidData(env, pool) {
         });
         const filteredInvestment = plaidInvestmentTransactions.filter(tx => tx.date && new Date(tx.date) >= new Date(startDate));
 
+        const userPrefix = userId ? `${userId}_` : '';
+
         const transformedStandard = filteredStandard.map(tx => {
-          const transactionId = `plaid_${tx.transaction_id || tx.id || 'tx'}`;
+          const transactionId = `plaid_${userPrefix}${tx.transaction_id || tx.id || 'tx'}`;
+          const pendingTxId = tx.pending_transaction_id ? `plaid_${userPrefix}${tx.pending_transaction_id}` : null;
           const rawDate = tx.authorized_datetime || tx.datetime || tx.date || tx.authorized_date;
           const resolvedDate = formatLocalIso(rawDate);
 
           return {
             id: transactionId,
             plaidTransactionId: tx.transaction_id || null,
-            pendingTransactionId: tx.pending_transaction_id || null,
+            pendingTransactionId: pendingTxId,
             date: resolvedDate,
             name: tx.name || tx.merchant_name || 'Unknown Transaction',
             amount: -tx.amount,
@@ -146,7 +149,7 @@ async function syncPlaidData(env, pool) {
         const buyLots = {};
 
         const transformedInvestment = sortedInvestments.map(tx => {
-          const transactionId = `plaid_inv_${tx.investment_transaction_id || tx.id || 'tx'}`;
+          const transactionId = `plaid_inv_${userPrefix}${tx.investment_transaction_id || tx.id || 'tx'}`;
           const resolvedUtcDate = tx.date;
           const netAmount = typeof tx.amount === 'number' ? -tx.amount : 0;
           const subtype = (tx.subtype || '').toLowerCase();
