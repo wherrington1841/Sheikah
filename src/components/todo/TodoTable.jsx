@@ -25,10 +25,10 @@ function TodoTable({
   return (
     <div className="flex-1 flex flex-col space-y-4 min-h-0">
       <div className="flex-1 flex flex-col bg-white border border-slate-200/60 rounded-xl p-4 shadow-sm min-h-0">
-        <div className="flex-1 overflow-auto -mx-4 px-4 sm:mx-0 sm:px-0">
-          <table className="w-full text-left border-collapse table-fixed min-w-0">
+        <div className="flex-1 min-h-0 -mx-4 px-4 sm:mx-0 sm:px-0 flex flex-col">
+          <table className="w-full h-full text-left border-collapse table-fixed min-w-0 flex-1">
             <thead>
-              <tr className="sticky top-0 bg-white border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 z-10">
+              <tr className="bg-white border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 h-8">
                 <th className="py-2 px-3 w-20 text-center">Status</th>
                 <th className="py-2 px-3 w-40">Date</th>
                 <th className="py-2 px-3">Task</th>
@@ -56,7 +56,7 @@ function TodoTable({
                     }`}
                   >
                     {/* Checkbox */}
-                    <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-2.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={() => {
                           if (todo.isBlocked) {
@@ -173,14 +173,14 @@ function TodoTable({
                 )
               })}
               {Array.from({ length: Math.max(0, itemsPerPage - paginatedTodos.length) }).map((_, index) => (
-                <tr key={`empty-${index}`} className="border-b border-slate-100/40 h-[49px]">
-                  <td className="py-3 px-3">&nbsp;</td>
-                  <td className="py-3 px-3">&nbsp;</td>
-                  <td className="py-3 px-3">&nbsp;</td>
-                  <td className="py-3 px-3">&nbsp;</td>
-                  <td className="py-3 px-3">&nbsp;</td>
-                  <td className="py-3 px-3">&nbsp;</td>
-                  {viewFilter !== 'future' && <td className="py-3 px-3">&nbsp;</td>}
+                <tr key={`empty-${index}`} className="border-b border-slate-100/40">
+                  <td className="py-2.5 px-3">&nbsp;</td>
+                  <td className="py-2.5 px-3">&nbsp;</td>
+                  <td className="py-2.5 px-3">&nbsp;</td>
+                  <td className="py-2.5 px-3">&nbsp;</td>
+                  <td className="py-2.5 px-3">&nbsp;</td>
+                  <td className="py-2.5 px-3">&nbsp;</td>
+                  {viewFilter !== 'future' && <td className="py-2.5 px-3">&nbsp;</td>}
                 </tr>
               ))}
             </tbody>

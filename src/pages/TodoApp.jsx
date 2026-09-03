@@ -10,81 +10,18 @@ import {
   todoComparator,
   getLocalDateString
 } from '../utils/todoHelpers'
+import { buildDependencyTrees } from '../utils/todoTreeHelpers'
 import TodoItem from '../components/todo/TodoItem'
 import TodoModal from '../components/todo/TodoModal'
 import TodoFilterModal from '../components/todo/TodoFilterModal'
 import TodoTable from '../components/todo/TodoTable'
 import TodoHeader from '../components/todo/TodoHeader'
 import TodoGroupedList from '../components/todo/TodoGroupedList'
+import DependencyTreeItem from '../components/todo/DependencyTreeItem'
 import { useInactivityRedirect } from '../hooks/useInactivityRedirect'
-
-const DependencyTreeItem = ({ todo, childrenMap, onToggleComplete, onEdit, completingTodoIds }) => {
-  const children = childrenMap[todo.id] || []
-  return (
-    <div className="space-y-2">
-      <TodoItem
-        todo={todo}
-        onToggleComplete={onToggleComplete}
-        onEdit={onEdit}
-        isCompleting={completingTodoIds ? completingTodoIds.has(todo.id) : false}
-      />
-      {children.length > 0 && (
-        <div className="pl-6 border-l-2 border-slate-200/80 ml-4 space-y-3 mt-2">
-          {children.map(child => (
-            <DependencyTreeItem
-              key={child.id}
-              todo={child}
-              childrenMap={childrenMap}
-              onToggleComplete={onToggleComplete}
-              onEdit={onEdit}
-              completingTodoIds={completingTodoIds}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-const buildDependencyTrees = (list) => {
-  const inChainIds = new Set()
-  list.forEach(t => {
-    if (t.depends_on_id) {
-      inChainIds.add(t.id)
-      inChainIds.add(t.depends_on_id)
-    }
-  })
-
-  const chainTasks = list.filter(t => inChainIds.has(t.id))
-
-  const childrenMap = {}
-  chainTasks.forEach(t => {
-    if (t.depends_on_id) {
-      if (!childrenMap[t.depends_on_id]) {
-        childrenMap[t.depends_on_id] = []
-      }
-      childrenMap[t.depends_on_id].push(t)
-    }
-  })
-
-  const roots = chainTasks.filter(t => {
-    return !t.depends_on_id || !chainTasks.some(parent => parent.id === t.depends_on_id)
-  })
-
-  return { roots, childrenMap }
-}
+import { useAvailableHeight } from '../hooks/useAvailableHeight'
 
 function TodoApp() {
-  const [viewportHeight, setViewportHeight] = useState(typeof window !== 'undefined' ? window.innerHeight : 800)
-
-  useEffect(() => {
-    const handleResize = () => {
-      setViewportHeight(window.innerHeight)
-    }
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [])
-
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const filterDate = searchParams.get('date')
@@ -104,6 +41,13 @@ function TodoApp() {
   const [selectedTagsFilter, setSelectedTagsFilter] = useState([])
 
   const [dependencyFilter, setDependencyFilter] = useState('all') // 'all', 'has_dependencies', 'are_dependencies'
+
+  const isTableActive = viewFilter === 'future' || viewFilter === 'past'
+  const { ref: tableContainerRef, contentHeight, viewportHeight } = useAvailableHeight({
+    bottomOffset: 24,
+    minHeight: 350,
+    deps: [viewFilter, assigneeFilter, filterDate, dependencyFilter, selectedTagsFilter, currentPage]
+  })
 
   useEffect(() => {
     setCurrentPage(1)
@@ -506,23 +450,15 @@ function TodoApp() {
   const doSoonTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && !t.due_date) : []
   const doneTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => t.completed_at) : []
 
-  const ITEMS_PER_PAGE = 9;
+  const ITEMS_PER_PAGE = 8;
   const totalPages = Math.ceil(filteredTodos.length / ITEMS_PER_PAGE)
   const paginatedTodos = (viewFilter === 'future' || viewFilter === 'past')
     ? filteredTodos.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
     : filteredTodos
 
-  const isTableActive = viewFilter === 'future' || viewFilter === 'past'
-  const isDesktopTableActive = isTableActive && typeof window !== 'undefined' && window.innerWidth >= 768
 
   return (
-    <div
-      className={`bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans large-ui ${isDesktopTableActive ? 'overflow-hidden' : ''}`}
-      style={isDesktopTableActive ? {
-        height: `${viewportHeight}px`,
-        maxHeight: `${viewportHeight}px`
-      } : undefined}
-    >
+    <div className={`bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans large-ui ${isTableActive ? 'h-screen overflow-hidden' : ''}`}>
 
       <TodoHeader
         loading={loading}
@@ -550,15 +486,7 @@ function TodoApp() {
       />
 
       {/* Main Container */}
-      <main className={`${(viewFilter === 'future' || viewFilter === 'past') ? 'max-w-none' : 'max-w-4xl'} w-full mx-auto space-y-4 md:space-y-6 px-4 md:px-6 pt-8 md:pt-6 pb-8 md:pb-20`}>
-
-        {/* Floating Notification */}
-        {notification && (
-          <div className="fixed bottom-6 right-6 z-50 bg-white border border-blue-200 text-blue-600 px-4 py-3 rounded-xl shadow-lg flex items-center space-x-2 animate-bounce">
-            <CheckCircle2 className="h-5 w-5 text-blue-500" />
-            <span className="font-semibold text-sm">{notification}</span>
-          </div>
-        )}
+      <main className={`${(viewFilter === 'future' || viewFilter === 'past') ? 'max-w-none flex-1 flex flex-col min-h-0 pb-4' : 'max-w-4xl pb-8 md:pb-20'} w-full mx-auto space-y-4 md:space-y-6 px-4 md:px-6 pt-4 md:pt-4`}>
 
         {/* Error Notification */}
         {error && (
@@ -623,7 +551,10 @@ function TodoApp() {
             viewFilter === 'future' || viewFilter === 'past' ? (
               <>
                 {/* Desktop View Table */}
-                <div className="hidden md:block">
+                <div
+                  ref={tableContainerRef}
+                  className="hidden md:flex md:flex-col flex-1 min-h-0"
+                >
                   <TodoTable
                     viewFilter={viewFilter}
                     paginatedTodos={paginatedTodos}
@@ -705,6 +636,14 @@ function TodoApp() {
         setSelectedTagsFilter={setSelectedTagsFilter}
         allExistingTags={allExistingTags}
       />
+
+      {/* Floating Notification Toast */}
+      {notification && (
+        <div className="fixed bottom-6 right-6 z-50 bg-white border border-blue-200 text-blue-600 px-4 py-3 rounded-xl shadow-lg flex items-center space-x-2 animate-notification-toast pointer-events-auto">
+          <CheckCircle2 className="h-5 w-5 text-blue-500 flex-shrink-0" />
+          <span className="font-semibold text-sm">{notification}</span>
+        </div>
+      )}
     </div>
   )
 }
