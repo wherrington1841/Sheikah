@@ -114,7 +114,12 @@ async function getTransactions(client, accessToken, startDate, endDate, accountI
 
     return allTransactions;
   } catch (error) {
-    console.error('Error getting transactions:', error);
+    const plaidData = error.response?.data;
+    if (plaidData && (plaidData.error_code === 'CREDITS_EXHAUSTED' || plaidData.error_type === 'RATE_LIMIT_EXCEEDED' || error.response?.status === 429)) {
+      console.warn(`[Plaid API] getTransactions rate limited / credits exhausted (${plaidData.error_code}): ${plaidData.error_message}`);
+      return { transactions: [], warning: plaidData.error_message, errorCode: plaidData.error_code };
+    }
+    console.error('Error getting transactions:', plaidData || error.message);
     throw error;
   }
 }
@@ -153,7 +158,12 @@ async function getInvestmentTransactions(client, accessToken, startDate, endDate
 
     return allInvestmentTransactions;
   } catch (error) {
-    console.error('Error getting investment transactions:', error);
+    const plaidData = error.response?.data;
+    if (plaidData && (plaidData.error_code === 'CREDITS_EXHAUSTED' || plaidData.error_type === 'RATE_LIMIT_EXCEEDED' || error.response?.status === 429)) {
+      console.warn(`[Plaid API] getInvestmentTransactions rate limited / credits exhausted (${plaidData.error_code}): ${plaidData.error_message}`);
+      return { investmentTransactions: [], warning: plaidData.error_message, errorCode: plaidData.error_code };
+    }
+    console.error('Error getting investment transactions:', plaidData || error.message);
     throw error;
   }
 }
@@ -274,25 +284,33 @@ export async function onRequest(context) {
       }
 
       if (body.action === 'getTransactions') {
-        const transactions = await getTransactions(
+        const result = await getTransactions(
           client,
           body.accessToken,
           body.startDate,
           body.endDate,
           body.accountIds
         );
-        return new Response(JSON.stringify({ transactions }), { status: 200, headers });
+        const transactions = Array.isArray(result) ? result : (result.transactions || []);
+        return new Response(JSON.stringify({ 
+          transactions,
+          ...(result.warning ? { warning: result.warning, errorCode: result.errorCode } : {})
+        }), { status: 200, headers });
       }
 
       if (body.action === 'getInvestmentTransactions') {
-        const investmentTransactions = await getInvestmentTransactions(
+        const result = await getInvestmentTransactions(
           client,
           body.accessToken,
           body.startDate,
           body.endDate,
           body.accountIds
         );
-        return new Response(JSON.stringify({ investmentTransactions }), { status: 200, headers });
+        const investmentTransactions = Array.isArray(result) ? result : (result.investmentTransactions || []);
+        return new Response(JSON.stringify({ 
+          investmentTransactions,
+          ...(result.warning ? { warning: result.warning, errorCode: result.errorCode } : {})
+        }), { status: 200, headers });
       }
 
       if (body.action === 'getItem') {
@@ -320,12 +338,16 @@ export async function onRequest(context) {
 
     return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers });
   } catch (error) {
-    console.error('Plaid API error:', error);
+    const plaidData = error.response?.data;
+    const errorMessage = plaidData ? `${plaidData.error_code || plaidData.error_type}: ${plaidData.error_message}` : error.message;
+    console.error('Plaid API error:', errorMessage);
     return new Response(JSON.stringify({ 
       error: 'Plaid API error',
-      message: error.message,
+      code: plaidData?.error_code || 'UNKNOWN_ERROR',
+      message: errorMessage,
+      details: plaidData || null
     }), {
-      status: 500,
+      status: plaidData?.status || 500,
       headers,
     });
   }
