@@ -1,0 +1,14 @@
+name = "sheikah-cron-6hr"
+main = "functions/workers/cron-6hr-worker.js"
+compatibility_date = "2026-06-20"
+compatibility_flags = [ "nodejs_compat" ]
+
+[triggers]
+crons = ["0 */6 * * *"]
+
+[[services]]
+binding = "PLAID_WORKER"
+service = "sheikah-plaid-sync"
+
+[observability.logs]
+enabled = true

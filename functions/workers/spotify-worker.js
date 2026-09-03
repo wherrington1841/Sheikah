@@ -53,8 +53,14 @@ export default {
         console.log('[Spotify Worker] No new recently played tracks fetched.');
       }
 
-      // If manual trigger or forced playlist sync, update liked songs playlist
-      if (isManual) {
+      // Calculate local time to check if it's 3 AM during the hourly run
+      const timezoneOffset = parseInt(env.TIMEZONE_OFFSET || '360', 10);
+      const localNow = new Date(Date.now() - timezoneOffset * 60 * 1000);
+      const is3AM = localNow.getUTCHours() === 3;
+
+      // If manual trigger, forced playlist sync, or daily 3 AM run, update liked songs playlist
+      const shouldSyncPlaylist = isManual || is3AM;
+      if (shouldSyncPlaylist) {
         console.log('[Spotify Worker] Syncing Spotify liked songs playlist...');
         await syncLikedSongsPlaylist(env, accessToken);
       }

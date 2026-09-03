@@ -69,7 +69,7 @@ function CategoryManager({
     return localCategories.map(cat => {
       const budget = Number(cat.budget || 0)
       let spent = cat.spent
-      if (spent === undefined || spent === null || cat.categoryType === 'goal' || cat.categoryType === 'income') {
+      if (spent === undefined || spent === null || cat.categoryType === 'goal') {
         spent = transactions.reduce((total, tx) => {
           const isMatch = (cat.categoryType === 'income' && tx.type === 'income') ||
             tx.categoryId === cat.id ||

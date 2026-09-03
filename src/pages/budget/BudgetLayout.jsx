@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Header from '../../components/common/Header'
-import { BarChart3, List, Tags, Building2 } from 'lucide-react'
+import { BarChart3, List, Tags, Building2, RefreshCw } from 'lucide-react'
 import { syncAllPlaidConnections } from '../../utils/plaidSync'
 
 function BudgetLayout() {
@@ -97,24 +97,19 @@ function BudgetLayout() {
     })
   }
 
-  const triggerPlaidSync = async (silent = false) => {
+  const triggerPlaidSync = async (silent = false, force = true) => {
     setIsSyncing(true)
     if (!silent) setLoading(true)
     try {
-      const res = await syncAllPlaidConnections({ silent })
+      const res = await syncAllPlaidConnections({ silent, force })
       setLastSyncResult(res)
     } catch (err) {
-      console.error('Auto Plaid sync error:', err)
+      console.error('Plaid sync error:', err)
     } finally {
       setIsSyncing(false)
       if (!silent) setLoading(false)
     }
   }
-
-  // Fetch fresh transactions every time any budget page is opened / loaded
-  useEffect(() => {
-    triggerPlaidSync(true)
-  }, [location.pathname])
 
   const tabs = [
     { id: 'dashboard', name: 'Dashboard', icon: BarChart3, path: '/budget/dashboard' },
@@ -131,6 +126,18 @@ function BudgetLayout() {
       navigate(target.path)
     }
   }
+
+  const syncButton = (
+    <button
+      onClick={() => triggerPlaidSync(false, true)}
+      disabled={isSyncing}
+      title="Sync Plaid Connections"
+      className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50 rounded-lg shadow-sm text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+    >
+      <RefreshCw className={`w-3.5 h-3.5 text-blue-600 ${isSyncing ? 'animate-spin' : ''}`} />
+      <span className="hidden sm:inline">{isSyncing ? 'Syncing...' : 'Sync Plaid'}</span>
+    </button>
+  )
 
   const navTabs = (
     <div className="flex items-center bg-white border border-slate-200 p-1 rounded-lg shadow-sm gap-1">
@@ -211,10 +218,16 @@ function BudgetLayout() {
         title="Budget"
         loading={loading || isSyncing}
         backTo="/"
-        desktopLeft={navTabs}
+        desktopLeft={
+          <div className="flex items-center gap-2">
+            {navTabs}
+            {syncButton}
+          </div>
+        }
         desktopRight={headerExtra}
         mobileRight={
           <div className="flex items-center gap-1.5">
+            {syncButton}
             {headerExtra}
             {mobileNavDropdown}
           </div>

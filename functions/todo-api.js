@@ -85,9 +85,7 @@ async function handleCreateTodo(body, env, pool, headers) {
   let spawnedTodo = null;
   if (isCompleted && (repeat_type || 'one-time') !== 'one-time') {
     const completionDateStr = completed_date_local || (completed_at ? completed_at.split('T')[0] : new Date().toISOString().split('T')[0]);
-    const parsedDueDate = due_date ? due_date.split('T')[0] : null;
-    const baseDateForAdvance = (parsedDueDate && parsedDueDate < completionDateStr) ? completionDateStr : due_date;
-    const nextDueDate = advanceDueDate(baseDateForAdvance, repeat_type, repeat_value || 1);
+    const nextDueDate = advanceDueDate(completionDateStr, repeat_type, repeat_value || 1);
     const newRes = await client.query(
       `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at, last_completed_at, tags)
        VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8)
@@ -153,11 +151,9 @@ async function handleUpdateTodo(body, env, pool, headers) {
 
   let spawnedTodo = null;
   if (isTransitioningToCompleted && currentRepeatType !== 'one-time') {
-    // It is a repeating task: Keep original task completed at targetCompletedAt, and spawn a new uncompleted task with advanced due date
+    // It is a repeating task: Keep original task completed at targetCompletedAt, and spawn a new uncompleted task with advanced due date based on the completion date
     const completionDateStr = completed_date_local || (targetCompletedAt ? targetCompletedAt.split('T')[0] : new Date().toISOString().split('T')[0]);
-    const parsedDueDate = targetDueDate ? targetDueDate.split('T')[0] : null;
-    const baseDateForAdvance = (parsedDueDate && parsedDueDate < completionDateStr) ? completionDateStr : targetDueDate;
-    const nextDueDate = advanceDueDate(baseDateForAdvance, currentRepeatType, currentRepeatValue);
+    const nextDueDate = advanceDueDate(completionDateStr, currentRepeatType, currentRepeatValue);
     const newRes = await client.query(
       `INSERT INTO todos (title, assigned_to, repeat_type, repeat_value, due_date, due_time, completed_at, last_completed_at, tags)
        VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8)

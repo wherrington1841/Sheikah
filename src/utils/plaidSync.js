@@ -105,6 +105,9 @@ export const syncAllPlaidConnections = async (options = {}) => {
             if (invTxResponse.ok) {
               const invTxData = await invTxResponse.json();
               plaidInvestmentTransactions = invTxData.investmentTransactions || [];
+              if (invTxData.warning) {
+                console.warn(`[Plaid Sync] Investment sync warning for ${connection.institutionName}: ${invTxData.warning} (${invTxData.errorCode})`);
+              }
             } else {
               const errText = await invTxResponse.text();
               console.warn(`[Plaid Sync] getInvestmentTransactions non-OK response for ${connection.institutionName}:`, errText);

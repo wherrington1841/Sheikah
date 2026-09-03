@@ -64,11 +64,22 @@ function BudgetCategoriesPage() {
     try {
       const qYear = year !== undefined ? year : selectedMonth.year
       const qMonth = month !== undefined ? month : selectedMonth.month
-      const catRes = await fetch(`/budget-api?action=getCategories&year=${qYear}&month=${qMonth}`, { method: 'GET' })
+      const [catRes, txRes] = await Promise.all([
+        fetch(`/budget-api?action=getCategories&year=${qYear}&month=${qMonth}`, { method: 'GET' }),
+        fetch(`/budget-api?year=${qYear}&month=${qMonth}&limit=1000`, { method: 'GET' })
+      ])
+
       if (catRes.ok) {
         const data = await catRes.json()
         if (data.categories && setCategories) {
           setCategories(data.categories)
+        }
+      }
+
+      if (txRes.ok) {
+        const txData = await txRes.json()
+        if (txData.transactions && setTransactions) {
+          setTransactions(txData.transactions)
         }
       }
     } catch (error) {
@@ -83,8 +94,8 @@ function BudgetCategoriesPage() {
   const fetchCategoryTransactions = useCallback(async (categoryId, categoryType) => {
     try {
       const url = categoryId
-        ? `/budget-api?categoryId=${categoryId}&limit=1000`
-        : `/budget-api?type=income&limit=1000`
+        ? `/budget-api?categoryId=${categoryId}&year=${selectedMonth.year}&month=${selectedMonth.month}&limit=1000`
+        : `/budget-api?type=income&year=${selectedMonth.year}&month=${selectedMonth.month}&limit=1000`
       const res = await fetch(url, { method: 'GET' })
       if (res.ok) {
         const data = await res.json()
@@ -99,7 +110,7 @@ function BudgetCategoriesPage() {
     } catch (err) {
       console.error('Error fetching category transactions:', err)
     }
-  }, [setTransactions])
+  }, [selectedMonth, setTransactions])
 
   const addCategory = async (category) => {
     try {

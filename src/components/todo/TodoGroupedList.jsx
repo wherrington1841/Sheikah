@@ -6,7 +6,9 @@ function TodoGroupedList({
   doSoonTasks,
   doneTasks,
   onToggleComplete,
-  onEdit
+  onEdit,
+  completingTodoIds = new Set(),
+  justCompletedTodoIds = new Set()
 }) {
   return (
     <div className="space-y-6">
@@ -27,6 +29,7 @@ function TodoGroupedList({
                 todo={todo}
                 onToggleComplete={onToggleComplete}
                 onEdit={onEdit}
+                isCompleting={completingTodoIds.has(todo.id)}
               />
             ))}
           </div>
@@ -50,6 +53,7 @@ function TodoGroupedList({
                 todo={todo}
                 onToggleComplete={onToggleComplete}
                 onEdit={onEdit}
+                isCompleting={completingTodoIds.has(todo.id)}
               />
             ))}
           </div>
@@ -73,6 +77,8 @@ function TodoGroupedList({
                 todo={todo}
                 onToggleComplete={onToggleComplete}
                 onEdit={onEdit}
+                isCompleting={completingTodoIds.has(todo.id)}
+                isJustCompleted={justCompletedTodoIds.has(todo.id)}
               />
             ))}
           </div>

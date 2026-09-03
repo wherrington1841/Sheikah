@@ -63,7 +63,7 @@ function CategoryDropdown({ item, categories, openDropdownId, setOpenDropdownId,
 
       {isOpen && (
         <div
-          className={`absolute right-0 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50 max-h-60 overflow-y-auto animate-in fade-in duration-100 ${
+          className={`absolute left-0 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50 max-h-60 overflow-y-auto animate-in fade-in duration-100 ${
             openUpward
               ? 'bottom-full mb-1 slide-in-from-bottom-1'
               : 'mt-1 slide-in-from-top-1'

@@ -49,7 +49,7 @@ async function handleGetAllData(url, env, pool, headers) {
     if (yearParam !== null && monthParam !== null && yearParam !== undefined && monthParam !== undefined) {
       const year = parseInt(yearParam, 10);
       const mNum = parseInt(monthParam, 10);
-      const mIndex = (mNum >= 1 && mNum <= 12) ? mNum - 1 : mNum;
+      const mIndex = (mNum >= 0 && mNum <= 11) ? mNum : mNum - 1;
       const startDate = new Date(Date.UTC(year, mIndex, 1)).toISOString().split('T')[0];
       const endDate = new Date(Date.UTC(year, mIndex + 1, 0)).toISOString().split('T')[0];
       queryParams.push(startDate, endDate);
@@ -639,7 +639,7 @@ async function handleAmortizeTransaction(body, env, pool, headers) {
   }
 }
 
-async function handleImportCSV(body, env, pool, headers) {
+export async function handleImportCSV(body, env, pool, headers) {
   const userId = body.userId || 'default_user';
   const transactions = body.data || [];
   if (!Array.isArray(transactions)) {
@@ -908,7 +908,7 @@ async function handleGetCashflow(url, env, pool, headers) {
     } else if (yearParam !== null && monthParam !== null && yearParam !== undefined && monthParam !== undefined) {
       const year = parseInt(yearParam, 10);
       const mNum = parseInt(monthParam, 10);
-      const mIndex = (mNum >= 1 && mNum <= 12) ? mNum - 1 : mNum;
+      const mIndex = (mNum >= 0 && mNum <= 11) ? mNum : mNum - 1;
       const endDate = new Date(Date.UTC(year, mIndex + 1, 0)).toISOString().split('T')[0];
       queryParams.push(endDate);
       whereDateClause = `date <= $${queryParams.length}`;
