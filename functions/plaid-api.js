@@ -242,12 +242,15 @@ async function checkAccessTokenValidity(client, accessToken) {
     await client.itemGet(request);
     return { valid: true };
   } catch (error) {
-    if (error.error_code === 'ITEM_LOGIN_REQUIRED') {
+    const plaidData = error.response?.data;
+    const errorCode = plaidData?.error_code || error.error_code;
+    if (errorCode === 'ITEM_LOGIN_REQUIRED') {
       return { valid: false, reason: 'login_required' };
-    } else if (error.error_code === 'INVALID_ACCESS_TOKEN') {
+    } else if (errorCode === 'INVALID_ACCESS_TOKEN') {
       return { valid: false, reason: 'invalid_token' };
     } else {
-      return { valid: false, reason: 'unknown_error' };
+      console.warn('[Plaid API] Non-fatal error during validity check, treating as valid:', error.message || errorCode);
+      return { valid: true, warning: error.message };
     }
   }
 }

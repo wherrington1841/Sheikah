@@ -28,7 +28,7 @@ export const syncAllPlaidConnections = async (options = {}) => {
       if (!response.ok) throw new Error('Failed to load Plaid connections');
 
       const data = await response.json();
-      const connections = (data.plaidConnections || []).filter(c => c.status === 'active');
+      const connections = (data.plaidConnections || []).filter(c => !c.status || ['active', 'connected'].includes(String(c.status).toLowerCase().trim()));
 
       if (connections.length === 0) {
         lastSyncTimestamp = Date.now();

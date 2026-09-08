@@ -152,7 +152,7 @@ const PlaidIntegration = ({
       setConnections(loadedConnections);
 
       // Fetch accounts for all active connections in parallel
-      const activeConnections = loadedConnections.filter(conn => conn.status === 'active');
+      const activeConnections = loadedConnections.filter(conn => !conn.status || ['active', 'connected'].includes(String(conn.status).toLowerCase().trim()));
       const accountsResults = await Promise.all(
         activeConnections.map(async (conn) => {
           let fetchedAccounts = [];

@@ -17,7 +17,7 @@ async function main() {
   try {
     // 1. Fetch active Plaid connections for ALL users from database
     const connRes = await client.query(
-      `SELECT id, user_id, institution_name, access_token, item_id, status FROM budget_plaid_connections WHERE status = 'active'`
+      `SELECT id, user_id, institution_name, access_token, item_id, status FROM budget_plaid_connections WHERE status IS NULL OR LOWER(TRIM(status)) IN ('active', 'connected') OR status = ''`
     );
 
     if (connRes.rows.length === 0) {

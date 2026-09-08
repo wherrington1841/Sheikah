@@ -35,7 +35,7 @@ async function syncPlaidData(env, pool) {
 
   try {
     const connRes = await client.query(
-      `SELECT id, user_id, institution_name, access_token, item_id, status FROM budget_plaid_connections WHERE status = 'active'`
+      `SELECT id, user_id, institution_name, access_token, item_id, status FROM budget_plaid_connections WHERE status IS NULL OR LOWER(TRIM(status)) IN ('active', 'connected') OR status = ''`
     );
 
     if (connRes.rows.length === 0) {
