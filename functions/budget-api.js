@@ -701,6 +701,17 @@ export async function handleImportCSV(body, env, pool, headers) {
       const txDate = (tx.date || '').substring(0, 10);
       const isPosted = (tx.status || 'posted') === 'posted';
 
+      // Helper to match transaction IDs across format changes (e.g., plaid_will_..., plaid_..., will_plaid_...)
+      const matchPlaidId = (idA, idB) => {
+        if (!idA || !idB) return false;
+        if (idA === idB) return true;
+        // Extract core Plaid ID by removing user prefix and 'plaid_' / 'plaid_inv_' prefixes
+        const cleanA = idA.replace(/^[a-zA-Z0-9]+_/, '').replace(/^plaid_(inv_)?/, '');
+        const cleanB = idB.replace(/^[a-zA-Z0-9]+_/, '').replace(/^plaid_(inv_)?/, '');
+        if (cleanA && cleanB && cleanA === cleanB) return true;
+        return idA.includes(cleanB) || idB.includes(cleanA);
+      };
+
       // 1. Check pendingTransactionId reference
       if (tx.pendingTransactionId) {
         let pendingRaw = tx.pendingTransactionId.startsWith('plaid_') ? tx.pendingTransactionId : `plaid_${tx.pendingTransactionId}`;
@@ -710,7 +721,7 @@ export async function handleImportCSV(body, env, pool, headers) {
         }
         let pendingMatch = dbMapById.get(pendingDbId);
         if (!pendingMatch) {
-          pendingMatch = dbRows.find(r => r.id === pendingDbId || r.id.includes(`_${tx.pendingTransactionId}_`));
+          pendingMatch = dbRows.find(r => r.id === pendingDbId || matchPlaidId(r.id, tx.pendingTransactionId));
         }
 
         if (pendingMatch) {
@@ -750,8 +761,11 @@ export async function handleImportCSV(body, env, pool, headers) {
         }
       }
 
-      // 2. Check if transaction already exists by exact ID
-      const existingTx = dbMapById.get(id);
+      // 2. Check if transaction already exists by exact ID or matchPlaidId
+      let existingTx = dbMapById.get(id);
+      if (!existingTx) {
+        existingTx = dbRows.find(r => matchPlaidId(r.id, id));
+      }
       if (existingTx) {
         if (existingTx.status === 'split_parent' || existingTx.status === 'split_parent_posted') {
           if (isPosted && existingTx.status === 'split_parent') {
