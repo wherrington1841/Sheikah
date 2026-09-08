@@ -164,8 +164,8 @@ export default function UserLoginModal({ isOpen, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-fade-in">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-md w-full flex flex-col relative">
+    <div className="modal-backdrop overflow-y-auto p-4 sm:p-6 flex items-start sm:items-center justify-center pb-28 sm:pb-6" style={{ zIndex: 1000 }}>
+      <div className="modal-content max-w-md w-full my-auto flex flex-col relative animate-fade-in" style={{ zIndex: 1001 }}>
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-3.5 border-b border-slate-100 bg-slate-50/50">
           <div className="w-20 flex justify-start">
@@ -258,6 +258,16 @@ export default function UserLoginModal({ isOpen, onClose }) {
                     placeholder="Enter password"
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
+                    onFocus={(e) => {
+                      const input = e.target
+                      setTimeout(() => {
+                        input.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                      }, 150)
+                      setTimeout(() => {
+                        input.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                      }, 450)
+                    }}
                     className="w-full pl-9 pr-10 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all outline-none"
                     autoFocus
                     required
@@ -321,6 +331,16 @@ export default function UserLoginModal({ isOpen, onClose }) {
                     placeholder="Enter account password"
                     value={updatedPassword}
                     onChange={(e) => setUpdatedPassword(e.target.value)}
+                    onFocus={(e) => {
+                      const input = e.target
+                      setTimeout(() => {
+                        input.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                      }, 150)
+                      setTimeout(() => {
+                        input.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                      }, 450)
+                    }}
                     className="w-full pl-9 pr-10 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all outline-none"
                     autoFocus
                     required
@@ -404,6 +424,16 @@ export default function UserLoginModal({ isOpen, onClose }) {
                     placeholder="Leave blank to keep current password"
                     value={editUserPassword}
                     onChange={(e) => setEditUserPassword(e.target.value)}
+                    onFocus={(e) => {
+                      const input = e.target
+                      setTimeout(() => {
+                        input.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                      }, 150)
+                      setTimeout(() => {
+                        input.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                      }, 450)
+                    }}
                     className="w-full pl-9 pr-10 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all outline-none"
                   />
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -533,6 +563,16 @@ export default function UserLoginModal({ isOpen, onClose }) {
                     placeholder="Enter account password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
+                    onFocus={(e) => {
+                      const input = e.target
+                      setTimeout(() => {
+                        input.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                      }, 150)
+                      setTimeout(() => {
+                        input.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                      }, 450)
+                    }}
                     className="w-full pl-9 pr-10 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all outline-none"
                     required
                   />
