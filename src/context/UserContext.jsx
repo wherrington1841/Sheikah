@@ -18,23 +18,29 @@ export function UserProvider({ children }) {
     }
   })
 
-  const [currentUserId, setCurrentUserId] = useState(() => {
+  const getStoredAuthUser = () => {
     try {
+      // 1. Try localStorage
+      const localUser = localStorage.getItem('sheikah_authenticated_user_id') || localStorage.getItem('sheikah_active_user_id')
+      if (localUser) return localUser
+
+      // 2. Try sessionStorage
       const sessionUser = sessionStorage.getItem('sheikah_authenticated_user_id')
-      return sessionUser || ''
+      if (sessionUser) return sessionUser
+
+      // 3. Try document.cookie
+      const match = document.cookie.match(/(?:^|;\s*)sheikah_authenticated_user_id=([^;]*)/)
+      if (match && match[1]) return decodeURIComponent(match[1])
+
+      return ''
     } catch (e) {
       return ''
     }
-  })
+  }
 
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    try {
-      const sessionUser = sessionStorage.getItem('sheikah_authenticated_user_id')
-      return Boolean(sessionUser)
-    } catch (e) {
-      return false
-    }
-  })
+  const [currentUserId, setCurrentUserId] = useState(() => getStoredAuthUser())
+
+  const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(getStoredAuthUser()))
 
   // Fetch users from PostgreSQL database on mount & sync
   const fetchUsers = async () => {
@@ -70,9 +76,16 @@ export function UserProvider({ children }) {
     try {
       if (isAuthenticated && currentUserId) {
         sessionStorage.setItem('sheikah_authenticated_user_id', currentUserId)
+        localStorage.setItem('sheikah_authenticated_user_id', currentUserId)
         localStorage.setItem('sheikah_active_user_id', currentUserId)
+
+        // 1 year persistent cookie
+        const maxAge = 365 * 24 * 60 * 60
+        document.cookie = `sheikah_authenticated_user_id=${encodeURIComponent(currentUserId)}; max-age=${maxAge}; path=/; SameSite=Lax`
       } else {
         sessionStorage.removeItem('sheikah_authenticated_user_id')
+        localStorage.removeItem('sheikah_authenticated_user_id')
+        document.cookie = 'sheikah_authenticated_user_id=; max-age=0; path=/; SameSite=Lax'
       }
     } catch (e) {
       console.error('Failed to save active user id:', e)
@@ -123,6 +136,9 @@ export function UserProvider({ children }) {
     setCurrentUserId('')
     try {
       sessionStorage.removeItem('sheikah_authenticated_user_id')
+      localStorage.removeItem('sheikah_authenticated_user_id')
+      localStorage.removeItem('sheikah_active_user_id')
+      document.cookie = 'sheikah_authenticated_user_id=; max-age=0; path=/; SameSite=Lax'
     } catch (e) {}
   }
 
