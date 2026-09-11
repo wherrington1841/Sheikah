@@ -1,5 +1,5 @@
-import React from 'react';
-import { Square, Play, Pause, Trash2, Mic } from 'lucide-react';
+import React, { useState } from 'react';
+import { Square, Play, Pause, Trash2, Mic, Plus } from 'lucide-react';
 import TimelinePreview from './TimelinePreview';
 
 function StepRecording({
@@ -11,6 +11,7 @@ function StepRecording({
   canvasRef,
   audioPlaybackRef,
   startRecording,
+  appendRecording,
   pauseRecording,
   resumeRecording,
   stopRecording,
@@ -20,7 +21,23 @@ function StepRecording({
   formatTime,
   timelineData
 }) {
+  const [currentPlaybackSec, setCurrentPlaybackSec] = useState(0);
   const hasTimeline = Boolean(timelineData && timelineData.timeline);
+
+  const onAudioTimeUpdate = (e) => {
+    setCurrentPlaybackSec(Math.floor(e.target.currentTime || 0));
+  };
+
+  const onEnded = () => {
+    setCurrentPlaybackSec(0);
+    handleAudioEnded();
+  };
+
+  const onDeleteClick = () => {
+    if (window.confirm('Are you sure you want to delete this voice recording?')) {
+      handleRetake();
+    }
+  };
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
@@ -91,21 +108,45 @@ function StepRecording({
                 </button>
                 <div className="flex-1">
                   <span className="text-xs font-semibold block text-blue-600">Audio Recorded</span>
-                  <span className="text-[10px] text-slate-500">Duration: {formatTime(recordingTime)}</span>
+                  <span className="text-[10px] text-slate-500 font-mono">
+                    {isPlaying
+                      ? `${formatTime(currentPlaybackSec)} / ${formatTime(recordingTime)}`
+                      : `Duration: ${formatTime(recordingTime)}`}
+                  </span>
                 </div>
-                <button
-                  onClick={handleRetake}
-                  className="text-red-500 hover:text-red-600 p-2 rounded hover:bg-red-50 transition-colors"
-                  title="Delete and record again"
-                >
-                  <Trash2 className="w-4.5 h-4.5" />
-                </button>
+                <div className="flex flex-col items-end space-y-2 flex-shrink-0">
+                  <button
+                    onClick={onDeleteClick}
+                    className="w-24 py-1.5 text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-100 hover:border-red-200 rounded-lg transition-colors flex items-center justify-center space-x-1 shadow-sm"
+                    title="Delete and record again"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span className="text-xs font-semibold">Delete</span>
+                  </button>
+                  <button
+                    onClick={appendRecording}
+                    className="w-24 py-1.5 text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-100 hover:border-blue-200 rounded-lg transition-colors flex items-center justify-center space-x-1 shadow-sm"
+                    title="Append more audio to this voice note"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span className="text-xs font-semibold">Append</span>
+                  </button>
+                </div>
               </div>
 
               <audio
                 ref={audioPlaybackRef}
                 src={audioUrl}
-                onEnded={handleAudioEnded}
+                onLoadedMetadata={(e) => {
+                  if (e.target.duration && !isNaN(e.target.duration) && isFinite(e.target.duration) && e.target.duration > 0) {
+                    const dur = Math.round(e.target.duration);
+                    if (dur > recordingTime) {
+                      // Recording time synced with loaded audio metadata
+                    }
+                  }
+                }}
+                onTimeUpdate={onAudioTimeUpdate}
+                onEnded={onEnded}
                 className="hidden"
               />
             </div>

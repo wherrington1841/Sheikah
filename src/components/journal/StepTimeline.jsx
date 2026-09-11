@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3, CheckCircle2, Calendar, Globe, Tv, Clock, Trash2 } from 'lucide-react';
-import LocationEditModal from './LocationEditModal';
 import TimelinePreview from './TimelinePreview';
-import { saveLocationName, locationKey, fetchBatchLocationSuggestions } from '../../utils/journalUtils';
+import { saveLocationName, deleteLocationName, locationKey, fetchBatchLocationSuggestions, getDistanceMeters } from '../../utils/journalUtils';
 
 function formatTimeString(isoString) {
   if (!isoString) return null;
@@ -21,6 +20,8 @@ function formatLocationTimeRange(firstTs, lastTs) {
   return startStr || endStr || null;
 }
 
+import LocationNamingStep from './LocationNamingStep';
+
 function StepTimeline({
   checkingAuth,
   isGoogleConnected,
@@ -30,24 +31,34 @@ function StepTimeline({
   sourceStatuses = {},
   sourceCounts = {},
   unknownLocationsToName = [],
+  rawLocationsData,
   handleCompileTimelineWithCachedData,
   handleRefetchLocations,
   handleIgnoreLocation,
+  handleRemoveLocationItem,
+  handleAddLocationItem,
+  handleUpdateLocationItem,
+  selectedDate,
   setError
 }) {
   const [activeLocationToEdit, setActiveLocationToEdit] = useState(null);
   const [isSavingLocation, setIsSavingLocation] = useState(false);
+  const [isDeletingLocation, setIsDeletingLocation] = useState(false);
   const [aiSuggestions, setAiSuggestions] = useState({});
   const [fetchingAiSuggestions, setFetchingAiSuggestions] = useState(false);
+  const requestedKeysRef = React.useRef(new Set());
 
   const fetchBatchSuggestions = async (unknownsList) => {
     if (!unknownsList || unknownsList.length === 0) return;
+    
+    // Mark keys as requested to avoid duplicate calls
+    unknownsList.forEach(loc => requestedKeysRef.current.add(locationKey(loc)));
     setFetchingAiSuggestions(true);
     try {
       const suggestionsMap = await fetchBatchLocationSuggestions(unknownsList);
       setAiSuggestions(prev => ({ ...prev, ...suggestionsMap }));
     } catch (err) {
-      console.error('Error fetching batch AI suggestions:', err);
+      console.warn('[AI Suggestions] Batch request failed:', err.message);
     } finally {
       setFetchingAiSuggestions(false);
     }
@@ -55,7 +66,10 @@ function StepTimeline({
 
   useEffect(() => {
     if (unknownLocationsToName && unknownLocationsToName.length > 0) {
-      const missing = unknownLocationsToName.filter(loc => !aiSuggestions[locationKey(loc)]);
+      const missing = unknownLocationsToName.filter(loc => {
+        const key = locationKey(loc);
+        return !aiSuggestions[key] && !requestedKeysRef.current.has(key);
+      });
       if (missing.length > 0) {
         fetchBatchSuggestions(missing);
       }
@@ -174,6 +188,42 @@ function StepTimeline({
     </div>
   );
 
+  const activeRawPings = React.useMemo(() => {
+    if (!activeLocationToEdit || !rawLocationsData?.locations) return [];
+
+    const startTime = activeLocationToEdit.firstTimestamp
+      ? new Date(activeLocationToEdit.firstTimestamp).getTime()
+      : null;
+    const endTime = activeLocationToEdit.lastTimestamp
+      ? new Date(activeLocationToEdit.lastTimestamp).getTime()
+      : (startTime ? startTime + 60000 : null);
+
+    const targetLat = activeLocationToEdit.latitude != null ? Number(activeLocationToEdit.latitude) : null;
+    const targetLng = activeLocationToEdit.longitude != null ? Number(activeLocationToEdit.longitude) : null;
+
+    return rawLocationsData.locations.filter(ping => {
+      const lat = Number(ping.latitude);
+      const lng = Number(ping.longitude);
+      if (isNaN(lat) || isNaN(lng)) return false;
+
+      // If time block bounds exist, filter strictly by time block (+ 2 min boundary buffer)
+      if (startTime != null && ping.timestamp) {
+        const pingTime = new Date(ping.timestamp).getTime();
+        if (isNaN(pingTime)) return false;
+        if (pingTime < startTime - 2 * 60 * 1000) return false;
+        if (endTime != null && pingTime > endTime + 2 * 60 * 1000) return false;
+      } else if (targetLat != null && targetLng != null && !isNaN(targetLat) && !isNaN(targetLng)) {
+        // Fallback distance check if timestamp is missing
+        const dist = getDistanceMeters(lat, lng, targetLat, targetLng);
+        if (dist > 600) return false;
+      } else {
+        return false;
+      }
+
+      return true;
+    });
+  }, [activeLocationToEdit, rawLocationsData]);
+
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div className="flex flex-col flex-1 min-h-0 space-y-4">
@@ -197,129 +247,72 @@ function StepTimeline({
           </div>
         )}
 
-        {/* Step 1: Initial state (Button + Grid) */}
-        {timelineStep === null && (
-          <div className="flex flex-col flex-1 min-h-0 space-y-4">
-            <div className="h-[120px] flex flex-col justify-center items-center flex-shrink-0">
-              <button
-                id="generate-daily-history-btn"
-                onClick={generateDailyHistory}
-                disabled={!isGoogleConnected}
-                className="w-full max-w-xs py-2.5 sm:py-3 px-6 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-400 font-semibold text-white rounded-xl transition-all flex items-center justify-center shadow-sm text-sm sm:text-base"
-              >
-                <FileText className="w-4.5 h-4.5 sm:w-5 sm:h-5 mr-2" />
-                <span>Generate Daily History</span>
-              </button>
-            </div>
-
-            {renderSourcesGrid()}
-          </div>
-        )}
-
-        {/* Step 1 loading: Loader/Title + Grid */}
+        {/* Step 2 loading: Loader/Title + Grid for remaining sources */}
         {timelineStep === 'generating' && (
           <div className="flex flex-col flex-1 min-h-0 space-y-4">
-            <div className="h-[120px] flex flex-col justify-center items-center text-center flex-shrink-0 space-y-1 sm:space-y-1.5">
+            <div className="h-[100px] flex flex-col justify-center items-center text-center flex-shrink-0 space-y-1 sm:space-y-1.5">
               <div className="inline-flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-full animate-bounce shadow-sm mb-1">
                 <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
               </div>
               <h3 className="text-sm sm:text-base font-semibold text-slate-800">Building Your Daily Timeline</h3>
-              <p className="text-[10px] sm:text-xs text-slate-500 max-w-sm">Fetching and processing data from your connected accounts...</p>
+              <p className="text-[10px] sm:text-xs text-slate-500 max-w-sm">Fetching remaining data from your connected accounts...</p>
             </div>
 
             {renderSourcesGrid()}
           </div>
         )}
 
-        {/* Naming locations */}
-        {timelineStep === 'naming-locations' && (
-          <div className="space-y-4 max-w-2xl mx-auto py-2 w-full min-w-0">
-            <div className="flex items-start space-x-3 border-b border-slate-100 pb-3 mb-2 min-w-0">
-              <div className="p-2 bg-blue-50 rounded-xl flex-shrink-0 mt-0.5">
-                <MapPin className="w-5 h-5 text-blue-600" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-base font-bold text-slate-800">New Locations Found</h3>
-                <p className="text-xs text-slate-500 leading-relaxed whitespace-normal break-words">
-                  These locations appear in today's history but don't have friendly names yet.
-                  Click any location to name it and set its geofence radius.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1 min-w-0">
-              {unknownLocationsToName.map((loc, idx) => {
-                const addr = loc.address
-                  ? loc.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim()
-                  : `${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)}`;
-                const timeLabel = formatLocationTimeRange(loc.firstTimestamp, loc.lastTimestamp);
-                return (
-                  <div
-                    key={idx}
-                    onClick={() => {
-                      setActiveLocationToEdit({
-                        id: `temp-${idx}`,
-                        display_name: '',
-                        radius_meters: 150,
-                        latitude: loc.latitude,
-                        longitude: loc.longitude,
-                        address: loc.address
-                      });
-                    }}
-                    className="bg-white border border-slate-200 rounded-xl p-4 hover:border-blue-450 hover:shadow-md cursor-pointer transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 group min-w-0"
-                  >
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex items-center space-x-2">
-                        <span className="text-xs font-mono text-slate-400 block">Location #{idx + 1}</span>
-                        {timeLabel && (
-                          <span className="inline-flex items-center space-x-1 text-[11px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">
-                            <Clock className="w-3 h-3" />
-                            <span>{timeLabel}</span>
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-sm font-semibold text-slate-800 break-words sm:truncate" title={addr}>
-                        {addr}
-                      </p>
-                      <span className="text-[11px] text-slate-500 font-mono block">
-                        {loc.latitude.toFixed(5)}, {loc.longitude.toFixed(5)}
-                      </span>
-                    </div>
-                    <div className="flex items-center space-x-2 flex-shrink-0 self-start sm:self-auto">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (handleIgnoreLocation) {
-                            handleIgnoreLocation(loc);
-                          }
-                        }}
-                        title="Remove location from timeline for today"
-                        className="text-xs text-rose-600 font-semibold bg-rose-50 hover:bg-rose-600 hover:text-white px-2.5 py-1 rounded-lg border border-rose-100 hover:border-rose-600 transition-colors flex items-center space-x-1"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Remove</span>
-                      </button>
-
-                      <span className="text-xs text-blue-650 font-semibold bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100 group-hover:bg-blue-600 group-hover:text-white group-hover:border-blue-600 transition-colors flex items-center space-x-1">
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Configure</span>
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="pt-4 border-t border-slate-100 flex items-center justify-end">
-              <button
-                onClick={() => handleCompileTimelineWithCachedData()}
-                className="w-full sm:w-auto py-2.5 px-5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl text-sm transition-all shadow-sm text-center"
-              >
-                Generate Timeline With Missing Location Names
-              </button>
-            </div>
-          </div>
+        {/* Location timeline & naming view */}
+        {(timelineStep === null || timelineStep === 'locations-loading' || timelineStep === 'naming-locations') && (
+          <LocationNamingStep
+            locationStatus={sourceStatuses.locations}
+            unknownLocationsToName={unknownLocationsToName}
+            locationNames={rawLocationsData?.locationNames || []}
+            rawLocationsData={rawLocationsData}
+            onSelectLocationToEdit={setActiveLocationToEdit}
+            handleIgnoreLocation={handleIgnoreLocation}
+            handleRemoveLocationItem={handleRemoveLocationItem}
+            handleAddLocationItem={handleAddLocationItem}
+            handleUpdateLocationItem={handleUpdateLocationItem}
+            onSaveGeofenceRule={async (id, displayName, radiusMeters, latitude, longitude, address) => {
+              setIsSavingLocation(true);
+              try {
+                await saveLocationName({
+                  id,
+                  displayName,
+                  latitude: latitude != null ? Number(latitude) : null,
+                  longitude: longitude != null ? Number(longitude) : null,
+                  address,
+                  radiusMeters: Number(radiusMeters)
+                });
+                await handleRefetchLocations();
+              } catch (err) {
+                console.error('Failed to save location name:', err);
+                setError(err.message || 'Failed to save location name.');
+              } finally {
+                setIsSavingLocation(false);
+              }
+            }}
+            onDeleteGeofenceRule={async (id, e) => {
+              if (e) e.stopPropagation();
+              if (!id || String(id).startsWith('temp-')) return;
+              setIsDeletingLocation(true);
+              try {
+                await deleteLocationName(id);
+                await handleRefetchLocations();
+              } catch (err) {
+                console.error('Failed to delete location name:', err);
+                setError(err.message || 'Failed to delete location name.');
+              } finally {
+                setIsDeletingLocation(false);
+              }
+            }}
+            savingGeofenceRule={isSavingLocation}
+            deletingGeofenceRule={isDeletingLocation}
+            aiSuggestions={aiSuggestions}
+            handleCompileTimelineWithCachedData={handleCompileTimelineWithCachedData}
+            selectedDate={selectedDate}
+          />
         )}
 
         {/* Timeline preview */}
@@ -329,37 +322,6 @@ function StepTimeline({
           </div>
         )}
       </div>
-
-      {/* Location Edit Modal */}
-      {activeLocationToEdit && (
-        <LocationEditModal
-          entry={activeLocationToEdit}
-          preFetchedSuggestion={aiSuggestions[locationKey(activeLocationToEdit)] || ''}
-          onClose={() => setActiveLocationToEdit(null)}
-          onSave={async (id, displayName, radiusMeters, latitude, longitude) => {
-            setIsSavingLocation(true);
-            try {
-              await saveLocationName({
-                displayName,
-                latitude: latitude != null ? Number(latitude) : activeLocationToEdit.latitude,
-                longitude: longitude != null ? Number(longitude) : activeLocationToEdit.longitude,
-                address: activeLocationToEdit.address,
-                radiusMeters: Number(radiusMeters)
-              });
-              await handleRefetchLocations();
-              setActiveLocationToEdit(null);
-            } catch (err) {
-              console.error('Failed to save location name:', err);
-              setError(err.message || 'Failed to save location name.');
-            } finally {
-              setIsSavingLocation(false);
-            }
-          }}
-          saving={isSavingLocation}
-          onDelete={() => { }}
-          deleting={false}
-        />
-      )}
     </div>
   );
 }

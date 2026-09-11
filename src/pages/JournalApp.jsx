@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Save, Loader2, ChevronLeft, ChevronRight, RefreshCw, X } from 'lucide-react';
+import { Save, Loader2, ChevronLeft, ChevronRight, RefreshCw, X, FileText, AlertCircle } from 'lucide-react';
 import JournalHeader from '../components/journal/JournalHeader';
 import WizardSteps from '../components/journal/WizardSteps';
 import StepDateAndName from '../components/journal/StepDateAndName';
@@ -16,6 +16,7 @@ import {
   transcribeAudio,
   getJournalDate,
 } from '../utils/journalUtils';
+import { saveJournalDraft } from '../utils/audioStorage';
 
 const stepTitles = [
   'Select Date',
@@ -40,7 +41,11 @@ function JournalApp() {
     isPlaying,
     canvasRef,
     audioPlaybackRef,
+    hasPendingRecovery,
+    recoverPendingRecording,
+    discardPendingRecovery,
     startRecording,
+    appendRecording,
     pauseRecording,
     resumeRecording,
     stopRecording,
@@ -137,7 +142,11 @@ function JournalApp() {
     handleGenerateDailyHistory,
     handleCompileTimelineWithCachedData,
     handleRefetchLocations,
+    handleResetLocations,
     handleIgnoreLocationForSession,
+    handleRemoveLocationItem,
+    handleAddLocationItem,
+    handleUpdateLocationItem,
     handleSaveTimelineToGoogleDocs
   } = useJournalTimeline({
     selectedDate,
@@ -163,49 +172,71 @@ function JournalApp() {
       setDocName(`${monthStr} ${day} ${year}`);
     }
 
-    // Only clear states if selectedDate has changed after mounting
-    if (prevDateRef.current !== selectedDate) {
-      setTimelineData(null);
-      setTimelineStep(null);
-      setSourceStatuses({
-        spotify: 'idle',
-        youtube: 'idle',
-        fortnite: 'idle',
-        locations: 'idle',
-        todos: 'idle',
-        calendar: 'idle',
-        notes: 'idle',
-        chrome: 'idle',
-        stremio: 'idle'
-      });
-      setSourceCounts({
-        spotify: null,
-        youtube: null,
-        fortnite: null,
-        locations: null,
-        todos: null,
-        calendar: null,
-        notes: null,
-        chrome: null,
-        stremio: null
-      });
+    // Only clear states if selectedDate has changed after mounting (and not recovering a draft)
+    if (prevDateRef.current !== selectedDate && !hasPendingRecovery) {
       setLocationNameDrafts({});
       setSavedDoc(null);
-      setSavedTimelineDoc(null);
       setShowSuccessDialog(false);
       setError(null);
       setCurrentStep(1);
       setMaxVisitedStep(1);
       setAudioBlob(null);
       setAudioUrl(null);
-      setRawSpotifyData(null);
-      setRawYoutubeData(null);
-      setRawFortniteData(null);
-      setRawLocationsData(null);
-      setUnknownLocationsToName([]);
     }
     prevDateRef.current = selectedDate;
-  }, [selectedDate]);
+  }, [selectedDate, hasPendingRecovery]);
+  const handleRecoverSession = (draft) => {
+    if (!draft) return;
+
+    if (draft.selectedDate) {
+      prevDateRef.current = draft.selectedDate;
+      setSelectedDate(draft.selectedDate);
+    }
+    if (draft.docName) setDocName(draft.docName);
+    if (draft.timelineData) {
+      setTimelineData(draft.timelineData);
+      setTimelineStep(draft.timelineStep || 'review');
+    }
+    if (draft.unknownLocationsToName && draft.unknownLocationsToName.length > 0) {
+      setUnknownLocationsToName(draft.unknownLocationsToName);
+    }
+    if (draft.transcription) setTranscription(draft.transcription);
+
+    const defaultStep = (draft.timelineData || draft.unknownLocationsToName?.length > 0) ? 2 : 1;
+    const restoredStep = draft.audioBlob ? (draft.currentStep && draft.currentStep >= 3 ? draft.currentStep : 3) : (draft.currentStep || defaultStep);
+    const restoredMax = Math.max(restoredStep, draft.maxVisitedStep || restoredStep, defaultStep);
+
+    setCurrentStep(restoredStep);
+    setMaxVisitedStep(restoredMax);
+  };
+
+  // Automatically load draft state into app components when recovery data is detected on mount
+  useEffect(() => {
+    if (hasPendingRecovery) {
+      recoverPendingRecording(handleRecoverSession);
+    }
+  }, [hasPendingRecovery]);
+
+  // Auto-save full session state (timeline & wizard progress) to IndexedDB draft
+  useEffect(() => {
+    if (hasPendingRecovery) return;
+
+    const timer = setTimeout(() => {
+      if (timelineData || transcription || (audioBlob && currentStep >= 3) || (unknownLocationsToName && unknownLocationsToName.length > 0)) {
+        saveJournalDraft({
+          timelineData,
+          timelineStep,
+          unknownLocationsToName,
+          selectedDate,
+          docName,
+          transcription,
+          currentStep,
+          maxVisitedStep
+        });
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [hasPendingRecovery, timelineData, timelineStep, unknownLocationsToName, selectedDate, docName, transcription, currentStep, maxVisitedStep, audioBlob]);
 
   // Keep cache in sync with state variables
   useEffect(() => {
@@ -357,13 +388,18 @@ function JournalApp() {
     }
   };
 
-  const onRetake = () => {
-    handleRetake();
+  const onRetake = async () => {
+    await handleRetake();
     setTranscription('');
     setSavedDoc(null);
     setShowSuccessDialog(false);
     setError(null);
     setMaxVisitedStep(3);
+    if (journalAppStateCache) {
+      journalAppStateCache.audioBlob = null;
+      journalAppStateCache.audioUrl = null;
+      journalAppStateCache.transcription = '';
+    }
   };
 
   const handleRestart = () => {
@@ -434,6 +470,29 @@ function JournalApp() {
               <h2 className="text-lg font-semibold text-slate-800 tracking-wide">
                 {stepTitles[currentStep - 1]}
               </h2>
+              {currentStep === 2 && (timelineStep === null || timelineStep === 'locations-loading' || timelineStep === 'naming-locations') && (
+                <div className="flex items-center space-x-1.5">
+                  <button
+                    onClick={() => {
+                      if (window.confirm('Reset all location block edits and re-fetch from backend?')) {
+                        handleResetLocations();
+                      }
+                    }}
+                    title="Reset location blocks (re-fetch from server)"
+                    className="p-1 text-red-600 bg-red-50 hover:bg-red-100 border border-red-100 hover:border-red-200 rounded-lg transition-colors shadow-sm"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    id="generate-daily-history-btn"
+                    onClick={() => handleCompileTimelineWithCachedData()}
+                    className="py-1.5 px-3.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl text-xs sm:text-sm transition-all shadow-sm flex items-center justify-center space-x-1.5"
+                  >
+                    <FileText className="w-4 h-4" />
+                    <span>Generate</span>
+                  </button>
+                </div>
+              )}
               {currentStep === 2 && timelineStep === 'review' && (
                 <div className="flex items-center space-x-1.5">
                   <button
@@ -502,9 +561,15 @@ function JournalApp() {
                 sourceStatuses={sourceStatuses}
                 sourceCounts={sourceCounts}
                 unknownLocationsToName={unknownLocationsToName}
+                rawLocationsData={rawLocationsData}
                 handleCompileTimelineWithCachedData={handleCompileTimelineWithCachedData}
                 handleRefetchLocations={handleRefetchLocations}
+                handleResetLocations={handleResetLocations}
                 handleIgnoreLocation={handleIgnoreLocationForSession}
+                handleRemoveLocationItem={handleRemoveLocationItem}
+                handleAddLocationItem={handleAddLocationItem}
+                handleUpdateLocationItem={handleUpdateLocationItem}
+                selectedDate={selectedDate}
                 setError={setError}
               />
             )}
@@ -519,6 +584,7 @@ function JournalApp() {
                 canvasRef={canvasRef}
                 audioPlaybackRef={audioPlaybackRef}
                 startRecording={() => startRecording(setError)}
+                appendRecording={() => appendRecording(setError)}
                 pauseRecording={pauseRecording}
                 resumeRecording={resumeRecording}
                 stopRecording={stopRecording}
