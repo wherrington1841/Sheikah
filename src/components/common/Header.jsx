@@ -21,13 +21,15 @@ function Header({
         <div className="flex flex-row items-center justify-between px-3 py-2">
           {/* Left: Back & mobileLeft */}
           <div className="flex items-center space-x-1.5 z-10">
-            <Link
-              to={backTo}
-              className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
-              title="Back"
-            >
-              &larr;
-            </Link>
+            {backTo && (
+              <Link
+                to={backTo}
+                className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
+                title="Back"
+              >
+                &larr;
+              </Link>
+            )}
             {mobileLeft}
           </div>
 
@@ -67,12 +69,14 @@ function Header({
         <div className="relative flex flex-row justify-between items-center px-4 pt-4 pb-3 gap-4">
           {/* Left Section */}
           <div className="flex items-center gap-3 z-10">
-            <Link
-              to={backTo}
-              className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
-            >
-              &larr;
-            </Link>
+            {backTo && (
+              <Link
+                to={backTo}
+                className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
+              >
+                &larr;
+              </Link>
+            )}
             {desktopLeft}
           </div>
 

@@ -1,10 +1,160 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   fetchTimelineSource,
   compileTimeline,
-  saveTimelineToGoogleDocs
+  saveTimelineToGoogleDocs,
+  getDistanceMeters
 } from '../utils/journalUtils';
 import { buildDailyTimeline, isSameLocation } from '../../functions/location-utils';
+import { getJournalDraft } from '../utils/audioStorage.js';
+
+// Helper to build timeline items with transit sections and name merging
+export const buildFormattedTimelineItems = (locs, locNames, currentItemsToPreserve = []) => {
+  const { timeline: locationTimeline } = buildDailyTimeline(locs || [], locNames || []);
+  const locationSegments = locationTimeline.filter(item => item.locEntry);
+
+  // Auto-merge adjacent locations that share the exact same label/name
+  const mergedLocations = [];
+  for (const item of locationSegments) {
+    const itemLabel = (item.label || '').trim().toLowerCase();
+    if (mergedLocations.length > 0) {
+      const prev = mergedLocations[mergedLocations.length - 1];
+      const prevLabel = (prev.label || '').trim().toLowerCase();
+
+      if (itemLabel && prevLabel && itemLabel === prevLabel) {
+        prev.endTimestamp = item.endTimestamp || item.timestamp;
+        continue;
+      }
+    }
+    mergedLocations.push({ ...item });
+  }
+
+  // Calculate travel/stay items
+  const timelineItems = [];
+  for (let i = 0; i < mergedLocations.length; i++) {
+    const item = mergedLocations[i];
+    timelineItems.push(item);
+
+    if (i < mergedLocations.length - 1) {
+      const currentEnd = item.endTimestamp ? new Date(item.endTimestamp).getTime() : new Date(item.timestamp).getTime();
+      const nextStart = new Date(mergedLocations[i + 1].timestamp).getTime();
+      if (nextStart - currentEnd > 5 * 60 * 1000) {
+        timelineItems.push({
+          label: 'In Transit',
+          start: item.endTimestamp || item.timestamp,
+          end: mergedLocations[i + 1].timestamp
+        });
+      }
+    }
+  }
+
+  // If currentItemsToPreserve exists (user has performed deletions or active edits in UI),
+  // preserve the exact list structure & user deletions, updating location names with fresh locNames
+  if (currentItemsToPreserve && currentItemsToPreserve.length > 0) {
+    const updatedUserItems = currentItemsToPreserve.map(item => {
+      if (item.label === 'In Transit') return { ...item };
+      const loc = item.locEntry || (item.latitude != null ? item : null);
+      if (!loc) return { ...item };
+
+      const matchedNameEntry = locNames.find(n => {
+        if (!n.latitude || !n.longitude || loc.latitude == null || loc.longitude == null) return false;
+        return getDistanceMeters(loc.latitude, loc.longitude, n.latitude, n.longitude) <= (n.radius_meters || 150);
+      });
+
+      if (matchedNameEntry) {
+        return {
+          ...item,
+          label: matchedNameEntry.display_name
+        };
+      }
+      return { ...item };
+    });
+
+    // Merge adjacent blocks that share identical labels after name update
+    const mergedUserItems = [];
+    for (const item of updatedUserItems) {
+      if (mergedUserItems.length === 0) {
+        mergedUserItems.push(item);
+        continue;
+      }
+
+      const prev = mergedUserItems[mergedUserItems.length - 1];
+      const prevLabel = (prev.label || '').trim().toLowerCase();
+      const currLabel = (item.label || '').trim().toLowerCase();
+
+      if (prevLabel && currLabel && prevLabel === currLabel) {
+        const prevStart = prev.start || prev.timestamp;
+        const prevEnd = prev.end || prev.endTimestamp || prevStart;
+        const currStart = item.start || item.timestamp;
+        const currEnd = item.end || item.endTimestamp || currStart;
+
+        const mergedStart = new Date(prevStart).getTime() < new Date(currStart).getTime() ? prevStart : currStart;
+        const mergedEnd = new Date(prevEnd).getTime() > new Date(currEnd).getTime() ? prevEnd : currEnd;
+
+        mergedUserItems[mergedUserItems.length - 1] = {
+          ...prev,
+          start: mergedStart,
+          end: mergedEnd,
+          endTimestamp: mergedEnd
+        };
+      } else {
+        mergedUserItems.push(item);
+      }
+    }
+
+    return mergedUserItems;
+  }
+
+  const finalMerged = [];
+  for (const item of timelineItems) {
+    if (finalMerged.length === 0) {
+      finalMerged.push(item);
+      continue;
+    }
+
+    const prevLocation = finalMerged[finalMerged.length - 1];
+    const prevLabel = (prevLocation.label || '').trim().toLowerCase();
+    const currLabel = (item.label || '').trim().toLowerCase();
+
+    if (
+      finalMerged.length >= 2 &&
+      item.label !== 'In Transit' &&
+      finalMerged[finalMerged.length - 1].label === 'In Transit' &&
+      finalMerged[finalMerged.length - 2].label !== 'In Transit'
+    ) {
+      const targetPrevLoc = finalMerged[finalMerged.length - 2];
+      const targetPrevLabel = (targetPrevLoc.label || '').trim().toLowerCase();
+      const transitBlock = finalMerged[finalMerged.length - 1];
+
+      const tStart = new Date(transitBlock.start || transitBlock.timestamp).getTime();
+      const tEnd = new Date(transitBlock.end || transitBlock.endTimestamp || transitBlock.start).getTime();
+      const transitDurationMinutes = (tEnd - tStart) / (1000 * 60);
+
+      if (targetPrevLabel && currLabel && targetPrevLabel === currLabel && transitDurationMinutes <= 15) {
+        finalMerged.pop(); // Remove the intermediate short 'In Transit' block
+        const pStart = targetPrevLoc.start || targetPrevLoc.timestamp;
+        const pEnd = targetPrevLoc.end || targetPrevLoc.endTimestamp || pStart;
+        const cStart = item.start || item.timestamp;
+        const cEnd = item.end || item.endTimestamp || cStart;
+
+        const mergedStart = new Date(pStart).getTime() < new Date(cStart).getTime() ? pStart : cStart;
+        const mergedEnd = new Date(pEnd).getTime() > new Date(cEnd).getTime() ? pEnd : cEnd;
+
+        finalMerged[finalMerged.length - 1] = {
+          ...targetPrevLoc,
+          start: mergedStart,
+          end: mergedEnd,
+          endTimestamp: mergedEnd
+        };
+        continue;
+      }
+    }
+
+    finalMerged.push(item);
+  }
+
+  return finalMerged;
+};
 
 export function useJournalTimeline({
   selectedDate,
@@ -53,29 +203,42 @@ export function useJournalTimeline({
   const [rawChromeData, setRawChromeData] = useState(() => journalAppStateCache?.rawChromeData ?? null);
   const [rawStremioData, setRawStremioData] = useState(() => journalAppStateCache?.rawStremioData ?? null);
   const [unknownLocationsToName, setUnknownLocationsToName] = useState(() => journalAppStateCache?.unknownLocationsToName ?? []);
+  const prevFetchedDateRef = useRef(null);
 
-  // Step 1: fetch the timeline preview and surface unknown locations
-  const handleGenerateDailyHistory = async () => {
-    setTimelineStep('generating');
+  // Auto-fetch location data when selectedDate changes or on initial mount
+  useEffect(() => {
+    let isMounted = true;
+
+    if (prevFetchedDateRef.current && prevFetchedDateRef.current !== selectedDate) {
+      setUnknownLocationsToName([]);
+    }
+    prevFetchedDateRef.current = selectedDate;
+
     setTimelineData(null);
-    setError(null);
     setSavedTimelineDoc(null);
-    setShowSuccessDialog(false);
-    setMaxVisitedStep(2);
-    setUnknownLocationsToName([]);
+    setTimelineStep('naming-locations');
+    setRawLocationsData(null);
+    setRawSpotifyData(null);
+    setRawYoutubeData(null);
+    setRawFortniteData(null);
+    setRawTodosData(null);
+    setRawCalendarData(null);
+    setRawNotesData(null);
+    setRawChromeData(null);
+    setRawStremioData(null);
 
-    const initialStatuses = {
-      spotify: 'loading',
-      youtube: 'loading',
-      fortnite: 'loading',
+    setSourceStatuses({
+      spotify: 'idle',
+      youtube: 'idle',
+      fortnite: 'idle',
       locations: 'loading',
-      todos: 'loading',
-      calendar: 'loading',
-      notes: 'loading',
-      chrome: 'loading',
-      stremio: 'loading'
-    };
-    setSourceStatuses(initialStatuses);
+      todos: 'idle',
+      calendar: 'idle',
+      notes: 'idle',
+      chrome: 'idle',
+      stremio: 'idle'
+    });
+
     setSourceCounts({
       spotify: null,
       youtube: null,
@@ -88,10 +251,79 @@ export function useJournalTimeline({
       stremio: null
     });
 
+    const loadLocations = async () => {
+      try {
+        let hasDraft = false;
+        // Check IndexedDB draft first before calling backend
+        const draft = await getJournalDraft();
+        if (isMounted && draft && draft.selectedDate === selectedDate && draft.unknownLocationsToName && draft.unknownLocationsToName.length > 0) {
+          setUnknownLocationsToName(draft.unknownLocationsToName);
+          setSourceStatuses(prev => ({ ...prev, locations: 'success' }));
+          setSourceCounts(prev => ({ ...prev, locations: draft.unknownLocationsToName.length }));
+          hasDraft = true;
+        }
+
+        const res = await fetchTimelineSource({ source: 'locations', selectedDate });
+        if (!isMounted) return;
+
+        setRawLocationsData(res);
+        setSourceStatuses(prev => ({ ...prev, locations: 'success' }));
+        if (!hasDraft) {
+          setSourceCounts(prev => ({ ...prev, locations: res.locations?.length || 0 }));
+          const timelineItems = buildFormattedTimelineItems(res?.locations, res?.locationNames);
+          setUnknownLocationsToName(timelineItems);
+        }
+      } catch (err) {
+        if (!isMounted) return;
+        console.error('Location auto-fetch error:', err);
+        setSourceStatuses(prev => ({ ...prev, locations: 'error' }));
+        setError(err.message || 'An error occurred while fetching location data.');
+      }
+    };
+
+    loadLocations();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedDate]);
+
+  // Step 2: fetch remaining sources and compile the full daily history
+  const handleGenerateDailyHistory = async () => {
+    setTimelineStep('generating');
+    setTimelineData(null);
+    setError(null);
+    setSavedTimelineDoc(null);
+    setShowSuccessDialog(false);
+    setMaxVisitedStep(2);
+
+    const initialStatuses = {
+      spotify: 'loading',
+      youtube: 'loading',
+      fortnite: 'loading',
+      locations: sourceStatuses.locations || 'success',
+      todos: 'loading',
+      calendar: 'loading',
+      notes: 'loading',
+      chrome: 'loading',
+      stremio: 'loading'
+    };
+    setSourceStatuses(initialStatuses);
+    setSourceCounts(prev => ({
+      ...prev,
+      spotify: null,
+      youtube: null,
+      fortnite: null,
+      todos: null,
+      calendar: null,
+      notes: null,
+      chrome: null,
+      stremio: null
+    }));
+
     let spotifyData = null;
     let youtubeData = null;
     let fortniteData = null;
-    let locationsData = null;
     let todosData = null;
     let calendarData = null;
     let notesData = null;
@@ -147,17 +379,6 @@ export function useJournalTimeline({
         } catch (err) {
           console.error('Fortnite fetch error:', err);
           setSourceStatuses(prev => ({ ...prev, fortnite: 'error' }));
-        }
-      })(),
-      (async () => {
-        try {
-          const res = await fetchWithMinTime('locations', 2400);
-          locationsData = res;
-          setSourceStatuses(prev => ({ ...prev, locations: 'success' }));
-          setSourceCounts(prev => ({ ...prev, locations: res.locations?.length || 0 }));
-        } catch (err) {
-          console.error('Locations fetch error:', err);
-          setSourceStatuses(prev => ({ ...prev, locations: 'error' }));
         }
       })(),
       (async () => {
@@ -224,52 +445,50 @@ export function useJournalTimeline({
       setRawSpotifyData(spotifyData);
       setRawYoutubeData(youtubeData);
       setRawFortniteData(fortniteData);
-      setRawLocationsData(locationsData);
       setRawTodosData(todosData);
       setRawCalendarData(calendarData);
       setRawNotesData(notesData);
       setRawChromeData(chromeData);
       setRawStremioData(stremioData);
 
-      const { unknownLocations: unknowns } = buildDailyTimeline(locationsData?.locations || [], locationsData?.locationNames || []);
-
       await new Promise(resolve => setTimeout(resolve, 400));
 
-      if (unknowns.length > 0) {
-        setUnknownLocationsToName(unknowns);
-        setTimelineStep('naming-locations');
-        setMaxVisitedStep(2);
-      } else {
-        // Compile the timeline immediately
-        const compileData = {
-          spotifyTracks: spotifyData?.spotifyTracks || [],
-          ytVideos: youtubeData?.ytVideos || [],
-          fortniteMatches: fortniteData?.fortniteMatches || [],
-          completedTodos: todosData?.completedTodos || [],
-          calendarEvents: calendarData?.calendarEvents || [],
-          locations: locationsData?.locations || [],
-          locationNames: locationsData?.locationNames || [],
-          notes: notesData?.notes || [],
-          chromeHistory: chromeData?.chromeHistory || [],
-          stremioHistory: stremioData?.stremioHistory || [],
-          timezoneOffset: new Date().getTimezoneOffset()
-        };
-        const finalTimeline = await compileTimeline(compileData);
-        setTimelineData(finalTimeline);
-        setTimelineStep('review');
-        setMaxVisitedStep(3); // Lock next step to Step 3 (Record Audio)
-      }
+      // Compile the timeline using user-edited location state
+      const compileData = {
+        userTimelineItems: unknownLocationsToName,
+        spotifyTracks: spotifyData?.spotifyTracks || [],
+        ytVideos: youtubeData?.ytVideos || [],
+        fortniteMatches: fortniteData?.fortniteMatches || [],
+        completedTodos: todosData?.completedTodos || [],
+        calendarEvents: calendarData?.calendarEvents || [],
+        locations: rawLocationsData?.locations || [],
+        locationNames: rawLocationsData?.locationNames || [],
+        notes: notesData?.notes || [],
+        chromeHistory: chromeData?.chromeHistory || [],
+        stremioHistory: stremioData?.stremioHistory || [],
+        timezoneOffset: new Date().getTimezoneOffset()
+      };
+      const finalTimeline = await compileTimeline(compileData);
+      setTimelineData(finalTimeline);
+      setTimelineStep('review');
+      setMaxVisitedStep(3); // Lock next step to Step 3 (Record Audio)
     } catch (err) {
       console.error('Timeline preview error:', err);
       setError(err.message || 'An error occurred while generating the timeline.');
-      setTimelineStep(null);
+      setTimelineStep('naming-locations');
     }
   };
 
   const handleCompileTimelineWithCachedData = async (locData = rawLocationsData) => {
+    // If remaining data sources have not been loaded yet, trigger handleGenerateDailyHistory
+    if (!rawSpotifyData && !rawYoutubeData && !rawCalendarData) {
+      return await handleGenerateDailyHistory();
+    }
+
     setTimelineStep('generating');
     try {
       const compileData = {
+        userTimelineItems: unknownLocationsToName,
         spotifyTracks: rawSpotifyData?.spotifyTracks || [],
         ytVideos: rawYoutubeData?.ytVideos || [],
         fortniteMatches: rawFortniteData?.fortniteMatches || [],
@@ -289,8 +508,128 @@ export function useJournalTimeline({
     } catch (err) {
       console.error('Timeline compile error:', err);
       setError(err.message || 'An error occurred while compiling the timeline.');
-      setTimelineStep(null);
+      setTimelineStep('naming-locations');
     }
+  };
+
+  const handleRemoveLocationItem = (indexToRemove) => {
+    setUnknownLocationsToName(prev => {
+      if (indexToRemove < 0 || indexToRemove >= prev.length) return prev;
+
+      const target = prev[indexToRemove];
+      const isTransit = target.label === 'In Transit';
+
+      const updated = [...prev];
+
+      if (isTransit) {
+        // Splice out the deleted 'In Transit' block completely
+        updated.splice(indexToRemove, 1);
+      } else {
+        // Convert target location item to 'In Transit'
+        const start = target.start || target.timestamp || (target.locEntry && (target.locEntry.firstTimestamp || target.locEntry.timestamp));
+        const end = target.end || target.endTimestamp || (target.locEntry && target.locEntry.lastTimestamp) || start;
+
+        updated[indexToRemove] = {
+          label: 'In Transit',
+          start,
+          end
+        };
+      }
+
+      // Step 1: Merge adjacent 'In Transit' blocks
+      const transitMerged = [];
+      for (const item of updated) {
+        if (transitMerged.length > 0 && transitMerged[transitMerged.length - 1].label === 'In Transit' && item.label === 'In Transit') {
+          const prevItem = transitMerged[transitMerged.length - 1];
+          const prevStart = prevItem.start || prevItem.timestamp;
+          const prevEnd = prevItem.end || prevItem.endTimestamp || prevStart;
+          const currStart = item.start || item.timestamp;
+          const currEnd = item.end || item.endTimestamp || currStart;
+
+          const mergedStart = new Date(prevStart).getTime() < new Date(currStart).getTime() ? prevStart : currStart;
+          const mergedEnd = new Date(prevEnd).getTime() > new Date(currEnd).getTime() ? prevEnd : currEnd;
+
+          transitMerged[transitMerged.length - 1] = {
+            label: 'In Transit',
+            start: mergedStart,
+            end: mergedEnd
+          };
+        } else {
+          transitMerged.push({ ...item });
+        }
+      }
+
+      // Step 2: Auto-merge identical location blocks separated by short transit gaps (<= 15 mins) or directly adjacent (no transit gap)
+      const finalMerged = [];
+      for (const item of transitMerged) {
+        if (finalMerged.length === 0) {
+          finalMerged.push(item);
+          continue;
+        }
+
+        const prevLocation = finalMerged[finalMerged.length - 1];
+        const prevLabel = (prevLocation.label || '').trim().toLowerCase();
+        const currLabel = (item.label || '').trim().toLowerCase();
+
+        // Case A: Directly adjacent blocks with the same label
+        if (item.label !== 'In Transit' && prevLocation.label !== 'In Transit' && prevLabel && currLabel && prevLabel === currLabel) {
+          const prevStart = prevLocation.start || prevLocation.timestamp;
+          const prevEnd = prevLocation.end || prevLocation.endTimestamp || prevStart;
+          const currStart = item.start || item.timestamp;
+          const currEnd = item.end || item.endTimestamp || currStart;
+
+          const mergedStart = new Date(prevStart).getTime() < new Date(currStart).getTime() ? prevStart : currStart;
+          const mergedEnd = new Date(prevEnd).getTime() > new Date(currEnd).getTime() ? prevEnd : currEnd;
+
+          finalMerged[finalMerged.length - 1] = {
+            ...prevLocation,
+            start: mergedStart,
+            end: mergedEnd,
+            endTimestamp: mergedEnd
+          };
+          continue;
+        }
+
+        // Case B: Same location separated by a short 'In Transit' block (<= 15 mins)
+        if (
+          finalMerged.length >= 2 &&
+          item.label !== 'In Transit' &&
+          finalMerged[finalMerged.length - 1].label === 'In Transit' &&
+          finalMerged[finalMerged.length - 2].label !== 'In Transit'
+        ) {
+          const targetPrevLoc = finalMerged[finalMerged.length - 2];
+          const targetPrevLabel = (targetPrevLoc.label || '').trim().toLowerCase();
+          const transitBlock = finalMerged[finalMerged.length - 1];
+
+          const tStart = new Date(transitBlock.start || transitBlock.timestamp).getTime();
+          const tEnd = new Date(transitBlock.end || transitBlock.endTimestamp || transitBlock.start).getTime();
+          const transitDurationMinutes = (tEnd - tStart) / (1000 * 60);
+
+          if (targetPrevLabel && currLabel && targetPrevLabel === currLabel && transitDurationMinutes <= 15) {
+            finalMerged.pop(); // Remove the intermediate short 'In Transit' block
+            const pStart = targetPrevLoc.start || targetPrevLoc.timestamp;
+            const pEnd = targetPrevLoc.end || targetPrevLoc.endTimestamp || pStart;
+            const cStart = item.start || item.timestamp;
+            const cEnd = item.end || item.endTimestamp || cStart;
+
+            const mergedStart = new Date(pStart).getTime() < new Date(cStart).getTime() ? pStart : cStart;
+            const mergedEnd = new Date(pEnd).getTime() > new Date(cEnd).getTime() ? pEnd : cEnd;
+
+            finalMerged[finalMerged.length - 1] = {
+              ...targetPrevLoc,
+              start: mergedStart,
+              end: mergedEnd,
+              endTimestamp: mergedEnd
+            };
+            continue;
+          }
+        }
+
+        finalMerged.push(item);
+      }
+
+      return finalMerged;
+    });
   };
 
   const handleIgnoreLocationForSession = (locToIgnore) => {
@@ -324,15 +663,30 @@ export function useJournalTimeline({
     try {
       const res = await fetchTimelineSource({ source: 'locations', selectedDate: dateParam });
       setRawLocationsData(res);
-      const { unknownLocations: unknowns } = buildDailyTimeline(res?.locations || [], res?.locationNames || []);
-      setUnknownLocationsToName(unknowns);
 
-      if (unknowns.length === 0) {
-        await handleCompileTimelineWithCachedData(res);
-      }
+      setUnknownLocationsToName(prev => {
+        return buildFormattedTimelineItems(res?.locations, res?.locationNames, prev);
+      });
     } catch (err) {
       console.error('Error refetching locations:', err);
       setError(err.message || 'An error occurred while refetching locations.');
+    }
+  };
+
+  const handleResetLocations = async (dateParam = selectedDate) => {
+    try {
+      setSourceStatuses(prev => ({ ...prev, locations: 'loading' }));
+      const res = await fetchTimelineSource({ source: 'locations', selectedDate: dateParam });
+      setRawLocationsData(res);
+      setSourceStatuses(prev => ({ ...prev, locations: 'success' }));
+      setSourceCounts(prev => ({ ...prev, locations: res.locations?.length || 0 }));
+
+      const freshItems = buildFormattedTimelineItems(res?.locations, res?.locationNames);
+      setUnknownLocationsToName(freshItems);
+    } catch (err) {
+      console.error('Error resetting locations:', err);
+      setSourceStatuses(prev => ({ ...prev, locations: 'error' }));
+      setError(err.message || 'An error occurred while resetting location blocks.');
     }
   };
 
@@ -344,7 +698,11 @@ export function useJournalTimeline({
     setShowSuccessDialog(false);
 
     try {
-      const data = await saveTimelineToGoogleDocs({ docName, selectedDate });
+      const data = await saveTimelineToGoogleDocs({
+        docName,
+        selectedDate,
+        userTimelineItems: unknownLocationsToName
+      });
       setSavedTimelineDoc(data);
       setShowSuccessDialog(true);
     } catch (err) {
@@ -353,6 +711,19 @@ export function useJournalTimeline({
     } finally {
       setIsSavingTimeline(false);
     }
+  };
+
+  const handleAddLocationItem = (newItem) => {
+    setUnknownLocationsToName(prev => [...prev, newItem]);
+  };
+
+  const handleUpdateLocationItem = (indexToUpdate, updatedItem) => {
+    setUnknownLocationsToName(prev => {
+      if (indexToUpdate < 0 || indexToUpdate >= prev.length) return prev;
+      const updated = [...prev];
+      updated[indexToUpdate] = updatedItem;
+      return updated;
+    });
   };
 
   return {
@@ -391,7 +762,11 @@ export function useJournalTimeline({
     handleGenerateDailyHistory,
     handleCompileTimelineWithCachedData,
     handleRefetchLocations,
+    handleResetLocations,
     handleIgnoreLocationForSession,
+    handleRemoveLocationItem,
+    handleAddLocationItem,
+    handleUpdateLocationItem,
     handleSaveTimelineToGoogleDocs
   };
 }

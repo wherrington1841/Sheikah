@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { checkGoogleOAuth, saveToGoogleDocs } from '../utils/journalUtils';
+import { clearAudioChunks, clearJournalDraft } from '../utils/audioStorage';
 
 export function useGoogleDocs({
   transcription,
@@ -44,6 +45,10 @@ export function useGoogleDocs({
       });
       setSavedDoc(data);
       setShowSuccessDialog(true);
+
+      // Clean up local IndexedDB persistence after successful save
+      await clearAudioChunks();
+      await clearJournalDraft();
     } catch (err) {
       console.error('Save doc error:', err);
       setError(err.message || 'An error occurred while saving to Google Docs.');

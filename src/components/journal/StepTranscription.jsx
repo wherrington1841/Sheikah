@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
+import { saveJournalDraft } from '../../utils/audioStorage.js';
 
 function StepTranscription({
   audioBlob,
@@ -8,6 +9,16 @@ function StepTranscription({
   setTranscription,
   transcribeAudio
 }) {
+  // Auto-save draft transcription to IndexedDB whenever it changes
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (audioBlob || transcription) {
+        saveJournalDraft({ audioBlob, transcription });
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [audioBlob, transcription]);
+
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div className="flex flex-col flex-1 min-h-0 space-y-4 w-full">

@@ -118,13 +118,14 @@ export const compileTimeline = async (data) => {
 };
 
 // Save a display name for a latitude/longitude/address location
-export const saveLocationName = async ({ displayName, latitude, longitude, address, radiusMeters }) => {
+export const saveLocationName = async ({ id, displayName, latitude, longitude, address, radiusMeters }) => {
   const res = await fetch('/api/location-names-api', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      action: 'saveLocationName',
-      displayName: displayName.trim() || null,
+      action: id && !String(id).startsWith('temp-') ? 'updateLocationName' : 'saveLocationName',
+      id,
+      displayName: displayName ? displayName.trim() || null : null,
       latitude,
       longitude,
       address,
@@ -137,8 +138,24 @@ export const saveLocationName = async ({ displayName, latitude, longitude, addre
   }
 };
 
+// Delete a saved location entry from location_names database table
+export const deleteLocationName = async (id) => {
+  const res = await fetch('/api/location-names-api', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'deleteLocationName',
+      id
+    }),
+  });
+  if (!res.ok) {
+    const data = await res.json();
+    throw new Error(data.message || data.error || 'Failed to delete location name.');
+  }
+};
+
 // Save timeline document to Google Docs
-export const saveTimelineToGoogleDocs = async ({ docName, selectedDate }) => {
+export const saveTimelineToGoogleDocs = async ({ docName, selectedDate, userTimelineItems }) => {
   const res = await fetch('/api/journal-api', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -147,7 +164,8 @@ export const saveTimelineToGoogleDocs = async ({ docName, selectedDate }) => {
       text: '',
       filename: docName,
       localDate: selectedDate,
-      timezoneOffset: new Date().getTimezoneOffset()
+      timezoneOffset: new Date().getTimezoneOffset(),
+      userTimelineItems
     }),
   });
 
@@ -177,23 +195,41 @@ export function getDistanceMeters(lat1, lon1, lat2, lon2) {
 
 // Find a matching location name entry from list
 export function findLocationNameEntry(loc, locationNames) {
+  if (!locationNames || !loc) return null;
+
+  let bestMatch = null;
+  let minDistance = Infinity;
+
   for (const named of locationNames) {
-    // Address match (case-insensitive)
+    const radius = parseFloat(named.radius_meters) || 150;
+    const lat1 = parseFloat(named.latitude);
+    const lon1 = parseFloat(named.longitude);
+    const lat2 = parseFloat(loc.latitude);
+    const lon2 = parseFloat(loc.longitude);
+
+    let dist = null;
+    if (!isNaN(lat1) && !isNaN(lon1) && !isNaN(lat2) && !isNaN(lon2)) {
+      dist = getDistanceMeters(lat1, lon1, lat2, lon2);
+    }
+
+    // Address match — require GPS distance to be within max(radius, 100m) if coordinates exist
     if (named.address && loc.address) {
       const a1 = named.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim().toLowerCase();
       const a2 = loc.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (a1 === a2) return named;
+      if (a1 === a2) {
+        if (dist == null || dist <= Math.max(radius, 100)) {
+          return named;
+        }
+      }
     }
-    // GPS distance match
-    if (named.latitude != null && named.longitude != null && loc.latitude != null && loc.longitude != null) {
-      const dist = getDistanceMeters(
-        parseFloat(named.latitude), parseFloat(named.longitude),
-        parseFloat(loc.latitude), parseFloat(loc.longitude)
-      );
-      if (dist < (named.radius_meters || 150)) return named;
+
+    // GPS distance match — strictly enforce saved radius
+    if (dist != null && dist <= radius && dist < minDistance) {
+      minDistance = dist;
+      bestMatch = named;
     }
   }
-  return null;
+  return bestMatch;
 }
 
 // Get journal date based on a 3:00 AM cutoff
@@ -222,27 +258,36 @@ export const fetchBatchLocationSuggestions = async (unknownsList) => {
     longitude: loc.longitude
   }));
 
-  const res = await fetch('/api/location-names-api', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'suggestBatchLocationNames',
-      locations: locationsPayload
-    })
-  });
-
-  if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.message || data.error || 'Failed to fetch suggestions');
-  }
-
-  const data = await res.json();
-  const suggestionsMap = {};
-  if (data.suggestions) {
-    data.suggestions.forEach(item => {
-      suggestionsMap[item.id] = item.suggestion;
+  try {
+    const res = await fetch('/api/location-names-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'suggestBatchLocationNames',
+        locations: locationsPayload
+      })
     });
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const shortErr = (data.error || '').includes('429') || (data.error || '').includes('quota')
+        ? 'Gemini API Rate Limit Exceeded'
+        : (data.error || res.statusText);
+      console.warn(`[AI Suggestions] ${shortErr}`);
+      return {};
+    }
+
+    const data = await res.json();
+    const suggestionsMap = {};
+    if (data.suggestions) {
+      data.suggestions.forEach(item => {
+        suggestionsMap[item.id] = item.suggestion;
+      });
+    }
+    return suggestionsMap;
+  } catch (err) {
+    console.warn(`[AI Suggestions] Failed: ${err.message}`);
+    return {};
   }
-  return suggestionsMap;
 };
 

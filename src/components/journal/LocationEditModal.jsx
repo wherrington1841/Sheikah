@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   MapPin,
   X,
@@ -8,7 +9,24 @@ import {
 } from 'lucide-react';
 import LocationMap from './LocationMap';
 
-function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting, preFetchedSuggestion = '' }) {
+function formatTimeString(isoString) {
+  if (!isoString) return null;
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return null;
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
+function formatLocationTimeRange(firstTs, lastTs) {
+  const startStr = formatTimeString(firstTs);
+  const endStr = formatTimeString(lastTs);
+
+  if (startStr && endStr && startStr !== endStr) {
+    return `${startStr} - ${endStr}`;
+  }
+  return startStr || endStr || null;
+}
+
+function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting, preFetchedSuggestion = '', rawPings = [] }) {
   const [editDisplayName, setEditDisplayName] = useState(entry.display_name ?? '');
   const [editRadiusMeters, setEditRadiusMeters] = useState(entry.radius_meters ?? 150);
   const [editLatitude, setEditLatitude] = useState(entry.latitude);
@@ -59,16 +77,20 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
     }
   }, [entry.address, entry.latitude, entry.longitude, preFetchedSuggestion]);
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
       <div className="bg-white rounded-2xl shadow-xl border border-slate-100 max-w-lg w-full overflow-hidden flex flex-col max-h-[95vh] animate-scale-up">
 
         {/* Modal Header */}
         <div className="p-5 border-b border-slate-150 flex items-center justify-between bg-slate-50">
           <div className="flex items-center space-x-2">
-            <MapPin className="w-5 h-5 text-blue-600" />
+            {entry.isTransit ? (
+              <Navigation className="w-5 h-5 text-amber-600" />
+            ) : (
+              <MapPin className="w-5 h-5 text-blue-600" />
+            )}
             <h3 className="text-lg font-bold text-slate-800">
-              Edit Location Settings
+              {entry.isTransit ? 'In Transit' : 'Edit Location'}
             </h3>
           </div>
           <button
@@ -81,117 +103,172 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
 
         {/* Modal Content */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
-          {/* Display Name Input */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
-              Display Name
-            </label>
-            <input
-              type="text"
-              value={editDisplayName}
-              onChange={(e) => setEditDisplayName(e.target.value)}
-              placeholder="e.g. Home, Work, Gym (leave blank to use address)"
-              className="w-full p-2.5 bg-slate-50 border border-slate-250 rounded-xl text-sm text-slate-800 focus:outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all"
-            />
-            {/* Suggestions list */}
-            <div className="flex flex-wrap gap-1.5 pt-1 items-center">
-              <span className="text-xs text-slate-500 mr-1 font-medium">Suggestions:</span>
-
-              {getLocalSuggestions().map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => setEditDisplayName(suggestion)}
-                  className="px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition-colors"
-                >
-                  {suggestion}
-                </button>
-              ))}
-
-              {aiSuggestion && aiSuggestion.toLowerCase() !== editDisplayName.toLowerCase() && (
-                <button
-                  key={aiSuggestion}
-                  type="button"
-                  onClick={() => setEditDisplayName(aiSuggestion)}
-                  className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg border border-emerald-200 transition-colors flex items-center space-x-1"
-                >
-                  <span>🪄 {aiSuggestion}</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Radius Input / Slider */}
-          <div className="space-y-2">
-            <div className="flex justify-between items-center">
-              <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                Geofence Radius
-              </label>
-              <span className="text-sm font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-100 font-mono">
-                {editRadiusMeters || 0} meters
-              </span>
-            </div>
-            <div className="flex items-center space-x-4">
-              <input
-                type="range"
-                min="10"
-                max="1000"
-                step="10"
-                value={editRadiusMeters || 10}
-                onChange={(e) => setEditRadiusMeters(Number(e.target.value))}
-                className="flex-1 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-              />
-              <input
-                type="number"
-                step="10"
-                value={editRadiusMeters}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === '') {
-                    setEditRadiusMeters('');
-                  } else {
-                    setEditRadiusMeters(Number(val));
-                  }
-                }}
-                className="w-20 p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-center text-xs font-semibold focus:outline-none focus:border-blue-500 font-mono"
-              />
-            </div>
-            <p className="text-xs text-slate-400 italic">
-              Defines the sensitivity. GPS readings within this distance will map to this location.
-            </p>
-          </div>
-
-          {/* Map View */}
-          {editLatitude && editLongitude && (
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
-                Location Preview
-              </label>
-              <LocationMap
-                latitude={editLatitude}
-                longitude={editLongitude}
-                radiusMeters={editRadiusMeters}
-                onChangeCoords={(lat, lng) => {
-                  setEditLatitude(lat);
-                  setEditLongitude(lng);
-                }}
-              />
-              <div className="flex items-center justify-between text-[11px] text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-200/50 font-sans">
-                <span className="flex items-center space-x-1">
-                  <Navigation className="w-3.5 h-3.5 text-blue-500" />
-                  <span className="font-mono">{editLatitude.toFixed(6)}, {editLongitude.toFixed(6)}</span>
-                </span>
-                <span className="truncate max-w-[200px]" title={formatAddress(entry)}>
-                  {formatAddress(entry)}
+          {entry.isTransit ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between bg-amber-50 border border-amber-200 p-3 rounded-xl">
+                <div className="flex items-center space-x-2 text-amber-800">
+                  <Navigation className="w-4 h-4 text-amber-600" />
+                  <span className="text-xs font-semibold uppercase tracking-wider">Travel Time Range</span>
+                </div>
+                <span className="text-sm font-bold text-amber-900 font-mono">
+                  {formatLocationTimeRange(entry.firstTimestamp, entry.lastTimestamp) || 'In Transit'}
                 </span>
               </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
+                    Travel Route Preview
+                  </label>
+                  <div className="flex items-center space-x-3 text-[11px] text-slate-500 font-medium">
+                    <span className="flex items-center space-x-1">
+                      <span className="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>
+                      <span>{rawPings.length} {rawPings.length === 1 ? 'Ping' : 'GPS Pings'}</span>
+                    </span>
+                  </div>
+                </div>
+                <LocationMap
+                  latitude={editLatitude || (rawPings[0] ? Number(rawPings[0].latitude) : 0)}
+                  longitude={editLongitude || (rawPings[0] ? Number(rawPings[0].longitude) : 0)}
+                  radiusMeters={editRadiusMeters}
+                  rawPings={rawPings}
+                  isTransit={true}
+                  onChangeCoords={() => { }}
+                />
+              </div>
             </div>
+          ) : (
+            <>
+              {/* Display Name Input */}
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
+                  Display Name
+                </label>
+                <input
+                  type="text"
+                  value={editDisplayName}
+                  onChange={(e) => setEditDisplayName(e.target.value)}
+                  placeholder="e.g. Home, Work, Gym (leave blank to use address)"
+                  className="w-full text-sm font-medium rounded-xl border border-slate-300 bg-slate-50/90 px-3.5 py-2.5 text-slate-800 placeholder-slate-400 hover:bg-slate-100/70 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm transition-all"
+                />
+                {/* Suggestions list */}
+                <div className="flex flex-wrap gap-1.5 pt-1 items-center">
+                  <span className="text-xs text-slate-500 mr-1 font-medium">Suggestions:</span>
+
+                  {getLocalSuggestions().map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => setEditDisplayName(suggestion)}
+                      className="px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition-colors"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+
+                  {aiSuggestion && aiSuggestion.toLowerCase() !== editDisplayName.toLowerCase() && (
+                    <button
+                      key={aiSuggestion}
+                      type="button"
+                      onClick={() => setEditDisplayName(aiSuggestion)}
+                      className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg border border-emerald-200 transition-colors flex items-center space-x-1"
+                    >
+                      <span>🪄 {aiSuggestion}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Radius Input / Slider */}
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                    Geofence Radius
+                  </label>
+                  <span className="text-sm font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-100 font-mono">
+                    {editRadiusMeters || 0} meters
+                  </span>
+                </div>
+                <div className="flex items-center space-x-4">
+                  <input
+                    type="range"
+                    min="10"
+                    max="1000"
+                    step="10"
+                    value={editRadiusMeters || 10}
+                    onChange={(e) => setEditRadiusMeters(Number(e.target.value))}
+                    className="flex-1 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                  />
+                  <input
+                    type="number"
+                    step="10"
+                    value={editRadiusMeters}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') {
+                        setEditRadiusMeters('');
+                      } else {
+                        setEditRadiusMeters(Number(val));
+                      }
+                    }}
+                    className="w-20 p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-center text-xs font-semibold focus:outline-none focus:border-blue-500 font-mono"
+                  />
+                </div>
+                <p className="text-xs text-slate-400 italic">
+                  Defines the sensitivity. GPS readings within this distance will map to this location.
+                </p>
+              </div>
+
+              {/* Map View */}
+              {editLatitude && editLongitude && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
+                      Location Preview
+                    </label>
+                    <div className="flex items-center space-x-3 text-[11px] text-slate-500 font-medium">
+                      <span className="flex items-center space-x-1">
+                        <span className="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>
+                        <span>Geofence</span>
+                      </span>
+                      {rawPings.length > 0 && (
+                        <span className="flex items-center space-x-1">
+                          <span className="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>
+                          <span>{rawPings.length} {rawPings.length === 1 ? 'Ping' : 'Pings'}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <LocationMap
+                    latitude={editLatitude}
+                    longitude={editLongitude}
+                    radiusMeters={editRadiusMeters}
+                    rawPings={rawPings}
+                    onChangeCoords={(lat, lng) => {
+                      setEditLatitude(lat);
+                      setEditLongitude(lng);
+                    }}
+                  />
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-200/50 font-sans">
+                    <span className="flex items-center space-x-1">
+                      <Navigation className="w-3.5 h-3.5 text-blue-500" />
+                      <span className="font-mono">{editLatitude.toFixed(6)}, {editLongitude.toFixed(6)}</span>
+                    </span>
+                    <span className="truncate max-w-[200px]" title={formatAddress(entry)}>
+                      {formatAddress(entry)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
 
         {/* Modal Footer */}
         <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
-          {entry.id && !String(entry.id).startsWith('temp-') ? (
+          {entry.isTransit ? (
+            <div />
+          ) : entry.id && !String(entry.id).startsWith('temp-') ? (
             <button
               type="button"
               onClick={(e) => onDelete(entry.id, e)}
@@ -209,35 +286,48 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
             <div className="w-9" />
           )}
           <div className="flex items-center space-x-3">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={deleting || saving}
-              className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-100 rounded-xl text-sm font-medium transition-colors disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving || deleting}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium transition-colors flex items-center space-x-2 disabled:opacity-50"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                <>
-                  <span>Save</span>
-                </>
-              )}
-            </button>
+            {entry.isTransit ? (
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-sm font-medium transition-colors"
+              >
+                Close
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={deleting || saving}
+                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-100 rounded-xl text-sm font-medium transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={saving || deleting}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium transition-colors flex items-center space-x-2 disabled:opacity-50"
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Save</span>
+                    </>
+                  )}
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

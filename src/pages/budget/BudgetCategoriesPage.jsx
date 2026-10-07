@@ -6,6 +6,7 @@ import TransactionModal from '../../components/budget/TransactionModal'
 
 function BudgetCategoriesPage() {
   const {
+    userId,
     setLoading: setHeaderLoading,
     transactions,
     setTransactions,
@@ -50,12 +51,12 @@ function BudgetCategoriesPage() {
 
   const initialMountRef = useState({ current: true })[0]
   useEffect(() => {
-    // If it's a month switch (not initial mount with cached categories), show loading state
+    // If it's a month switch or user switch (not initial mount with cached categories), show loading state
     const isInitial = initialMountRef.current
     initialMountRef.current = false
     const shouldBeSilent = isInitial && categories && categories.length > 0
     loadData(selectedMonth.year, selectedMonth.month, shouldBeSilent)
-  }, [selectedMonth])
+  }, [selectedMonth, userId])
 
   const loadData = async (year, month, silent = false) => {
     if (!silent) {
@@ -64,9 +65,10 @@ function BudgetCategoriesPage() {
     try {
       const qYear = year !== undefined ? year : selectedMonth.year
       const qMonth = month !== undefined ? month : selectedMonth.month
+      const uParam = userId ? `&userId=${encodeURIComponent(userId)}` : ''
       const [catRes, txRes] = await Promise.all([
-        fetch(`/budget-api?action=getCategories&year=${qYear}&month=${qMonth}`, { method: 'GET' }),
-        fetch(`/budget-api?year=${qYear}&month=${qMonth}&limit=1000`, { method: 'GET' })
+        fetch(`/budget-api?action=getCategories&year=${qYear}&month=${qMonth}${uParam}`, { method: 'GET' }),
+        fetch(`/budget-api?year=${qYear}&month=${qMonth}&limit=1000${uParam}`, { method: 'GET' })
       ])
 
       if (catRes.ok) {
@@ -93,9 +95,10 @@ function BudgetCategoriesPage() {
 
   const fetchCategoryTransactions = useCallback(async (categoryId, categoryType) => {
     try {
+      const uParam = userId ? `&userId=${encodeURIComponent(userId)}` : ''
       const url = categoryId
-        ? `/budget-api?categoryId=${categoryId}&year=${selectedMonth.year}&month=${selectedMonth.month}&limit=1000`
-        : `/budget-api?type=income&year=${selectedMonth.year}&month=${selectedMonth.month}&limit=1000`
+        ? `/budget-api?categoryId=${categoryId}&year=${selectedMonth.year}&month=${selectedMonth.month}&limit=1000${uParam}`
+        : `/budget-api?type=income&year=${selectedMonth.year}&month=${selectedMonth.month}&limit=1000${uParam}`
       const res = await fetch(url, { method: 'GET' })
       if (res.ok) {
         const data = await res.json()
@@ -110,14 +113,14 @@ function BudgetCategoriesPage() {
     } catch (err) {
       console.error('Error fetching category transactions:', err)
     }
-  }, [selectedMonth, setTransactions])
+  }, [selectedMonth, setTransactions, userId])
 
   const addCategory = async (category) => {
     try {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'addCategory', data: category }),
+        body: JSON.stringify({ action: 'addCategory', userId, data: category }),
       })
       if (response.ok) {
         await loadData(selectedMonth.year, selectedMonth.month, true)
@@ -139,7 +142,7 @@ function BudgetCategoriesPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'updateCategory', data: category }),
+        body: JSON.stringify({ action: 'updateCategory', userId, data: category }),
       })
       if (response.ok) {
         // Background fetch to sync exact calculated totals/spending silently
@@ -160,7 +163,7 @@ function BudgetCategoriesPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'deleteCategory', id }),
+        body: JSON.stringify({ action: 'deleteCategory', userId, id }),
       })
       if (response.ok) {
         await loadData()
@@ -178,7 +181,7 @@ function BudgetCategoriesPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
+        body: JSON.stringify({ action: 'updateTransaction', userId, data: transaction }),
       })
       if (response.ok && shouldReloadData) {
         await loadData()
@@ -197,7 +200,7 @@ function BudgetCategoriesPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'deleteTransaction', id }),
+        body: JSON.stringify({ action: 'deleteTransaction', userId, id }),
       })
       if (response.ok) {
         await loadData()
@@ -222,7 +225,7 @@ function BudgetCategoriesPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'batchUpdateCategories', categories: categoriesArray }),
+        body: JSON.stringify({ action: 'batchUpdateCategories', userId, categories: categoriesArray }),
       })
       if (response.ok) {
         loadData(selectedMonth.year, selectedMonth.month, true)

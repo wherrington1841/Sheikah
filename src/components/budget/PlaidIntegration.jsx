@@ -1,11 +1,25 @@
 import { useState, useEffect, useRef } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
+import { useOutletContext } from 'react-router-dom';
 import { Building2, CreditCard, Loader2, AlertCircle, CheckCircle, Trash2, RefreshCw, Plus, Landmark, Wallet, ShieldAlert, ChevronDown, Edit2, Check } from 'lucide-react';
 import { syncAllPlaidConnections } from '../../utils/plaidSync';
+
+const toObject = (val) => {
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch (e) {
+      return {};
+    }
+  }
+  return (val && typeof val === 'object' && !Array.isArray(val)) ? val : {};
+};
 
 const PlaidIntegration = ({
   onTransactionsImported
 }) => {
+  const { userId } = useOutletContext() || {};
   const [linkToken, setLinkToken] = useState(null);
   const [connections, setConnections] = useState([]);
   const [connectionAccountsMap, setConnectionAccountsMap] = useState({});
@@ -32,7 +46,7 @@ const PlaidIntegration = ({
     setError(null);
     setSuccess(null);
     try {
-      const res = await syncAllPlaidConnections({ silent: false, force: true, days: daysToSync });
+      const res = await syncAllPlaidConnections({ userId, silent: false, force: true, days: daysToSync });
       if (res.success) {
         setSuccess(`Sync complete! ${res.imported} new transactions imported (${res.skipped} duplicates skipped, checked last ${daysToSync} days).`);
         await loadConnectionsAndAccounts();
@@ -53,12 +67,10 @@ const PlaidIntegration = ({
   const { open, ready } = usePlaidLink({
     token: linkToken,
     onSuccess: async (public_token, metadata) => {
+      setIsLoading(true);
+      setError(null);
       try {
-        setIsLoading(true);
-        setError(null);
-
-        // Exchange public token for access token
-        const response = await fetch('/plaid-api', {
+        const exchangeResponse = await fetch('/plaid-api', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -67,16 +79,15 @@ const PlaidIntegration = ({
           })
         });
 
-        if (!response.ok) throw new Error('Failed to exchange token');
-        const data = await response.json();
+        if (!exchangeResponse.ok) throw new Error('Failed to exchange token');
+        const data = await exchangeResponse.json();
 
-        // Extract account metadata from Plaid Link callback
+        let initialAccountIds = [];
         const initialAccountNames = {};
-        const initialAccountIds = [];
-        if (metadata && Array.isArray(metadata.accounts)) {
+        if (metadata && metadata.accounts && Array.isArray(metadata.accounts)) {
+          initialAccountIds = metadata.accounts.map(acc => acc.id);
           metadata.accounts.forEach(acc => {
             if (acc.id) {
-              initialAccountIds.push(acc.id);
               initialAccountNames[acc.id] = acc.name || 'Account';
             }
           });
@@ -88,6 +99,7 @@ const PlaidIntegration = ({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'addPlaidConnection',
+            userId,
             data: {
               institutionName: data.institution_name,
               accessToken: data.access_token,
@@ -104,7 +116,15 @@ const PlaidIntegration = ({
         if (!connectionResponse.ok) throw new Error('Failed to save connection');
 
         await loadConnectionsAndAccounts();
-        setSuccess(`Successfully connected to ${data.institution_name}!`);
+
+        // Auto-sync initial transactions for the newly added connection
+        const syncRes = await syncAllPlaidConnections({ userId, silent: false, force: true, days: 30 });
+        if (onTransactionsImported) {
+          onTransactionsImported();
+        }
+
+        const importedCount = syncRes.imported || 0;
+        setSuccess(`Successfully connected to ${data.institution_name}! ${importedCount > 0 ? `Imported ${importedCount} new transactions.` : 'Account synced.'}`);
         setShowNewConnection(false);
       } catch (err) {
         setError('Failed to connect to bank account: ' + err.message);
@@ -123,7 +143,8 @@ const PlaidIntegration = ({
   // Load connections and fetch their accounts
   const loadConnectionsAndAccounts = async () => {
     try {
-      const response = await fetch('/budget-api?action=getPlaidConnections');
+      const uParam = userId ? `&userId=${encodeURIComponent(userId)}` : '';
+      const response = await fetch(`/budget-api?action=getPlaidConnections${uParam}`);
       if (!response.ok) throw new Error('Failed to load connections');
 
       const data = await response.json();
@@ -131,7 +152,7 @@ const PlaidIntegration = ({
       setConnections(loadedConnections);
 
       // Fetch accounts for all active connections in parallel
-      const activeConnections = loadedConnections.filter(conn => conn.status === 'active');
+      const activeConnections = loadedConnections.filter(conn => !conn.status || ['active', 'connected'].includes(String(conn.status).toLowerCase().trim()));
       const accountsResults = await Promise.all(
         activeConnections.map(async (conn) => {
           let fetchedAccounts = [];
@@ -154,8 +175,8 @@ const PlaidIntegration = ({
 
           // Merge any saved account IDs (from accountNames/accountColors) that aren't in fetchedAccounts
           const fetchedIds = new Set(fetchedAccounts.map(a => a.account_id));
-          const savedNames = conn.accountNames || {};
-          const savedColors = conn.accountColors || {};
+          const savedNames = toObject(conn.accountNames);
+          const savedColors = toObject(conn.accountColors);
           const allSavedIds = new Set([...Object.keys(savedNames), ...Object.keys(savedColors)]);
 
           const fallbackAccounts = [];
@@ -333,8 +354,8 @@ const PlaidIntegration = ({
 
   const handleSaveAccountDetails = async (connection, accountId, defaultName) => {
     try {
-      const currentAccountNames = connection.accountNames || {};
-      const currentAccountColors = connection.accountColors || {};
+      const currentAccountNames = toObject(connection.accountNames);
+      const currentAccountColors = toObject(connection.accountColors);
       const newName = editingAccountName.trim();
       const newColor = editingAccountColor;
 

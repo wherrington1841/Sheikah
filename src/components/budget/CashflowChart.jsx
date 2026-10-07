@@ -2,6 +2,7 @@ import { useMemo, useState, useEffect, useRef } from 'react'
 import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
+import { useUser } from '../../context/UserContext'
 
 function CashflowChart({
   transactions: propTransactions = [],
@@ -10,6 +11,9 @@ function CashflowChart({
   onActiveMonthSelect,
   onNavigateToTransactions
 }) {
+  const { currentUser } = useUser()
+  const userId = currentUser?.id
+
   const [internalSelectedMonth, setInternalSelectedMonth] = useState(() => {
     const now = new Date()
     return { year: now.getFullYear(), month: now.getMonth() }
@@ -75,16 +79,18 @@ function CashflowChart({
     const controller = new AbortController()
 
     const fetchCashflowData = async () => {
+      if (!userId) return
       setLoading(true)
       const targetYear = selectedMonth.year
       const targetMonth = selectedMonth.month // 0-indexed for backend API
+      const uParam = `&userId=${encodeURIComponent(userId)}`
 
       try {
-        let url = `/budget-api?action=getCashflow&months=3&year=${targetYear}&month=${targetMonth}`
+        let url = `/budget-api?action=getCashflow&months=3&year=${targetYear}&month=${targetMonth}${uParam}`
         if (timeframe === '12M') {
-          url = `/budget-api?action=getCashflow&months=12&year=${targetYear}&month=${targetMonth}`
+          url = `/budget-api?action=getCashflow&months=12&year=${targetYear}&month=${targetMonth}${uParam}`
         } else if (timeframe === 'CY') {
-          url = `/budget-api?action=getCashflow&months=12&year=${targetYear}`
+          url = `/budget-api?action=getCashflow&months=12&year=${targetYear}${uParam}`
         }
 
         const res = await fetch(url, {

@@ -28,7 +28,7 @@ async function handleSuggestBatchLocationNames(body, env, headers) {
 
 
 async function handleSaveLocationName(body, env, pool, headers) {
-    const { displayName, latitude, longitude, address, radiusMeters } = body;
+    const { id, displayName, latitude, longitude, address, radiusMeters } = body;
     if (!env.DATABASE_URL) {
         return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
     }
@@ -36,18 +36,22 @@ async function handleSaveLocationName(body, env, pool, headers) {
     try {
         const allNamesRes = await client.query('SELECT * FROM location_names');
         const loc = { latitude, longitude, address };
-        const existing = findLocationNameEntry(loc, allNamesRes.rows);
+        const existing = (id && !String(id).startsWith('temp-'))
+            ? allNamesRes.rows.find(r => String(r.id) === String(id))
+            : findLocationNameEntry(loc, allNamesRes.rows);
         const rMeters = typeof radiusMeters === 'number' ? radiusMeters : 150;
         const trimmedName = displayName && displayName.trim() ? displayName.trim() : null;
+        const latNum = latitude != null ? Number(latitude) : null;
+        const lngNum = longitude != null ? Number(longitude) : null;
         if (existing) {
             await client.query(
-                'UPDATE location_names SET display_name = $1, radius_meters = $2 WHERE id = $3',
-                [trimmedName, rMeters, existing.id]
+                'UPDATE location_names SET display_name = $1, radius_meters = $2, latitude = COALESCE($4, latitude), longitude = COALESCE($5, longitude) WHERE id = $3',
+                [trimmedName, rMeters, existing.id, latNum, lngNum]
             );
         } else {
             await client.query(
                 'INSERT INTO location_names (display_name, address, latitude, longitude, radius_meters) VALUES ($1, $2, $3, $4, $5)',
-                [trimmedName, address || null, latitude || null, longitude || null, rMeters]
+                [trimmedName, address || null, latNum, lngNum, rMeters]
             );
         }
         return new Response(JSON.stringify({ success: true }), { status: 200, headers });

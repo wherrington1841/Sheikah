@@ -10,7 +10,8 @@ import {
   handleGetPlaidConnections,
   handleAddPlaidConnection,
   handleUpdatePlaidConnection,
-  handleDeletePlaidConnection
+  handleDeletePlaidConnection,
+  parsePlaidConnection
 } from './budget-plaid-api.js';
 
 // Re-export handlers for modular usage
@@ -26,10 +27,17 @@ export {
   handleDeletePlaidConnection
 };
 
+async function resolveUserId(client, providedUserId) {
+  if (providedUserId && String(providedUserId).trim()) return String(providedUserId).trim();
+  const res = await client.query(`SELECT id FROM users WHERE is_default = TRUE LIMIT 1`);
+  if (res.rows.length > 0) return res.rows[0].id;
+  const fallback = await client.query(`SELECT id FROM users ORDER BY created_at ASC LIMIT 1`);
+  return fallback.rows[0]?.id || '';
+}
+
 // ─── Transactions Handlers ───────────────────────────────────────────────────
 
 async function handleGetAllData(url, env, pool, headers) {
-  const userId = url.searchParams.get('userId') || 'default_user';
   const limitParam = url.searchParams.get('limit');
   const offsetParam = url.searchParams.get('offset');
   const searchParam = url.searchParams.get('search');
@@ -42,6 +50,7 @@ async function handleGetAllData(url, env, pool, headers) {
   const endDateParam = url.searchParams.get('endDate');
   const monthStrParam = url.searchParams.get('monthStr');
   const client = await pool.connect();
+  const userId = await resolveUserId(client, url.searchParams.get('userId'));
   try {
     let whereClauses = ['user_id = $1'];
     const queryParams = [userId];
@@ -217,7 +226,7 @@ async function handleGetAllData(url, env, pool, headers) {
     return new Response(JSON.stringify({
       transactions: cleanTxs,
       categories: catRes.rows,
-      plaidConnections: plaidConnRes.rows,
+      plaidConnections: plaidConnRes.rows.map(parsePlaidConnection),
       total,
       unreviewedCount,
       hasMore: offset + cleanTxs.length < total
@@ -228,7 +237,6 @@ async function handleGetAllData(url, env, pool, headers) {
 }
 
 async function handleGetTransactions(url, env, pool, headers) {
-  const userId = url.searchParams.get('userId') || 'default_user';
   const limitParam = url.searchParams.get('limit');
   const offsetParam = url.searchParams.get('offset');
   const searchParam = url.searchParams.get('search');
@@ -237,6 +245,7 @@ async function handleGetTransactions(url, env, pool, headers) {
   const accountIdParam = url.searchParams.get('accountId');
   const monthStrParam = url.searchParams.get('monthStr');
   const client = await pool.connect();
+  const userId = await resolveUserId(client, url.searchParams.get('userId'));
   try {
     let whereClauses = ['user_id = $1'];
     const queryParams = [userId];
@@ -383,11 +392,11 @@ async function handleGetTransactions(url, env, pool, headers) {
 }
 
 async function handleAddTransaction(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const tx = body.data || body.transaction || {};
   const id = tx.id || `txn_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     const res = await client.query(
       `INSERT INTO budget_transactions 
@@ -422,13 +431,13 @@ async function handleAddTransaction(body, env, pool, headers) {
 }
 
 async function handleUpdateTransaction(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const tx = body.data || body.transaction || {};
   if (!tx.id) {
     return new Response(JSON.stringify({ error: 'Missing transaction id' }), { status: 400, headers });
   }
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     const res = await client.query(
       `UPDATE budget_transactions 
@@ -465,13 +474,13 @@ async function handleUpdateTransaction(body, env, pool, headers) {
 }
 
 async function handleDeleteTransaction(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const id = body.id || body.data?.id;
   if (!id) {
     return new Response(JSON.stringify({ error: 'Missing transaction id' }), { status: 400, headers });
   }
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     await client.query(`DELETE FROM budget_transactions WHERE id = $1 AND user_id = $2`, [id, userId]);
     return new Response(JSON.stringify({ success: true, deletedId: id }), { status: 200, headers });
@@ -481,7 +490,6 @@ async function handleDeleteTransaction(body, env, pool, headers) {
 }
 
 async function handleSplitTransaction(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const originalId = body.originalTransactionId || body.id;
   const splits = body.splits || [];
 
@@ -490,6 +498,7 @@ async function handleSplitTransaction(body, env, pool, headers) {
   }
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     await client.query('BEGIN');
 
@@ -562,7 +571,6 @@ async function handleSplitTransaction(body, env, pool, headers) {
 }
 
 async function handleAmortizeTransaction(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const originalId = body.originalTransactionId || body.id;
   const installments = body.installments || [];
 
@@ -571,6 +579,7 @@ async function handleAmortizeTransaction(body, env, pool, headers) {
   }
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   try {
     await client.query('BEGIN');
 
@@ -640,7 +649,6 @@ async function handleAmortizeTransaction(body, env, pool, headers) {
 }
 
 export async function handleImportCSV(body, env, pool, headers) {
-  const userId = body.userId || 'default_user';
   const transactions = body.data || [];
   if (!Array.isArray(transactions)) {
     return new Response(JSON.stringify({ error: 'Data must be an array of transactions' }), { status: 400, headers });
@@ -651,6 +659,7 @@ export async function handleImportCSV(body, env, pool, headers) {
   }
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, body.userId);
   let imported = 0;
   let skipped = 0;
   let newImported = 0;
@@ -682,18 +691,37 @@ export async function handleImportCSV(body, env, pool, headers) {
     const insertedTransactions = [];
 
     for (const tx of transactions) {
-      const id = tx.id || `plaid_${tx.transaction_id || tx.id}`;
+      let rawId = tx.id || `plaid_${tx.transaction_id || tx.id}`;
+      let id = rawId;
+      if (userId && !rawId.startsWith(`${userId}_`) && !rawId.includes(`_${userId}_`)) {
+        id = `${userId}_${rawId}`;
+      }
       const txAmount = parseFloat(tx.amount || 0);
       const txAccountId = tx.accountId || null;
       const txDate = (tx.date || '').substring(0, 10);
       const isPosted = (tx.status || 'posted') === 'posted';
 
+      // Helper to match transaction IDs across format changes (e.g., plaid_will_..., plaid_..., will_plaid_...)
+      const matchPlaidId = (idA, idB) => {
+        if (!idA || !idB) return false;
+        if (idA === idB) return true;
+        // Extract core Plaid ID by removing user prefix and 'plaid_' / 'plaid_inv_' prefixes
+        const cleanA = idA.replace(/^[a-zA-Z0-9]+_/, '').replace(/^plaid_(inv_)?/, '');
+        const cleanB = idB.replace(/^[a-zA-Z0-9]+_/, '').replace(/^plaid_(inv_)?/, '');
+        if (cleanA && cleanB && cleanA === cleanB) return true;
+        return idA.includes(cleanB) || idB.includes(cleanA);
+      };
+
       // 1. Check pendingTransactionId reference
       if (tx.pendingTransactionId) {
-        const pendingDbId = `plaid_${tx.pendingTransactionId}`;
+        let pendingRaw = tx.pendingTransactionId.startsWith('plaid_') ? tx.pendingTransactionId : `plaid_${tx.pendingTransactionId}`;
+        let pendingDbId = pendingRaw;
+        if (userId && !pendingRaw.startsWith(`${userId}_`) && !pendingRaw.includes(`_${userId}_`)) {
+          pendingDbId = `${userId}_${pendingRaw}`;
+        }
         let pendingMatch = dbMapById.get(pendingDbId);
         if (!pendingMatch) {
-          pendingMatch = dbRows.find(r => r.id === pendingDbId || r.id.includes(`_${tx.pendingTransactionId}_`));
+          pendingMatch = dbRows.find(r => r.id === pendingDbId || matchPlaidId(r.id, tx.pendingTransactionId));
         }
 
         if (pendingMatch) {
@@ -733,8 +761,11 @@ export async function handleImportCSV(body, env, pool, headers) {
         }
       }
 
-      // 2. Check if transaction already exists by exact ID
-      const existingTx = dbMapById.get(id);
+      // 2. Check if transaction already exists by exact ID or matchPlaidId
+      let existingTx = dbMapById.get(id);
+      if (!existingTx) {
+        existingTx = dbRows.find(r => matchPlaidId(r.id, id));
+      }
       if (existingTx) {
         if (existingTx.status === 'split_parent' || existingTx.status === 'split_parent_posted') {
           if (isPosted && existingTx.status === 'split_parent') {
@@ -889,12 +920,12 @@ export async function handleImportCSV(body, env, pool, headers) {
 
 
 async function handleGetCashflow(url, env, pool, headers) {
-  const userId = url.searchParams.get('userId') || 'default_user';
   const monthsParam = parseInt(url.searchParams.get('months') || '3', 10);
   const yearParam = url.searchParams.get('year');
   const monthParam = url.searchParams.get('month');
 
   const client = await pool.connect();
+  const userId = await resolveUserId(client, url.searchParams.get('userId'));
   try {
     let whereDateClause = "date::text <= TO_CHAR(NOW(), 'YYYY-MM-DD')";
     let queryParams = [userId];

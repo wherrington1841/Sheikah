@@ -1,6 +1,4 @@
-import React from 'react'
-import { ListFilter, X } from 'lucide-react'
-import { DatePicker } from '../common/DateTimePickers'
+import { useUser } from '../../context/UserContext'
 
 function TodoFilterModal({
   isOpen,
@@ -17,6 +15,7 @@ function TodoFilterModal({
   setSelectedTagsFilter,
   allExistingTags = []
 }) {
+  const { users } = useUser()
   if (!isOpen) return null
 
   return (
@@ -48,16 +47,16 @@ function TodoFilterModal({
           <div className="space-y-2">
             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assignee</label>
             <div className="flex bg-slate-50 border border-slate-200 p-1 rounded-lg gap-1">
-              {['all', 'Will', 'Jonathon'].map((filter) => (
+              {[{ id: 'all', label: 'All' }, ...users.map(u => ({ id: u.id, label: u.name }))].map((filter) => (
                 <button
-                  key={filter}
-                  onClick={() => setAssigneeFilter(filter)}
-                  className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all ${assigneeFilter === filter
+                  key={filter.id}
+                  onClick={() => setAssigneeFilter(filter.id)}
+                  className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all ${assigneeFilter === filter.id
                       ? 'bg-white text-blue-700 border border-slate-200/50 shadow-sm'
                       : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/50 border border-transparent'
                     }`}
                 >
-                  {filter === 'all' ? 'All' : filter}
+                  {filter.label}
                 </button>
               ))}
             </div>

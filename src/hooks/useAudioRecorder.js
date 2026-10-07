@@ -1,4 +1,15 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  saveAudioChunk,
+  getSavedAudioChunks,
+  recoverAudioBlobFromChunks,
+  clearAudioChunks,
+  saveJournalDraft,
+  getJournalDraft,
+  clearJournalDraft,
+  mergeAudioBlobs,
+  getExactAudioBlobDuration
+} from '../utils/audioStorage.js';
 
 export function useAudioRecorder() {
   const [isRecording, setIsRecording] = useState(false);
@@ -8,6 +19,10 @@ export function useAudioRecorder() {
   const [audioUrl, setAudioUrl] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [canvasNode, setCanvasNode] = useState(null);
+
+  // Recovery state
+  const [hasPendingRecovery, setHasPendingRecovery] = useState(false);
+  const [pendingRecoveryInfo, setPendingRecoveryInfo] = useState(null);
 
   // Refs
   const mediaRecorderRef = useRef(null);
@@ -21,6 +36,81 @@ export function useAudioRecorder() {
   const audioContextRef = useRef(null);
   const analyserRef = useRef(null);
   const streamRef = useRef(null);
+
+  // Check IndexedDB for unsaved recordings or drafts on mount
+  useEffect(() => {
+    let isMounted = true;
+    async function checkRecoveryData() {
+      try {
+        const draft = await getJournalDraft();
+        const recoveredChunks = await recoverAudioBlobFromChunks();
+
+        // Automatically recover saved draft audio or text/timeline state on mount
+        if (draft && isMounted) {
+          if (draft.audioBlob) {
+            const exactDuration = await getExactAudioBlobDuration(draft.audioBlob);
+            const url = URL.createObjectURL(draft.audioBlob);
+            setAudioBlob(draft.audioBlob);
+            setAudioUrl(url);
+            if (exactDuration > 0) setRecordingTime(exactDuration);
+          }
+          setPendingRecoveryInfo({
+            type: 'draft',
+            timestamp: draft.timestamp,
+            sizeBytes: draft.audioBlob?.size || 0,
+            blob: draft.audioBlob || null,
+            durationSeconds: 0,
+            transcription: draft.transcription,
+            draft
+          });
+          setHasPendingRecovery(true);
+          return;
+        }
+
+        // Fallback to uncommitted raw chunks if draft audioBlob is not present
+        if (recoveredChunks && recoveredChunks.chunkCount > 0 && isMounted) {
+          const exactDuration = (await getExactAudioBlobDuration(recoveredChunks.blob)) || recoveredChunks.durationSeconds;
+          const url = URL.createObjectURL(recoveredChunks.blob);
+          setAudioBlob(recoveredChunks.blob);
+          setAudioUrl(url);
+          if (exactDuration > 0) setRecordingTime(exactDuration);
+          setPendingRecoveryInfo({
+            type: 'chunks',
+            timestamp: recoveredChunks.timestamp,
+            chunkCount: recoveredChunks.chunkCount,
+            sizeBytes: recoveredChunks.blob.size,
+            blob: recoveredChunks.blob,
+            durationSeconds: exactDuration,
+            draft
+          });
+          setHasPendingRecovery(true);
+          return;
+        }
+      } catch (err) {
+        console.error('Error checking recording recovery data:', err);
+      }
+    }
+    checkRecoveryData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Warn user before navigating or closing tab if recording is active
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (isRecording) {
+        e.preventDefault();
+        e.returnValue = 'Recording is in progress. Are you sure you want to leave?';
+        return e.returnValue;
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [isRecording]);
 
   const cleanupAudio = () => {
     if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
@@ -134,14 +224,19 @@ export function useAudioRecorder() {
     };
   }, [isRecording, canvasNode]);
 
-
-
-  // Start recording voice
-  const startRecording = async (onErrorCallback) => {
-    setAudioBlob(null);
-    setAudioUrl(null);
+  // Start recording voice (support optional append mode)
+  const startRecording = async (onErrorCallback, { append = false } = {}) => {
     setIsPaused(false);
-    audioChunksRef.current = [];
+    const existingBlob = append ? audioBlob : null;
+    const appendChunks = [];
+
+    if (!append) {
+      setAudioBlob(null);
+      setAudioUrl(null);
+      audioChunksRef.current = [];
+      setRecordingTime(0);
+      await clearAudioChunks();
+    }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -154,7 +249,6 @@ export function useAudioRecorder() {
       });
       streamRef.current = stream;
 
-      // Setup MediaRecorder with safe options (avoid forcing ultra-low bitrate that breaks Chrome/Safari WebM encoding)
       let options = {};
       if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
         options = { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 64000 };
@@ -171,7 +265,10 @@ export function useAudioRecorder() {
 
       mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
+          appendChunks.push(event.data);
           audioChunksRef.current.push(event.data);
+          // Stream save each chunk to IndexedDB as it arrives
+          saveAudioChunk(event.data, mediaRecorder.mimeType || 'audio/webm');
         }
       };
 
@@ -186,22 +283,43 @@ export function useAudioRecorder() {
         }
       };
 
-      mediaRecorder.onstop = () => {
-        const mimeType = mediaRecorder.mimeType || 'audio/webm';
-        const blob = new Blob(audioChunksRef.current, { type: mimeType });
-        console.log(`[useAudioRecorder] blob size: ${(blob.size / 1024).toFixed(1)} KB`);
-        const url = URL.createObjectURL(blob);
-        setAudioBlob(blob);
+      mediaRecorder.onstop = async () => {
+        const rawMime = mediaRecorder.mimeType || 'audio/webm';
+        const cleanMime = rawMime.split(';')[0].trim() || 'audio/webm';
+        const newClipBlob = new Blob(appendChunks, { type: cleanMime });
+
+        let finalBlob = newClipBlob;
+        let finalDurationSec = recordingTime;
+
+        if (existingBlob) {
+          const mergedResult = await mergeAudioBlobs(existingBlob, newClipBlob);
+          finalBlob = mergedResult.blob;
+          if (mergedResult.durationSeconds > 0) {
+            finalDurationSec = mergedResult.durationSeconds;
+          }
+        }
+
+        console.log(`[useAudioRecorder] final blob size: ${(finalBlob.size / 1024).toFixed(1)} KB`);
+        const url = URL.createObjectURL(finalBlob);
+        setAudioBlob(finalBlob);
         setAudioUrl(url);
+        if (finalDurationSec > 0) {
+          setRecordingTime(finalDurationSec);
+        }
+
+        // Save complete draft blob to IndexedDB
+        await saveJournalDraft({ audioBlob: finalBlob });
       };
 
-      // Start recording with 1s chunk interval (more stable than 200ms for long audio)
-      mediaRecorder.start(1000);
+      // Start recording with 500ms chunk interval for fast IndexedDB streaming
+      mediaRecorder.start(500);
       setIsRecording(true);
       setIsPaused(false);
-      setRecordingTime(0);
 
-      // Start timer, verifying recorder state remains active
+      if (!append) {
+        setRecordingTime(0);
+      }
+
       timerIntervalRef.current = setInterval(() => {
         if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
           setRecordingTime(prev => prev + 1);
@@ -218,6 +336,10 @@ export function useAudioRecorder() {
         onErrorCallback('Could not access microphone. Please check permissions.');
       }
     }
+  };
+
+  const appendRecording = (onErrorCallback) => {
+    return startRecording(onErrorCallback, { append: true });
   };
 
   // Pause recording voice
@@ -247,6 +369,42 @@ export function useAudioRecorder() {
     }
   };
 
+  // Recover pending recording from IndexedDB
+  const recoverPendingRecording = async (onRecoveredSession) => {
+    if (!pendingRecoveryInfo) return;
+
+    if (pendingRecoveryInfo.blob) {
+      const blob = pendingRecoveryInfo.blob;
+      const url = URL.createObjectURL(blob);
+      setAudioBlob(blob);
+      setAudioUrl(url);
+
+      const exactDuration = pendingRecoveryInfo.durationSeconds || (await getExactAudioBlobDuration(blob));
+      if (exactDuration > 0) {
+        setRecordingTime(exactDuration);
+      }
+    }
+
+    if (onRecoveredSession) {
+      onRecoveredSession(pendingRecoveryInfo.draft || { transcription: pendingRecoveryInfo.transcription });
+    }
+
+    setHasPendingRecovery(false);
+    setPendingRecoveryInfo(null);
+  };
+
+  // Discard pending recovery data
+  const discardPendingRecovery = async () => {
+    setAudioBlob(null);
+    setAudioUrl(null);
+    setRecordingTime(0);
+    audioChunksRef.current = [];
+    await clearAudioChunks();
+    await clearJournalDraft();
+    setHasPendingRecovery(false);
+    setPendingRecoveryInfo(null);
+  };
+
   // Format recording time (mm:ss)
   const formatTime = (seconds) => {
     const m = Math.floor(seconds / 60).toString().padStart(2, '0');
@@ -263,8 +421,15 @@ export function useAudioRecorder() {
       audio.pause();
       setIsPlaying(false);
     } else {
-      audio.play();
-      setIsPlaying(true);
+      if (audio.ended || (audio.currentTime > 0 && audio.currentTime >= (audio.duration || recordingTime))) {
+        audio.currentTime = 0;
+      }
+      audio.play().then(() => {
+        setIsPlaying(true);
+      }).catch((err) => {
+        console.error('Audio playback error:', err);
+        setIsPlaying(false);
+      });
     }
   };
 
@@ -272,11 +437,15 @@ export function useAudioRecorder() {
     setIsPlaying(false);
   };
 
-  const handleRetake = () => {
+  const handleRetake = async () => {
     setAudioBlob(null);
     setAudioUrl(null);
     setIsPlaying(false);
     setIsPaused(false);
+    setRecordingTime(0);
+    audioChunksRef.current = [];
+    await clearAudioChunks();
+    await saveJournalDraft({ audioBlob: null });
   };
 
   return {
@@ -288,13 +457,18 @@ export function useAudioRecorder() {
     isPlaying,
     canvasRef,
     audioPlaybackRef,
+    hasPendingRecovery,
+    pendingRecoveryInfo,
     startRecording,
+    appendRecording,
     pauseRecording,
     resumeRecording,
     stopRecording,
     togglePlayAudio,
     handleAudioEnded,
     handleRetake,
+    recoverPendingRecording,
+    discardPendingRecovery,
     formatTime,
     setAudioBlob,
     setAudioUrl,

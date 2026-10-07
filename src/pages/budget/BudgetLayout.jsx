@@ -3,10 +3,14 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Header from '../../components/common/Header'
 import { BarChart3, List, Tags, Building2, RefreshCw } from 'lucide-react'
 import { syncAllPlaidConnections } from '../../utils/plaidSync'
+import { useUser } from '../../context/UserContext'
 
 function BudgetLayout() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { currentUser, isAuthenticated } = useUser()
+  const userId = currentUser?.id || ''
+
   const [loading, setLoading] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
   const [lastSyncResult, setLastSyncResult] = useState(null)
@@ -21,48 +25,62 @@ function BudgetLayout() {
     { id: 7, name: 'Freelance', type: 'income', color: '#8b5cf6' },
   ]
 
-  const [transactions, setTransactions] = useState(() => {
+  const getCachedTransactions = (uId) => {
     try {
-      const cached = localStorage.getItem('sheikah_budget_transactions')
+      const cached = localStorage.getItem(`sheikah_budget_transactions_${uId}`) || localStorage.getItem('sheikah_budget_transactions')
       if (cached) {
         const parsed = JSON.parse(cached)
-        // Purge any stale pre-migration investment_trade items from cache so fresh income transactions load
         return parsed.filter(t => t.type !== 'investment_trade')
       }
       return []
     } catch (e) {
       return []
     }
-  })
+  }
 
-  const [categories, setCategories] = useState(() => {
+  const getCachedCategories = (uId) => {
     try {
-      const cached = localStorage.getItem('sheikah_budget_categories')
+      const cached = localStorage.getItem(`sheikah_budget_categories_${uId}`) || localStorage.getItem('sheikah_budget_categories')
       return cached ? JSON.parse(cached) : defaultCategories
     } catch (e) {
       return defaultCategories
     }
-  })
+  }
 
-  const [plaidConnections, setPlaidConnections] = useState(() => {
+  const getCachedPlaidConnections = (uId) => {
     try {
-      const cached = localStorage.getItem('sheikah_budget_plaid_connections')
+      const cached = localStorage.getItem(`sheikah_budget_plaid_connections_${uId}`) || localStorage.getItem('sheikah_budget_plaid_connections')
       return cached ? JSON.parse(cached) : []
     } catch (e) {
       return []
     }
-  })
+  }
+
+  const [transactions, setTransactions] = useState(() => getCachedTransactions(userId))
+  const [categories, setCategories] = useState(() => getCachedCategories(userId))
+  const [plaidConnections, setPlaidConnections] = useState(() => getCachedPlaidConnections(userId))
+
+  // Update cached states whenever current user switches
+  useEffect(() => {
+    setTransactions(getCachedTransactions(userId))
+    setCategories(getCachedCategories(userId))
+    setPlaidConnections(getCachedPlaidConnections(userId))
+  }, [userId])
 
   const updateCache = (newTxs, newCats, newConns) => {
     try {
-      if (newCats !== undefined) localStorage.setItem('sheikah_budget_categories', JSON.stringify(newCats))
-      if (newConns !== undefined) localStorage.setItem('sheikah_budget_plaid_connections', JSON.stringify(newConns))
+      if (newCats !== undefined) {
+        localStorage.setItem(`sheikah_budget_categories_${userId}`, JSON.stringify(newCats))
+      }
+      if (newConns !== undefined) {
+        localStorage.setItem(`sheikah_budget_plaid_connections_${userId}`, JSON.stringify(newConns))
+      }
       if (newTxs !== undefined) {
         try {
-          localStorage.setItem('sheikah_budget_transactions', JSON.stringify(newTxs))
+          localStorage.setItem(`sheikah_budget_transactions_${userId}`, JSON.stringify(newTxs))
         } catch (e) {
           try {
-            localStorage.setItem('sheikah_budget_transactions', JSON.stringify(newTxs.slice(0, 300)))
+            localStorage.setItem(`sheikah_budget_transactions_${userId}`, JSON.stringify(newTxs.slice(0, 300)))
           } catch (err) {
             console.warn('Unable to cache transactions to localStorage:', err)
           }
@@ -101,7 +119,7 @@ function BudgetLayout() {
     setIsSyncing(true)
     if (!silent) setLoading(true)
     try {
-      const res = await syncAllPlaidConnections({ silent, force })
+      const res = await syncAllPlaidConnections({ userId, silent, force })
       setLastSyncResult(res)
     } catch (err) {
       console.error('Plaid sync error:', err)
@@ -234,9 +252,10 @@ function BudgetLayout() {
         }
       />
 
-
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1">
         <Outlet context={{
+          userId,
+          currentUser,
           loading,
           setLoading,
           isSyncing,
@@ -256,4 +275,3 @@ function BudgetLayout() {
 }
 
 export default BudgetLayout
-

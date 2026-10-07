@@ -21,12 +21,37 @@ function urlBase64ToUint8Array(base64String) {
   return outputArray;
 }
 
+import { useUser } from '../context/UserContext'
+import { getAssigneeColor } from '../utils/todoHelpers'
+
 function TodoSettings() {
   useInactivityRedirect()
-  const [willColor, setWillColor] = useState('#ef4444')
-  const [jonathonColor, setJonathonColor] = useState('#3b82f6')
+  const { users } = useUser()
   const [unassignedColor, setUnassignedColor] = useState('#10b981')
   const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    document.documentElement.classList.add('theme-research')
+    const savedUnassigned = localStorage.getItem('todo-color-unassigned')
+    if (savedUnassigned) setUnassignedColor(savedUnassigned)
+    return () => {
+      document.documentElement.classList.remove('theme-research')
+    }
+  }, [])
+
+  const handleUnassignedColorChange = (newColor) => {
+    setUnassignedColor(newColor)
+    localStorage.setItem('todo-color-unassigned', newColor)
+    setSaved(true)
+  }
+
+  const handleReset = () => {
+    if (confirm('Reset unassigned color to default?')) {
+      setUnassignedColor('#10b981')
+      localStorage.removeItem('todo-color-unassigned')
+      setSaved(true)
+    }
+  }
 
   // Push Notifications State
   const [pushSupported, setPushSupported] = useState(false)
@@ -262,36 +287,6 @@ function TodoSettings() {
     }
   }, [saved])
 
-  const handleWillColorChange = (newColor) => {
-    setWillColor(newColor)
-    localStorage.setItem('todo-color-will', newColor)
-    setSaved(true)
-  }
-
-  const handleJonathonColorChange = (newColor) => {
-    setJonathonColor(newColor)
-    localStorage.setItem('todo-color-jonathon', newColor)
-    setSaved(true)
-  }
-
-  const handleUnassignedColorChange = (newColor) => {
-    setUnassignedColor(newColor)
-    localStorage.setItem('todo-color-unassigned', newColor)
-    setSaved(true)
-  }
-
-  const handleReset = () => {
-    if (confirm('Reset colors to default?')) {
-      setWillColor('#ef4444')
-      setJonathonColor('#3b82f6')
-      setUnassignedColor('#10b981')
-      localStorage.removeItem('todo-color-will')
-      localStorage.removeItem('todo-color-jonathon')
-      localStorage.removeItem('todo-color-unassigned')
-      setSaved(true)
-    }
-  }
-
   return (
     <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col px-4 md:px-6 pt-0 pb-20 font-sans">
 
@@ -334,32 +329,13 @@ function TodoSettings() {
             </div>
           )}
 
-          <div className="space-y-8">
-
-            {/* Will Colors */}
-            <ColorPicker
-              label="Will's Tasks"
-              color={willColor}
-              onChange={handleWillColorChange}
-              variant="inline"
-            />
-
-            {/* Jonathon Colors */}
-            <ColorPicker
-              label="Jonathon's Tasks"
-              color={jonathonColor}
-              onChange={handleJonathonColorChange}
-              variant="inline"
-            />
-
-            {/* Unassigned Colors */}
+          <div className="space-y-4">
             <ColorPicker
               label="Unassigned Tasks"
               color={unassignedColor}
               onChange={handleUnassignedColorChange}
               variant="inline"
             />
-
           </div>
         </div>
 
@@ -456,8 +432,7 @@ function TodoSettings() {
                             }}
                             options={[
                               { value: 'all', label: 'All Assignees', color: '#64748b' },
-                              { value: 'Will', label: 'Will', color: willColor },
-                              { value: 'Jonathon', label: 'Jonathon', color: jonathonColor },
+                              ...users.map(u => ({ value: u.id, label: u.name, color: getAssigneeColor(u.id, users) }))
                             ]}
                           />
                         </div>
@@ -542,8 +517,7 @@ function TodoSettings() {
                             }}
                             options={[
                               { value: 'all', label: 'All Assignees', color: '#64748b' },
-                              { value: 'Will', label: 'Will', color: willColor },
-                              { value: 'Jonathon', label: 'Jonathon', color: jonathonColor },
+                              ...users.map(u => ({ value: u.id, label: u.name, color: getAssigneeColor(u.id, users) }))
                             ]}
                           />
                         </div>

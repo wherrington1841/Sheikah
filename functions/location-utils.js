@@ -43,16 +43,18 @@ export function getDistanceMeters(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
-export function isSameLocation(loc1, loc2) {
+export function isSameLocation(loc1, loc2, locationNames = []) {
+  if (locationNames && locationNames.length > 0) {
+    const entry1 = findLocationNameEntry(loc1, locationNames);
+    const entry2 = findLocationNameEntry(loc2, locationNames);
+    if (entry1 && entry2 && entry1.id === entry2.id) {
+      return true;
+    }
+  }
+
   const name1 = loc1.name ? loc1.name.trim() : '';
   const name2 = loc2.name ? loc2.name.trim() : '';
   if (name1 && name2 && name1.toLowerCase() === name2.toLowerCase()) {
-    return true;
-  }
-
-  const addr1 = loc1.address ? loc1.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim() : '';
-  const addr2 = loc2.address ? loc2.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim() : '';
-  if (addr1 && addr2 && addr1.toLowerCase() === addr2.toLowerCase()) {
     return true;
   }
 
@@ -63,7 +65,7 @@ export function isSameLocation(loc1, loc2) {
 
   if (!isNaN(lat1) && !isNaN(lon1) && !isNaN(lat2) && !isNaN(lon2)) {
     const dist = getDistanceMeters(lat1, lon1, lat2, lon2);
-    return dist < 150; // 150 meters threshold
+    return dist <= 60; // 60 meters threshold for raw ping continuity
   }
 
   return false;
@@ -86,23 +88,41 @@ const LIFECYCLE_EVENT_NAMES = new Set([
  * or null if no match exists (meaning the location has never been seen before).
  */
 export function findLocationNameEntry(loc, locationNames) {
+  if (!locationNames || !loc) return null;
+
+  let bestMatch = null;
+  let minDistance = Infinity;
+
   for (const named of locationNames) {
-    // Address match (case-insensitive)
+    const radius = parseFloat(named.radius_meters) || 150;
+    const lat1 = parseFloat(named.latitude);
+    const lon1 = parseFloat(named.longitude);
+    const lat2 = parseFloat(loc.latitude);
+    const lon2 = parseFloat(loc.longitude);
+
+    let dist = null;
+    if (!isNaN(lat1) && !isNaN(lon1) && !isNaN(lat2) && !isNaN(lon2)) {
+      dist = getDistanceMeters(lat1, lon1, lat2, lon2);
+    }
+
+    // Address match — require GPS distance to be within max(radius, 100m) if coordinates exist
     if (named.address && loc.address) {
       const a1 = named.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim().toLowerCase();
       const a2 = loc.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (a1 === a2) return named;
+      if (a1 === a2) {
+        if (dist == null || dist <= Math.max(radius, 100)) {
+          return named;
+        }
+      }
     }
-    // GPS distance match
-    if (named.latitude != null && named.longitude != null && loc.latitude != null && loc.longitude != null) {
-      const dist = getDistanceMeters(
-        parseFloat(named.latitude), parseFloat(named.longitude),
-        parseFloat(loc.latitude), parseFloat(loc.longitude)
-      );
-      if (dist < (named.radius_meters || 150)) return named;
+
+    // GPS distance match — strictly enforce saved radius
+    if (dist != null && dist <= radius && dist < minDistance) {
+      minDistance = dist;
+      bestMatch = named;
     }
   }
-  return null;
+  return bestMatch;
 }
 
 /**
@@ -189,16 +209,35 @@ export function buildDailyTimeline(locations, locationNames = []) {
     } else if (LIFECYCLE_EVENT_NAMES.has(name)) {
       // Charger, CarPlay, Alarm — emit inline but don't break location tracking.
       timeline.push({ timestamp: entry.timestamp, label: name });
+      
+      const locLabel = getLocationLabel(entry, locationNames);
       if (!currentSegment) {
-        const locLabel = getLocationLabel(entry, locationNames);
         currentSegment = {
           locEntry: entry,
           locLabel,
           startTimestamp: entry.timestamp,
           endTimestamp: entry.timestamp,
         };
-      } else if (isSameLocation(currentSegment.locEntry, entry)) {
+      } else if (isSameLocation(currentSegment.locEntry, entry, locationNames)) {
         currentSegment.endTimestamp = entry.timestamp;
+      } else {
+        // If event is CarPlay Connected or Charger Connected after a long ping gap (> 30 mins during a stay),
+        // extend currentSegment endTimestamp to this departure event time!
+        if (name === 'CarPlay Connected' || name === 'Charger Connected') {
+          const segEndMs = new Date(currentSegment.endTimestamp || currentSegment.startTimestamp).getTime();
+          const entryMs = new Date(entry.timestamp).getTime();
+          if (entryMs - segEndMs > 30 * 60 * 1000) {
+            currentSegment.endTimestamp = entry.timestamp;
+          }
+        }
+        // Lifecycle event occurred at a DIFFERENT location than currentSegment — flush currentSegment!
+        flushSegment();
+        currentSegment = {
+          locEntry: entry,
+          locLabel,
+          startTimestamp: entry.timestamp,
+          endTimestamp: entry.timestamp,
+        };
       }
 
     } else {
@@ -211,7 +250,7 @@ export function buildDailyTimeline(locations, locationNames = []) {
           startTimestamp: entry.timestamp,
           endTimestamp: entry.timestamp,
         };
-      } else if (isSameLocation(currentSegment.locEntry, entry)) {
+      } else if (isSameLocation(currentSegment.locEntry, entry, locationNames)) {
         currentSegment.endTimestamp = entry.timestamp;
       } else {
         flushSegment();

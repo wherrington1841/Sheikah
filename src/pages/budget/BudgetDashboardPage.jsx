@@ -6,6 +6,7 @@ import TransactionModal from '../../components/budget/TransactionModal'
 function BudgetDashboardPage() {
   const navigate = useNavigate()
   const {
+    userId,
     setLoading: setHeaderLoading,
     lastSyncResult,
     transactions,
@@ -35,7 +36,7 @@ function BudgetDashboardPage() {
 
   useEffect(() => {
     loadData(0, (transactions && transactions.length > 0))
-  }, [])
+  }, [userId])
 
   const loadData = async (offsetVal = 0, silent = false) => {
     if (!silent) {
@@ -46,6 +47,7 @@ function BudgetDashboardPage() {
       params.set('limit', String(PAGE_SIZE))
       params.set('offset', String(offsetVal))
       params.set('reviewed', 'false')
+      if (userId) params.set('userId', userId)
       const response = await fetch(`/budget-api?${params.toString()}`, { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
@@ -77,6 +79,7 @@ function BudgetDashboardPage() {
       params.set('limit', String(PAGE_SIZE))
       params.set('offset', String(currentOffset))
       params.set('reviewed', 'false')
+      if (userId) params.set('userId', userId)
       const response = await fetch(`/budget-api?${params.toString()}`, { method: 'GET' })
       if (response.ok) {
         const data = await response.json()
@@ -110,7 +113,7 @@ function BudgetDashboardPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
+        body: JSON.stringify({ action: 'updateTransaction', userId, data: transaction }),
       })
       if (response.ok && shouldReloadData) {
         await loadData()
@@ -143,7 +146,7 @@ function BudgetDashboardPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
+        body: JSON.stringify({ action: 'updateTransaction', userId, data: transaction }),
       })
       if (!response.ok) {
         console.error('Failed to update transaction, reverting optimistic update')
@@ -159,7 +162,7 @@ function BudgetDashboardPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'deleteTransaction', id }),
+        body: JSON.stringify({ action: 'deleteTransaction', userId, id }),
       })
       if (response.ok) {
         await loadData()

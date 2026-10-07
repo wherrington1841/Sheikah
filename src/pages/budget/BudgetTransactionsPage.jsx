@@ -6,6 +6,7 @@ import TransactionModal from '../../components/budget/TransactionModal'
 function BudgetTransactionsPage() {
   const location = useLocation()
   const {
+    userId,
     setLoading: setHeaderLoading,
     lastSyncResult,
     transactions,
@@ -50,6 +51,7 @@ function BudgetTransactionsPage() {
     const params = new URLSearchParams()
     params.set('limit', String(PAGE_SIZE))
     params.set('offset', String(offsetVal))
+    if (userId) params.set('userId', userId)
     if (currentSearch) params.set('search', currentSearch)
     if (currentCat) params.set('categoryId', currentCat)
     if (currentType) params.set('type', currentType)
@@ -59,9 +61,9 @@ function BudgetTransactionsPage() {
   }
 
   useEffect(() => {
-    // Show loading indicator when searching or switching account/category/type filters
+    // Show loading indicator when searching or switching account/category/type filters or switching user
     loadData(0, search, selectedCategory, selectedType, selectedAccount, selectedMonthStr, false)
-  }, [search, selectedCategory, selectedType, selectedAccount, selectedMonthStr])
+  }, [search, selectedCategory, selectedType, selectedAccount, selectedMonthStr, userId])
 
   const [totalCount, setTotalCount] = useState(0)
 
@@ -134,7 +136,7 @@ function BudgetTransactionsPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'addTransaction', data: transaction }),
+        body: JSON.stringify({ action: 'addTransaction', userId, data: transaction }),
       })
       if (response.ok) {
         await loadData(0, search, selectedCategory, selectedType, selectedAccount, selectedMonthStr, true)
@@ -149,7 +151,7 @@ function BudgetTransactionsPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
+        body: JSON.stringify({ action: 'updateTransaction', userId, data: transaction }),
       })
       if (response.ok) {
         const result = await response.json()
@@ -172,7 +174,7 @@ function BudgetTransactionsPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'updateTransaction', data: transaction }),
+        body: JSON.stringify({ action: 'updateTransaction', userId, data: transaction }),
       })
       if (response.ok) {
         const result = await response.json()
@@ -192,7 +194,7 @@ function BudgetTransactionsPage() {
       const response = await fetch('/budget-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'deleteTransaction', id }),
+        body: JSON.stringify({ action: 'deleteTransaction', userId, id }),
       })
       if (response.ok) {
         setTransactions(prev => prev.filter(t => t.id !== id))
@@ -211,6 +213,7 @@ function BudgetTransactionsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'splitTransaction',
+          userId,
           originalTransactionId,
           splits
         }),
@@ -240,6 +243,7 @@ function BudgetTransactionsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'amortizeTransaction',
+          userId,
           originalTransactionId,
           installments
         }),

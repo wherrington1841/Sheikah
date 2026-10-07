@@ -80,18 +80,33 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
 }
 
 async function handleCompileTimeline(body, env, headers) {
-  const { locations = [], locationNames = [], spotifyTracks = [], ytVideos = [], fortniteMatches = [], completedTodos = [], calendarEvents = [], notes = [], chromeHistory = [], stremioHistory = [], timezoneOffset = 0 } = body;
+  const {
+    userTimelineItems = body.unknownLocationsToName || [],
+    locations = [],
+    locationNames = [],
+    spotifyTracks = [],
+    ytVideos = [],
+    fortniteMatches = [],
+    completedTodos = [],
+    calendarEvents = [],
+    notes = [],
+    chromeHistory = [],
+    stremioHistory = [],
+    timezoneOffset = 0
+  } = body;
 
   let timeline = [];
   let unknownLocations = [];
-  try {
-    if (locations.length > 0) {
-      const res = buildDailyTimeline(locations, locationNames);
-      timeline = res.timeline || [];
-      unknownLocations = res.unknownLocations || [];
+  if (!userTimelineItems || userTimelineItems.length === 0) {
+    try {
+      if (locations.length > 0) {
+        const res = buildDailyTimeline(locations, locationNames);
+        timeline = res.timeline || [];
+        unknownLocations = res.unknownLocations || [];
+      }
+    } catch (err) {
+      console.error('Error building daily timeline:', err);
     }
-  } catch (err) {
-    console.error('Error building daily timeline:', err);
   }
 
   const chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
@@ -103,7 +118,7 @@ async function handleCompileTimeline(body, env, headers) {
     }
   }
 
-  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory });
+  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, userTimelineItems });
 
   return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
 }
@@ -255,7 +270,7 @@ async function handleTranscribe(body, env, pool, headers) {
 }
 
 async function handleSaveDoc(body, env, pool, headers) {
-  let { text, filename, localDate, timezoneOffset, audioData, audioMimeType } = body;
+  let { text, filename, localDate, timezoneOffset, audioData, audioMimeType, userTimelineItems = body.unknownLocationsToName } = body;
   if (text === undefined || text === null) {
     return new Response(JSON.stringify({ error: 'Missing text parameter' }), { status: 400, headers });
   }
@@ -271,7 +286,7 @@ async function handleSaveDoc(body, env, pool, headers) {
     return new Response(JSON.stringify({ error: 'Google OAuth not connected or failed to retrieve token', details: err.message }), { status: 401, headers });
   }
 
-  text = await generateJournalContent(env, pool, accessToken, localDate, timezoneOffset, text);
+  text = await generateJournalContent(env, pool, accessToken, localDate, timezoneOffset, text, { userTimelineItems });
 
   const savedDocResult = await saveJournalDoc(accessToken, text, filename, localDate);
 

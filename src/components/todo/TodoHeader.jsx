@@ -12,6 +12,8 @@ import Header from '../common/Header'
 import Autocomplete from '../common/Autocomplete'
 import TodoSearchModal from './TodoSearchModal'
 
+import { useUser } from '../../context/UserContext'
+
 function TodoHeader({
   loading,
   filterDate,
@@ -32,6 +34,7 @@ function TodoHeader({
   todos = [],
   onEditTodo
 }) {
+  const { users } = useUser()
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false)
 
   // Helper to get local date string
@@ -150,17 +153,17 @@ function TodoHeader({
     <div className="flex items-center gap-3">
       {/* Assignee Filter */}
       <div className="flex items-center bg-white border border-slate-200 p-1 rounded-lg shadow-sm gap-1">
-        {['all', 'Will', 'Jonathon'].map((filter) => (
+        {[{ id: 'all', label: 'All' }, ...users.map(u => ({ id: u.id, label: u.name }))].map((filter) => (
           <button
-            key={filter}
-            onClick={() => setAssigneeFilter(filter)}
+            key={filter.id}
+            onClick={() => setAssigneeFilter(filter.id)}
             className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-              assigneeFilter === filter
+              assigneeFilter === filter.id
                 ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
                 : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'
             }`}
           >
-            {filter === 'all' ? 'All' : filter}
+            {filter.label}
           </button>
         ))}
       </div>

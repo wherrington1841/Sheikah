@@ -53,6 +53,18 @@ async function runMigration() {
     `);
 
     await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id VARCHAR(255) PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        color VARCHAR(50) DEFAULT '#3b82f6',
+        avatar VARCHAR(10),
+        password TEXT DEFAULT '',
+        is_default BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await targetClient.query(`
       CREATE TABLE IF NOT EXISTS google_oauth_tokens (
         id VARCHAR(50) PRIMARY KEY DEFAULT 'default',
         refresh_token TEXT NOT NULL,
@@ -313,7 +325,7 @@ async function runMigration() {
     await targetClient.query(`
       CREATE TABLE IF NOT EXISTS budget_categories (
         id SERIAL PRIMARY KEY,
-        user_id VARCHAR(255) NOT NULL DEFAULT 'default_user',
+        user_id VARCHAR(255) NOT NULL,
         name VARCHAR(255) NOT NULL,
         color VARCHAR(50) DEFAULT '#3b82f6',
         icon_id INTEGER DEFAULT 0,
@@ -367,6 +379,13 @@ async function runMigration() {
       ALTER TABLE todos ADD COLUMN IF NOT EXISTS tags TEXT[] DEFAULT '{}';
     `).catch(err => {
       console.log('Note: ALTER TABLE todos ADD COLUMN tags failed/skipped:', err.message);
+    });
+
+    // Migrate assigned_to names to user_ids if legacy names exist
+    await targetClient.query(`
+      UPDATE todos SET assigned_to = users.id FROM users WHERE LOWER(todos.assigned_to) = LOWER(users.name) OR todos.assigned_to = 'me';
+    `).catch(err => {
+      console.log('Note: Migrating assigned_to names to user_ids failed/skipped:', err.message);
     });
 
     // Populate completed_at if it's null and completed is true

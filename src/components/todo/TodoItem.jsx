@@ -2,10 +2,14 @@ import React from 'react'
 import { Check, User, RefreshCw, Calendar, Clock, Lock, Plus } from 'lucide-react'
 import { getAssigneeColor, getOverdueStatus, getDaysLate, getRepeatLabel, formatCompletedAt, formatTimeStr, formatDueDate, getTagBadgeStyle, getAgeBadgeInfo } from '../../utils/todoHelpers'
 
+import { useUser } from '../../context/UserContext'
+
 function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJustCompleted = false }) {
+  const { users } = useUser()
   const isOverdue = getOverdueStatus(todo.due_date, todo.completed_at)
   const daysLate = getDaysLate(todo.due_date, todo.completed_at)
-  const assigneeColor = getAssigneeColor(todo.assigned_to)
+  const assigneeColor = getAssigneeColor(todo.assigned_to, users)
+  const assignedUser = users.find(u => u.id === todo.assigned_to || u.name?.toLowerCase() === todo.assigned_to?.toLowerCase())
 
   const isFloating = !todo.due_date && !todo.completed_at
   const { style: ageBadgeStyle, text: ageBadgeText } = isFloating
@@ -76,15 +80,9 @@ function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJust
                 color: todo.isBlocked ? '#94a3b8' : assigneeColor,
                 borderColor: todo.isBlocked ? '#e2e8f0' : `${assigneeColor}30`
               }}
-              title={
-                todo.assigned_to === 'me' || todo.assigned_to === 'Will'
-                  ? 'Will'
-                  : todo.assigned_to
-              }
+              title={assignedUser ? assignedUser.name : todo.assigned_to}
             >
-              {todo.assigned_to === 'me' || todo.assigned_to === 'Will'
-                ? 'W'
-                : todo.assigned_to[0]}
+              {assignedUser ? (assignedUser.avatar || assignedUser.name[0].toUpperCase()) : todo.assigned_to[0]}
             </span>
           )}
         </div>

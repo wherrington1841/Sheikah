@@ -52,8 +52,8 @@ export default function ColorPicker({ label, color, onChange, variant = 'block' 
 
         {showColorPicker && (
           <>
-            <div className="fixed inset-0 z-40" onClick={() => setShowColorPicker(false)} />
-            <div className={`absolute ${isInline ? 'right-0' : 'right-0'} mt-1 p-3 bg-white border border-slate-200 rounded-xl shadow-lg z-50 flex flex-col space-y-3 animate-in fade-in slide-in-from-top-1 duration-100 w-64`}>
+            <div className="fixed inset-0 z-[100]" onClick={() => setShowColorPicker(false)} />
+            <div className={`absolute ${isInline ? 'right-0' : 'left-0'} mt-1 p-3 bg-white border border-slate-200 rounded-xl shadow-xl z-[101] flex flex-col space-y-3 animate-in fade-in slide-in-from-top-1 duration-100 w-64`}>
               <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Select Color</p>
               <div className="grid grid-cols-5 gap-2">
                 {PRESET_COLORS.map(c => (

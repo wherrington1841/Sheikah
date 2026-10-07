@@ -64,186 +64,230 @@ export function buildUnifiedTimelineBlocks(timelineInput, locations, locationNam
   const completedTodos = options.completedTodos || [];
   const notes = options.notes || [];
   const chromeHistory = options.chromeHistory || [];
-
-  // Helper to resolve the location label for a given timestamp
-  function getLocationLabelForTime(timeMs, locationsList, locationNamesList) {
-    let closest = null;
-    let minDiff = Infinity;
-    for (const loc of locationsList) {
-      const diff = Math.abs(new Date(loc.timestamp).getTime() - timeMs);
-      if (diff < minDiff) {
-        minDiff = diff;
-        closest = loc;
-      }
-    }
-    if (closest && minDiff < 60000) {
-      const entry = findLocationNameEntry(closest, locationNamesList);
-      if (entry && entry.display_name) {
-        return entry.display_name;
-      }
-      const cleanAddress = closest.address
-        ? closest.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim()
-        : '';
-      if (cleanAddress) {
-        return cleanAddress;
-      }
-      return `${closest.latitude}, ${closest.longitude}`;
-    }
-    return 'Home';
-  }
-
-  // Helper to find the next location-like state when driving ends
-  function getDestinationState(index, transitionsList, currentEventTime) {
-    const currentLocLabel = getLocationLabelForTime(currentEventTime, locations, locationNames);
-    if (currentLocLabel && currentLocLabel !== 'Home') {
-      return currentLocLabel;
-    }
-
-    for (let j = index + 1; j < transitionsList.length; j++) {
-      const nextT = transitionsList[j];
-      if (nextT.type === 'arrived-home') {
-        return 'Home';
-      }
-      if (nextT.type === 'start-location') {
-        return nextT.label;
-      }
-      if (nextT.type === 'left-home' || nextT.type === 'carplay-connected') {
-        return 'Home';
-      }
-    }
-    return 'Home';
-  }
-
-  // Helper to find the next location start time
-  function getNextLocationTime(index, transitionsList) {
-    for (let j = index + 1; j < transitionsList.length; j++) {
-      const nextT = transitionsList[j];
-      if (nextT.type === 'arrived-home' || nextT.type === 'start-location') {
-        return nextT.time;
-      }
-    }
-    return null;
-  }
-
-  // Collect all location segment boundaries and point events that serve as transition triggers
-  timeline.forEach(item => {
-    if (item.locEntry) {
-      // Location stay segment (whether single ping or continuous range)
-      transitions.push({
-        time: new Date(item.timestamp).getTime(),
-        type: 'start-location',
-        label: item.label
-      });
-      if (item.endTimestamp && item.endTimestamp !== item.timestamp && item.label !== 'Home') {
-        transitions.push({
-          time: new Date(item.endTimestamp).getTime(),
-          type: 'end-location',
-          label: item.label
-        });
-      }
-    } else {
-      if (item.label === 'Left Home') {
-        transitions.push({
-          time: new Date(item.timestamp).getTime(),
-          type: 'left-home'
-        });
-      } else if (item.label === 'Arrived Home') {
-        transitions.push({
-          time: new Date(item.timestamp).getTime(),
-          type: 'arrived-home'
-        });
-      } else if (item.label === 'CarPlay Connected') {
-        transitions.push({
-          time: new Date(item.timestamp).getTime(),
-          type: 'carplay-connected'
-        });
-      } else if (item.label === 'CarPlay Disconnected') {
-        transitions.push({
-          time: new Date(item.timestamp).getTime(),
-          type: 'carplay-disconnected'
-        });
-      } else if (item.label === 'Charger Disconnected') {
-        transitions.push({
-          time: new Date(item.timestamp).getTime(),
-          type: 'charger-disconnected'
-        });
-      }
-    }
-  });
-
-  transitions.sort((a, b) => a.time - b.time);
+  const userTimelineItems = options.userTimelineItems;
 
   const blocks = [];
-  let currentState = 'Home';
-  let currentBlockStart = transitions.length > 0 ? transitions[0].time : null;
 
-  for (let i = 0; i < transitions.length; i++) {
-    const t = transitions[i];
-    let nextState = currentState;
-    if (t.type === 'left-home' || t.type === 'carplay-connected') {
-      nextState = 'In Transit';
-    } else if (t.type === 'arrived-home') {
-      nextState = 'Home';
-    } else if (t.type === 'carplay-disconnected' || t.type === 'charger-disconnected') {
-      if (currentState === 'In Transit') {
-        nextState = getDestinationState(i, transitions, t.time);
-      }
-    } else if (t.type === 'start-location') {
-      nextState = t.label;
-    } else if (t.type === 'end-location') {
-      // If the gap to the next location is more than 5 minutes, transition to In Transit
-      const nextLocTime = getNextLocationTime(i, transitions);
-      const endOrNextTime = nextLocTime !== null ? nextLocTime : (transitions.length > 0 ? transitions[transitions.length - 1].time : t.time);
-      if ((endOrNextTime - t.time) > 5 * 60 * 1000) {
-        nextState = 'In Transit';
-      }
-    }
-
-    if (nextState !== currentState) {
-      if (currentState && currentBlockStart !== null && t.time > currentBlockStart) {
-        blocks.push({
-          label: currentState,
-          start: currentBlockStart,
-          end: t.time,
-          events: []
-        });
-      }
-      currentState = nextState;
-      currentBlockStart = t.time;
-    }
-  }
-
-  if (currentState && currentBlockStart !== null) {
-    let lastTime = currentBlockStart;
-    const calendarEvents = options.calendarEvents || [];
-    const stremioHistory = options.stremioHistory || [];
-    const allTimes = [
-      ...timeline.map(item => new Date(item.timestamp).getTime()),
-      ...timeline.map(item => item.endTimestamp ? new Date(item.endTimestamp).getTime() : 0),
-      ...spotifyTracks.map(s => new Date(s.played_at).getTime()),
-      ...ytVideos.map(y => new Date(y.snippet.publishedAt).getTime()),
-      ...fortniteMatches.map(f => new Date(f.timestamp).getTime()),
-      ...completedTodos.map(t => new Date(t.completed_at).getTime()),
-      ...calendarEvents.map(c => c.start?.dateTime ? new Date(c.start.dateTime).getTime() : 0),
-      ...notes.map(n => new Date(n.timestamp).getTime()),
-      ...chromeHistory.map(c => new Date(c.visit_time).getTime()),
-      ...chromeHistory.map(c => c.end_time ? new Date(c.end_time).getTime() : 0),
-      ...stremioHistory.map(t => new Date(t.watched_at).getTime())
-    ].filter(t => !isNaN(t) && t > 0);
-
-    if (allTimes.length > 0) {
-      lastTime = Math.max(...allTimes);
-    }
-    if (lastTime < currentBlockStart) {
-      lastTime = currentBlockStart;
-    }
-
-    blocks.push({
-      label: currentState,
-      start: currentBlockStart,
-      end: lastTime,
-      events: []
+  if (userTimelineItems && userTimelineItems.length > 0) {
+    const sorted = [...userTimelineItems].sort((a, b) => {
+      const tA = new Date(a.start || a.timestamp || a.firstTimestamp || 0).getTime();
+      const tB = new Date(b.start || b.timestamp || b.firstTimestamp || 0).getTime();
+      return tA - tB;
     });
+
+    for (let i = 0; i < sorted.length; i++) {
+      const item = sorted[i];
+      const loc = item.locEntry || (item.latitude != null ? item : null);
+      const label = item.label || (loc && loc.address
+        ? loc.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim()
+        : 'Unknown Location');
+
+      const startMs = new Date(item.start || item.timestamp || (loc && loc.firstTimestamp) || 0).getTime();
+      let endMs = (item.end || item.endTimestamp || (loc && loc.lastTimestamp))
+        ? new Date(item.end || item.endTimestamp || (loc && loc.lastTimestamp)).getTime()
+        : startMs;
+
+      if (endMs <= startMs && i < sorted.length - 1) {
+        const nextStart = new Date(sorted[i + 1].start || sorted[i + 1].timestamp || (sorted[i + 1].locEntry && sorted[i + 1].locEntry.firstTimestamp) || 0).getTime();
+        if (nextStart > startMs) {
+          endMs = nextStart;
+        }
+      }
+
+      if (i < sorted.length - 1) {
+        const nextStart = new Date(sorted[i + 1].start || sorted[i + 1].timestamp || (sorted[i + 1].locEntry && sorted[i + 1].locEntry.firstTimestamp) || 0).getTime();
+        if (nextStart > startMs && endMs < nextStart) {
+          endMs = nextStart;
+        }
+      }
+
+      blocks.push({
+        label,
+        start: startMs,
+        end: endMs,
+        events: []
+      });
+    }
+  } else {
+    // Helper to resolve the location label for a given timestamp
+    function getLocationLabelForTime(timeMs, locationsList, locationNamesList) {
+      let closest = null;
+      let minDiff = Infinity;
+      for (const loc of locationsList) {
+        const diff = Math.abs(new Date(loc.timestamp).getTime() - timeMs);
+        if (diff < minDiff) {
+          minDiff = diff;
+          closest = loc;
+        }
+      }
+      if (closest && minDiff < 60000) {
+        const entry = findLocationNameEntry(closest, locationNamesList);
+        if (entry && entry.display_name) {
+          return entry.display_name;
+        }
+        const cleanAddress = closest.address
+          ? closest.address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim()
+          : '';
+        if (cleanAddress) {
+          return cleanAddress;
+        }
+        return `${closest.latitude}, ${closest.longitude}`;
+      }
+      return 'Home';
+    }
+
+    // Helper to find the next location-like state when driving ends
+    function getDestinationState(index, transitionsList, currentEventTime) {
+      const currentLocLabel = getLocationLabelForTime(currentEventTime, locations, locationNames);
+      if (currentLocLabel && currentLocLabel !== 'Home') {
+        return currentLocLabel;
+      }
+
+      for (let j = index + 1; j < transitionsList.length; j++) {
+        const nextT = transitionsList[j];
+        if (nextT.type === 'arrived-home') {
+          return 'Home';
+        }
+        if (nextT.type === 'start-location') {
+          return nextT.label;
+        }
+        if (nextT.type === 'left-home' || nextT.type === 'carplay-connected') {
+          return 'Home';
+        }
+      }
+      return 'Home';
+    }
+
+    // Helper to find the next location start time
+    function getNextLocationTime(index, transitionsList) {
+      for (let j = index + 1; j < transitionsList.length; j++) {
+        const nextT = transitionsList[j];
+        if (nextT.type === 'arrived-home' || nextT.type === 'start-location') {
+          return nextT.time;
+        }
+      }
+      return null;
+    }
+
+    // Collect all location segment boundaries and point events that serve as transition triggers
+    timeline.forEach(item => {
+      if (item.locEntry) {
+        // Location stay segment (whether single ping or continuous range)
+        transitions.push({
+          time: new Date(item.timestamp).getTime(),
+          type: 'start-location',
+          label: item.label
+        });
+        if (item.endTimestamp && item.endTimestamp !== item.timestamp && item.label !== 'Home') {
+          transitions.push({
+            time: new Date(item.endTimestamp).getTime(),
+            type: 'end-location',
+            label: item.label
+          });
+        }
+      } else {
+        if (item.label === 'Left Home') {
+          transitions.push({
+            time: new Date(item.timestamp).getTime(),
+            type: 'left-home'
+          });
+        } else if (item.label === 'Arrived Home') {
+          transitions.push({
+            time: new Date(item.timestamp).getTime(),
+            type: 'arrived-home'
+          });
+        } else if (item.label === 'CarPlay Connected') {
+          transitions.push({
+            time: new Date(item.timestamp).getTime(),
+            type: 'carplay-connected'
+          });
+        } else if (item.label === 'CarPlay Disconnected') {
+          transitions.push({
+            time: new Date(item.timestamp).getTime(),
+            type: 'carplay-disconnected'
+          });
+        } else if (item.label === 'Charger Disconnected') {
+          transitions.push({
+            time: new Date(item.timestamp).getTime(),
+            type: 'charger-disconnected'
+          });
+        }
+      }
+    });
+
+    transitions.sort((a, b) => a.time - b.time);
+
+    let currentState = 'Home';
+    let currentBlockStart = transitions.length > 0 ? transitions[0].time : null;
+
+    for (let i = 0; i < transitions.length; i++) {
+      const t = transitions[i];
+      let nextState = currentState;
+      if (t.type === 'left-home' || t.type === 'carplay-connected') {
+        nextState = 'In Transit';
+      } else if (t.type === 'arrived-home') {
+        nextState = 'Home';
+      } else if (t.type === 'carplay-disconnected' || t.type === 'charger-disconnected') {
+        if (currentState === 'In Transit') {
+          nextState = getDestinationState(i, transitions, t.time);
+        }
+      } else if (t.type === 'start-location') {
+        nextState = t.label;
+      } else if (t.type === 'end-location') {
+        // If the gap to the next location is more than 5 minutes, transition to In Transit
+        const nextLocTime = getNextLocationTime(i, transitions);
+        const endOrNextTime = nextLocTime !== null ? nextLocTime : (transitions.length > 0 ? transitions[transitions.length - 1].time : t.time);
+        if ((endOrNextTime - t.time) > 5 * 60 * 1000) {
+          nextState = 'In Transit';
+        }
+      }
+
+      if (nextState !== currentState) {
+        if (currentState && currentBlockStart !== null && t.time > currentBlockStart) {
+          blocks.push({
+            label: currentState,
+            start: currentBlockStart,
+            end: t.time,
+            events: []
+          });
+        }
+        currentState = nextState;
+        currentBlockStart = t.time;
+      }
+    }
+
+    if (currentState && currentBlockStart !== null) {
+      let lastTime = currentBlockStart;
+      const calendarEvents = options.calendarEvents || [];
+      const stremioHistory = options.stremioHistory || [];
+      const allTimes = [
+        ...timeline.map(item => new Date(item.timestamp).getTime()),
+        ...timeline.map(item => item.endTimestamp ? new Date(item.endTimestamp).getTime() : 0),
+        ...spotifyTracks.map(s => new Date(s.played_at).getTime()),
+        ...ytVideos.map(y => new Date(y.snippet.publishedAt).getTime()),
+        ...fortniteMatches.map(f => new Date(f.timestamp).getTime()),
+        ...completedTodos.map(t => new Date(t.completed_at).getTime()),
+        ...calendarEvents.map(c => c.start?.dateTime ? new Date(c.start.dateTime).getTime() : 0),
+        ...notes.map(n => new Date(n.timestamp).getTime()),
+        ...chromeHistory.map(c => new Date(c.visit_time).getTime()),
+        ...chromeHistory.map(c => c.end_time ? new Date(c.end_time).getTime() : 0),
+        ...stremioHistory.map(t => new Date(t.watched_at).getTime())
+      ].filter(t => !isNaN(t) && t > 0);
+
+      if (allTimes.length > 0) {
+        lastTime = Math.max(...allTimes);
+      }
+      if (lastTime < currentBlockStart) {
+        lastTime = currentBlockStart;
+      }
+
+      blocks.push({
+        label: currentState,
+        start: currentBlockStart,
+        end: lastTime,
+        events: []
+      });
+    }
   }
 
   if (blocks.length === 0) {
@@ -557,6 +601,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     let calendarEvents = [];
     let locations = [];
     let locationNames = [];
+    let timeline = [];
     let googlePhotos = [];
     let notes = [];
     let chromeHistory = [];
@@ -618,36 +663,38 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
       console.error('Error fetching Stremio history:', err);
     }
 
-    // 4. Fetch locations and names
-    try {
-      locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
-      if (locations.length > 0 && pool) {
-        const namesClient = await pool.connect();
-        try {
-          const namesRes = await namesClient.query('SELECT * FROM location_names ORDER BY created_at ASC');
-          locationNames = namesRes.rows || [];
-        } finally {
-          namesClient.release();
+    // 4. Fetch locations and names (only if userTimelineItems not provided)
+    if (!options.userTimelineItems || options.userTimelineItems.length === 0) {
+      try {
+        locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+        if (locations.length > 0 && pool) {
+          const namesClient = await pool.connect();
+          try {
+            const namesRes = await namesClient.query('SELECT * FROM location_names ORDER BY created_at ASC');
+            locationNames = namesRes.rows || [];
+          } finally {
+            namesClient.release();
+          }
         }
+      } catch (err) {
+        console.error('Error fetching location history:', err);
       }
-    } catch (err) {
-      console.error('Error fetching location history:', err);
-    }
 
-    // 5. Build raw daily timeline using the existing function
-    let timeline = [];
-    try {
-      if (locations.length > 0) {
-        const res = buildDailyTimeline(locations, locationNames);
-        timeline = (res && res.timeline) || [];
+      // 5. Build raw daily timeline using the existing function
+      try {
+        if (locations.length > 0) {
+          const res = buildDailyTimeline(locations, locationNames);
+          timeline = (res && res.timeline) || [];
+        }
+      } catch (err) {
+        console.error('Error building daily timeline:', err);
       }
-    } catch (err) {
-      console.error('Error building daily timeline:', err);
     }
 
     // 6. Generate the unified timeline content
     let timelineSectionContent = '';
-    if (timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0 && chromeHistory.length === 0 && stremioHistory.length === 0) {
+    const hasUserItems = options.userTimelineItems && options.userTimelineItems.length > 0;
+    if (!hasUserItems && timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0 && chromeHistory.length === 0 && stremioHistory.length === 0) {
       timelineSectionContent = 'No events or location history recorded for this day.';
     } else {
       let chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
