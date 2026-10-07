@@ -70,34 +70,47 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
           WHERE due_date <= $1 AND completed_at IS NULL ${assigneeFilterSql}
         `, [todayLocalDateStr, row.user_id || null]);
 
-        for (const task of tasksRes.rows) {
-          const message = {
-            data: JSON.stringify({
-              title: 'Daily Task Reminder',
-              body: `Reminder: "${task.title}" is due today`,
-              url: '/todo'
-            }),
-            options: {
-              ttl: 60 * 60 * 4 // 4 hours TTL
-            }
-          };
+        if (tasksRes.rows.length === 0) {
+          continue;
+        }
 
-          const subscription = {
-            endpoint: row.endpoint,
-            keys: {
-              p256dh: row.keys_p256dh,
-              auth: row.keys_auth
-            }
-          };
+        const taskCount = tasksRes.rows.length;
+        const taskTitles = tasksRes.rows.map(t => t.title).filter(Boolean);
+        let bodyText = '';
+        if (taskCount === 1) {
+          bodyText = `1 task due today: "${taskTitles[0]}"`;
+        } else if (taskCount <= 3) {
+          bodyText = `${taskCount} tasks due today: ${taskTitles.map(t => `"${t}"`).join(', ')}`;
+        } else {
+          const preview = taskTitles.slice(0, 3).map(t => `"${t}"`).join(', ');
+          bodyText = `${taskCount} tasks due today: ${preview}, and ${taskCount - 3} more`;
+        }
 
-          const buildPushPayload = await getBuildPushPayload();
-          const payload = await buildPushPayload(message, subscription, vapid);
-          const res = await fetch(subscription.endpoint, payload);
-          if (res.status === 410 || res.status === 404) {
-            console.log(`Deleting invalid subscription: ${row.endpoint.substring(0, 40)}...`);
-            await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [row.endpoint]);
-            break;
+        const message = {
+          data: JSON.stringify({
+            title: taskCount === 1 ? 'Daily Task Reminder' : `Daily Digest: ${taskCount} Tasks Due Today`,
+            body: bodyText,
+            url: '/todo'
+          }),
+          options: {
+            ttl: 60 * 60 * 4 // 4 hours TTL
           }
+        };
+
+        const subscription = {
+          endpoint: row.endpoint,
+          keys: {
+            p256dh: row.keys_p256dh,
+            auth: row.keys_auth
+          }
+        };
+
+        const buildPushPayload = await getBuildPushPayload();
+        const payload = await buildPushPayload(message, subscription, vapid);
+        const res = await fetch(subscription.endpoint, payload);
+        if (res.status === 410 || res.status === 404) {
+          console.log(`Deleting invalid subscription: ${row.endpoint.substring(0, 40)}...`);
+          await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [row.endpoint]);
         }
       } catch (err) {
         console.error(`Failed to send daily digest push to ${row.endpoint.substring(0, 40)}...:`, err.message);
