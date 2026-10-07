@@ -477,6 +477,78 @@ async function handleUpdatePushSettings(body, env, pool, headers) {
   return new Response(JSON.stringify({ success: true }), { status: 200, headers });
 }
 
+async function handleSendTestPush(body, env, pool, headers) {
+  const { endpoint, user_id } = body.data || {};
+
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
+    return new Response(JSON.stringify({ error: 'Push notifications are not configured on server (missing VAPID keys).' }), { status: 400, headers });
+  }
+
+  const client = await pool.connect();
+  try {
+    let res;
+    if (endpoint) {
+      res = await client.query('SELECT endpoint, keys_p256dh, keys_auth FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+    } else if (user_id) {
+      res = await client.query('SELECT endpoint, keys_p256dh, keys_auth FROM push_subscriptions WHERE user_id = $1 ORDER BY updated_at DESC, created_at DESC LIMIT 1', [user_id]);
+    } else {
+      res = await client.query('SELECT endpoint, keys_p256dh, keys_auth FROM push_subscriptions ORDER BY created_at DESC LIMIT 1');
+    }
+
+    if (!res.rows || res.rows.length === 0) {
+      return new Response(JSON.stringify({ error: 'No active push subscription found for this device or user.' }), { status: 404, headers });
+    }
+
+    const subRow = res.rows[0];
+    const { buildPushPayload } = await import('@block65/webcrypto-web-push');
+
+    const vapid = {
+      subject: env.VAPID_SUBJECT || 'mailto:will@example.com',
+      publicKey: env.VAPID_PUBLIC_KEY,
+      privateKey: env.VAPID_PRIVATE_KEY
+    };
+
+    const message = {
+      data: JSON.stringify({
+        title: '🔔 Test Notification',
+        body: 'Push notifications are working perfectly on this device!',
+        url: '/control'
+      }),
+      options: {
+        ttl: 60 * 5 // 5 minutes TTL
+      }
+    };
+
+    const subscription = {
+      endpoint: subRow.endpoint,
+      keys: {
+        p256dh: subRow.keys_p256dh,
+        auth: subRow.keys_auth
+      }
+    };
+
+    const payload = await buildPushPayload(message, subscription, vapid);
+    const pushResponse = await fetch(subscription.endpoint, payload);
+
+    if (pushResponse.status === 410 || pushResponse.status === 404) {
+      await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [subRow.endpoint]);
+      return new Response(JSON.stringify({ error: 'Subscription is no longer valid or has expired on the push service.' }), { status: 410, headers });
+    }
+
+    if (!pushResponse.ok) {
+      const errText = await pushResponse.text().catch(() => '');
+      return new Response(JSON.stringify({ error: `Push service rejected request (${pushResponse.status}): ${errText}` }), { status: pushResponse.status, headers });
+    }
+
+    return new Response(JSON.stringify({ success: true, message: 'Test notification sent successfully!' }), { status: 200, headers });
+  } catch (err) {
+    console.error('Error sending test push notification:', err);
+    return new Response(JSON.stringify({ error: err.message || 'Failed to send test notification.' }), { status: 500, headers });
+  } finally {
+    client.release();
+  }
+}
+
 // ─── Action Dispatch Map ──────────────────────────────────────────────────────
 
 const ACTION_HANDLERS = {
@@ -490,6 +562,7 @@ const ACTION_HANDLERS = {
   'get-vapid-public-key': handleGetVapidPublicKey,
   'get-push-settings': handleGetPushSettings,
   'update-push-settings': handleUpdatePushSettings,
+  'send-test-push': handleSendTestPush,
 };
 
 // ─── Entry Point ──────────────────────────────────────────────────────────────

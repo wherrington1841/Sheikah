@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Bell, BellOff, X, Loader2, Clock, CalendarClock } from 'lucide-react'
+import { Bell, BellOff, X, Loader2, Clock, CalendarClock, Send } from 'lucide-react'
 import Dropdown from '../common/Dropdown'
 import DigestScheduleModal from './DigestScheduleModal'
 import { useUser } from '../../context/UserContext'
@@ -14,6 +14,8 @@ export default function NotificationSettingsSection() {
   const [isSubscribed, setIsSubscribed] = useState(false)
   const [pushLoading, setPushLoading] = useState(false)
   const [pushStatusMessage, setPushStatusMessage] = useState('')
+  const [testPushLoading, setTestPushLoading] = useState(false)
+  const [testPushStatus, setTestPushStatus] = useState(null)
 
   // Notification Options State
   const [digestEnabled, setDigestEnabled] = useState(false)
@@ -138,6 +140,40 @@ export default function NotificationSettingsSection() {
     }
   }
 
+  const handleSendTestNotification = async () => {
+    setTestPushLoading(true)
+    setTestPushStatus(null)
+    try {
+      const registration = await navigator.serviceWorker.ready
+      const subscription = await registration.pushManager.getSubscription()
+
+      const res = await fetch('/todo-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'send-test-push',
+          data: {
+            endpoint: subscription?.endpoint || null,
+            user_id: currentUserId || null
+          }
+        })
+      })
+
+      const data = await res.json()
+      if (!res.ok || data.error) {
+        throw new Error(data.error || 'Failed to send test notification')
+      }
+    } catch (err) {
+      console.error('Test notification failed:', err)
+      setTestPushStatus({
+        type: 'error',
+        message: err.message || 'Failed to send test notification.'
+      })
+    } finally {
+      setTestPushLoading(false)
+    }
+  }
+
   useEffect(() => {
     if ('serviceWorker' in navigator && 'PushManager' in window) {
       setPushSupported(true)
@@ -146,9 +182,10 @@ export default function NotificationSettingsSection() {
   }, [currentUserId])
 
   return (
-    <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold text-slate-800">Todo Notifications</h2>
+    <div className="space-y-6">
+      <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-slate-800">Todo Notifications</h2>
 
         {pushSupported && (
           <button
@@ -331,5 +368,49 @@ export default function NotificationSettingsSection() {
         onSaveTimes={handleUpdateDigestTimes}
       />
     </section>
+
+    {/* Test Push Notification Section */}
+    <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-slate-800">Test Notification</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Send an immediate test push alert to verify notifications are delivered to this device.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={!pushSupported || !isSubscribed || testPushLoading}
+          onClick={handleSendTestNotification}
+          className="inline-flex items-center justify-center space-x-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+        >
+          {testPushLoading ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
+              <span>Sending...</span>
+            </>
+          ) : (
+            <>
+              <Send className="h-3.5 w-3.5" />
+              <span>Send</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {!isSubscribed && pushSupported && (
+        <p className="text-xs text-slate-400 italic">
+          Enable push notifications above first to test delivery to this device.
+        </p>
+      )}
+
+      {testPushStatus && testPushStatus.type === 'error' && (
+        <div className="px-4 py-2.5 rounded-xl text-xs font-medium bg-red-50 border border-red-200 text-red-700 animate-fadeIn">
+          {testPushStatus.message}
+        </div>
+      )}
+    </section>
+  </div>
   )
 }
