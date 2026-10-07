@@ -51,7 +51,12 @@ export default {
     console.error = (...args) => { logOutput.push('[ERROR] ' + args.map(formatLogArg).join(' ')); originalError(...args); };
 
     try {
-      const dummyEvent = { cron: 'manual', scheduledTime: Date.now() };
+      const url = new URL(request.url);
+      const isManual = url.pathname === '/manual' || url.pathname === '/force' || url.searchParams.get('manual') === 'true' || url.searchParams.get('force') === 'true';
+      const dummyEvent = {
+        cron: isManual ? 'manual' : '*/5 * * * *',
+        scheduledTime: Date.now()
+      };
       await this.scheduled(dummyEvent, env, ctx);
       return new Response(JSON.stringify({ success: true, logs: logOutput }), {
         headers: { 'Content-Type': 'application/json' }
