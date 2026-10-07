@@ -55,3 +55,54 @@ self.addEventListener('notificationclick', (event) => {
     })
   );
 });
+
+// Handle push subscription change/refresh when credentials expire or change on deployment
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        let newSub = event.newSubscription;
+        if (!newSub) {
+          // Re-subscribe if the browser didn't provide newSubscription
+          const res = await fetch('/todo-api', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'get-vapid-public-key', data: {} })
+          });
+          const keyData = await res.json();
+          if (keyData?.publicKey) {
+            const padding = '='.repeat((4 - keyData.publicKey.length % 4) % 4);
+            const base64 = (keyData.publicKey + padding).replace(/\-/g, '+').replace(/_/g, '/');
+            const rawData = atob(base64);
+            const outputArray = new Uint8Array(rawData.length);
+            for (let i = 0; i < rawData.length; ++i) {
+              outputArray[i] = rawData.charCodeAt(i);
+            }
+            newSub = await self.registration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: outputArray
+            });
+          }
+        }
+
+        if (newSub) {
+          const subJson = newSub.toJSON();
+          await fetch('/todo-api', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'subscribe-push',
+              data: {
+                endpoint: subJson.endpoint,
+                keys_p256dh: subJson.keys?.p256dh,
+                keys_auth: subJson.keys?.auth
+              }
+            })
+          });
+        }
+      } catch (err) {
+        console.error('[SW] Error during pushsubscriptionchange:', err);
+      }
+    })()
+  );
+});

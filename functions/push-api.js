@@ -3,14 +3,16 @@ async function getBuildPushPayload() {
   return mod.buildPushPayload;
 }
 
-function getAssigneeFilterSql(assigneeSetting) {
-  if (assigneeSetting === 'Will') {
-    return "AND (assigned_to = 'Will' OR assigned_to = 'me')";
-  } else if (assigneeSetting === 'Jonathon') {
-    return "AND assigned_to = 'Jonathon'";
-  }
-  // 'all' includes everyone (unassigned as well)
-  return "";
+function getAssigneeFilterSql(assigneeSetting, user_id) {
+  const target = (assigneeSetting && assigneeSetting !== 'all') ? assigneeSetting : null;
+  if (!target) return "";
+
+  // Support both username ('Will'/'Jonathon') and user_id ('will', 'jonathon_mtkvfok9'), and legacy 'me'
+  return `AND (
+    LOWER(assigned_to) = LOWER('${target}')
+    OR ($2::TEXT IS NOT NULL AND LOWER(assigned_to) = LOWER($2))
+    ${(target.toLowerCase() === 'will' || target.toLowerCase() === 'me') ? "OR assigned_to = 'me' OR LOWER(assigned_to) = 'will'" : ""}
+  )`;
 }
 
 export async function sendDailyDigestReminders(env, client, localNow, isManual = false) {
@@ -62,11 +64,11 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
         }
 
         console.log(`[Push Worker] Triggering daily digest for subscription ${row.endpoint.substring(0, 30)}...`);
-        const assigneeFilterSql = getAssigneeFilterSql(row.digest_assignee);
+        const assigneeFilterSql = getAssigneeFilterSql(row.digest_assignee, row.user_id);
         const tasksRes = await client.query(`
           SELECT title FROM todos 
           WHERE due_date <= $1 AND completed_at IS NULL ${assigneeFilterSql}
-        `, [todayLocalDateStr]);
+        `, [todayLocalDateStr, row.user_id || null]);
 
         for (const task of tasksRes.rows) {
           const message = {
@@ -144,10 +146,17 @@ export async function sendDueTimeAlerts(env, client, localNow) {
     for (const sub of subsRes.rows) {
       for (const task of tasksRes.rows) {
         // Filter by assignee
+        const targetAssignee = sub.due_time_assignee;
+        const taskAssignee = task.assigned_to ? task.assigned_to.trim().toLowerCase() : '';
+        const targetLower = targetAssignee ? targetAssignee.toLowerCase() : 'all';
+        const userLower = sub.user_id ? sub.user_id.toLowerCase() : '';
+
         const isAssigneeMatch =
-          sub.due_time_assignee === 'all' ||
-          (sub.due_time_assignee === 'Will' && (task.assigned_to === 'Will' || task.assigned_to === 'me')) ||
-          (sub.due_time_assignee === 'Jonathon' && task.assigned_to === 'Jonathon');
+          !targetAssignee ||
+          targetLower === 'all' ||
+          taskAssignee === targetLower ||
+          (userLower && taskAssignee === userLower) ||
+          ((targetLower === 'will' || targetLower === 'me' || userLower === 'will') && (taskAssignee === 'will' || taskAssignee === 'me'));
 
         if (!isAssigneeMatch) {
           continue;
@@ -231,8 +240,11 @@ export async function sendPushNotification(env, client, { title, body, url = '/j
 
     let query = 'SELECT endpoint, keys_p256dh, keys_auth FROM push_subscriptions';
     const params = [];
-    if (assignee) {
-      query += ' WHERE digest_assignee = $1';
+    if (assignee && assignee !== 'all') {
+      query += ' WHERE LOWER(digest_assignee) = LOWER($1) OR (user_id IS NOT NULL AND LOWER(user_id) = LOWER($1))';
+      if (assignee.toLowerCase() === 'will' || assignee.toLowerCase() === 'me') {
+        query += " OR digest_assignee = 'me' OR LOWER(digest_assignee) = 'will'";
+      }
       params.push(assignee);
     }
 

@@ -212,7 +212,7 @@ function PortalPage() {
                 <Link
                   key={app.to}
                   to={app.to}
-                  className="group relative bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-sm hover:shadow-md hover:border-slate-300 transition-all duration-200 flex flex-col items-center justify-center text-center"
+                  className="group relative bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-sm hover:shadow-md hover:border-slate-300 transition-all duration-200 flex flex-col items-center justify-start text-center h-full"
                 >
                   {/* Badge floating on top right of button */}
                   {app.badge !== null && (
@@ -220,12 +220,14 @@ function PortalPage() {
                       {app.badge}
                     </span>
                   )}
-                  <div className={`p-3 rounded-xl border mb-3 ${app.color} transition-colors`}>
+                  <div className={`p-3 rounded-xl border mb-3 shrink-0 ${app.color} transition-colors`}>
                     <IconComp className="w-6 h-6 sm:w-7 sm:h-7" />
                   </div>
-                  <h3 className="text-xs sm:text-sm font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors">
-                    {app.title}
-                  </h3>
+                  <div className="flex-1 flex items-center justify-center w-full">
+                    <h3 className="text-xs sm:text-sm font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors leading-tight">
+                      {app.title}
+                    </h3>
+                  </div>
                 </Link>
               )
             })}

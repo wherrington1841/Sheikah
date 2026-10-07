@@ -265,31 +265,80 @@ async function handleDeleteTodo(body, env, pool, headers) {
 
 async function handleSubscribePush(body, env, pool, headers) {
   const client = await pool.connect();
-  const { endpoint, keys_p256dh, keys_auth } = body.data || {};
+  const { endpoint, keys_p256dh, keys_auth, user_id } = body.data || {};
   if (!endpoint || !keys_p256dh || !keys_auth) {
     client.release();
     return new Response(JSON.stringify({ error: 'Missing subscription details' }), { status: 400, headers });
   }
-  await client.query(
-    `INSERT INTO push_subscriptions (endpoint, keys_p256dh, keys_auth)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (endpoint) DO UPDATE SET
-       keys_p256dh = EXCLUDED.keys_p256dh,
-       keys_auth = EXCLUDED.keys_auth`,
-    [endpoint, keys_p256dh, keys_auth]
-  );
+
+  // If user_id is provided, check if user has existing preferences on another device/endpoint to inherit
+  let inheritSettings = null;
+  if (user_id) {
+    const existingUserSub = await client.query(
+      `SELECT due_time_enabled, due_time_assignee, due_time_offset_minutes, digest_enabled, digest_times, digest_assignee
+       FROM push_subscriptions
+       WHERE user_id = $1
+       ORDER BY created_at DESC LIMIT 1`,
+      [user_id]
+    );
+    if (existingUserSub.rows.length > 0) {
+      inheritSettings = existingUserSub.rows[0];
+    }
+  }
+
+  if (inheritSettings) {
+    await client.query(
+      `INSERT INTO push_subscriptions (
+        endpoint, keys_p256dh, keys_auth, user_id,
+        due_time_enabled, due_time_assignee, due_time_offset_minutes,
+        digest_enabled, digest_times, digest_assignee
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      ON CONFLICT (endpoint) DO UPDATE SET
+        keys_p256dh = EXCLUDED.keys_p256dh,
+        keys_auth = EXCLUDED.keys_auth,
+        user_id = COALESCE(EXCLUDED.user_id, push_subscriptions.user_id)`,
+      [
+        endpoint,
+        keys_p256dh,
+        keys_auth,
+        user_id || null,
+        inheritSettings.due_time_enabled,
+        inheritSettings.due_time_assignee,
+        inheritSettings.due_time_offset_minutes,
+        inheritSettings.digest_enabled,
+        inheritSettings.digest_times,
+        inheritSettings.digest_assignee
+      ]
+    );
+  } else {
+    await client.query(
+      `INSERT INTO push_subscriptions (endpoint, keys_p256dh, keys_auth, user_id)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (endpoint) DO UPDATE SET
+         keys_p256dh = EXCLUDED.keys_p256dh,
+         keys_auth = EXCLUDED.keys_auth,
+         user_id = COALESCE(EXCLUDED.user_id, push_subscriptions.user_id)`,
+      [endpoint, keys_p256dh, keys_auth, user_id || null]
+    );
+  }
+
   client.release();
   return new Response(JSON.stringify({ success: true }), { status: 200, headers });
 }
 
 async function handleUnsubscribePush(body, env, pool, headers) {
   const client = await pool.connect();
-  const { endpoint } = body.data || {};
-  if (!endpoint) {
+  const { endpoint, user_id } = body.data || {};
+  if (!endpoint && !user_id) {
     client.release();
-    return new Response(JSON.stringify({ error: 'Missing endpoint' }), { status: 400, headers });
+    return new Response(JSON.stringify({ error: 'Missing endpoint or user_id' }), { status: 400, headers });
   }
-  await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+  if (endpoint) {
+    await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+  } else if (user_id) {
+    await client.query('DELETE FROM push_subscriptions WHERE user_id = $1', [user_id]);
+  }
   client.release();
   return new Response(JSON.stringify({ success: true }), { status: 200, headers });
 }
@@ -301,21 +350,37 @@ async function handleGetVapidPublicKey(body, env, pool, headers) {
 
 async function handleGetPushSettings(body, env, pool, headers) {
   const client = await pool.connect();
-  const { endpoint } = body.data || {};
-  if (!endpoint) {
+  const { endpoint, user_id } = body.data || {};
+  if (!endpoint && !user_id) {
     client.release();
-    return new Response(JSON.stringify({ error: 'Missing endpoint' }), { status: 400, headers });
+    return new Response(JSON.stringify({ error: 'Missing endpoint or user_id' }), { status: 400, headers });
   }
-  const res = await client.query('SELECT due_time_enabled, due_time_assignee, due_time_offset_minutes, digest_enabled, digest_times, digest_assignee FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+
+  let res;
+  if (endpoint) {
+    res = await client.query(
+      `SELECT due_time_enabled, due_time_assignee, due_time_offset_minutes, digest_enabled, digest_times, digest_assignee, user_id
+       FROM push_subscriptions WHERE endpoint = $1`,
+      [endpoint]
+    );
+  } else {
+    res = await client.query(
+      `SELECT due_time_enabled, due_time_assignee, due_time_offset_minutes, digest_enabled, digest_times, digest_assignee, user_id
+       FROM push_subscriptions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [user_id]
+    );
+  }
+
   client.release();
   if (res.rows.length === 0) {
     return new Response(JSON.stringify({
       due_time_enabled: false,
-      due_time_assignee: 'all',
+      due_time_assignee: user_id || 'all',
       due_time_offset_minutes: 15,
       digest_enabled: false,
       digest_times: ['09:00', '18:00'],
-      digest_assignee: 'all'
+      digest_assignee: user_id || 'all',
+      user_id: user_id || null
     }), { status: 200, headers });
   }
   return new Response(JSON.stringify(res.rows[0]), { status: 200, headers });
@@ -325,6 +390,7 @@ async function handleUpdatePushSettings(body, env, pool, headers) {
   const client = await pool.connect();
   const {
     endpoint,
+    user_id,
     due_time_enabled,
     due_time_assignee,
     due_time_offset_minutes,
@@ -332,29 +398,81 @@ async function handleUpdatePushSettings(body, env, pool, headers) {
     digest_times,
     digest_assignee
   } = body.data || {};
-  if (!endpoint) {
+
+  if (!endpoint && !user_id) {
     client.release();
-    return new Response(JSON.stringify({ error: 'Missing endpoint' }), { status: 400, headers });
+    return new Response(JSON.stringify({ error: 'Missing endpoint or user_id' }), { status: 400, headers });
   }
-  await client.query(
-    `UPDATE push_subscriptions SET
-      due_time_enabled = $2,
-      due_time_assignee = $3,
-      due_time_offset_minutes = $4,
-      digest_enabled = $5,
-      digest_times = $6,
-      digest_assignee = $7
-     WHERE endpoint = $1`,
-    [
-      endpoint,
-      due_time_enabled ?? false,
-      due_time_assignee ?? 'all',
-      due_time_offset_minutes ?? 15,
-      digest_enabled ?? false,
-      digest_times ?? ['09:00', '18:00'],
-      digest_assignee ?? 'all'
-    ]
-  );
+
+  // Update specific endpoint, and if user_id is provided, also sync all active subscriptions for this user
+  if (endpoint) {
+    await client.query(
+      `UPDATE push_subscriptions SET
+        due_time_enabled = $2,
+        due_time_assignee = $3,
+        due_time_offset_minutes = $4,
+        digest_enabled = $5,
+        digest_times = $6,
+        digest_assignee = $7,
+        user_id = COALESCE($8, user_id)
+       WHERE endpoint = $1`,
+      [
+        endpoint,
+        due_time_enabled ?? false,
+        due_time_assignee ?? 'all',
+        due_time_offset_minutes ?? 15,
+        digest_enabled ?? false,
+        digest_times ?? ['09:00', '18:00'],
+        digest_assignee ?? 'all',
+        user_id || null
+      ]
+    );
+
+    if (user_id) {
+      // Keep any other devices owned by this user in sync with same notification preferences
+      await client.query(
+        `UPDATE push_subscriptions SET
+          due_time_enabled = $2,
+          due_time_assignee = $3,
+          due_time_offset_minutes = $4,
+          digest_enabled = $5,
+          digest_times = $6,
+          digest_assignee = $7
+         WHERE user_id = $1 AND endpoint != $8`,
+        [
+          user_id,
+          due_time_enabled ?? false,
+          due_time_assignee ?? 'all',
+          due_time_offset_minutes ?? 15,
+          digest_enabled ?? false,
+          digest_times ?? ['09:00', '18:00'],
+          digest_assignee ?? 'all',
+          endpoint
+        ]
+      );
+    }
+  } else if (user_id) {
+    await client.query(
+      `UPDATE push_subscriptions SET
+        due_time_enabled = $2,
+        due_time_assignee = $3,
+        due_time_offset_minutes = $4,
+        digest_enabled = $5,
+        digest_times = $6,
+        digest_assignee = $7
+       WHERE user_id = $1`,
+      [
+        user_id,
+        due_time_enabled ?? false,
+        due_time_assignee ?? 'all',
+        due_time_offset_minutes ?? 15,
+        digest_enabled ?? false,
+        digest_times ?? ['09:00', '18:00'],
+        digest_assignee ?? 'all'
+      ]
+    );
+  }
+
   client.release();
   return new Response(JSON.stringify({ success: true }), { status: 200, headers });
 }

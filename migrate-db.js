@@ -481,6 +481,8 @@ async function runMigration() {
       ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS digest_enabled BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS digest_times TEXT[] NOT NULL DEFAULT '{ "09:00", "18:00" }';
       ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS digest_assignee VARCHAR(50) NOT NULL DEFAULT 'all';
+      ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS user_id VARCHAR(100);
+      CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user_id ON push_subscriptions(user_id);
       ALTER TABLE push_subscriptions DROP COLUMN IF EXISTS morning_enabled;
       ALTER TABLE push_subscriptions DROP COLUMN IF EXISTS morning_assignee;
       ALTER TABLE push_subscriptions DROP COLUMN IF EXISTS evening_enabled;
