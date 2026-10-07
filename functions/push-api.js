@@ -27,7 +27,11 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
     const localMinute = localNow.getUTCMinutes();
     const currentLocalMinutes = localHour * 60 + localMinute;
 
-    const subsRes = await client.query('SELECT * FROM push_subscriptions WHERE digest_enabled = TRUE');
+    const subsRes = await client.query(`
+      SELECT endpoint, keys_p256dh, keys_auth, user_id, settings
+      FROM push_subscriptions
+      WHERE (settings->'todo'->>'digest_enabled')::boolean = TRUE
+    `);
 
     if (subsRes.rows.length === 0) {
       return;
@@ -41,9 +45,10 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
 
     for (const row of subsRes.rows) {
       try {
+        const todoSettings = row.settings?.todo || {};
         let shouldTrigger = isManual;
-        if (!shouldTrigger && row.digest_times) {
-          for (const timeStr of row.digest_times) {
+        if (!shouldTrigger && todoSettings.digest_times) {
+          for (const timeStr of todoSettings.digest_times) {
             const parts = timeStr.split(':');
             if (parts.length !== 2) continue;
             const hour = parseInt(parts[0], 10);
@@ -64,7 +69,7 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
         }
 
         console.log(`[Push Worker] Triggering daily digest for subscription ${row.endpoint.substring(0, 30)}...`);
-        const assigneeFilterSql = getAssigneeFilterSql(row.digest_assignee, row.user_id);
+        const assigneeFilterSql = getAssigneeFilterSql(todoSettings.digest_assignee || 'all', row.user_id);
         const tasksRes = await client.query(`
           SELECT title FROM todos 
           WHERE due_date <= $1 AND completed_at IS NULL ${assigneeFilterSql}
@@ -134,7 +139,11 @@ export async function sendDueTimeAlerts(env, client, localNow) {
     const currentLocalMinutes = localHour * 60 + localMinute;
 
     // Query active due_time subscriptions
-    const subsRes = await client.query('SELECT * FROM push_subscriptions WHERE due_time_enabled = TRUE');
+    const subsRes = await client.query(`
+      SELECT endpoint, keys_p256dh, keys_auth, user_id, settings
+      FROM push_subscriptions
+      WHERE (settings->'todo'->>'due_time_enabled')::boolean = TRUE
+    `);
     if (subsRes.rows.length === 0) {
       return;
     }
@@ -157,11 +166,12 @@ export async function sendDueTimeAlerts(env, client, localNow) {
     };
 
     for (const sub of subsRes.rows) {
+      const todoSettings = sub.settings?.todo || {};
       for (const task of tasksRes.rows) {
         // Filter by assignee
-        const targetAssignee = sub.due_time_assignee;
+        const targetAssignee = todoSettings.due_time_assignee || 'all';
         const taskAssignee = task.assigned_to ? task.assigned_to.trim().toLowerCase() : '';
-        const targetLower = targetAssignee ? targetAssignee.toLowerCase() : 'all';
+        const targetLower = targetAssignee.toLowerCase();
         const userLower = sub.user_id ? sub.user_id.toLowerCase() : '';
 
         const isAssigneeMatch =
@@ -183,17 +193,18 @@ export async function sendDueTimeAlerts(env, client, localNow) {
         if (isNaN(taskHour) || isNaN(taskMinute)) continue;
 
         const taskDueMinutes = taskHour * 60 + taskMinute;
-        const alertMinutes = taskDueMinutes - sub.due_time_offset_minutes;
+        const offsetMinutes = todoSettings.due_time_offset_minutes ?? 15;
+        const alertMinutes = taskDueMinutes - offsetMinutes;
 
         // Check if alertMinutes falls into the current 5-minute window [currentLocalMinutes, currentLocalMinutes + 5)
         const diff = alertMinutes - currentLocalMinutes;
         if (diff >= 0 && diff < 5) {
-          console.log(`Alert triggered! Task "${task.title}" (due at ${task.due_time}) matches offset ${sub.due_time_offset_minutes} min for subscription ${sub.endpoint.substring(0, 30)}...`);
+          console.log(`Alert triggered! Task "${task.title}" (due at ${task.due_time}) matches offset ${offsetMinutes} min for subscription ${sub.endpoint.substring(0, 30)}...`);
           try {
-            let offsetText = sub.due_time_offset_minutes === 0
+            let offsetText = offsetMinutes === 0
               ? 'now'
-              : `in ${sub.due_time_offset_minutes} minutes`;
-            if (sub.due_time_offset_minutes === 60) offsetText = 'in 1 hour';
+              : `in ${offsetMinutes} minutes`;
+            if (offsetMinutes === 60) offsetText = 'in 1 hour';
 
             let displayTime = task.due_time;
             const hour12 = taskHour % 12 || 12;
@@ -251,12 +262,12 @@ export async function sendPushNotification(env, client, { title, body, url = '/j
       privateKey: env.VAPID_PRIVATE_KEY
     };
 
-    let query = 'SELECT endpoint, keys_p256dh, keys_auth FROM push_subscriptions';
+    let query = 'SELECT endpoint, keys_p256dh, keys_auth, settings, user_id FROM push_subscriptions';
     const params = [];
     if (assignee && assignee !== 'all') {
-      query += ' WHERE LOWER(digest_assignee) = LOWER($1) OR (user_id IS NOT NULL AND LOWER(user_id) = LOWER($1))';
+      query += ` WHERE LOWER(settings->'todo'->>'digest_assignee') = LOWER($1) OR (user_id IS NOT NULL AND LOWER(user_id) = LOWER($1))`;
       if (assignee.toLowerCase() === 'will' || assignee.toLowerCase() === 'me') {
-        query += " OR digest_assignee = 'me' OR LOWER(digest_assignee) = 'will'";
+        query += ` OR settings->'todo'->>'digest_assignee' = 'me' OR LOWER(settings->'todo'->>'digest_assignee') = 'will'`;
       }
       params.push(assignee);
     }
@@ -298,5 +309,74 @@ export async function sendPushNotification(env, client, { title, body, url = '/j
     console.error('[Push] Error in sendPushNotification:', err);
   }
 }
-// END TEMPORARY
 
+export async function sendBudgetTransactionsNotification(env, client, { userId, count }) {
+  try {
+    if (!userId || !count || count <= 0) return;
+
+    if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
+      console.warn('[Push] VAPID keys not configured in worker environment. Skipping budget push.');
+      return;
+    }
+
+    const vapid = {
+      subject: env.VAPID_SUBJECT || 'mailto:will@example.com',
+      publicKey: env.VAPID_PUBLIC_KEY,
+      privateKey: env.VAPID_PRIVATE_KEY
+    };
+
+    // Query active subscriptions for this user where budget push notifications are enabled
+    const subsRes = await client.query(
+      `SELECT endpoint, keys_p256dh, keys_auth, settings
+       FROM push_subscriptions
+       WHERE user_id = $1
+         AND (
+           (settings->'budget'->>'enabled')::boolean = true
+           AND (settings->'budget'->>'notify_new_transactions')::boolean IS NOT FALSE
+         )`,
+      [userId]
+    );
+
+    if (!subsRes.rows || subsRes.rows.length === 0) {
+      console.log(`[Push] No active budget push subscriptions for user ${userId}.`);
+      return;
+    }
+
+    const title = 'Sheikah Budget';
+    const body = `${count} new transaction${count === 1 ? '' : 's'} need reviewing`;
+    const message = {
+      data: JSON.stringify({
+        title,
+        body,
+        url: '/budget'
+      }),
+      options: { ttl: 60 * 60 * 24 } // 24 hour TTL
+    };
+
+    const buildPushPayload = await getBuildPushPayload();
+
+    for (const sub of subsRes.rows) {
+      try {
+        const subscription = {
+          endpoint: sub.endpoint,
+          keys: {
+            p256dh: sub.keys_p256dh,
+            auth: sub.keys_auth
+          }
+        };
+
+        const payload = await buildPushPayload(message, subscription, vapid);
+        const res = await fetch(sub.endpoint, payload);
+        console.log(`[Push] Sent budget notification (${count} new) to ${sub.endpoint.substring(0, 40)}... - Status: ${res.status}`);
+        if (res.status === 410 || res.status === 404) {
+          console.log(`[Push] Deleting invalid subscription: ${sub.endpoint.substring(0, 40)}...`);
+          await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint]);
+        }
+      } catch (err) {
+        console.error(`[Push] Failed to send budget push notification to ${sub.endpoint.substring(0, 40)}...:`, err.message);
+      }
+    }
+  } catch (err) {
+    console.error('[Push] Error in sendBudgetTransactionsNotification:', err);
+  }
+}
