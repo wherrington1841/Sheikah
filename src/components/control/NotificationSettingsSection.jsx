@@ -4,6 +4,7 @@ import Dropdown from '../common/Dropdown'
 import DigestScheduleModal from './DigestScheduleModal'
 import FortniteNotificationSection from './FortniteNotificationSection'
 import StremioNotificationSection from './StremioNotificationSection'
+import WorkerErrorNotificationSection from './WorkerErrorNotificationSection'
 import { useUser } from '../../context/UserContext'
 import { getAssigneeColor } from '../../utils/todoHelpers'
 import { syncPushSubscription, unsubscribePush } from '../../utils/pushManager'
@@ -37,6 +38,9 @@ export default function NotificationSettingsSection() {
 
   // Stremio Notification Options State
   const [stremioEnabled, setStremioEnabled] = useState(false)
+
+  // Worker Error Notification Options State
+  const [workerErrorsEnabled, setWorkerErrorsEnabled] = useState(false)
 
   const handleUpdateDigestTimes = (updatedTimes) => {
     setDigestTimes(updatedTimes)
@@ -89,6 +93,9 @@ export default function NotificationSettingsSection() {
 
           const stremioSettings = resData.settings?.stremio || {}
           setStremioEnabled(stremioSettings.enabled ?? false)
+
+          const systemSettings = resData.settings?.system || {}
+          setWorkerErrorsEnabled(systemSettings.worker_errors ?? false)
         }
       }
     } catch (err) {
@@ -123,6 +130,10 @@ export default function NotificationSettingsSection() {
         enabled: updates.hasOwnProperty('stremio_enabled') ? updates.stremio_enabled : stremioEnabled
       }
 
+      const updatedSystem = {
+        worker_errors: updates.hasOwnProperty('worker_errors_enabled') ? updates.worker_errors_enabled : workerErrorsEnabled
+      }
+
       const payload = {
         endpoint: subscription?.endpoint || null,
         user_id: currentUserId || null,
@@ -131,7 +142,8 @@ export default function NotificationSettingsSection() {
           todo: updatedTodo,
           budget: updatedBudget,
           fortnite: updatedFortnite,
-          stremio: updatedStremio
+          stremio: updatedStremio,
+          system: updatedSystem
         }
       }
 
@@ -474,6 +486,15 @@ export default function NotificationSettingsSection() {
             onChange={(val) => {
               setStremioEnabled(val)
               savePushSettings({ stremio_enabled: val })
+            }}
+          />
+
+          {/* Worker Error Notifications Section */}
+          <WorkerErrorNotificationSection
+            enabled={workerErrorsEnabled}
+            onChange={(val) => {
+              setWorkerErrorsEnabled(val)
+              savePushSettings({ worker_errors_enabled: val })
             }}
           />
 

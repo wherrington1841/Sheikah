@@ -4,6 +4,7 @@ import {
   fetchSpotifyRecentlyPlayed,
   syncLikedSongsPlaylist
 } from '../spotify-api.js';
+import { sendWorkerErrorNotification } from '../push-api.js';
 
 export default {
   async scheduled(event, env, ctx) {
@@ -69,6 +70,7 @@ export default {
       console.log(`[Spotify Worker] Completed run successfully in ${durationMs}ms.`);
     } catch (err) {
       console.error(`[Spotify Worker] Execution failed: ${err.message}`, err);
+      await sendWorkerErrorNotification(env, client, 'Spotify Worker', err);
     }
   },
 

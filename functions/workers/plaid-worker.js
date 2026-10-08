@@ -1,7 +1,7 @@
 import { Configuration, PlaidApi, PlaidEnvironments } from 'plaid';
 import { getDbClient } from '../db-client.js';
 import { handleImportCSV } from '../budget-api.js';
-import { sendBudgetTransactionsNotification } from '../push-api.js';
+import { sendBudgetTransactionsNotification, sendWorkerErrorNotification } from '../push-api.js';
 
 function formatLocalIso(dateStr) {
   if (!dateStr) return '';
@@ -298,6 +298,7 @@ export default {
       console.log(`[Plaid Worker] Sync finished in ${durationMs}ms:`, res);
     } catch (err) {
       console.error(`[Plaid Worker] Execution failed: ${err.message}`, err);
+      await sendWorkerErrorNotification(env, dbClient, 'Plaid Worker', err);
     }
   },
 

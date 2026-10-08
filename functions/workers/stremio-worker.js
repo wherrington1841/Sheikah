@@ -1,5 +1,6 @@
 import { getDbClient } from '../db-client.js';
 import { syncStremioHistory } from '../stremio-api.js';
+import { sendWorkerErrorNotification } from '../push-api.js';
 
 function formatLogArg(arg) {
   if (arg instanceof Error) return arg.stack || arg.message;
@@ -33,6 +34,7 @@ export default {
       console.log(`[Stremio Worker] Completed run successfully in ${durationMs}ms.`);
     } catch (err) {
       console.error('[Stremio Worker] Execution failed:', err);
+      await sendWorkerErrorNotification(env, client, 'Stremio Worker', err);
     }
   },
 

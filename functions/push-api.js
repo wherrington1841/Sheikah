@@ -361,3 +361,30 @@ export async function sendStremioWatchNotification(env, client, { title, body, u
     console.error('[Push] Error in sendStremioWatchNotification:', err);
   }
 }
+
+export async function sendWorkerErrorNotification(env, client, workerName, error) {
+  try {
+    const errorMessage = error?.stack || error?.message || String(error);
+    console.error(`[${workerName}] Sending worker error push notification...`, errorMessage);
+
+    const subscriptions = await getPushSubscriptions(
+      client,
+      sub => sub.settings?.system?.worker_errors === true
+    );
+    if (subscriptions.length === 0) return;
+
+    const message = {
+      data: JSON.stringify({
+        title: `⚠️ ${workerName} Error`,
+        body: errorMessage.length > 200 ? `${errorMessage.substring(0, 197)}...` : errorMessage,
+        url: '/control'
+      }),
+      options: { ttl: 60 * 60 * 24 }
+    };
+
+    await dispatchPushNotifications(env, client, subscriptions, message);
+  } catch (pushErr) {
+    console.error(`[Push] Failed to send worker error alert for ${workerName}:`, pushErr);
+  }
+}
+

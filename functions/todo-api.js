@@ -385,6 +385,9 @@ async function handleGetPushSettings(body, env, pool, headers) {
         },
         stremio: {
           enabled: false
+        },
+        system: {
+          worker_errors: false
         }
       }
     }), { status: 200, headers });
@@ -414,6 +417,9 @@ async function handleGetPushSettings(body, env, pool, headers) {
   const stremioSettings = settings.stremio || {
     enabled: false
   };
+  const systemSettings = settings.system || {
+    worker_errors: false
+  };
 
   return new Response(JSON.stringify({
     ...row,
@@ -421,7 +427,8 @@ async function handleGetPushSettings(body, env, pool, headers) {
       todo: todoSettings,
       budget: budgetSettings,
       fortnite: fortniteSettings,
-      stremio: stremioSettings
+      stremio: stremioSettings,
+      system: systemSettings
     },
     // Keep backward-compatible top-level keys for any client relying on them
     due_time_enabled: todoSettings.due_time_enabled,
@@ -490,6 +497,10 @@ async function handleUpdatePushSettings(body, env, pool, headers) {
     enabled: false
   };
 
+  const existingSystem = existingSettings.system || {
+    worker_errors: false
+  };
+
   const mergedTodo = {
     ...existingTodo,
     ...(incomingSettings?.todo || {}),
@@ -516,11 +527,17 @@ async function handleUpdatePushSettings(body, env, pool, headers) {
     ...(incomingSettings?.stremio || {})
   };
 
+  const mergedSystem = {
+    ...existingSystem,
+    ...(incomingSettings?.system || {})
+  };
+
   const finalSettings = {
     todo: mergedTodo,
     budget: mergedBudget,
     fortnite: mergedFortnite,
-    stremio: mergedStremio
+    stremio: mergedStremio,
+    system: mergedSystem
   };
 
   // Update specific endpoint, and if user_id is provided, also sync all active subscriptions for this user

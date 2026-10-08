@@ -1,5 +1,5 @@
 import { getDbClient } from '../db-client.js';
-import { sendDailyDigestReminders, sendDueTimeAlerts } from '../push-api.js';
+import { sendDailyDigestReminders, sendDueTimeAlerts, sendWorkerErrorNotification } from '../push-api.js';
 
 function formatLogArg(arg) {
   if (arg instanceof Error) return arg.stack || arg.message;
@@ -39,6 +39,7 @@ export default {
       console.log(`[Push Worker] Completed run successfully in ${durationMs}ms.`);
     } catch (err) {
       console.error('[Push Worker] Execution failed:', err);
+      await sendWorkerErrorNotification(env, client, 'Push Worker', err);
     }
   },
 
