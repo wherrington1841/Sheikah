@@ -60,7 +60,7 @@ export async function syncPushSubscription(userId, forcePrompt = false) {
 
     // If permission is granted but subscription is missing (or invalidated on new deploy), create it
     if (!subscription) {
-      const vapidRes = await fetch('/todo-api', {
+      const vapidRes = await fetch('/api/push-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'get-vapid-public-key', data: {} })
@@ -79,7 +79,7 @@ export async function syncPushSubscription(userId, forcePrompt = false) {
     // Now sync this subscription and user_id with the backend
     if (subscription) {
       const subJson = subscription.toJSON();
-      const saveRes = await fetch('/todo-api', {
+      const saveRes = await fetch('/api/push-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -126,7 +126,7 @@ export async function unsubscribePush(userId = null) {
       const endpoint = subscription.endpoint;
       await subscription.unsubscribe();
 
-      await fetch('/todo-api', {
+      await fetch('/api/push-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

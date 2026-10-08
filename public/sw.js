@@ -64,7 +64,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
         let newSub = event.newSubscription;
         if (!newSub) {
           // Re-subscribe if the browser didn't provide newSubscription
-          const res = await fetch('/todo-api', {
+          const res = await fetch('/api/push-api', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'get-vapid-public-key', data: {} })
@@ -87,7 +87,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
 
         if (newSub) {
           const subJson = newSub.toJSON();
-          await fetch('/todo-api', {
+          await fetch('/api/push-api', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

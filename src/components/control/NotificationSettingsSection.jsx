@@ -63,7 +63,7 @@ export default function NotificationSettingsSection() {
       const subscribed = !!subscription && isEnabledLocally
       setIsSubscribed(subscribed)
       if (subscribed || currentUserId) {
-        const response = await fetch('/todo-api', {
+        const response = await fetch('/api/push-api', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -147,7 +147,7 @@ export default function NotificationSettingsSection() {
         }
       }
 
-      await fetch('/todo-api', {
+      await fetch('/api/push-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -205,7 +205,7 @@ export default function NotificationSettingsSection() {
       const registration = await navigator.serviceWorker.ready
       const subscription = await registration.pushManager.getSubscription()
 
-      const res = await fetch('/todo-api', {
+      const res = await fetch('/api/push-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
