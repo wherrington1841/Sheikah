@@ -373,22 +373,33 @@ export function buildUnifiedTimelineBlocks(timelineInput, locations, locationNam
 
   const stremioHistory = options.stremioHistory || [];
   stremioHistory.forEach(item => {
-    const timeMs = new Date(item.watched_at).getTime();
-    const timeStr = formatLocalTimeWithOffset(item.watched_at, timezoneOffset);
+    const endTimeMs = new Date(item.watched_at).getTime();
+    const endTimeStr = formatLocalTimeWithOffset(item.watched_at, timezoneOffset);
+
+    let startTimeStr = item.first_watched ? formatLocalTimeWithOffset(item.first_watched, timezoneOffset) : '';
+    if (!startTimeStr && item.time_watched && item.time_watched > 60000) {
+      const calculatedStartMs = endTimeMs - item.time_watched;
+      startTimeStr = formatLocalTimeWithOffset(calculatedStartMs, timezoneOffset);
+    }
+
+    const timeRangeStr = (startTimeStr && startTimeStr !== endTimeStr)
+      ? `${startTimeStr} - ${endTimeStr}`
+      : endTimeStr;
+
     let line = '';
     if (item.type === 'movie') {
       const yearStr = item.year ? ` (${item.year})` : '';
-      line = `- [${timeStr}] 🎬 Watched Movie: ${item.title}${yearStr}`;
+      line = `- [${timeRangeStr}] 🎬 Watched Movie: ${item.title}${yearStr}`;
     } else if (item.type === 'episode') {
       const s = item.season != null ? String(item.season).padStart(2, '0') : '01';
       const e = item.number != null ? String(item.number).padStart(2, '0') : '01';
       const showName = item.show_title ? `${item.show_title} ` : (item.title ? `${item.title} ` : '');
-      line = `- [${timeStr}] 🎬 Watched Episode: ${showName}S${s}E${e}`;
+      line = `- [${timeRangeStr}] 🎬 Watched Episode: ${showName}S${s}E${e}`;
     } else {
-      line = `- [${timeStr}] 🎬 Watched: ${item.title}`;
+      line = `- [${timeRangeStr}] 🎬 Watched: ${item.title}`;
     }
     events.push({
-      time: timeMs,
+      time: item.first_watched ? new Date(item.first_watched).getTime() : endTimeMs,
       text: line
     });
   });

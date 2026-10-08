@@ -36,7 +36,6 @@ export async function syncStremioHistory(env, client) {
 
     const items = data.result || [];
     let addedCount = 0;
-    const validRows = [];
     const insertedEvents = [];
 
     // Fetch the latest synced timestamp to avoid processing historical items on recurring runs
@@ -55,6 +54,10 @@ export async function syncStremioHistory(env, client) {
       const state = item.state || {};
       if (!state.lastWatched) continue;
 
+      const timeWatched = state.timeWatched || 0;
+      // Skip unwatched items / auto-queued next episodes where timeWatched is 0 or negligible (< 10 seconds)
+      if (timeWatched < 10000) continue;
+
       if (minTimestampCutoff > 0 && new Date(state.lastWatched).getTime() < minTimestampCutoff) {
         continue;
       }
@@ -64,7 +67,6 @@ export async function syncStremioHistory(env, client) {
       const type = item.type || 'unknown';
       const title = item.name || 'Untitled';
       const lastWatched = state.lastWatched;
-      const timeWatched = state.timeWatched || 0;
       const duration = state.duration || 0;
       const timesWatched = state.timesWatched || 0;
 
@@ -84,47 +86,54 @@ export async function syncStremioHistory(env, client) {
         }
       }
 
-      validRows.push([
-        itemId, videoId, type, title, season, episode, lastWatched, timeWatched, duration, timesWatched, JSON.stringify(state)
-      ]);
-    }
-
-    if (validRows.length === 0) return;
-
-    const BATCH_SIZE = 50;
-    for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
-      const chunk = validRows.slice(i, i + BATCH_SIZE);
-      const valuePlaceholders = [];
-      const queryParams = [];
-      let paramIdx = 1;
-
-      for (const row of chunk) {
-        const rowPlaceholders = [];
-        for (const val of row) {
-          queryParams.push(val);
-          rowPlaceholders.push(`$${paramIdx++}`);
-        }
-        valuePlaceholders.push(`(${rowPlaceholders.join(', ')})`);
+      // Check if a recent watch session exists for this item_id + video_id (within 12 hours)
+      let existingRes;
+      if (videoId) {
+        existingRes = await client.query(
+          'SELECT id, last_watched FROM stremio_history WHERE item_id = $1 AND video_id = $2 ORDER BY last_watched DESC LIMIT 1',
+          [itemId, videoId]
+        );
+      } else {
+        existingRes = await client.query(
+          'SELECT id, last_watched FROM stremio_history WHERE item_id = $1 AND video_id IS NULL ORDER BY last_watched DESC LIMIT 1',
+          [itemId]
+        );
       }
 
-      const queryText = `
-        INSERT INTO stremio_history (
-          item_id, video_id, type, title, season, episode, last_watched, time_watched, duration, times_watched, raw_state
-        )
-        VALUES ${valuePlaceholders.join(', ')}
-        ON CONFLICT ON CONSTRAINT unique_stremio_watch_event DO NOTHING
-        RETURNING title, season, episode, type
-      `;
+      const existingRow = existingRes?.rows?.[0];
+      const newWatchedMs = new Date(lastWatched).getTime();
+      const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
 
-      const res = await client.query(queryText, queryParams);
-      if (res && res.rows) {
-        addedCount += res.rows.length;
-        insertedEvents.push(...res.rows);
+      if (existingRow && Math.abs(newWatchedMs - new Date(existingRow.last_watched).getTime()) < TWELVE_HOURS_MS) {
+        // Update existing watch session
+        await client.query(
+          `UPDATE stremio_history
+           SET last_watched = $1, time_watched = $2, duration = $3, times_watched = $4, raw_state = $5
+           WHERE id = $6`,
+          [lastWatched, timeWatched, duration, timesWatched, JSON.stringify(state), existingRow.id]
+        );
+      } else {
+        // Insert new watch session
+        const firstWatched = (timeWatched && timeWatched > 0)
+          ? new Date(newWatchedMs - timeWatched).toISOString()
+          : lastWatched;
+
+        const insertRes = await client.query(
+          `INSERT INTO stremio_history (
+             item_id, video_id, type, title, season, episode, last_watched, first_watched, time_watched, duration, times_watched, raw_state
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+           RETURNING title, season, episode, type`,
+          [itemId, videoId, type, title, season, episode, lastWatched, firstWatched, timeWatched, duration, timesWatched, JSON.stringify(state)]
+        );
+        if (insertRes?.rows?.[0]) {
+          addedCount++;
+          insertedEvents.push(insertRes.rows[0]);
+        }
       }
     }
 
     if (addedCount > 0) {
-      console.log(`Synced ${addedCount} Stremio watch event(s).`);
+      console.log(`Synced ${addedCount} new Stremio watch event(s).`);
 
       // Send push notification when new Stremio watch events are saved and user enabled notifications
       try {
@@ -168,20 +177,34 @@ export async function getStremioHistoryForDay(env, localDate, timezoneOffset, po
   try {
     client = await pool.connect();
     const res = await client.query(
-      'SELECT * FROM stremio_history WHERE last_watched >= $1 AND last_watched <= $2 ORDER BY last_watched ASC',
+      'SELECT * FROM stremio_history WHERE last_watched >= $1 AND last_watched <= $2 AND (time_watched IS NULL OR time_watched >= 10000) ORDER BY last_watched ASC',
       [startUtc.toISOString(), endUtc.toISOString()]
     );
-    return (res.rows || []).map(row => ({
-      id: row.item_id,
-      watched_at: row.last_watched,
-      type: row.type === 'series' || row.season || row.episode ? 'episode' : 'movie',
-      title: row.title,
-      show_title: row.type === 'series' ? row.title : null,
-      season: row.season,
-      number: row.episode,
-      time_watched: row.time_watched,
-      duration: row.duration
-    }));
+
+    // Deduplicate by (item_id, video_id), keeping the record with highest last_watched
+    const dedupedMap = new Map();
+    for (const row of res.rows || []) {
+      const key = `${row.item_id}_${row.video_id || ''}`;
+      const existing = dedupedMap.get(key);
+      if (!existing || new Date(row.last_watched) > new Date(existing.last_watched)) {
+        dedupedMap.set(key, row);
+      }
+    }
+
+    return Array.from(dedupedMap.values())
+      .sort((a, b) => new Date(a.last_watched) - new Date(b.last_watched))
+      .map(row => ({
+        id: row.item_id,
+        first_watched: row.first_watched || row.created_at || row.last_watched,
+        watched_at: row.last_watched,
+        type: row.type === 'series' || row.season || row.episode ? 'episode' : 'movie',
+        title: row.title,
+        show_title: row.type === 'series' ? row.title : null,
+        season: row.season,
+        number: row.episode,
+        time_watched: row.time_watched,
+        duration: row.duration
+      }));
   } catch (err) {
     console.warn('[Stremio API] Error querying stremio_history table:', err.message);
     return [];
