@@ -8,6 +8,9 @@ crons = []
 
 [vars]
 TIMEZONE_OFFSET = "360"
+VAPID_PUBLIC_KEY = "BOU2LK9PAAPFTEIMhi45W1H76aP5A9dZDPBsI74PmRL7qjykO6ph4rcVTx18cv21mkPvbdRmCa0vOFDkXnAMv2c"
+VAPID_PRIVATE_KEY = "RU7PLBlopDzNhEGBRPDyvUHdK1sT3bzyC0xVD-uV3Ts"
+VAPID_SUBJECT = "mailto:will@example.com"
 
 [observability.logs]
 enabled = true
