@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
+import { syncPushSubscription } from '../utils/pushManager'
 
 const UserContext = createContext(null)
 
@@ -82,6 +83,11 @@ export function UserProvider({ children }) {
         // 1 year persistent cookie
         const maxAge = 365 * 24 * 60 * 60
         document.cookie = `sheikah_authenticated_user_id=${encodeURIComponent(currentUserId)}; max-age=${maxAge}; path=/; SameSite=Lax`
+
+        // Automatically sync & verify push subscription for this user in background
+        syncPushSubscription(currentUserId).catch(err => {
+          console.debug('[UserContext] Auto push sync check:', err?.message)
+        })
       } else {
         sessionStorage.removeItem('sheikah_authenticated_user_id')
         localStorage.removeItem('sheikah_authenticated_user_id')

@@ -1,5 +1,6 @@
 import { getDbClient } from '../db-client.js';
 import { syncFortniteStats, checkFortniteMatchCountChanged } from '../fortnite-utils.js';
+import { sendWorkerErrorNotification } from '../push-api.js';
 
 export default {
   async scheduled(event, env, ctx) {
@@ -28,6 +29,7 @@ export default {
       console.log(`[Fortnite Worker] Fortnite stats sync complete in ${durationMs}ms.`);
     } catch (err) {
       console.error(`[Fortnite Worker] Execution failed: ${err.message}`, err);
+      await sendWorkerErrorNotification(env, client, 'Fortnite Worker', err);
     }
   },
 

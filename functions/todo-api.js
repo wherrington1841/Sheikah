@@ -263,101 +263,6 @@ async function handleDeleteTodo(body, env, pool, headers) {
   return new Response(JSON.stringify({ success: true }), { status: 200, headers });
 }
 
-async function handleSubscribePush(body, env, pool, headers) {
-  const client = await pool.connect();
-  const { endpoint, keys_p256dh, keys_auth } = body.data || {};
-  if (!endpoint || !keys_p256dh || !keys_auth) {
-    client.release();
-    return new Response(JSON.stringify({ error: 'Missing subscription details' }), { status: 400, headers });
-  }
-  await client.query(
-    `INSERT INTO push_subscriptions (endpoint, keys_p256dh, keys_auth)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (endpoint) DO UPDATE SET
-       keys_p256dh = EXCLUDED.keys_p256dh,
-       keys_auth = EXCLUDED.keys_auth`,
-    [endpoint, keys_p256dh, keys_auth]
-  );
-  client.release();
-  return new Response(JSON.stringify({ success: true }), { status: 200, headers });
-}
-
-async function handleUnsubscribePush(body, env, pool, headers) {
-  const client = await pool.connect();
-  const { endpoint } = body.data || {};
-  if (!endpoint) {
-    client.release();
-    return new Response(JSON.stringify({ error: 'Missing endpoint' }), { status: 400, headers });
-  }
-  await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
-  client.release();
-  return new Response(JSON.stringify({ success: true }), { status: 200, headers });
-}
-
-async function handleGetVapidPublicKey(body, env, pool, headers) {
-  const publicKey = env.VAPID_PUBLIC_KEY;
-  return new Response(JSON.stringify({ publicKey }), { status: 200, headers });
-}
-
-async function handleGetPushSettings(body, env, pool, headers) {
-  const client = await pool.connect();
-  const { endpoint } = body.data || {};
-  if (!endpoint) {
-    client.release();
-    return new Response(JSON.stringify({ error: 'Missing endpoint' }), { status: 400, headers });
-  }
-  const res = await client.query('SELECT due_time_enabled, due_time_assignee, due_time_offset_minutes, digest_enabled, digest_times, digest_assignee FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
-  client.release();
-  if (res.rows.length === 0) {
-    return new Response(JSON.stringify({
-      due_time_enabled: false,
-      due_time_assignee: 'all',
-      due_time_offset_minutes: 15,
-      digest_enabled: false,
-      digest_times: ['09:00', '18:00'],
-      digest_assignee: 'all'
-    }), { status: 200, headers });
-  }
-  return new Response(JSON.stringify(res.rows[0]), { status: 200, headers });
-}
-
-async function handleUpdatePushSettings(body, env, pool, headers) {
-  const client = await pool.connect();
-  const {
-    endpoint,
-    due_time_enabled,
-    due_time_assignee,
-    due_time_offset_minutes,
-    digest_enabled,
-    digest_times,
-    digest_assignee
-  } = body.data || {};
-  if (!endpoint) {
-    client.release();
-    return new Response(JSON.stringify({ error: 'Missing endpoint' }), { status: 400, headers });
-  }
-  await client.query(
-    `UPDATE push_subscriptions SET
-      due_time_enabled = $2,
-      due_time_assignee = $3,
-      due_time_offset_minutes = $4,
-      digest_enabled = $5,
-      digest_times = $6,
-      digest_assignee = $7
-     WHERE endpoint = $1`,
-    [
-      endpoint,
-      due_time_enabled ?? false,
-      due_time_assignee ?? 'all',
-      due_time_offset_minutes ?? 15,
-      digest_enabled ?? false,
-      digest_times ?? ['09:00', '18:00'],
-      digest_assignee ?? 'all'
-    ]
-  );
-  client.release();
-  return new Response(JSON.stringify({ success: true }), { status: 200, headers });
-}
 
 // ─── Action Dispatch Map ──────────────────────────────────────────────────────
 
@@ -367,11 +272,6 @@ const ACTION_HANDLERS = {
   'create-todo': handleCreateTodo,
   'update-todo': handleUpdateTodo,
   'delete-todo': handleDeleteTodo,
-  'subscribe-push': handleSubscribePush,
-  'unsubscribe-push': handleUnsubscribePush,
-  'get-vapid-public-key': handleGetVapidPublicKey,
-  'get-push-settings': handleGetPushSettings,
-  'update-push-settings': handleUpdatePushSettings,
 };
 
 // ─── Entry Point ──────────────────────────────────────────────────────────────
@@ -379,3 +279,4 @@ const ACTION_HANDLERS = {
 export function onRequest(context) {
   return handleOnRequest(context, { postActions: ACTION_HANDLERS });
 }
+

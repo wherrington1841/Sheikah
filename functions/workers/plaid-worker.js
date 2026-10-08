@@ -1,6 +1,7 @@
 import { Configuration, PlaidApi, PlaidEnvironments } from 'plaid';
 import { getDbClient } from '../db-client.js';
 import { handleImportCSV } from '../budget-api.js';
+import { sendBudgetTransactionsNotification, sendWorkerErrorNotification } from '../push-api.js';
 
 function formatLocalIso(dateStr) {
   if (!dateStr) return '';
@@ -230,12 +231,26 @@ async function syncPlaidData(env, pool) {
         const connTransformed = [...transformedStandard, ...transformedInvestment];
         totalFetched += connTransformed.length;
 
+        let connNewImported = 0;
         if (connTransformed.length > 0) {
           const mockHeaders = { get: () => 'application/json' };
           const importRes = await handleImportCSV({ userId: connUserId, data: connTransformed }, env, pool, mockHeaders);
           const importData = await importRes.json();
-          totalImported += (importData.newImported || 0);
+          connNewImported = (importData.newImported || 0);
+          totalImported += connNewImported;
           totalSkipped += (importData.skipped || 0);
+        }
+
+        // Send push notification if new transactions were imported for this user
+        if (connNewImported > 0) {
+          try {
+            await sendBudgetTransactionsNotification(env, client, {
+              userId: connUserId,
+              count: connNewImported
+            });
+          } catch (pushErr) {
+            console.error(`[Plaid Worker] Failed sending push notification to user ${connUserId}:`, pushErr);
+          }
         }
 
         // Update connection last_sync timestamp
@@ -283,6 +298,7 @@ export default {
       console.log(`[Plaid Worker] Sync finished in ${durationMs}ms:`, res);
     } catch (err) {
       console.error(`[Plaid Worker] Execution failed: ${err.message}`, err);
+      await sendWorkerErrorNotification(env, dbClient, 'Plaid Worker', err);
     }
   },
 

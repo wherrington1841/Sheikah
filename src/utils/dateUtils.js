@@ -72,3 +72,20 @@ export function getMonthYear(dateString) {
     year: localDate.getFullYear()
   }
 }
+
+/**
+ * Format 24-hour time string (HH:mm) into 12-hour format with AM/PM
+ * @param {string} timeStr - Time string in HH:mm format
+ * @returns {string} - Formatted 12-hour time string (e.g., "9:00 AM", "6:00 PM")
+ */
+export function formatTime12h(timeStr) {
+  if (!timeStr || typeof timeStr !== 'string') return ''
+  const parts = timeStr.split(':')
+  if (parts.length !== 2) return timeStr
+  const hour = parseInt(parts[0], 10)
+  const minute = parseInt(parts[1], 10)
+  if (isNaN(hour) || isNaN(minute)) return timeStr
+  const ampm = hour >= 12 ? 'PM' : 'AM'
+  const displayHour = hour % 12 || 12
+  return `${displayHour}:${String(minute).padStart(2, '0')} ${ampm}`
+}

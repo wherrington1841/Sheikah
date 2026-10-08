@@ -1,5 +1,5 @@
 import { getDbClient } from '../db-client.js';
-import { sendDailyDigestReminders, sendDueTimeAlerts } from '../push-api.js';
+import { sendDailyDigestReminders, sendDueTimeAlerts, sendWorkerErrorNotification } from '../push-api.js';
 
 function formatLogArg(arg) {
   if (arg instanceof Error) return arg.stack || arg.message;
@@ -39,6 +39,7 @@ export default {
       console.log(`[Push Worker] Completed run successfully in ${durationMs}ms.`);
     } catch (err) {
       console.error('[Push Worker] Execution failed:', err);
+      await sendWorkerErrorNotification(env, client, 'Push Worker', err);
     }
   },
 
@@ -51,7 +52,17 @@ export default {
     console.error = (...args) => { logOutput.push('[ERROR] ' + args.map(formatLogArg).join(' ')); originalError(...args); };
 
     try {
-      const dummyEvent = { cron: 'manual', scheduledTime: Date.now() };
+      const url = new URL(request.url);
+      const isManual = url.pathname.includes('/manual') || 
+                       url.pathname.includes('/force') || 
+                       url.pathname.includes('/test') || 
+                       url.searchParams.has('manual') || 
+                       url.searchParams.has('force') || 
+                       url.searchParams.has('test');
+      const dummyEvent = {
+        cron: isManual ? 'manual' : '*/5 * * * *',
+        scheduledTime: Date.now()
+      };
       await this.scheduled(dummyEvent, env, ctx);
       return new Response(JSON.stringify({ success: true, logs: logOutput }), {
         headers: { 'Content-Type': 'application/json' }

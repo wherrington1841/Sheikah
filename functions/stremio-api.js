@@ -1,4 +1,4 @@
-import { sendPushNotification } from './push-api.js';
+import { sendStremioWatchNotification } from './push-api.js';
 
 const STREMIO_API_URL = 'https://api.strem.io/api/datastoreGet';
 
@@ -126,7 +126,7 @@ export async function syncStremioHistory(env, client) {
     if (addedCount > 0) {
       console.log(`Synced ${addedCount} Stremio watch event(s).`);
 
-      // TEMPORARY: Send push notification when new Stremio watch events are saved (for worker monitoring)
+      // Send push notification when new Stremio watch events are saved and user enabled notifications
       try {
         const notificationTitle = insertedEvents.length === 1
           ? 'Stremio Watch Event Caught 🎬'
@@ -138,8 +138,8 @@ export async function syncStremioHistory(env, client) {
           return `Watched ${e.title}`;
         }).join('\n');
 
-        console.log(`[Stremio Worker] Sending push notification for ${insertedEvents.length} new watch event(s)...`);
-        await sendPushNotification(env, client, {
+        console.log(`[Stremio Worker] Triggering Stremio push notification for ${insertedEvents.length} new watch event(s)...`);
+        await sendStremioWatchNotification(env, client, {
           title: notificationTitle,
           body: notificationBody,
           url: '/journal'
@@ -147,7 +147,6 @@ export async function syncStremioHistory(env, client) {
       } catch (pushErr) {
         console.error('[Stremio Worker] Failed to send push notification:', pushErr.message);
       }
-      // END TEMPORARY
     }
   } catch (err) {
     console.error('Error syncing Stremio history:', err.message);

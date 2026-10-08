@@ -1,5 +1,4 @@
-// TEMPORARY: Push notification import for Fortnite match monitoring
-import { sendPushNotification } from './push-api.js';
+import { sendFortniteMatchNotification } from './push-api.js';
 
 /**
  * Compares the cached Fortnite match count against the live API to determine
@@ -365,20 +364,19 @@ export async function syncFortniteStats(env, client) {
       }
       console.log('Baselines updated to match current stats.');
 
-      // TEMPORARY: Send push notification if new matches were caught (for monitoring fortnite-worker)
+      // Send push notification if new matches were caught and user enabled notifications
       if (newMatchDescriptions.length > 0) {
-        console.log(`[Fortnite Worker] Sending push notification for ${newMatchDescriptions.length} caught match(es)...`);
+        console.log(`[Fortnite Worker] Triggering Fortnite match push notification for ${newMatchDescriptions.length} caught match(es)...`);
         const title = newMatchDescriptions.length === 1
           ? 'Fortnite Match Caught 🎮'
           : `Fortnite Matches Caught (${newMatchDescriptions.length}) 🎮`;
         const body = newMatchDescriptions.join('\n');
-        await sendPushNotification(env, client, {
+        await sendFortniteMatchNotification(env, client, {
           title,
           body,
           url: '/journal'
         });
       }
-      // END TEMPORARY
 
       // Update Cloudflare cache with main player's overall match count
       try {
