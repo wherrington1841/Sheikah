@@ -12,6 +12,7 @@
     "test-journal": "node test-journal-generation.js",
     "deploy-fortnite-worker": "wrangler deploy --config wrangler.fortnite.toml",
     "deploy-stremio-worker": "wrangler deploy --config wrangler.stremio.toml",
+    "deploy-steam-worker": "wrangler deploy --config wrangler.steam.toml",
     "deploy-push-worker": "wrangler deploy --config wrangler.push.toml",
     "deploy-spotify-worker": "wrangler deploy --config wrangler.spotify.toml",
     "deploy-plaid-worker": "wrangler deploy --config wrangler.plaid.toml",
@@ -20,7 +21,7 @@
     "deploy-cron-hourly": "wrangler deploy --config wrangler.cron-hourly.toml",
     "deploy-cron-6hr": "wrangler deploy --config wrangler.cron-6hr.toml",
     "deploy-cron-workers": "wrangler deploy --config wrangler.cron-1min.toml && wrangler deploy --config wrangler.cron-5min.toml && wrangler deploy --config wrangler.cron-hourly.toml && wrangler deploy --config wrangler.cron-6hr.toml",
-    "deploy-all-workers": "wrangler deploy --config wrangler.fortnite.toml && wrangler deploy --config wrangler.stremio.toml && wrangler deploy --config wrangler.push.toml && wrangler deploy --config wrangler.spotify.toml && wrangler deploy --config wrangler.plaid.toml && npm run deploy-cron-workers"
+    "deploy-all-workers": "wrangler deploy --config wrangler.fortnite.toml && wrangler deploy --config wrangler.stremio.toml && wrangler deploy --config wrangler.steam.toml && wrangler deploy --config wrangler.push.toml && wrangler deploy --config wrangler.spotify.toml && wrangler deploy --config wrangler.plaid.toml && npm run deploy-cron-workers"
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "^1.0.2",

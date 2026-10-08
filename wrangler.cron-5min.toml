@@ -14,5 +14,9 @@ service = "sheikah-push-alerts"
 binding = "STREMIO_WORKER"
 service = "sheikah-stremio-sync"
 
+[[services]]
+binding = "STEAM_WORKER"
+service = "sheikah-steam-sync"
+
 [observability.logs]
 enabled = true

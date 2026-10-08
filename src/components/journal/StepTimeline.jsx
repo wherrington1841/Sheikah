@@ -130,6 +130,12 @@ function StepTimeline({
       label: 'Stremio Watched',
       icon: Tv,
       colorClass: 'text-purple-600 bg-purple-50 border-purple-100 hover:border-purple-200',
+    },
+    {
+      id: 'steam',
+      label: 'Steam Activity',
+      icon: Gamepad2,
+      colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-100 hover:border-indigo-200',
     }
   ];
 

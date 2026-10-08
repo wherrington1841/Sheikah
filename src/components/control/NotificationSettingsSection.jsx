@@ -4,6 +4,7 @@ import Dropdown from '../common/Dropdown'
 import DigestScheduleModal from './DigestScheduleModal'
 import FortniteNotificationSection from './FortniteNotificationSection'
 import StremioNotificationSection from './StremioNotificationSection'
+import SteamNotificationSection from './SteamNotificationSection'
 import WorkerErrorNotificationSection from './WorkerErrorNotificationSection'
 import { useUser } from '../../context/UserContext'
 import { getAssigneeColor } from '../../utils/todoHelpers'
@@ -38,6 +39,9 @@ export default function NotificationSettingsSection() {
 
   // Stremio Notification Options State
   const [stremioEnabled, setStremioEnabled] = useState(false)
+
+  // Steam Notification Options State
+  const [steamEnabled, setSteamEnabled] = useState(true)
 
   // Worker Error Notification Options State
   const [workerErrorsEnabled, setWorkerErrorsEnabled] = useState(false)
@@ -94,6 +98,9 @@ export default function NotificationSettingsSection() {
           const stremioSettings = resData.settings?.stremio || {}
           setStremioEnabled(stremioSettings.enabled ?? false)
 
+          const steamSettings = resData.settings?.steam || {}
+          setSteamEnabled(steamSettings.enabled ?? true)
+
           const systemSettings = resData.settings?.system || {}
           setWorkerErrorsEnabled(systemSettings.worker_errors ?? false)
         }
@@ -130,6 +137,10 @@ export default function NotificationSettingsSection() {
         enabled: updates.hasOwnProperty('stremio_enabled') ? updates.stremio_enabled : stremioEnabled
       }
 
+      const updatedSteam = {
+        enabled: updates.hasOwnProperty('steam_enabled') ? updates.steam_enabled : steamEnabled
+      }
+
       const updatedSystem = {
         worker_errors: updates.hasOwnProperty('worker_errors_enabled') ? updates.worker_errors_enabled : workerErrorsEnabled
       }
@@ -143,6 +154,7 @@ export default function NotificationSettingsSection() {
           budget: updatedBudget,
           fortnite: updatedFortnite,
           stremio: updatedStremio,
+          steam: updatedSteam,
           system: updatedSystem
         }
       }
@@ -486,6 +498,15 @@ export default function NotificationSettingsSection() {
             onChange={(val) => {
               setStremioEnabled(val)
               savePushSettings({ stremio_enabled: val })
+            }}
+          />
+
+          {/* Steam Notifications Section */}
+          <SteamNotificationSection
+            enabled={steamEnabled}
+            onChange={(val) => {
+              setSteamEnabled(val)
+              savePushSettings({ steam_enabled: val })
             }}
           />
 

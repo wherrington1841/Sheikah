@@ -10,6 +10,7 @@ import { getCalendarEventsForDay } from '../calendar-api.js';
 import { saveJournalDoc, saveJournalAudio } from '../google-drive-utils.js';
 import { transcribeAudio } from '../gemini-utils.js';
 import { getStremioHistoryForDay } from '../stremio-api.js';
+import { getSteamHistoryForDay } from '../steam-api.js';
 
 async function handleFetchTimelineSource(url, env, pool, headers, source) {
   const localDate = url.searchParams.get('localDate');
@@ -70,6 +71,10 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
       const stremioHistory = await getStremioHistoryForDay(env, localDate, timezoneOffset, pool) || [];
       return new Response(JSON.stringify({ stremioHistory }), { status: 200, headers });
     }
+    if (source === 'steam' || source === 'steamHistory') {
+      const steamHistory = await getSteamHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+      return new Response(JSON.stringify({ steamHistory }), { status: 200, headers });
+    }
     return new Response(JSON.stringify({ error: 'Invalid source parameter' }), { status: 400, headers });
   } catch (err) {
     console.error(`Error in handleFetchTimelineSource (${source}):`, err);
@@ -92,6 +97,7 @@ async function handleCompileTimeline(body, env, headers) {
     notes = [],
     chromeHistory = [],
     stremioHistory = [],
+    steamHistory = [],
     timezoneOffset = 0
   } = body;
 
@@ -118,7 +124,7 @@ async function handleCompileTimeline(body, env, headers) {
     }
   }
 
-  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, userTimelineItems });
+  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, steamHistory, userTimelineItems });
 
   return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
 }
@@ -203,6 +209,13 @@ async function handlePreviewTimeline(url, env, pool, headers) {
       console.error('Error fetching Stremio history:', err);
     }
 
+    let steamHistory = [];
+    try {
+      steamHistory = await getSteamHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching Steam history:', err);
+    }
+
     try {
       locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
     } catch (err) {
@@ -233,7 +246,7 @@ async function handlePreviewTimeline(url, env, pool, headers) {
       }
     }
 
-    const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory });
+    const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, steamHistory });
 
     return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
   } finally {

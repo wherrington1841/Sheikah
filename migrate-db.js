@@ -238,6 +238,18 @@ async function runMigration() {
     `);
 
     await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS steam_history (
+        id SERIAL PRIMARY KEY,
+        game_id INTEGER NOT NULL,
+        game_name VARCHAR(255) NOT NULL,
+        session_start TIMESTAMP WITH TIME ZONE NOT NULL,
+        last_seen TIMESTAMP WITH TIME ZONE NOT NULL,
+        session_end TIMESTAMP WITH TIME ZONE,
+        synced_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `).catch(err => console.log('Note: steam_history table/alter failed:', err.message));
+
+    await targetClient.query(`
       ALTER TABLE stremio_history ADD COLUMN IF NOT EXISTS first_watched TIMESTAMP WITH TIME ZONE;
     `).catch(err => console.log('Note: ALTER TABLE stremio_history ADD COLUMN first_watched failed:', err.message));
 

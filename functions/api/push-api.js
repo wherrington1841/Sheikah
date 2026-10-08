@@ -269,11 +269,21 @@ async function handleUpdatePushSettings(body, env, pool, headers) {
     ...(incomingSettings?.system || {})
   };
 
+  const existingSteam = existingSettings.steam || {
+    enabled: true
+  };
+
+  const mergedSteam = {
+    ...existingSteam,
+    ...(incomingSettings?.steam || {})
+  };
+
   const finalSettings = {
     todo: mergedTodo,
     budget: mergedBudget,
     fortnite: mergedFortnite,
     stremio: mergedStremio,
+    steam: mergedSteam,
     system: mergedSystem
   };
 

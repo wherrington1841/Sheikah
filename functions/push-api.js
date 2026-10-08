@@ -362,6 +362,29 @@ export async function sendStremioWatchNotification(env, client, { title, body, u
   }
 }
 
+export async function sendSteamNotification(env, client, { title, body, url = '/journal' }) {
+  try {
+    const subscriptions = await getPushSubscriptions(
+      client,
+      sub => sub.settings?.steam?.enabled === true || sub.settings?.steam === undefined
+    );
+
+    if (subscriptions.length === 0) {
+      console.log('[Push] No active push subscriptions for Steam notifications.');
+      return;
+    }
+
+    const message = {
+      data: JSON.stringify({ title, body, url }),
+      options: { ttl: 60 * 60 * 4 }
+    };
+
+    await dispatchPushNotifications(env, client, subscriptions, message);
+  } catch (err) {
+    console.error('[Push] Error in sendSteamNotification:', err);
+  }
+}
+
 export async function sendWorkerErrorNotification(env, client, workerName, error) {
   try {
     const errorMessage = error?.stack || error?.message || String(error);

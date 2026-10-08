@@ -5,6 +5,7 @@ import { getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } f
 import { getCalendarEventsForDay } from './calendar-api.js';
 import { getChromeHistoryForDay, clusterChromeHistory, populateChromeHistorySummaries } from './chrome-history-utils.js';
 import { getStremioHistoryForDay } from './stremio-api.js';
+import { getSteamHistoryForDay } from './steam-api.js';
 
 
 function formatLocalTimeWithOffset(playedAt, timezoneOffset) {
@@ -404,6 +405,23 @@ export function buildUnifiedTimelineBlocks(timelineInput, locations, locationNam
     });
   });
 
+  const steamHistory = options.steamHistory || [];
+  steamHistory.forEach(item => {
+    const startMs = item.session_start ? new Date(item.session_start).getTime() : new Date(item.last_seen).getTime();
+    const endMs = item.session_end ? new Date(item.session_end).getTime() : new Date(item.last_seen).getTime();
+    const startStr = formatLocalTimeWithOffset(startMs, timezoneOffset);
+    const endStr = formatLocalTimeWithOffset(endMs, timezoneOffset);
+
+    const timeRangeStr = (startStr && endStr && startStr !== endStr)
+      ? `${startStr} - ${endStr}`
+      : startStr;
+
+    events.push({
+      time: startMs,
+      text: `- [${timeRangeStr}] 🎮 Played Steam Game: ${item.game_name}`
+    });
+  });
+
   const chromeGroups = options.chromeGroups || clusterChromeHistory(chromeHistory, timezoneOffset);
   chromeGroups.forEach(group => {
     events.push({
@@ -617,6 +635,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     let notes = [];
     let chromeHistory = [];
     let stremioHistory = [];
+    let steamHistory = [];
 
     // 1. Fetch Spotify history
     try {
@@ -674,6 +693,13 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
       console.error('Error fetching Stremio history:', err);
     }
 
+    // Fetch Steam History
+    try {
+      steamHistory = await getSteamHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching Steam history:', err);
+    }
+
     // 4. Fetch locations and names (only if userTimelineItems not provided)
     if (!options.userTimelineItems || options.userTimelineItems.length === 0) {
       try {
@@ -705,7 +731,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     // 6. Generate the unified timeline content
     let timelineSectionContent = '';
     const hasUserItems = options.userTimelineItems && options.userTimelineItems.length > 0;
-    if (!hasUserItems && timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0 && chromeHistory.length === 0 && stremioHistory.length === 0) {
+    if (!hasUserItems && timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0 && chromeHistory.length === 0 && stremioHistory.length === 0 && steamHistory.length === 0) {
       timelineSectionContent = 'No events or location history recorded for this day.';
     } else {
       let chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
@@ -717,7 +743,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
         }
       }
 
-      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory });
+      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, steamHistory });
       const chromeDetails = [];
       let chromeDetailCounter = 0;
 
