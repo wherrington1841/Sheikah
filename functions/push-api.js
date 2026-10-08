@@ -7,9 +7,12 @@ function getAssigneeFilterSql(assigneeSetting, user_id) {
   const target = (assigneeSetting && assigneeSetting !== 'all') ? assigneeSetting : null;
   if (!target) return "";
 
-  // Support both username ('Will'/'Jonathon') and user_id ('will', 'jonathon_mtkvfok9'), and legacy 'me'
+  // Support both username ('Will'/'Jonathon') and user_id ('will', 'jonathon_mtkvfok9'), legacy 'me', AND unassigned tasks (NULL, empty, or 'unassigned')
   return `AND (
-    LOWER(assigned_to) = LOWER('${target}')
+    assigned_to IS NULL 
+    OR TRIM(assigned_to) = '' 
+    OR LOWER(assigned_to) = 'unassigned'
+    OR LOWER(assigned_to) = LOWER('${target}')
     OR ($2::TEXT IS NOT NULL AND LOWER(assigned_to) = LOWER($2))
     ${(target.toLowerCase() === 'will' || target.toLowerCase() === 'me') ? "OR assigned_to = 'me' OR LOWER(assigned_to) = 'will'" : ""}
   )`;
@@ -30,7 +33,12 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
     const subsRes = await client.query(`
       SELECT endpoint, keys_p256dh, keys_auth, user_id, settings
       FROM push_subscriptions
-      WHERE (settings->'todo'->>'digest_enabled')::boolean = TRUE
+      WHERE (
+        CASE 
+          WHEN jsonb_typeof(settings::jsonb) = 'string' THEN (settings::jsonb#>>'{}')::jsonb->'todo'->>'digest_enabled'
+          ELSE (settings::jsonb)->'todo'->>'digest_enabled'
+        END
+      )::boolean = TRUE
     `);
 
     if (subsRes.rows.length === 0) {
@@ -45,7 +53,11 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
 
     for (const row of subsRes.rows) {
       try {
-        const todoSettings = row.settings?.todo || {};
+        let parsedSettings = row.settings;
+        if (typeof parsedSettings === 'string') {
+          try { parsedSettings = JSON.parse(parsedSettings); } catch (_) {}
+        }
+        const todoSettings = parsedSettings?.todo || {};
         let shouldTrigger = isManual;
         if (!shouldTrigger && todoSettings.digest_times) {
           for (const timeStr of todoSettings.digest_times) {
@@ -82,18 +94,16 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
         const taskCount = tasksRes.rows.length;
         const taskTitles = tasksRes.rows.map(t => t.title).filter(Boolean);
         let bodyText = '';
-        if (taskCount === 1) {
-          bodyText = `1 task due today: "${taskTitles[0]}"`;
-        } else if (taskCount <= 3) {
-          bodyText = `${taskCount} tasks due today: ${taskTitles.map(t => `"${t}"`).join(', ')}`;
+        if (taskCount <= 3) {
+          bodyText = taskTitles.join('\n');
         } else {
-          const preview = taskTitles.slice(0, 3).map(t => `"${t}"`).join(', ');
-          bodyText = `${taskCount} tasks due today: ${preview}, and ${taskCount - 3} more`;
+          const preview = taskTitles.slice(0, 3).join('\n');
+          bodyText = `${preview}\n...and ${taskCount - 3} more`;
         }
 
         const message = {
           data: JSON.stringify({
-            title: taskCount === 1 ? 'Daily Task Reminder' : `Daily Digest: ${taskCount} Tasks Due Today`,
+            title: taskCount === 1 ? '1 Task Due Today' : `${taskCount} Tasks Due Today`,
             body: bodyText,
             url: '/todo'
           }),
@@ -142,7 +152,12 @@ export async function sendDueTimeAlerts(env, client, localNow) {
     const subsRes = await client.query(`
       SELECT endpoint, keys_p256dh, keys_auth, user_id, settings
       FROM push_subscriptions
-      WHERE (settings->'todo'->>'due_time_enabled')::boolean = TRUE
+      WHERE (
+        CASE 
+          WHEN jsonb_typeof(settings::jsonb) = 'string' THEN (settings::jsonb#>>'{}')::jsonb->'todo'->>'due_time_enabled'
+          ELSE (settings::jsonb)->'todo'->>'due_time_enabled'
+        END
+      )::boolean = TRUE
     `);
     if (subsRes.rows.length === 0) {
       return;
@@ -166,7 +181,11 @@ export async function sendDueTimeAlerts(env, client, localNow) {
     };
 
     for (const sub of subsRes.rows) {
-      const todoSettings = sub.settings?.todo || {};
+      let parsedSettings = sub.settings;
+      if (typeof parsedSettings === 'string') {
+        try { parsedSettings = JSON.parse(parsedSettings); } catch (_) {}
+      }
+      const todoSettings = parsedSettings?.todo || {};
       for (const task of tasksRes.rows) {
         // Filter by assignee
         const targetAssignee = todoSettings.due_time_assignee || 'all';
@@ -177,6 +196,8 @@ export async function sendDueTimeAlerts(env, client, localNow) {
         const isAssigneeMatch =
           !targetAssignee ||
           targetLower === 'all' ||
+          !taskAssignee ||
+          taskAssignee === 'unassigned' ||
           taskAssignee === targetLower ||
           (userLower && taskAssignee === userLower) ||
           ((targetLower === 'will' || targetLower === 'me' || userLower === 'will') && (taskAssignee === 'will' || taskAssignee === 'me'));

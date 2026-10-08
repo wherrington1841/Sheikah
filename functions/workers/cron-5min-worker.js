@@ -1,10 +1,12 @@
 export default {
   async scheduled(event, env, ctx) {
     console.log('[Cron 5Min] Executing 5-minute tasks...');
+    const isManual = event.cron === 'manual' || event.isManual === true;
+    const pushUrl = isManual ? 'http://internal/scheduled?manual=true' : 'http://internal/scheduled';
 
     const targets = ['Push', 'Stremio'];
     const results = await Promise.allSettled([
-      env.PUSH_WORKER.fetch('http://internal/scheduled')
+      env.PUSH_WORKER.fetch(pushUrl)
         .then(res => res.json())
         .then(data => console.log('[Cron 5Min] Push worker response:', data)),
       env.STREMIO_WORKER.fetch('http://internal/scheduled')

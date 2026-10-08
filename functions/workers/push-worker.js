@@ -52,7 +52,12 @@ export default {
 
     try {
       const url = new URL(request.url);
-      const isManual = url.pathname === '/manual' || url.pathname === '/force' || url.searchParams.get('manual') === 'true' || url.searchParams.get('force') === 'true';
+      const isManual = url.pathname.includes('/manual') || 
+                       url.pathname.includes('/force') || 
+                       url.pathname.includes('/test') || 
+                       url.searchParams.has('manual') || 
+                       url.searchParams.has('force') || 
+                       url.searchParams.has('test');
       const dummyEvent = {
         cron: isManual ? 'manual' : '*/5 * * * *',
         scheduledTime: Date.now()
