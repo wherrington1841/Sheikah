@@ -16,7 +16,7 @@ import {
   transcribeAudio,
   getJournalDate,
 } from '../utils/journalUtils';
-import { saveJournalDraft } from '../utils/audioStorage';
+import { saveJournalDraft, clearAudioChunks, clearJournalDraft } from '../utils/audioStorage';
 
 const stepTitles = [
   'Select Date',
@@ -402,7 +402,7 @@ function JournalApp() {
     }
   };
 
-  const handleRestart = () => {
+  const handleRestart = async () => {
     journalAppStateCache = null;
     const d = getJournalDate();
     const year = d.getFullYear();
@@ -429,12 +429,19 @@ function JournalApp() {
     setSavedDoc(null);
     setSavedTimelineDoc(null);
     setShowSuccessDialog(false);
-    setLocationNamesSavedSuccess(false);
     setError(null);
     setCurrentStep(1);
     setMaxVisitedStep(1);
-    handleRetake();
+    await handleRetake();
     setTranscription('');
+
+    // Clear local storage / IndexedDB persisted session
+    try {
+      await clearAudioChunks();
+      await clearJournalDraft();
+    } catch (e) {
+      console.warn('Failed to clear journal draft on restart:', e);
+    }
   };
 
   const bothPopulated = timelineStep === 'review' && timelineData && transcription.trim().length > 0;

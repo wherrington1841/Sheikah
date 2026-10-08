@@ -637,68 +637,38 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     let stremioHistory = [];
     let steamHistory = [];
 
-    // 1. Fetch Spotify history
-    try {
-      spotifyTracks = await getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching Spotify history:', err);
-    }
+    // Execute all history data fetches concurrently for maximum save performance
+    const [
+      spotifyRes,
+      ytRes,
+      fortniteRes,
+      todosRes,
+      calendarRes,
+      notesRes,
+      chromeRes,
+      stremioRes,
+      steamRes
+    ] = await Promise.allSettled([
+      getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool),
+      accessToken ? getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset) : Promise.resolve([]),
+      getFortniteHistoryForDay(localDate, timezoneOffset, pool),
+      getCompletedTodosForDay(localDate, timezoneOffset, pool),
+      getCalendarEventsForDay(env, localDate, timezoneOffset, pool),
+      getNotesForDay(localDate, timezoneOffset, pool),
+      getChromeHistoryForDay(localDate, timezoneOffset, pool),
+      getStremioHistoryForDay(env, localDate, timezoneOffset, pool),
+      getSteamHistoryForDay(env, localDate, timezoneOffset, pool)
+    ]);
 
-    // 2. Fetch YouTube liked videos
-    try {
-      ytVideos = await getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset) || [];
-    } catch (err) {
-      console.error('Error fetching YouTube history:', err);
-    }
-
-    // 3. Fetch Fortnite matches
-    try {
-      fortniteMatches = await getFortniteHistoryForDay(localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching Fortnite history:', err);
-    }
-
-    // 3b. Fetch Completed Todos
-    try {
-      completedTodos = await getCompletedTodosForDay(localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching completed todos:', err);
-    }
-
-    // 3c. Fetch Calendar Events
-    try {
-      calendarEvents = await getCalendarEventsForDay(env, localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching calendar events:', err);
-    }
-
-    // Fetch Personal Notes
-    try {
-      notes = await getNotesForDay(localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching personal notes:', err);
-    }
-
-    // Fetch Chrome History
-    try {
-      chromeHistory = await getChromeHistoryForDay(localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching Chrome history:', err);
-    }
-
-    // Fetch Stremio History
-    try {
-      stremioHistory = await getStremioHistoryForDay(env, localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching Stremio history:', err);
-    }
-
-    // Fetch Steam History
-    try {
-      steamHistory = await getSteamHistoryForDay(env, localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching Steam history:', err);
-    }
+    spotifyTracks = spotifyRes.status === 'fulfilled' ? (spotifyRes.value || []) : [];
+    ytVideos = ytRes.status === 'fulfilled' ? (ytRes.value || []) : [];
+    fortniteMatches = fortniteRes.status === 'fulfilled' ? (fortniteRes.value || []) : [];
+    completedTodos = todosRes.status === 'fulfilled' ? (todosRes.value || []) : [];
+    calendarEvents = calendarRes.status === 'fulfilled' ? (calendarRes.value || []) : [];
+    notes = notesRes.status === 'fulfilled' ? (notesRes.value || []) : [];
+    chromeHistory = chromeRes.status === 'fulfilled' ? (chromeRes.value || []) : [];
+    stremioHistory = stremioRes.status === 'fulfilled' ? (stremioRes.value || []) : [];
+    steamHistory = steamRes.status === 'fulfilled' ? (steamRes.value || []) : [];
 
     // 4. Fetch locations and names (only if userTimelineItems not provided)
     if (!options.userTimelineItems || options.userTimelineItems.length === 0) {
