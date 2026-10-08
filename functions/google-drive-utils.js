@@ -304,6 +304,87 @@ export async function saveJournalAudio(accessToken, audioData, audioMimeType, fi
 }
 
 /**
+ * Lists all existing journal dates in Google Drive under Writing/Journals/<year>/<month>
+ * or across all journal folders if year/month not specified.
+ * Returns an array of date strings formatted YYYY-MM-DD.
+ */
+export async function listJournalDates(accessToken, year, month) {
+  let parentFolderId = null;
+
+  try {
+    const writingFolderId = await findOrCreateFolder(accessToken, 'Writing');
+    const journalsFolderId = await findOrCreateFolder(accessToken, 'Journals', writingFolderId);
+
+    if (year != null) {
+      const yearStr = String(year);
+      const yearFolderId = await findOrCreateFolder(accessToken, yearStr, journalsFolderId);
+      if (month != null) {
+        // month is 1-indexed (1-12)
+        const dateObj = new Date(Date.UTC(year, month - 1, 1));
+        const monthStr = dateObj.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+        parentFolderId = await findOrCreateFolder(accessToken, monthStr, yearFolderId);
+      } else {
+        parentFolderId = yearFolderId;
+      }
+    }
+  } catch (err) {
+    console.error('Error resolving folder structure for journal dates:', err);
+  }
+
+  let q = `mimeType = 'application/vnd.google-apps.document' and trashed = false`;
+  if (parentFolderId) {
+    q += ` and '${parentFolderId}' in parents`;
+  }
+
+  const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,parents,createdTime)&pageSize=1000&includeItemsFromAllDrives=true&supportsAllDrives=true`;
+
+  const res = await fetch(searchUrl, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+
+  if (!res.ok) {
+    console.error('Failed to list journal dates from Google Drive:', await res.text());
+    return [];
+  }
+
+  const data = await res.json();
+  const files = data.files || [];
+
+  const dateSet = new Set();
+
+  files.forEach(file => {
+    // 1) Match file names like "October 8 2026", "October 08 2026", "October 8, 2026", "2026-10-08"
+    const nameStr = file.name.trim();
+
+    // ISO format: 2026-10-08
+    const isoMatch = nameStr.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (isoMatch) {
+      const fYear = isoMatch[1];
+      const fMonth = String(isoMatch[2]).padStart(2, '0');
+      const fDay = String(isoMatch[3]).padStart(2, '0');
+      dateSet.add(`${fYear}-${fMonth}-${fDay}`);
+      return;
+    }
+
+    // Written format: "October 8 2026" or "October 8, 2026"
+    const textMatch = nameStr.match(/([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/);
+    if (textMatch) {
+      const monthName = textMatch[1];
+      const day = parseInt(textMatch[2], 10);
+      const fileYear = parseInt(textMatch[3], 10);
+      const monthDate = new Date(`${monthName} 1, ${fileYear}`);
+      if (!isNaN(monthDate.getTime())) {
+        const monthNum = String(monthDate.getMonth() + 1).padStart(2, '0');
+        const dayNum = String(day).padStart(2, '0');
+        dateSet.add(`${fileYear}-${monthNum}-${dayNum}`);
+      }
+    }
+  });
+
+  return Array.from(dateSet);
+}
+
+/**
  * Checks whether a journal Google Doc with the given filename already exists
  * in the Writing/Journals/<year>/<month>/ folder on Google Drive.
  */
@@ -347,3 +428,4 @@ export async function checkJournalDocExists(accessToken, filename, localDate) {
   const data = await res.json();
   return !!(data.files && data.files.length > 0);
 }
+

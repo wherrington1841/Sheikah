@@ -548,6 +548,7 @@ function JournalApp() {
                 docName={docName}
                 setDocName={setDocName}
                 setMaxVisitedStep={setMaxVisitedStep}
+                isGoogleConnected={isGoogleConnected}
               />
             )}
 

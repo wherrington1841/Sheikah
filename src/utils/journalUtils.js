@@ -291,3 +291,22 @@ export const fetchBatchLocationSuggestions = async (unknownsList) => {
   }
 };
 
+// Fetch list of dates already journaled from Google Drive for a given year & month (or all)
+export const fetchJournaledDates = async (year, month) => {
+  try {
+    let url = '/api/journal-api?action=listJournalDates';
+    if (year != null && month != null) {
+      url += `&year=${year}&month=${month}`;
+    }
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.dates || [];
+  } catch (err) {
+    console.warn('Failed to fetch journaled dates:', err);
+    return [];
+  }
+};
+
+
+

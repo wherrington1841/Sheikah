@@ -7,10 +7,30 @@ import { getSpotifyHistoryForDay } from '../spotify-api.js';
 import { getFortniteHistoryForDay } from '../fortnite-utils.js';
 import { getYouTubeLikedVideosForDay } from '../youtube-api.js';
 import { getCalendarEventsForDay } from '../calendar-api.js';
-import { saveJournalDoc, saveJournalAudio } from '../google-drive-utils.js';
+import { saveJournalDoc, saveJournalAudio, listJournalDates } from '../google-drive-utils.js';
 import { transcribeAudio } from '../gemini-utils.js';
 import { getStremioHistoryForDay } from '../stremio-api.js';
 import { getSteamHistoryForDay } from '../steam-api.js';
+
+async function handleListJournalDates(url, env, pool, headers) {
+  let accessToken;
+  try {
+    accessToken = await getUserAccessToken(env, pool);
+  } catch (err) {
+    return new Response(JSON.stringify({ dates: [], error: 'Google OAuth not connected' }), { status: 200, headers });
+  }
+
+  const year = url.searchParams.get('year') ? parseInt(url.searchParams.get('year'), 10) : null;
+  const month = url.searchParams.get('month') ? parseInt(url.searchParams.get('month'), 10) : null;
+
+  try {
+    const dates = await listJournalDates(accessToken, year, month);
+    return new Response(JSON.stringify({ dates }), { status: 200, headers });
+  } catch (err) {
+    console.error('Error listing journal dates:', err);
+    return new Response(JSON.stringify({ dates: [], error: err.message }), { status: 200, headers });
+  }
+}
 
 async function handleFetchTimelineSource(url, env, pool, headers, source) {
   const localDate = url.searchParams.get('localDate');
@@ -324,6 +344,7 @@ async function handleSaveDoc(body, env, pool, headers) {
 export async function onRequest(context) {
   return handleOnRequest(context, {
     getActions: {
+      listJournalDates: (url, env, pool, headers) => handleListJournalDates(url, env, pool, headers),
       previewTimeline: (url, env, pool, headers) => {
         const source = url.searchParams.get('source');
         if (source) {
