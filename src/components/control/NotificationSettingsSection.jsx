@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react'
 import { Bell, BellOff, X, Loader2, Clock, CalendarClock, Send, DollarSign, Receipt } from 'lucide-react'
 import Dropdown from '../common/Dropdown'
 import DigestScheduleModal from './DigestScheduleModal'
+import FortniteNotificationSection from './FortniteNotificationSection'
+import StremioNotificationSection from './StremioNotificationSection'
 import { useUser } from '../../context/UserContext'
 import { getAssigneeColor } from '../../utils/todoHelpers'
 import { syncPushSubscription, unsubscribePush } from '../../utils/pushManager'
@@ -29,6 +31,12 @@ export default function NotificationSettingsSection() {
   // Budget Notification Options State
   const [budgetEnabled, setBudgetEnabled] = useState(false)
   const [budgetNotifyNewTransactions, setBudgetNotifyNewTransactions] = useState(true)
+
+  // Fortnite Notification Options State
+  const [fortniteEnabled, setFortniteEnabled] = useState(false)
+
+  // Stremio Notification Options State
+  const [stremioEnabled, setStremioEnabled] = useState(false)
 
   const handleUpdateDigestTimes = (updatedTimes) => {
     setDigestTimes(updatedTimes)
@@ -75,6 +83,12 @@ export default function NotificationSettingsSection() {
           const budgetSettings = resData.settings?.budget || {}
           setBudgetEnabled(budgetSettings.enabled ?? false)
           setBudgetNotifyNewTransactions(budgetSettings.notify_new_transactions ?? true)
+
+          const fortniteSettings = resData.settings?.fortnite || {}
+          setFortniteEnabled(fortniteSettings.enabled ?? false)
+
+          const stremioSettings = resData.settings?.stremio || {}
+          setStremioEnabled(stremioSettings.enabled ?? false)
         }
       }
     } catch (err) {
@@ -101,13 +115,23 @@ export default function NotificationSettingsSection() {
         notify_new_transactions: updates.hasOwnProperty('budget_notify_new_transactions') ? updates.budget_notify_new_transactions : budgetNotifyNewTransactions
       }
 
+      const updatedFortnite = {
+        enabled: updates.hasOwnProperty('fortnite_enabled') ? updates.fortnite_enabled : fortniteEnabled
+      }
+
+      const updatedStremio = {
+        enabled: updates.hasOwnProperty('stremio_enabled') ? updates.stremio_enabled : stremioEnabled
+      }
+
       const payload = {
         endpoint: subscription?.endpoint || null,
         user_id: currentUserId || null,
         ...updatedTodo,
         settings: {
           todo: updatedTodo,
-          budget: updatedBudget
+          budget: updatedBudget,
+          fortnite: updatedFortnite,
+          stremio: updatedStremio
         }
       }
 
@@ -434,6 +458,24 @@ export default function NotificationSettingsSection() {
               </div>
             </div>
           </section>
+
+          {/* Fortnite Notifications Section */}
+          <FortniteNotificationSection
+            enabled={fortniteEnabled}
+            onChange={(val) => {
+              setFortniteEnabled(val)
+              savePushSettings({ fortnite_enabled: val })
+            }}
+          />
+
+          {/* Stremio Notifications Section */}
+          <StremioNotificationSection
+            enabled={stremioEnabled}
+            onChange={(val) => {
+              setStremioEnabled(val)
+              savePushSettings({ stremio_enabled: val })
+            }}
+          />
 
           {/* Test Push Notification Section */}
           <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-3">

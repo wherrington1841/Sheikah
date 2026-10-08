@@ -3,6 +3,64 @@ async function getBuildPushPayload() {
   return mod.buildPushPayload;
 }
 
+// Safely parse JSONB/JSON settings column
+export function parseSubscriptionSettings(rawSettings) {
+  if (!rawSettings) return {};
+  if (typeof rawSettings === 'object') return rawSettings;
+  try {
+    const parsed = JSON.parse(rawSettings);
+    return typeof parsed === 'string' ? JSON.parse(parsed) : parsed;
+  } catch (_) {
+    return {};
+  }
+}
+
+// Single function to fetch all push subscriptions and return them with clean, parsed JSON settings
+export async function getPushSubscriptions(client, filterFn = null) {
+  const res = await client.query('SELECT endpoint, keys_p256dh, keys_auth, user_id, settings FROM push_subscriptions');
+  const subs = (res.rows || []).map(row => ({
+    endpoint: row.endpoint,
+    user_id: row.user_id,
+    keys: {
+      p256dh: row.keys_p256dh,
+      auth: row.keys_auth
+    },
+    settings: parseSubscriptionSettings(row.settings)
+  }));
+  return filterFn ? subs.filter(filterFn) : subs;
+}
+
+// Shared helper to dispatch a message payload to subscriptions and prune expired ones
+export async function dispatchPushNotifications(env, client, subscriptions, message) {
+  if (!subscriptions || subscriptions.length === 0) return;
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
+    console.warn('[Push] VAPID keys not configured. Skipping push delivery.');
+    return;
+  }
+
+  const vapid = {
+    subject: env.VAPID_SUBJECT || 'mailto:will@example.com',
+    publicKey: env.VAPID_PUBLIC_KEY,
+    privateKey: env.VAPID_PRIVATE_KEY
+  };
+
+  const buildPushPayload = await getBuildPushPayload();
+
+  for (const sub of subscriptions) {
+    try {
+      const payload = await buildPushPayload(message, sub, vapid);
+      const res = await fetch(sub.endpoint, payload);
+      console.log(`[Push] Delivered notification to ${sub.endpoint.substring(0, 40)}... - Status: ${res.status}`);
+      if (res.status === 410 || res.status === 404) {
+        console.log(`[Push] Pruning expired subscription: ${sub.endpoint.substring(0, 40)}...`);
+        await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint]);
+      }
+    } catch (err) {
+      console.error(`[Push] Failed to send push to ${sub.endpoint.substring(0, 40)}...:`, err.message);
+    }
+  }
+}
+
 function getAssigneeFilterSql(assigneeSetting, user_id) {
   const target = (assigneeSetting && assigneeSetting !== 'all') ? assigneeSetting : null;
   if (!target) return "";
@@ -25,41 +83,22 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
     const day = String(localNow.getUTCDate()).padStart(2, '0');
     const todayLocalDateStr = `${year}-${month}-${day}`;
 
-    // Get current local minutes since midnight
+    // Current local minutes since midnight
     const localHour = localNow.getUTCHours();
     const localMinute = localNow.getUTCMinutes();
     const currentLocalMinutes = localHour * 60 + localMinute;
 
-    const subsRes = await client.query(`
-      SELECT endpoint, keys_p256dh, keys_auth, user_id, settings
-      FROM push_subscriptions
-      WHERE (
-        CASE 
-          WHEN jsonb_typeof(settings::jsonb) = 'string' THEN (settings::jsonb#>>'{}')::jsonb->'todo'->>'digest_enabled'
-          ELSE (settings::jsonb)->'todo'->>'digest_enabled'
-        END
-      )::boolean = TRUE
-    `);
+    const subscriptions = await getPushSubscriptions(
+      client,
+      sub => sub.settings?.todo?.digest_enabled === true
+    );
+    if (subscriptions.length === 0) return;
 
-    if (subsRes.rows.length === 0) {
-      return;
-    }
-
-    const vapid = {
-      subject: env.VAPID_SUBJECT || 'mailto:will@example.com',
-      publicKey: env.VAPID_PUBLIC_KEY,
-      privateKey: env.VAPID_PRIVATE_KEY
-    };
-
-    for (const row of subsRes.rows) {
+    for (const sub of subscriptions) {
       try {
-        let parsedSettings = row.settings;
-        if (typeof parsedSettings === 'string') {
-          try { parsedSettings = JSON.parse(parsedSettings); } catch (_) {}
-        }
-        const todoSettings = parsedSettings?.todo || {};
+        const todoSettings = sub.settings?.todo || {};
         let shouldTrigger = isManual;
-        if (!shouldTrigger && todoSettings.digest_times) {
+        if (!shouldTrigger && Array.isArray(todoSettings.digest_times)) {
           for (const timeStr of todoSettings.digest_times) {
             const parts = timeStr.split(':');
             if (parts.length !== 2) continue;
@@ -76,20 +115,16 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
           }
         }
 
-        if (!shouldTrigger) {
-          continue;
-        }
+        if (!shouldTrigger) continue;
 
-        console.log(`[Push Worker] Triggering daily digest for subscription ${row.endpoint.substring(0, 30)}...`);
-        const assigneeFilterSql = getAssigneeFilterSql(todoSettings.digest_assignee || 'all', row.user_id);
+        console.log(`[Push Worker] Triggering daily digest for subscription ${sub.endpoint.substring(0, 30)}...`);
+        const assigneeFilterSql = getAssigneeFilterSql(todoSettings.digest_assignee || 'all', sub.user_id);
         const tasksRes = await client.query(`
           SELECT title FROM todos 
           WHERE due_date <= $1 AND completed_at IS NULL ${assigneeFilterSql}
-        `, [todayLocalDateStr, row.user_id || null]);
+        `, [todayLocalDateStr, sub.user_id || null]);
 
-        if (tasksRes.rows.length === 0) {
-          continue;
-        }
+        if (tasksRes.rows.length === 0) continue;
 
         const taskCount = tasksRes.rows.length;
         const taskTitles = tasksRes.rows.map(t => t.title).filter(Boolean);
@@ -112,23 +147,9 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
           }
         };
 
-        const subscription = {
-          endpoint: row.endpoint,
-          keys: {
-            p256dh: row.keys_p256dh,
-            auth: row.keys_auth
-          }
-        };
-
-        const buildPushPayload = await getBuildPushPayload();
-        const payload = await buildPushPayload(message, subscription, vapid);
-        const res = await fetch(subscription.endpoint, payload);
-        if (res.status === 410 || res.status === 404) {
-          console.log(`Deleting invalid subscription: ${row.endpoint.substring(0, 40)}...`);
-          await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [row.endpoint]);
-        }
+        await dispatchPushNotifications(env, client, [sub], message);
       } catch (err) {
-        console.error(`Failed to send daily digest push to ${row.endpoint.substring(0, 40)}...:`, err.message);
+        console.error(`[Push Worker] Failed processing digest for subscription ${sub.endpoint.substring(0, 30)}:`, err);
       }
     }
   } catch (pushErr) {
@@ -143,25 +164,16 @@ export async function sendDueTimeAlerts(env, client, localNow) {
     const day = String(localNow.getUTCDate()).padStart(2, '0');
     const todayLocalDateStr = `${year}-${month}-${day}`;
 
-    // Get current local minutes since midnight
+    // Current local minutes since midnight
     const localHour = localNow.getUTCHours();
     const localMinute = localNow.getUTCMinutes();
     const currentLocalMinutes = localHour * 60 + localMinute;
 
-    // Query active due_time subscriptions
-    const subsRes = await client.query(`
-      SELECT endpoint, keys_p256dh, keys_auth, user_id, settings
-      FROM push_subscriptions
-      WHERE (
-        CASE 
-          WHEN jsonb_typeof(settings::jsonb) = 'string' THEN (settings::jsonb#>>'{}')::jsonb->'todo'->>'due_time_enabled'
-          ELSE (settings::jsonb)->'todo'->>'due_time_enabled'
-        END
-      )::boolean = TRUE
-    `);
-    if (subsRes.rows.length === 0) {
-      return;
-    }
+    const subscriptions = await getPushSubscriptions(
+      client,
+      sub => sub.settings?.todo?.due_time_enabled === true
+    );
+    if (subscriptions.length === 0) return;
 
     // Query incomplete tasks with due_time for today
     const tasksRes = await client.query(`
@@ -170,22 +182,10 @@ export async function sendDueTimeAlerts(env, client, localNow) {
       WHERE due_date = $1 AND completed_at IS NULL AND due_time IS NOT NULL AND due_time != ''
     `, [todayLocalDateStr]);
 
-    if (tasksRes.rows.length === 0) {
-      return;
-    }
+    if (tasksRes.rows.length === 0) return;
 
-    const vapid = {
-      subject: env.VAPID_SUBJECT || 'mailto:will@example.com',
-      publicKey: env.VAPID_PUBLIC_KEY,
-      privateKey: env.VAPID_PRIVATE_KEY
-    };
-
-    for (const sub of subsRes.rows) {
-      let parsedSettings = sub.settings;
-      if (typeof parsedSettings === 'string') {
-        try { parsedSettings = JSON.parse(parsedSettings); } catch (_) {}
-      }
-      const todoSettings = parsedSettings?.todo || {};
+    for (const sub of subscriptions) {
+      const todoSettings = sub.settings?.todo || {};
       for (const task of tasksRes.rows) {
         // Filter by assignee
         const targetAssignee = todoSettings.due_time_assignee || 'all';
@@ -202,9 +202,7 @@ export async function sendDueTimeAlerts(env, client, localNow) {
           (userLower && taskAssignee === userLower) ||
           ((targetLower === 'will' || targetLower === 'me' || userLower === 'will') && (taskAssignee === 'will' || taskAssignee === 'me'));
 
-        if (!isAssigneeMatch) {
-          continue;
-        }
+        if (!isAssigneeMatch) continue;
 
         // Parse due_time: HH:MM
         const parts = task.due_time.split(':');
@@ -217,7 +215,7 @@ export async function sendDueTimeAlerts(env, client, localNow) {
         const offsetMinutes = todoSettings.due_time_offset_minutes ?? 15;
         const alertMinutes = taskDueMinutes - offsetMinutes;
 
-        // Check if alertMinutes falls into the current 5-minute window [currentLocalMinutes, currentLocalMinutes + 5)
+        // Check if alert falls into the current 5-minute window [currentLocalMinutes, currentLocalMinutes + 5)
         const diff = alertMinutes - currentLocalMinutes;
         if (diff >= 0 && diff < 5) {
           console.log(`Alert triggered! Task "${task.title}" (due at ${task.due_time}) matches offset ${offsetMinutes} min for subscription ${sub.endpoint.substring(0, 30)}...`);
@@ -243,22 +241,7 @@ export async function sendDueTimeAlerts(env, client, localNow) {
               }
             };
 
-            const subscription = {
-              endpoint: sub.endpoint,
-              keys: {
-                p256dh: sub.keys_p256dh,
-                auth: sub.keys_auth
-              }
-            };
-
-            const buildPushPayload = await getBuildPushPayload();
-            const payload = await buildPushPayload(message, subscription, vapid);
-            const res = await fetch(sub.endpoint, payload);
-            console.log(`Sent due time push for task ${task.id} to ${sub.endpoint.substring(0, 40)}... - Status: ${res.status}`);
-            if (res.status === 410 || res.status === 404) {
-              console.log(`Deleting invalid subscription: ${sub.endpoint.substring(0, 40)}...`);
-              await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint]);
-            }
+            await dispatchPushNotifications(env, client, [sub], message);
           } catch (err) {
             console.error(`Failed to send due time alert to ${sub.endpoint.substring(0, 40)}...:`, err.message);
           }
@@ -270,62 +253,32 @@ export async function sendDueTimeAlerts(env, client, localNow) {
   }
 }
 
-// TEMPORARY: Generic push notification helper for worker monitoring
+// Generic push notification helper for worker monitoring
 export async function sendPushNotification(env, client, { title, body, url = '/journal', assignee = 'Will' }) {
   try {
-    if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
-      console.warn('[Push] VAPID keys not configured. Skipping push notification.');
-      return;
-    }
-    const vapid = {
-      subject: env.VAPID_SUBJECT || 'mailto:will@example.com',
-      publicKey: env.VAPID_PUBLIC_KEY,
-      privateKey: env.VAPID_PRIVATE_KEY
-    };
+    const subscriptions = await getPushSubscriptions(client, sub => {
+      if (!assignee || assignee === 'all') return true;
+      const subAssignee = (sub.settings?.todo?.digest_assignee || '').toLowerCase();
+      const subUserId = (sub.user_id || '').toLowerCase();
+      const targetLower = assignee.toLowerCase();
 
-    let query = 'SELECT endpoint, keys_p256dh, keys_auth, settings, user_id FROM push_subscriptions';
-    const params = [];
-    if (assignee && assignee !== 'all') {
-      query += ` WHERE LOWER(settings->'todo'->>'digest_assignee') = LOWER($1) OR (user_id IS NOT NULL AND LOWER(user_id) = LOWER($1))`;
-      if (assignee.toLowerCase() === 'will' || assignee.toLowerCase() === 'me') {
-        query += ` OR settings->'todo'->>'digest_assignee' = 'me' OR LOWER(settings->'todo'->>'digest_assignee') = 'will'`;
+      if (targetLower === 'will' || targetLower === 'me') {
+        return subAssignee === 'will' || subAssignee === 'me' || subUserId === 'will';
       }
-      params.push(assignee);
-    }
+      return subAssignee === targetLower || subUserId === targetLower;
+    });
 
-    const subsRes = await client.query(query, params);
-    if (!subsRes.rows || subsRes.rows.length === 0) {
+    if (subscriptions.length === 0) {
       console.log(`[Push] No push subscriptions found in database for assignee: ${assignee || 'all'}.`);
       return;
     }
 
-    for (const sub of subsRes.rows) {
-      try {
-        const message = {
-          data: JSON.stringify({ title, body, url }),
-          options: { ttl: 60 * 60 }
-        };
+    const message = {
+      data: JSON.stringify({ title, body, url }),
+      options: { ttl: 60 * 60 }
+    };
 
-        const subscription = {
-          endpoint: sub.endpoint,
-          keys: {
-            p256dh: sub.keys_p256dh,
-            auth: sub.keys_auth
-          }
-        };
-
-        const buildPushPayload = await getBuildPushPayload();
-        const payload = await buildPushPayload(message, subscription, vapid);
-        const res = await fetch(sub.endpoint, payload);
-        console.log(`[Push] Sent notification to ${sub.endpoint.substring(0, 40)}... - Status: ${res.status}`);
-        if (res.status === 410 || res.status === 404) {
-          console.log(`[Push] Deleting invalid subscription: ${sub.endpoint.substring(0, 40)}...`);
-          await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint]);
-        }
-      } catch (err) {
-        console.error(`[Push] Failed to send push notification to ${sub.endpoint.substring(0, 40)}...:`, err.message);
-      }
-    }
+    await dispatchPushNotifications(env, client, subscriptions, message);
   } catch (err) {
     console.error('[Push] Error in sendPushNotification:', err);
   }
@@ -335,30 +288,13 @@ export async function sendBudgetTransactionsNotification(env, client, { userId, 
   try {
     if (!userId || !count || count <= 0) return;
 
-    if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
-      console.warn('[Push] VAPID keys not configured in worker environment. Skipping budget push.');
-      return;
-    }
+    const subscriptions = await getPushSubscriptions(client, sub => {
+      if (sub.user_id !== userId) return false;
+      const budget = sub.settings?.budget;
+      return budget?.enabled === true && budget?.notify_new_transactions !== false;
+    });
 
-    const vapid = {
-      subject: env.VAPID_SUBJECT || 'mailto:will@example.com',
-      publicKey: env.VAPID_PUBLIC_KEY,
-      privateKey: env.VAPID_PRIVATE_KEY
-    };
-
-    // Query active subscriptions for this user where budget push notifications are enabled
-    const subsRes = await client.query(
-      `SELECT endpoint, keys_p256dh, keys_auth, settings
-       FROM push_subscriptions
-       WHERE user_id = $1
-         AND (
-           (settings->'budget'->>'enabled')::boolean = true
-           AND (settings->'budget'->>'notify_new_transactions')::boolean IS NOT FALSE
-         )`,
-      [userId]
-    );
-
-    if (!subsRes.rows || subsRes.rows.length === 0) {
+    if (subscriptions.length === 0) {
       console.log(`[Push] No active budget push subscriptions for user ${userId}.`);
       return;
     }
@@ -374,30 +310,54 @@ export async function sendBudgetTransactionsNotification(env, client, { userId, 
       options: { ttl: 60 * 60 * 24 } // 24 hour TTL
     };
 
-    const buildPushPayload = await getBuildPushPayload();
-
-    for (const sub of subsRes.rows) {
-      try {
-        const subscription = {
-          endpoint: sub.endpoint,
-          keys: {
-            p256dh: sub.keys_p256dh,
-            auth: sub.keys_auth
-          }
-        };
-
-        const payload = await buildPushPayload(message, subscription, vapid);
-        const res = await fetch(sub.endpoint, payload);
-        console.log(`[Push] Sent budget notification (${count} new) to ${sub.endpoint.substring(0, 40)}... - Status: ${res.status}`);
-        if (res.status === 410 || res.status === 404) {
-          console.log(`[Push] Deleting invalid subscription: ${sub.endpoint.substring(0, 40)}...`);
-          await client.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint]);
-        }
-      } catch (err) {
-        console.error(`[Push] Failed to send budget push notification to ${sub.endpoint.substring(0, 40)}...:`, err.message);
-      }
-    }
+    await dispatchPushNotifications(env, client, subscriptions, message);
   } catch (err) {
     console.error('[Push] Error in sendBudgetTransactionsNotification:', err);
+  }
+}
+
+export async function sendFortniteMatchNotification(env, client, { title, body, url = '/journal' }) {
+  try {
+    const subscriptions = await getPushSubscriptions(
+      client,
+      sub => sub.settings?.fortnite?.enabled === true
+    );
+
+    if (subscriptions.length === 0) {
+      console.log('[Push] No active push subscriptions with Fortnite notifications enabled.');
+      return;
+    }
+
+    const message = {
+      data: JSON.stringify({ title, body, url }),
+      options: { ttl: 60 * 60 * 4 } // 4 hours TTL
+    };
+
+    await dispatchPushNotifications(env, client, subscriptions, message);
+  } catch (err) {
+    console.error('[Push] Error in sendFortniteMatchNotification:', err);
+  }
+}
+
+export async function sendStremioWatchNotification(env, client, { title, body, url = '/journal' }) {
+  try {
+    const subscriptions = await getPushSubscriptions(
+      client,
+      sub => sub.settings?.stremio?.enabled === true
+    );
+
+    if (subscriptions.length === 0) {
+      console.log('[Push] No active push subscriptions with Stremio notifications enabled.');
+      return;
+    }
+
+    const message = {
+      data: JSON.stringify({ title, body, url }),
+      options: { ttl: 60 * 60 * 4 } // 4 hours TTL
+    };
+
+    await dispatchPushNotifications(env, client, subscriptions, message);
+  } catch (err) {
+    console.error('[Push] Error in sendStremioWatchNotification:', err);
   }
 }
