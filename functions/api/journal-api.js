@@ -35,10 +35,14 @@ async function handleListJournalDates(url, env, pool, headers) {
 async function handleFetchTimelineSource(url, env, pool, headers, source) {
   const localDate = url.searchParams.get('localDate');
   const timezoneOffset = parseInt(url.searchParams.get('timezoneOffset') || '0', 10);
+  console.log(`[handleFetchTimelineSource] Request received for source="${source}", localDate="${localDate}", timezoneOffset=${timezoneOffset}`);
+
   if (!localDate) {
+    console.warn(`[handleFetchTimelineSource] Missing localDate parameter for source="${source}"`);
     return new Response(JSON.stringify({ error: 'Missing localDate parameter' }), { status: 400, headers });
   }
   if (!env.DATABASE_URL) {
+    console.error(`[handleFetchTimelineSource] Database connection not configured`);
     return new Response(JSON.stringify({ error: 'Database connection not configured' }), { status: 500, headers });
   }
 
@@ -46,6 +50,7 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
   try {
     if (source === 'spotify') {
       const spotifyTracks = await getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+      console.log(`[handleFetchTimelineSource] spotify: fetched ${spotifyTracks.length} tracks`);
       return new Response(JSON.stringify({ spotifyTracks }), { status: 200, headers });
     }
     if (source === 'youtube') {
@@ -53,48 +58,58 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
       try {
         accessToken = await getUserAccessToken(env, pool);
       } catch (err) {
-        console.warn('Could not get user access token for preview:', err.message);
+        console.warn('[handleFetchTimelineSource] Could not get user access token for YouTube:', err.message);
       }
       let ytVideos = [];
       if (accessToken) {
         ytVideos = await getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset) || [];
       }
+      console.log(`[handleFetchTimelineSource] youtube: fetched ${ytVideos.length} videos`);
       return new Response(JSON.stringify({ ytVideos }), { status: 200, headers });
     }
     if (source === 'fortnite') {
       const fortniteMatches = await getFortniteHistoryForDay(localDate, timezoneOffset, pool) || [];
+      console.log(`[handleFetchTimelineSource] fortnite: fetched ${fortniteMatches.length} matches`);
       return new Response(JSON.stringify({ fortniteMatches }), { status: 200, headers });
     }
     if (source === 'locations') {
       const locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
       const namesRes = await client.query('SELECT * FROM location_names ORDER BY created_at ASC');
       const locationNames = namesRes.rows || [];
+      console.log(`[handleFetchTimelineSource] locations: fetched ${locations.length} locations and ${locationNames.length} location names`);
       return new Response(JSON.stringify({ locations, locationNames }), { status: 200, headers });
     }
     if (source === 'todos') {
       const completedTodos = await getCompletedTodosForDay(localDate, timezoneOffset, pool) || [];
+      console.log(`[handleFetchTimelineSource] todos: fetched ${completedTodos.length} completed todos`);
       return new Response(JSON.stringify({ completedTodos }), { status: 200, headers });
     }
     if (source === 'calendar') {
       const calendarEvents = await getCalendarEventsForDay(env, localDate, timezoneOffset, pool) || [];
+      console.log(`[handleFetchTimelineSource] calendar: fetched ${calendarEvents.length} calendar events`);
       return new Response(JSON.stringify({ calendarEvents }), { status: 200, headers });
     }
     if (source === 'notes') {
       const notes = await getNotesForDay(localDate, timezoneOffset, pool) || [];
+      console.log(`[handleFetchTimelineSource] notes: fetched ${notes.length} notes`);
       return new Response(JSON.stringify({ notes }), { status: 200, headers });
     }
     if (source === 'chrome' || source === 'chromeHistory') {
       const chromeHistory = await getChromeHistoryForDay(localDate, timezoneOffset, pool) || [];
+      console.log(`[handleFetchTimelineSource] chromeHistory: fetched ${chromeHistory.length} history items`);
       return new Response(JSON.stringify({ chromeHistory }), { status: 200, headers });
     }
     if (source === 'stremio' || source === 'stremioHistory') {
       const stremioHistory = await getStremioHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+      console.log(`[handleFetchTimelineSource] stremioHistory: fetched ${stremioHistory.length} history items`);
       return new Response(JSON.stringify({ stremioHistory }), { status: 200, headers });
     }
     if (source === 'steam' || source === 'steamHistory') {
       const steamHistory = await getSteamHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+      console.log(`[handleFetchTimelineSource] steamHistory: fetched ${steamHistory.length} history items`);
       return new Response(JSON.stringify({ steamHistory }), { status: 200, headers });
     }
+    console.warn(`[handleFetchTimelineSource] Invalid source parameter: "${source}"`);
     return new Response(JSON.stringify({ error: 'Invalid source parameter' }), { status: 400, headers });
   } catch (err) {
     console.error(`Error in handleFetchTimelineSource (${source}):`, err);
@@ -105,6 +120,7 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
 }
 
 async function handleCompileTimeline(body, env, headers) {
+  console.log('[handleCompileTimeline] Request body keys:', Object.keys(body || {}));
   const {
     userTimelineItems = body.unknownLocationsToName || [],
     locations = [],
@@ -121,6 +137,22 @@ async function handleCompileTimeline(body, env, headers) {
     timezoneOffset = 0
   } = body;
 
+  console.log('[handleCompileTimeline] Payload counts:', {
+    userTimelineItems: userTimelineItems.length,
+    locations: locations.length,
+    locationNames: locationNames.length,
+    spotifyTracks: spotifyTracks.length,
+    ytVideos: ytVideos.length,
+    fortniteMatches: fortniteMatches.length,
+    completedTodos: completedTodos.length,
+    calendarEvents: calendarEvents.length,
+    notes: notes.length,
+    chromeHistory: chromeHistory.length,
+    stremioHistory: stremioHistory.length,
+    steamHistory: steamHistory.length,
+    timezoneOffset
+  });
+
   let timeline = [];
   let unknownLocations = [];
   if (!userTimelineItems || userTimelineItems.length === 0) {
@@ -129,22 +161,27 @@ async function handleCompileTimeline(body, env, headers) {
         const res = buildDailyTimeline(locations, locationNames);
         timeline = res.timeline || [];
         unknownLocations = res.unknownLocations || [];
+        console.log('[handleCompileTimeline] Built timeline from locations:', { timelineCount: timeline.length, unknownLocationsCount: unknownLocations.length });
       }
     } catch (err) {
-      console.error('Error building daily timeline:', err);
+      console.error('[handleCompileTimeline] Error building daily timeline:', err);
     }
   }
 
   const chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
+  console.log('[handleCompileTimeline] Clustered chrome history into groups:', chromeGroups.length);
+
   if (env) {
     try {
       await populateChromeHistorySummaries(env, chromeGroups);
     } catch (e) {
-      console.error('Error generating Chrome summaries in compileTimeline:', e);
+      console.error('[handleCompileTimeline] Error generating Chrome summaries in compileTimeline:', e);
     }
   }
 
   const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, steamHistory, userTimelineItems });
+
+  console.log('[handleCompileTimeline] Output blocks count:', blocks.length, 'unknownLocations count:', unknownLocations.length);
 
   return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
 }

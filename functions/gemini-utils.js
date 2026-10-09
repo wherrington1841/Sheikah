@@ -37,7 +37,7 @@ export function getGeminiApiKey(env) {
 export async function transcribeAudio(env, audioData, mimeType, dictionaryText) {
   const apiKey = getGeminiApiKey(env);
 
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`;
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
   const startTime = Date.now();
   const geminiRes = await fetch(geminiUrl, {
     method: 'POST',
@@ -86,7 +86,7 @@ export async function transcribeAndParseTodo(env, audioData, mimeType, currentLo
   const apiKey = getGeminiApiKey(env);
   const systemInstruction = getTranscribeTodoPrompt(currentLocalDateStr);
 
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`;
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
   const startTime = Date.now();
   const response = await fetch(geminiUrl, {
     method: 'POST',
@@ -238,8 +238,8 @@ export function cleanJsonResponse(text) {
 }
 
 // Call Gemini API
-export async function callGemini(apiKey, systemInstruction, contents, expectJson = false) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`;
+export async function callGemini(apiKey, systemInstruction, contents, expectJson = false, options = {}) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
 
   const requestBody = {
     contents,
@@ -250,7 +250,8 @@ export async function callGemini(apiKey, systemInstruction, contents, expectJson
 
   if (expectJson) {
     requestBody.generationConfig = {
-      responseMimeType: 'application/json'
+      responseMimeType: 'application/json',
+      ...(options.generationConfig || {})
     };
   }
 
@@ -451,7 +452,7 @@ export async function classifyShoppingItem(env, rawInput, validCategories) {
   const apiKey = getGeminiApiKey(env);
   const systemInstruction = getClassifyItemPrompt(validCategories);
 
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`;
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
   
   try {
     const response = await fetch(geminiUrl, {
@@ -502,22 +503,63 @@ export async function summarizeChromeHistoryGroupsBatch(env, groups) {
   if (!groups || groups.length === 0) {
     return [];
   }
+
+  const BATCH_SIZE = 5;
+  if (groups.length > BATCH_SIZE) {
+    const chunks = [];
+    for (let i = 0; i < groups.length; i += BATCH_SIZE) {
+      chunks.push({
+        offset: i,
+        slice: groups.slice(i, i + BATCH_SIZE)
+      });
+    }
+
+    console.log(`[summarizeChromeHistoryGroupsBatch] Splitting ${groups.length} groups into ${chunks.length} parallel Gemini requests (max ${BATCH_SIZE} groups/call)...`);
+
+    const chunkPromises = chunks.map(async (chunk) => {
+      const subSummaries = await summarizeChromeHistoryGroupsBatch(env, chunk.slice);
+      return subSummaries.map(s => ({
+        ...s,
+        id: s.id + chunk.offset
+      }));
+    });
+
+    const results = await Promise.all(chunkPromises);
+    const combinedSummaries = results.flat();
+    console.log(`[summarizeChromeHistoryGroupsBatch] All ${chunks.length} parallel requests complete. Combined summaries:`, combinedSummaries.length);
+    return combinedSummaries;
+  }
+
   const apiKey = getGeminiApiKey(env);
   const systemInstruction = "You are a helpful assistant. You are given a list of browsing sessions, each containing an integer 'id' and a list of web pages (time, title, and URL) visited. For each session, summarize the main activity or topic in a very short, concise, natural phrase (max 6-8 words), like 'Researched recipe ideas' or 'Studied JavaScript documentation'. Do not use markdown, quotes, or punctuation in the summaries. Return a JSON object matching this schema: { \"summaries\": [ { \"id\": number, \"summary\": string } ] }";
 
   const formattedGroups = groups.map((g, idx) => ({
     id: idx,
-    pages: g.pages.map(p => `[${p.timeStr}] ${p.title} (${p.url})`)
+    pages: g.pages.map(p => {
+      let domain = '';
+      try {
+        domain = new URL(p.url).hostname.replace('www.', '');
+      } catch (e) {
+        domain = p.url || '';
+      }
+      return domain ? `${p.title} (${domain})` : p.title;
+    })
   }));
+
+  const payloadText = JSON.stringify(formattedGroups, null, 2);
+  console.log(`[summarizeChromeHistoryGroupsBatch] Sending sub-batch of ${groups.length} groups (${payloadText.length} chars) to Gemini:\n${payloadText}`);
 
   const contents = [
     {
-      parts: [{ text: `Sessions to summarize:\n${JSON.stringify(formattedGroups, null, 2)}` }]
+      parts: [{ text: `Sessions to summarize:\n${payloadText}` }]
     }
   ];
 
   try {
-    const res = await callGemini(apiKey, systemInstruction, contents, true);
+    const res = await callGemini(apiKey, systemInstruction, contents, true, {
+      generationConfig: { maxOutputTokens: 300 }
+    });
+    console.log('[summarizeChromeHistoryGroupsBatch] Sub-batch response:', res.summaries);
     return res.summaries || [];
   } catch (err) {
     console.error('Failed to batch summarize Chrome history groups:', err);

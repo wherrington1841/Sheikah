@@ -37,19 +37,32 @@ export function clusterChromeHistory(chromeHistory, timezoneOffset) {
     return [];
   }
 
-  // Pre-filter internal/development and local URLs
+  // Pre-filter internal/development, local, and noisy redirect/newtab URLs
   const filteredVisits = chromeHistory.filter(item => {
     try {
       const urlLower = item.url.toLowerCase();
       const hostname = new URL(item.url).hostname.toLowerCase();
-      return !(
+      const titleLower = (item.title || '').toLowerCase().trim();
+
+      if (
         urlLower.startsWith('chrome://') ||
         urlLower.startsWith('chrome-extension://') ||
         urlLower.startsWith('about:') ||
         urlLower.startsWith('file://') ||
+        urlLower.startsWith('edge://') ||
+        urlLower.startsWith('chrome-search://') ||
         hostname.includes('localhost') ||
-        hostname.includes('127.0.0.1')
-      );
+        hostname.includes('127.0.0.1') ||
+        hostname.includes('0.0.0.0') ||
+        hostname === 'newtab' ||
+        titleLower === 'new tab' ||
+        titleLower === '' ||
+        urlLower.includes('accounts.google.com/o/oauth2') ||
+        urlLower.includes('/oauth/callback')
+      ) {
+        return false;
+      }
+      return true;
     } catch (e) {
       return false;
     }
@@ -88,17 +101,51 @@ export function clusterChromeHistory(chromeHistory, timezoneOffset) {
       const title = cleanTitle(item.title, domain);
 
       if (currentGroup && (timeMs - currentGroup.lastTimeMs) < 20 * 60 * 1000) {
-        currentGroup.pages.push({
-          timeMs,
-          timeStr: formatLocalTimeWithOffset(item.visit_time, timezoneOffset),
-          title,
-          url: item.url,
-          isLocal: item.is_local
+        // Calculate number of unique pages in current group if this visit is added
+        const itemKey = `${title.toLowerCase().trim()}|||${domain.toLowerCase()}`;
+        const isDuplicate = currentGroup.pages.some(p => {
+          let pDomain = '';
+          try { pDomain = new URL(p.url).hostname.replace('www.', ''); } catch (e) { pDomain = p.url; }
+          return `${p.title.toLowerCase().trim()}|||${pDomain.toLowerCase()}` === itemKey;
         });
-        currentGroup.lastTimeMs = timeMs;
-        currentGroup.end = timeMs;
+
+        // Count current unique pages
+        const uniqueKeys = new Set(currentGroup.pages.map(p => {
+          let pDomain = '';
+          try { pDomain = new URL(p.url).hostname.replace('www.', ''); } catch (e) { pDomain = p.url; }
+          return `${p.title.toLowerCase().trim()}|||${pDomain.toLowerCase()}`;
+        }));
+
+        if (isDuplicate || uniqueKeys.size < 15) {
+          currentGroup.pages.push({
+            timeMs,
+            timeStr: formatLocalTimeWithOffset(item.visit_time, timezoneOffset),
+            title,
+            url: item.url,
+            isLocal: item.is_local
+          });
+          currentGroup.lastTimeMs = timeMs;
+          currentGroup.end = timeMs;
+        } else {
+          // Block reached max 15 unique pages - start a new block
+          groups.push(currentGroup);
+          currentGroup = {
+            type: 'chrome-summary-group',
+            isLocal: isLocalVal,
+            start: timeMs,
+            end: timeMs,
+            lastTimeMs: timeMs,
+            pages: [{
+              timeMs,
+              timeStr: formatLocalTimeWithOffset(item.visit_time, timezoneOffset),
+              title,
+              url: item.url,
+              isLocal: item.is_local
+            }]
+          };
+        }
       } else {
-        // Start a new group
+        // Start a new group due to time gap (>20 min)
         if (currentGroup) {
           groups.push(currentGroup);
         }
@@ -134,20 +181,23 @@ export function clusterChromeHistory(chromeHistory, timezoneOffset) {
   const allGroups = [...localGroups, ...nonLocalGroups];
   allGroups.sort((a, b) => a.start - b.start);
 
-  // Format start/end strings and deduplicate pages for each group
+  // Format start/end strings and deduplicate pages for each group across the entire block
   allGroups.forEach(g => {
     g.startTimeStr = formatLocalTimeWithOffset(g.start, timezoneOffset);
     g.endTimeStr = g.start === g.end ? null : formatLocalTimeWithOffset(g.end, timezoneOffset);
-    g.count = g.pages.length;
-    // Deduplicate pages in the group that have identical titles/urls (within 1 minute)
+
     const dedupedPages = [];
+    const seenKeys = new Set();
     g.pages.forEach(p => {
-      const isDuplicate = dedupedPages.some(dp =>
-        dp.title === p.title &&
-        dp.url === p.url &&
-        Math.abs(dp.timeMs - p.timeMs) < 60 * 1000
-      );
-      if (!isDuplicate) {
+      let domain = '';
+      try {
+        domain = new URL(p.url).hostname.replace('www.', '');
+      } catch (e) {
+        domain = p.url;
+      }
+      const key = `${p.title.toLowerCase().trim()}|||${domain.toLowerCase()}`;
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
         dedupedPages.push(p);
       }
     });
