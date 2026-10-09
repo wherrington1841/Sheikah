@@ -48,7 +48,7 @@ export const transcribeAudio = async (audioBlob) => {
 };
 
 // Save voice note transcript (and optional audio) to Google Docs
-export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, audioBlob }) => {
+export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, audioBlob, preCompiledTimeline, existingTimelineSection, existingTimelineHtml }) => {
   let base64Data = null;
   let mimeType = null;
   if (audioBlob) {
@@ -66,7 +66,10 @@ export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, a
       localDate: selectedDate,
       timezoneOffset: new Date().getTimezoneOffset(),
       audioData: base64Data,
-      audioMimeType: mimeType
+      audioMimeType: mimeType,
+      preCompiledTimeline,
+      existingTimelineSection,
+      existingTimelineHtml
     })
   });
 
@@ -290,4 +293,36 @@ export const fetchBatchLocationSuggestions = async (unknownsList) => {
     return {};
   }
 };
+
+// Fetch list of dates already journaled from Google Drive for a given year & month (or all)
+export const fetchJournaledDates = async (year, month) => {
+  try {
+    let url = '/api/journal-api?action=listJournalDates';
+    if (year != null && month != null) {
+      url += `&year=${year}&month=${month}`;
+    }
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.dates || [];
+  } catch (err) {
+    console.warn('Failed to fetch journaled dates:', err);
+    return [];
+  }
+};
+
+// Fetch existing journal doc content for a given date
+export const fetchJournalDoc = async (localDate) => {
+  try {
+    const res = await fetch(`/api/journal-api?action=fetchJournalDoc&localDate=${localDate}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.doc || null;
+  } catch (err) {
+    console.warn('Failed to fetch journal doc:', err);
+    return null;
+  }
+};
+
+
 

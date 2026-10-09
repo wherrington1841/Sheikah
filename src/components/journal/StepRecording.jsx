@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Square, Play, Pause, Trash2, Mic, Plus } from 'lucide-react';
+import { Square, Play, Pause, Trash2, Mic, Plus, Download } from 'lucide-react';
 import TimelinePreview from './TimelinePreview';
 
 function StepRecording({
@@ -19,7 +19,8 @@ function StepRecording({
   handleRetake,
   handleAudioEnded,
   formatTime,
-  timelineData
+  timelineData,
+  selectedDate
 }) {
   const [currentPlaybackSec, setCurrentPlaybackSec] = useState(0);
   const hasTimeline = Boolean(timelineData && timelineData.timeline);
@@ -37,6 +38,17 @@ function StepRecording({
     if (window.confirm('Are you sure you want to delete this voice recording?')) {
       handleRetake();
     }
+  };
+
+  const handleDownloadAudio = () => {
+    if (!audioUrl) return;
+    const a = document.createElement('a');
+    a.href = audioUrl;
+    const filenameDate = selectedDate ? selectedDate.toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+    a.download = `journal_audio_${filenameDate}.webm`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   };
 
   return (
@@ -114,22 +126,30 @@ function StepRecording({
                       : `Duration: ${formatTime(recordingTime)}`}
                   </span>
                 </div>
-                <div className="flex flex-col items-end space-y-2 flex-shrink-0">
+                <div className="flex flex-col items-end space-y-1.5 flex-shrink-0">
                   <button
-                    onClick={onDeleteClick}
-                    className="w-24 py-1.5 text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-100 hover:border-red-200 rounded-lg transition-colors flex items-center justify-center space-x-1 shadow-sm"
-                    title="Delete and record again"
+                    onClick={handleDownloadAudio}
+                    className="w-24 py-1 text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 hover:border-emerald-300 rounded-lg transition-colors flex items-center justify-center space-x-1 shadow-sm"
+                    title="Download audio recording to device"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span className="text-xs font-semibold">Delete</span>
+                    <Download className="w-3.5 h-3.5" />
+                    <span className="text-xs font-semibold">Download</span>
                   </button>
                   <button
                     onClick={appendRecording}
-                    className="w-24 py-1.5 text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-100 hover:border-blue-200 rounded-lg transition-colors flex items-center justify-center space-x-1 shadow-sm"
+                    className="w-24 py-1 text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-100 hover:border-blue-200 rounded-lg transition-colors flex items-center justify-center space-x-1 shadow-sm"
                     title="Append more audio to this voice note"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span className="text-xs font-semibold">Append</span>
+                  </button>
+                  <button
+                    onClick={onDeleteClick}
+                    className="w-24 py-1 text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-100 hover:border-red-200 rounded-lg transition-colors flex items-center justify-center space-x-1 shadow-sm"
+                    title="Delete and record again"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span className="text-xs font-semibold">Delete</span>
                   </button>
                 </div>
               </div>

@@ -5,6 +5,7 @@ import { getLocationHistoryForDay, buildDailyTimeline, findLocationNameEntry } f
 import { getCalendarEventsForDay } from './calendar-api.js';
 import { getChromeHistoryForDay, clusterChromeHistory, populateChromeHistorySummaries } from './chrome-history-utils.js';
 import { getStremioHistoryForDay } from './stremio-api.js';
+import { getSteamHistoryForDay } from './steam-api.js';
 
 
 function formatLocalTimeWithOffset(playedAt, timezoneOffset) {
@@ -373,23 +374,51 @@ export function buildUnifiedTimelineBlocks(timelineInput, locations, locationNam
 
   const stremioHistory = options.stremioHistory || [];
   stremioHistory.forEach(item => {
-    const timeMs = new Date(item.watched_at).getTime();
-    const timeStr = formatLocalTimeWithOffset(item.watched_at, timezoneOffset);
+    const endTimeMs = new Date(item.watched_at).getTime();
+    const endTimeStr = formatLocalTimeWithOffset(item.watched_at, timezoneOffset);
+
+    let startTimeStr = item.first_watched ? formatLocalTimeWithOffset(item.first_watched, timezoneOffset) : '';
+    if (!startTimeStr && item.time_watched && item.time_watched > 60000) {
+      const calculatedStartMs = endTimeMs - item.time_watched;
+      startTimeStr = formatLocalTimeWithOffset(calculatedStartMs, timezoneOffset);
+    }
+
+    const timeRangeStr = (startTimeStr && startTimeStr !== endTimeStr)
+      ? `${startTimeStr} - ${endTimeStr}`
+      : endTimeStr;
+
     let line = '';
     if (item.type === 'movie') {
       const yearStr = item.year ? ` (${item.year})` : '';
-      line = `- [${timeStr}] 🎬 Watched Movie: ${item.title}${yearStr}`;
+      line = `- [${timeRangeStr}] 🎬 Watched Movie: ${item.title}${yearStr}`;
     } else if (item.type === 'episode') {
       const s = item.season != null ? String(item.season).padStart(2, '0') : '01';
       const e = item.number != null ? String(item.number).padStart(2, '0') : '01';
       const showName = item.show_title ? `${item.show_title} ` : (item.title ? `${item.title} ` : '');
-      line = `- [${timeStr}] 🎬 Watched Episode: ${showName}S${s}E${e}`;
+      line = `- [${timeRangeStr}] 🎬 Watched Episode: ${showName}S${s}E${e}`;
     } else {
-      line = `- [${timeStr}] 🎬 Watched: ${item.title}`;
+      line = `- [${timeRangeStr}] 🎬 Watched: ${item.title}`;
     }
     events.push({
-      time: timeMs,
+      time: item.first_watched ? new Date(item.first_watched).getTime() : endTimeMs,
       text: line
+    });
+  });
+
+  const steamHistory = options.steamHistory || [];
+  steamHistory.forEach(item => {
+    const startMs = item.session_start ? new Date(item.session_start).getTime() : new Date(item.last_seen).getTime();
+    const endMs = item.session_end ? new Date(item.session_end).getTime() : new Date(item.last_seen).getTime();
+    const startStr = formatLocalTimeWithOffset(startMs, timezoneOffset);
+    const endStr = formatLocalTimeWithOffset(endMs, timezoneOffset);
+
+    const timeRangeStr = (startStr && endStr && startStr !== endStr)
+      ? `${startStr} - ${endStr}`
+      : startStr;
+
+    events.push({
+      time: startMs,
+      text: `- [${timeRangeStr}] 🎮 Played Steam Game: ${item.game_name}`
     });
   });
 
@@ -606,62 +635,40 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     let notes = [];
     let chromeHistory = [];
     let stremioHistory = [];
+    let steamHistory = [];
 
-    // 1. Fetch Spotify history
-    try {
-      spotifyTracks = await getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching Spotify history:', err);
-    }
+    // Execute all history data fetches concurrently for maximum save performance
+    const [
+      spotifyRes,
+      ytRes,
+      fortniteRes,
+      todosRes,
+      calendarRes,
+      notesRes,
+      chromeRes,
+      stremioRes,
+      steamRes
+    ] = await Promise.allSettled([
+      getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool),
+      accessToken ? getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset) : Promise.resolve([]),
+      getFortniteHistoryForDay(localDate, timezoneOffset, pool),
+      getCompletedTodosForDay(localDate, timezoneOffset, pool),
+      getCalendarEventsForDay(env, localDate, timezoneOffset, pool),
+      getNotesForDay(localDate, timezoneOffset, pool),
+      getChromeHistoryForDay(localDate, timezoneOffset, pool),
+      getStremioHistoryForDay(env, localDate, timezoneOffset, pool),
+      getSteamHistoryForDay(env, localDate, timezoneOffset, pool)
+    ]);
 
-    // 2. Fetch YouTube liked videos
-    try {
-      ytVideos = await getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset) || [];
-    } catch (err) {
-      console.error('Error fetching YouTube history:', err);
-    }
-
-    // 3. Fetch Fortnite matches
-    try {
-      fortniteMatches = await getFortniteHistoryForDay(localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching Fortnite history:', err);
-    }
-
-    // 3b. Fetch Completed Todos
-    try {
-      completedTodos = await getCompletedTodosForDay(localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching completed todos:', err);
-    }
-
-    // 3c. Fetch Calendar Events
-    try {
-      calendarEvents = await getCalendarEventsForDay(env, localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching calendar events:', err);
-    }
-
-    // Fetch Personal Notes
-    try {
-      notes = await getNotesForDay(localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching personal notes:', err);
-    }
-
-    // Fetch Chrome History
-    try {
-      chromeHistory = await getChromeHistoryForDay(localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching Chrome history:', err);
-    }
-
-    // Fetch Stremio History
-    try {
-      stremioHistory = await getStremioHistoryForDay(env, localDate, timezoneOffset, pool) || [];
-    } catch (err) {
-      console.error('Error fetching Stremio history:', err);
-    }
+    spotifyTracks = spotifyRes.status === 'fulfilled' ? (spotifyRes.value || []) : [];
+    ytVideos = ytRes.status === 'fulfilled' ? (ytRes.value || []) : [];
+    fortniteMatches = fortniteRes.status === 'fulfilled' ? (fortniteRes.value || []) : [];
+    completedTodos = todosRes.status === 'fulfilled' ? (todosRes.value || []) : [];
+    calendarEvents = calendarRes.status === 'fulfilled' ? (calendarRes.value || []) : [];
+    notes = notesRes.status === 'fulfilled' ? (notesRes.value || []) : [];
+    chromeHistory = chromeRes.status === 'fulfilled' ? (chromeRes.value || []) : [];
+    stremioHistory = stremioRes.status === 'fulfilled' ? (stremioRes.value || []) : [];
+    steamHistory = steamRes.status === 'fulfilled' ? (steamRes.value || []) : [];
 
     // 4. Fetch locations and names (only if userTimelineItems not provided)
     if (!options.userTimelineItems || options.userTimelineItems.length === 0) {
@@ -694,7 +701,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     // 6. Generate the unified timeline content
     let timelineSectionContent = '';
     const hasUserItems = options.userTimelineItems && options.userTimelineItems.length > 0;
-    if (!hasUserItems && timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0 && chromeHistory.length === 0 && stremioHistory.length === 0) {
+    if (!hasUserItems && timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0 && chromeHistory.length === 0 && stremioHistory.length === 0 && steamHistory.length === 0) {
       timelineSectionContent = 'No events or location history recorded for this day.';
     } else {
       let chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
@@ -706,7 +713,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
         }
       }
 
-      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory });
+      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, steamHistory });
       const chromeDetails = [];
       let chromeDetailCounter = 0;
 

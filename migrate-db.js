@@ -231,10 +231,49 @@ async function runMigration() {
         duration BIGINT DEFAULT 0,
         times_watched INTEGER DEFAULT 0,
         raw_state JSONB,
+        first_watched TIMESTAMP WITH TIME ZONE,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
         CONSTRAINT unique_stremio_watch_event UNIQUE (item_id, video_id, last_watched)
       );
     `);
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS steam_history (
+        id SERIAL PRIMARY KEY,
+        game_id INTEGER NOT NULL,
+        game_name VARCHAR(255) NOT NULL,
+        session_start TIMESTAMP WITH TIME ZONE NOT NULL,
+        last_seen TIMESTAMP WITH TIME ZONE NOT NULL,
+        session_end TIMESTAMP WITH TIME ZONE,
+        synced_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `).catch(err => console.log('Note: steam_history table/alter failed:', err.message));
+
+    await targetClient.query(`
+      ALTER TABLE stremio_history ADD COLUMN IF NOT EXISTS first_watched TIMESTAMP WITH TIME ZONE;
+    `).catch(err => console.log('Note: ALTER TABLE stremio_history ADD COLUMN first_watched failed:', err.message));
+
+    await targetClient.query(`
+      UPDATE stremio_history SET first_watched = last_watched WHERE first_watched IS NULL;
+    `).catch(err => console.log('Note: UPDATE stremio_history first_watched failed:', err.message));
+
+    // Clean up unwatched auto-queued episodes (time_watched < 10000)
+    await targetClient.query(`
+      DELETE FROM stremio_history WHERE time_watched < 10000;
+    `).catch(err => console.log('Note: stremio_history cleanup time_watched failed:', err.message));
+
+    // Clean up duplicate entries for the same item_id, video_id, and day (keeping latest last_watched)
+    await targetClient.query(`
+      DELETE FROM stremio_history
+      WHERE id NOT IN (
+        SELECT id FROM (
+          SELECT DISTINCT ON (item_id, COALESCE(video_id, ''), DATE(last_watched AT TIME ZONE 'UTC')) id
+          FROM stremio_history
+          ORDER BY item_id, COALESCE(video_id, ''), DATE(last_watched AT TIME ZONE 'UTC'), last_watched DESC
+        ) sub
+      );
+    `).catch(err => console.log('Note: stremio_history duplicate cleanup failed:', err.message));
+
 
 
     await targetClient.query(`

@@ -160,6 +160,7 @@ export function useJournalTimeline({
   selectedDate,
   docName,
   isGoogleConnected,
+  isEdited = false,
   setError,
   setMaxVisitedStep,
   setShowSuccessDialog,
@@ -176,7 +177,8 @@ export function useJournalTimeline({
     calendar: 'idle',
     notes: 'idle',
     chrome: 'idle',
-    stremio: 'idle'
+    stremio: 'idle',
+    steam: 'idle'
   });
   const [sourceCounts, setSourceCounts] = useState(() => journalAppStateCache?.sourceCounts ?? {
     spotify: null,
@@ -187,7 +189,8 @@ export function useJournalTimeline({
     calendar: null,
     notes: null,
     chrome: null,
-    stremio: null
+    stremio: null,
+    steam: null
   });
   const [isSavingTimeline, setIsSavingTimeline] = useState(false);
   const [savedTimelineDoc, setSavedTimelineDoc] = useState(() => journalAppStateCache?.savedTimelineDoc ?? null);
@@ -202,6 +205,7 @@ export function useJournalTimeline({
   const [rawNotesData, setRawNotesData] = useState(() => journalAppStateCache?.rawNotesData ?? null);
   const [rawChromeData, setRawChromeData] = useState(() => journalAppStateCache?.rawChromeData ?? null);
   const [rawStremioData, setRawStremioData] = useState(() => journalAppStateCache?.rawStremioData ?? null);
+  const [rawSteamData, setRawSteamData] = useState(() => journalAppStateCache?.rawSteamData ?? null);
   const [unknownLocationsToName, setUnknownLocationsToName] = useState(() => journalAppStateCache?.unknownLocationsToName ?? []);
   const prevFetchedDateRef = useRef(null);
 
@@ -226,6 +230,7 @@ export function useJournalTimeline({
     setRawNotesData(null);
     setRawChromeData(null);
     setRawStremioData(null);
+    setRawSteamData(null);
 
     setSourceStatuses({
       spotify: 'idle',
@@ -236,7 +241,8 @@ export function useJournalTimeline({
       calendar: 'idle',
       notes: 'idle',
       chrome: 'idle',
-      stremio: 'idle'
+      stremio: 'idle',
+      steam: 'idle'
     });
 
     setSourceCounts({
@@ -248,7 +254,8 @@ export function useJournalTimeline({
       calendar: null,
       notes: null,
       chrome: null,
-      stremio: null
+      stremio: null,
+      steam: null
     });
 
     const loadLocations = async () => {
@@ -306,7 +313,8 @@ export function useJournalTimeline({
       calendar: 'loading',
       notes: 'loading',
       chrome: 'loading',
-      stremio: 'loading'
+      stremio: 'loading',
+      steam: 'loading'
     };
     setSourceStatuses(initialStatuses);
     setSourceCounts(prev => ({
@@ -318,7 +326,8 @@ export function useJournalTimeline({
       calendar: null,
       notes: null,
       chrome: null,
-      stremio: null
+      stremio: null,
+      steam: null
     }));
 
     let spotifyData = null;
@@ -329,6 +338,7 @@ export function useJournalTimeline({
     let notesData = null;
     let chromeData = null;
     let stremioData = null;
+    let steamData = null;
 
     const fetchWithMinTime = async (source, minMs) => {
       const start = Date.now();
@@ -435,6 +445,17 @@ export function useJournalTimeline({
           console.error('Stremio fetch error:', err);
           setSourceStatuses(prev => ({ ...prev, stremio: 'error' }));
         }
+      })(),
+      (async () => {
+        try {
+          const res = await fetchWithMinTime('steam', 1800);
+          steamData = res;
+          setSourceStatuses(prev => ({ ...prev, steam: 'success' }));
+          setSourceCounts(prev => ({ ...prev, steam: res.steamHistory?.length || 0 }));
+        } catch (err) {
+          console.error('Steam fetch error:', err);
+          setSourceStatuses(prev => ({ ...prev, steam: 'error' }));
+        }
       })()
     ];
 
@@ -450,6 +471,7 @@ export function useJournalTimeline({
       setRawNotesData(notesData);
       setRawChromeData(chromeData);
       setRawStremioData(stremioData);
+      setRawSteamData(steamData);
 
       await new Promise(resolve => setTimeout(resolve, 400));
 
@@ -466,6 +488,7 @@ export function useJournalTimeline({
         notes: notesData?.notes || [],
         chromeHistory: chromeData?.chromeHistory || [],
         stremioHistory: stremioData?.stremioHistory || [],
+        steamHistory: steamData?.steamHistory || [],
         timezoneOffset: new Date().getTimezoneOffset()
       };
       const finalTimeline = await compileTimeline(compileData);
@@ -499,6 +522,7 @@ export function useJournalTimeline({
         notes: rawNotesData?.notes || [],
         chromeHistory: rawChromeData?.chromeHistory || [],
         stremioHistory: rawStremioData?.stremioHistory || [],
+        steamHistory: rawSteamData?.steamHistory || [],
         timezoneOffset: new Date().getTimezoneOffset()
       };
       const finalTimeline = await compileTimeline(compileData);
@@ -697,9 +721,18 @@ export function useJournalTimeline({
     setSavedTimelineDoc(null);
     setShowSuccessDialog(false);
 
+    let finalDocName = docName.trim();
+    if (!isEdited) {
+      if (!/\s*-\s*unedited$/i.test(finalDocName)) {
+        finalDocName = `${finalDocName} - UNEDITED`;
+      }
+    } else {
+      finalDocName = finalDocName.replace(/\s*-\s*unedited$/i, '');
+    }
+
     try {
       const data = await saveTimelineToGoogleDocs({
-        docName,
+        docName: finalDocName,
         selectedDate,
         userTimelineItems: unknownLocationsToName
       });
@@ -756,6 +789,8 @@ export function useJournalTimeline({
     setRawChromeData,
     rawStremioData,
     setRawStremioData,
+    rawSteamData,
+    setRawSteamData,
     unknownLocationsToName,
     setUnknownLocationsToName,
 

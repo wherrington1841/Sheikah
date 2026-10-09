@@ -4,14 +4,17 @@ export default {
     const isManual = event.cron === 'manual' || event.isManual === true;
     const pushUrl = isManual ? 'http://internal/scheduled?manual=true' : 'http://internal/scheduled';
 
-    const targets = ['Push', 'Stremio'];
+    const targets = ['Push', 'Stremio', 'Steam'];
     const results = await Promise.allSettled([
       env.PUSH_WORKER.fetch(pushUrl)
         .then(res => res.json())
         .then(data => console.log('[Cron 5Min] Push worker response:', data)),
       env.STREMIO_WORKER.fetch('http://internal/scheduled')
         .then(res => res.json())
-        .then(data => console.log('[Cron 5Min] Stremio worker response:', data))
+        .then(data => console.log('[Cron 5Min] Stremio worker response:', data)),
+      env.STEAM_WORKER ? env.STEAM_WORKER.fetch('http://internal/scheduled')
+        .then(res => res.json())
+        .then(data => console.log('[Cron 5Min] Steam worker response:', data)) : Promise.resolve()
     ]);
 
     results.forEach((res, i) => {

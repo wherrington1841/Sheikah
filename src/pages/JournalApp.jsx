@@ -15,8 +15,9 @@ import { useGoogleDocs } from '../hooks/useGoogleDocs';
 import {
   transcribeAudio,
   getJournalDate,
+  fetchJournalDoc
 } from '../utils/journalUtils';
-import { saveJournalDraft } from '../utils/audioStorage';
+import { saveJournalDraft, clearAudioChunks, clearJournalDraft } from '../utils/audioStorage';
 
 const stepTitles = [
   'Select Date',
@@ -71,6 +72,10 @@ function JournalApp() {
 
   // Transcription & Saving states
   const [transcription, setTranscription] = useState(() => journalAppStateCache?.transcription ?? '');
+  const [existingTimelineSection, setExistingTimelineSection] = useState(() => journalAppStateCache?.existingTimelineSection ?? null);
+  const [existingTimelineHtml, setExistingTimelineHtml] = useState(() => journalAppStateCache?.existingTimelineHtml ?? null);
+  const [isLoadingDoc, setIsLoadingDoc] = useState(false);
+  const [isEdited, setIsEdited] = useState(() => journalAppStateCache?.isEdited ?? false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [docName, setDocName] = useState(() => journalAppStateCache?.docName ?? '');
   const [error, setError] = useState(null);
@@ -92,26 +97,6 @@ function JournalApp() {
   // Wizard state management
   const [currentStep, setCurrentStep] = useState(() => journalAppStateCache?.currentStep ?? 1);
   const [maxVisitedStep, setMaxVisitedStep] = useState(() => journalAppStateCache?.maxVisitedStep ?? 1);
-
-  // Google Docs and OAuth hook
-  const {
-    isGoogleConnected,
-    setIsGoogleConnected,
-    checkingAuth,
-    checkGoogleOAuthStatus,
-    isSaving,
-    savedDoc,
-    setSavedDoc,
-    handleSaveToGoogleDocs
-  } = useGoogleDocs({
-    transcription,
-    docName,
-    selectedDate,
-    audioBlob,
-    setError,
-    setShowSuccessDialog,
-    journalAppStateCache
-  });
 
   // Timeline state hook
   const {
@@ -151,12 +136,86 @@ function JournalApp() {
   } = useJournalTimeline({
     selectedDate,
     docName,
-    isGoogleConnected,
+    isGoogleConnected: true, // will receive google auth updates
+    isEdited,
     setError,
     setMaxVisitedStep,
     setShowSuccessDialog,
     journalAppStateCache
   });
+
+  // Google Docs and OAuth hook
+  const {
+    isGoogleConnected,
+    setIsGoogleConnected,
+    checkingAuth,
+    checkGoogleOAuthStatus,
+    isSaving,
+    saveProgress,
+    savedDoc,
+    setSavedDoc,
+    handleSaveToGoogleDocs
+  } = useGoogleDocs({
+    transcription,
+    docName,
+    selectedDate,
+    audioBlob,
+    preCompiledTimeline: timelineData,
+    existingTimelineSection,
+    existingTimelineHtml,
+    isEdited,
+    setError,
+    setShowSuccessDialog,
+    journalAppStateCache
+  });
+
+  const resetJournalStates = async () => {
+    setTimelineStep(null);
+    setTimelineData(null);
+    setTranscription('');
+    setLocationNameDrafts({});
+    setSavedDoc(null);
+    setShowSuccessDialog(false);
+    setError(null);
+    setCurrentStep(1);
+    setMaxVisitedStep(1);
+    setAudioBlob(null);
+    setAudioUrl(null);
+    setIsEdited(false);
+    setExistingTimelineSection(null);
+    setExistingTimelineHtml(null);
+    try {
+      await clearAudioChunks();
+      await clearJournalDraft();
+    } catch (e) {
+      console.warn('Error clearing journal draft:', e);
+    }
+  };
+
+  const handleDateSelection = async (dateStr, status) => {
+    await resetJournalStates();
+    setSelectedDate(dateStr);
+
+    if (status === 'unedited' || status === 'edited') {
+      setIsLoadingDoc(true);
+      setError(null);
+      try {
+        const doc = await fetchJournalDoc(dateStr);
+        if (doc && doc.text) {
+          setTranscription(doc.text.trim());
+          setExistingTimelineSection(doc.existingTimelineSection || null);
+          setExistingTimelineHtml(doc.existingTimelineHtml || null);
+          setIsEdited(true);
+          setCurrentStep(4);
+          setMaxVisitedStep(5);
+        }
+      } catch (err) {
+        console.error('Error fetching journal doc for editing:', err);
+      } finally {
+        setIsLoadingDoc(false);
+      }
+    }
+  };
 
   const prevDateRef = useRef(selectedDate);
 
@@ -174,14 +233,7 @@ function JournalApp() {
 
     // Only clear states if selectedDate has changed after mounting (and not recovering a draft)
     if (prevDateRef.current !== selectedDate && !hasPendingRecovery) {
-      setLocationNameDrafts({});
-      setSavedDoc(null);
-      setShowSuccessDialog(false);
-      setError(null);
-      setCurrentStep(1);
-      setMaxVisitedStep(1);
-      setAudioBlob(null);
-      setAudioUrl(null);
+      resetJournalStates();
     }
     prevDateRef.current = selectedDate;
   }, [selectedDate, hasPendingRecovery]);
@@ -201,6 +253,7 @@ function JournalApp() {
       setUnknownLocationsToName(draft.unknownLocationsToName);
     }
     if (draft.transcription) setTranscription(draft.transcription);
+    if (typeof draft.isEdited === 'boolean') setIsEdited(draft.isEdited);
 
     const defaultStep = (draft.timelineData || draft.unknownLocationsToName?.length > 0) ? 2 : 1;
     const restoredStep = draft.audioBlob ? (draft.currentStep && draft.currentStep >= 3 ? draft.currentStep : 3) : (draft.currentStep || defaultStep);
@@ -230,13 +283,14 @@ function JournalApp() {
           selectedDate,
           docName,
           transcription,
+          isEdited,
           currentStep,
           maxVisitedStep
         });
       }
     }, 500);
     return () => clearTimeout(timer);
-  }, [hasPendingRecovery, timelineData, timelineStep, unknownLocationsToName, selectedDate, docName, transcription, currentStep, maxVisitedStep, audioBlob]);
+  }, [hasPendingRecovery, timelineData, timelineStep, unknownLocationsToName, selectedDate, docName, transcription, isEdited, currentStep, maxVisitedStep, audioBlob]);
 
   // Keep cache in sync with state variables
   useEffect(() => {
@@ -250,6 +304,7 @@ function JournalApp() {
       sourceCounts,
       locationNameDrafts,
       transcription,
+      isEdited,
       audioBlob,
       audioUrl,
       savedDoc,
@@ -273,6 +328,7 @@ function JournalApp() {
     sourceCounts,
     locationNameDrafts,
     transcription,
+    isEdited,
     audioBlob,
     audioUrl,
     savedDoc,
@@ -402,7 +458,7 @@ function JournalApp() {
     }
   };
 
-  const handleRestart = () => {
+  const handleRestart = async () => {
     journalAppStateCache = null;
     const d = getJournalDate();
     const year = d.getFullYear();
@@ -429,12 +485,20 @@ function JournalApp() {
     setSavedDoc(null);
     setSavedTimelineDoc(null);
     setShowSuccessDialog(false);
-    setLocationNamesSavedSuccess(false);
     setError(null);
     setCurrentStep(1);
     setMaxVisitedStep(1);
-    handleRetake();
+    await handleRetake();
     setTranscription('');
+    setIsEdited(false);
+
+    // Clear local storage / IndexedDB persisted session
+    try {
+      await clearAudioChunks();
+      await clearJournalDraft();
+    } catch (e) {
+      console.warn('Failed to clear journal draft on restart:', e);
+    }
   };
 
   const bothPopulated = timelineStep === 'review' && timelineData && transcription.trim().length > 0;
@@ -448,7 +512,13 @@ function JournalApp() {
       {/* Wizard Steps Header */}
       <WizardSteps
         currentStep={currentStep}
-        setCurrentStep={setCurrentStep}
+        setCurrentStep={(stepNum) => {
+          if (stepNum === 1 && isEdited) {
+            resetJournalStates();
+          } else {
+            setCurrentStep(stepNum);
+          }
+        }}
         maxVisitedStep={maxVisitedStep}
         stepContainerRef={stepContainerRef}
         handleStepScroll={handleStepScroll}
@@ -468,8 +538,19 @@ function JournalApp() {
           <div className="flex-1 flex flex-col min-h-0 overflow-y-auto pr-1">
             <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-2">
               <h2 className="text-lg font-semibold text-slate-800 tracking-wide">
-                {stepTitles[currentStep - 1]}
+                {currentStep === 4 && isEdited ? 'Edit Journal Entry' : stepTitles[currentStep - 1]}
               </h2>
+              {currentStep === 4 && (
+                <label className="flex items-center space-x-2 cursor-pointer select-none text-slate-600 hover:text-slate-900 transition-colors">
+                  <span className="text-sm font-semibold">Edited</span>
+                  <input
+                    type="checkbox"
+                    checked={isEdited}
+                    onChange={(e) => setIsEdited(e.target.checked)}
+                    className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                  />
+                </label>
+              )}
               {currentStep === 2 && (timelineStep === null || timelineStep === 'locations-loading' || timelineStep === 'naming-locations') && (
                 <div className="flex items-center space-x-1.5">
                   <button
@@ -548,6 +629,9 @@ function JournalApp() {
                 docName={docName}
                 setDocName={setDocName}
                 setMaxVisitedStep={setMaxVisitedStep}
+                isGoogleConnected={isGoogleConnected}
+                onSelectDate={handleDateSelection}
+                isLoadingDoc={isLoadingDoc}
               />
             )}
 
@@ -593,6 +677,7 @@ function JournalApp() {
                 handleAudioEnded={handleAudioEnded}
                 formatTime={formatTime}
                 timelineData={timelineData}
+                selectedDate={selectedDate}
               />
             )}
 
@@ -603,6 +688,8 @@ function JournalApp() {
                 transcription={transcription}
                 setTranscription={setTranscription}
                 transcribeAudio={handleTranscribeAudio}
+                isEdited={isEdited}
+                setIsEdited={setIsEdited}
               />
             )}
 
@@ -613,8 +700,12 @@ function JournalApp() {
           <div className="flex items-center justify-between pt-6 mt-6 border-t border-slate-100">
             {currentStep > 1 ? (
               <button
-                onClick={() => {
-                  setCurrentStep(currentStep - 1);
+                onClick={async () => {
+                  if (isEdited) {
+                    await resetJournalStates();
+                  } else {
+                    setCurrentStep(currentStep - 1);
+                  }
                 }}
                 className="p-2 text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-100 hover:border-blue-200 rounded-lg transition-all flex items-center justify-center shadow-sm"
                 aria-label="Back"
@@ -626,34 +717,42 @@ function JournalApp() {
             )}
 
             {/* Save Button in the middle */}
-            <button
-              onClick={async () => {
-                if (bothPopulated) {
-                  await handleSaveToGoogleDocs();
-                } else if (transcription.trim()) {
-                  await handleSaveToGoogleDocs();
-                } else if (timelineData) {
-                  await handleSaveTimelineToGoogleDocs();
-                }
-              }}
-              disabled={!timelineData || isSaving || isSavingTimeline || !isGoogleConnected}
-              className={`flex items-center space-x-2 py-2 px-4 rounded-lg font-semibold text-sm transition-all duration-300 transform active:scale-95 ${!timelineData || isSaving || isSavingTimeline || !isGoogleConnected
-                ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-transparent'
-                : 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-sm hover:shadow-emerald-600/20'
-                }`}
-            >
-              {isSaving || isSavingTimeline ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                <>
-                  <Save className="w-4 h-4" />
-                  <span>Save to Drive</span>
-                </>
-              )}
-            </button>
+            {(() => {
+              const canSave = (!!transcription.trim() || !!timelineData) && !isSaving && !isSavingTimeline && isGoogleConnected;
+              return (
+                <button
+                  onClick={async () => {
+                    if (transcription.trim() || bothPopulated) {
+                      await handleSaveToGoogleDocs(timelineData);
+                    } else if (timelineData) {
+                      await handleSaveTimelineToGoogleDocs();
+                    }
+                  }}
+                  disabled={!canSave}
+                  className={`flex items-center space-x-2 py-2 px-4 rounded-lg font-semibold text-sm transition-all duration-300 transform active:scale-95 ${!canSave
+                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-transparent'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-sm hover:shadow-emerald-600/20'
+                    }`}
+                >
+                  {isSaving || isSavingTimeline ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>
+                        {saveProgress === 'formatting' && 'Formatting document...'}
+                        {saveProgress === 'uploading' && 'Uploading Doc...'}
+                        {saveProgress === 'uploading-audio' && 'Uploading Audio...'}
+                        {saveProgress === 'idle' && 'Saving...'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      <span>Save to Drive</span>
+                    </>
+                  )}
+                </button>
+              );
+            })()}
 
             {currentStep < 4 ? (
               <button
