@@ -69,9 +69,11 @@ export async function syncSteamHistory(env, client) {
         console.log(`[Steam API] Started new play session for ${currentGameName}.`);
 
         // Send Session Started Push Notification
+        const timeZone = env?.USER_TIMEZONE || 'America/Denver';
+        const formattedTime = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone });
         await sendSteamNotification(env, client, {
-          title: `🎮 Started Playing ${currentGameName}`,
-          body: `Steam activity started at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`,
+          title: `🎮 Started Playing`,
+          body: `${currentGameName} at ${formattedTime}`,
           url: '/journal'
         });
       }
