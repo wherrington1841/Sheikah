@@ -603,6 +603,7 @@ function JournalApp() {
                 handleAudioEnded={handleAudioEnded}
                 formatTime={formatTime}
                 timelineData={timelineData}
+                selectedDate={selectedDate}
               />
             )}
 
