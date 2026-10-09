@@ -7,7 +7,7 @@ import { getSpotifyHistoryForDay } from '../spotify-api.js';
 import { getFortniteHistoryForDay } from '../fortnite-utils.js';
 import { getYouTubeLikedVideosForDay } from '../youtube-api.js';
 import { getCalendarEventsForDay } from '../calendar-api.js';
-import { saveJournalDoc, saveJournalAudio, listJournalDates } from '../google-drive-utils.js';
+import { saveJournalDoc, saveJournalAudio, listJournalDates, getJournalDocContent } from '../google-drive-utils.js';
 import { transcribeAudio } from '../gemini-utils.js';
 import { getStremioHistoryForDay } from '../stremio-api.js';
 import { getSteamHistoryForDay } from '../steam-api.js';
@@ -302,8 +302,30 @@ async function handleTranscribe(body, env, pool, headers) {
   return new Response(JSON.stringify({ text }), { status: 200, headers });
 }
 
+async function handleFetchJournalDoc(url, env, pool, headers) {
+  let accessToken;
+  try {
+    accessToken = await getUserAccessToken(env, pool);
+  } catch (err) {
+    return new Response(JSON.stringify({ error: 'Google OAuth not connected' }), { status: 401, headers });
+  }
+
+  const localDate = url.searchParams.get('localDate');
+  if (!localDate) {
+    return new Response(JSON.stringify({ error: 'Missing localDate parameter' }), { status: 400, headers });
+  }
+
+  try {
+    const docData = await getJournalDocContent(accessToken, localDate);
+    return new Response(JSON.stringify({ doc: docData }), { status: 200, headers });
+  } catch (err) {
+    console.error('Error fetching journal doc:', err);
+    return new Response(JSON.stringify({ error: err.message }), { status: 500, headers });
+  }
+}
+
 async function handleSaveDoc(body, env, pool, headers) {
-  let { text, filename, localDate, timezoneOffset, audioData, audioMimeType, userTimelineItems = body.unknownLocationsToName, preCompiledTimeline } = body;
+  let { text, filename, localDate, audioData, audioMimeType, preCompiledTimeline, existingTimelineSection, existingTimelineHtml } = body;
   if (text === undefined || text === null) {
     return new Response(JSON.stringify({ error: 'Missing text parameter' }), { status: 400, headers });
   }
@@ -326,6 +348,7 @@ async function handleSaveDoc(body, env, pool, headers) {
     timelineBlocks = preCompiledTimeline.timeline;
   }
 
+  let targetTimelineHtml = null;
   if (timelineBlocks && timelineBlocks.length > 0) {
     let timelineSectionContent = '';
     const chromeDetails = [];
@@ -347,10 +370,10 @@ async function handleSaveDoc(body, env, pool, headers) {
             const summaryPart = ev.summary 
               ? `${ev.summary} (${ev.count} ${ev.count === 1 ? 'page' : 'pages'})` 
               : `${ev.count} ${ev.count === 1 ? 'page' : 'pages'} browsed`;
-            const linkText = `<a name="chrome-back-${chromeDetailCounter}"></a><a href="#chrome-detail-${chromeDetailCounter}" style="color: #0284c7; text-decoration: underline;">${summaryPart}</a>`;
+            const linkText = `<a id="chrome-back-${chromeDetailCounter}" name="chrome-back-${chromeDetailCounter}">&nbsp;</a><a href="#chrome-detail-${chromeDetailCounter}" style="color: #0284c7; text-decoration: underline;">${summaryPart}</a>`;
             indentedEvents.push(`\t- [${timeRange}] ${deviceIcon} ${linkText}`);
 
-            let detailText = `<a name="chrome-detail-${chromeDetailCounter}"></a>\n`;
+            let detailText = `<a id="chrome-detail-${chromeDetailCounter}" name="chrome-detail-${chromeDetailCounter}">&nbsp;</a>\n`;
             detailText += `#### ${ev.summary ? `${deviceIcon} ${ev.summary}` : `${deviceIcon} Web Browsing Details - ${block.label}`} (${timeRange})\n`;
             if (ev.pages) {
               ev.pages.forEach(p => {
@@ -372,11 +395,13 @@ async function handleSaveDoc(body, env, pool, headers) {
     }
 
     text = text + '\n\n---\n' + timelineSectionContent;
-  } else {
-    text = await generateJournalContent(env, pool, accessToken, localDate, timezoneOffset, text, { userTimelineItems });
+  } else if (existingTimelineHtml) {
+    targetTimelineHtml = existingTimelineHtml;
+  } else if (existingTimelineSection) {
+    text = text + '\n\n---\n' + existingTimelineSection;
   }
 
-  const savedDocResult = await saveJournalDoc(accessToken, text, filename, localDate);
+  const savedDocResult = await saveJournalDoc(accessToken, text, filename, localDate, targetTimelineHtml);
 
   let savedAudioResult = null;
   if (audioData && audioMimeType) {
@@ -400,6 +425,7 @@ export async function onRequest(context) {
   return handleOnRequest(context, {
     getActions: {
       listJournalDates: (url, env, pool, headers) => handleListJournalDates(url, env, pool, headers),
+      fetchJournalDoc: (url, env, pool, headers) => handleFetchJournalDoc(url, env, pool, headers),
       previewTimeline: (url, env, pool, headers) => {
         const source = url.searchParams.get('source');
         if (source) {

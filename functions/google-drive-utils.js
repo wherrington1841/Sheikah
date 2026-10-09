@@ -73,7 +73,7 @@ export async function findOrCreateFolder(accessToken, folderName, parentId = nul
  * Converts plain journal markdown-style text into an HTML document
  * suitable for uploading to Google Drive as a Google Doc.
  */
-export function convertJournalTextToHtml(text) {
+export function convertJournalTextToHtml(text, existingTimelineHtml = null) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   let html = '<html><head><meta charset="utf-8"></head><body style="font-family: Arial, sans-serif; font-size: 11pt; line-height: 1.5; color: #333333;">';
 
@@ -104,6 +104,27 @@ export function convertJournalTextToHtml(text) {
     }
   }
 
+  function formatInlineLinks(lineStr) {
+    if (!lineStr) return '';
+    if (/<a\s+[^>]*href=/i.test(lineStr)) {
+      return lineStr;
+    }
+    // Markdown style: [title](url)
+    let formatted = lineStr.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, p1, p2) => {
+      return `<a href="${p2}" style="color: #0284c7; text-decoration: underline;">${p1}</a>`;
+    });
+    // Plain text export style: title (https://...)
+    formatted = formatted.replace(/([^\n()]+)\s*\((https?:\/\/[^)]+)\)/g, (_match, p1, p2) => {
+      if (/<a\s+[^>]*href=/i.test(p1)) return _match;
+      return `${p1.trim()} (<a href="${p2}" style="color: #0284c7; text-decoration: underline;">${p2}</a>)`;
+    });
+    // Standalone URLs: https://...
+    formatted = formatted.replace(/(?<!href="|href='|name="|name='|>)\b(https?:\/\/[^\s<"']+)/g, (_match, p1) => {
+      return `<a href="${p1}" style="color: #0284c7; text-decoration: underline;">${p1}</a>`;
+    });
+    return formatted;
+  }
+
   for (const line of lines) {
     const trimmed = line.trim();
     if (line.startsWith('\t\t•') || line.startsWith('    •')) {
@@ -120,7 +141,7 @@ export function convertJournalTextToHtml(text) {
         html += '<ul style="margin-left: 20px; list-style-type: square; color: #777777; font-size: 9.5pt;">';
         inNestedList = true;
       }
-      const cleanContent = trimmed.substring(2); // Strip "• "
+      const cleanContent = formatInlineLinks(trimmed.substring(2)); // Strip "• "
       html += `<li>${cleanContent}</li>`;
     } else if (line.startsWith('\t-') || line.startsWith('  -')) {
       // Indented sub-event (second level)
@@ -133,17 +154,19 @@ export function convertJournalTextToHtml(text) {
         html += '<ul style="margin-left: 20px; list-style-type: circle; color: #555555; font-size: 10pt;">';
         inSubList = true;
       }
-      const cleanContent = trimmed.substring(2); // Strip "- "
+      const cleanContent = formatInlineLinks(trimmed.substring(2)); // Strip "- "
       html += `<li>${cleanContent}</li>`;
     } else if (trimmed === '---') {
       closeMainList();
       html += '<hr style="border: 0; border-top: 1px solid #cccccc; margin: 20px 0;"/>';
     } else if (line.startsWith('#### ')) {
       closeMainList();
-      html += `<h4 style="margin: 15px 0 5px 0; font-size: 11pt; color: #334155;">${trimmed.substring(5)}</h4>`;
+      const content = formatInlineLinks(trimmed.substring(5));
+      html += `<h4 style="margin: 15px 0 5px 0; font-size: 11pt; color: #334155; font-family: Arial, sans-serif;">${content}</h4>`;
     } else if (line.startsWith('### ')) {
       closeMainList();
-      html += `<h3 style="margin: 20px 0 10px 0; font-size: 12pt; color: #1e293b; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px;">${trimmed.substring(4)}</h3>`;
+      const content = formatInlineLinks(trimmed.substring(4));
+      html += `<h3 style="margin: 20px 0 10px 0; font-size: 12pt; color: #1e293b; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; font-family: Arial, sans-serif;">${content}</h3>`;
     } else if (line.startsWith('-')) {
       // Main timeline block (first level)
       closeSubList();
@@ -151,24 +174,29 @@ export function convertJournalTextToHtml(text) {
         html += '<ul style="list-style-type: none; padding-left: 0;">';
         inMainList = true;
       }
-      const cleanContent = trimmed.substring(2); // Strip "- "
+      const cleanContent = formatInlineLinks(trimmed.substring(2)); // Strip "- "
       html += `<li style="font-weight: bold; margin-top: 15px; font-size: 11pt;">${cleanContent}</li>`;
     } else if (trimmed === 'Daily Timeline') {
       closeMainList();
       // Skip the Daily Timeline title
     } else if (trimmed === '') {
       closeMainList();
-      html += '<br/>';
-    } else if (trimmed.startsWith('<div')) {
+      html += '<p style="margin: 0;">&nbsp;</p>';
+    } else if (trimmed.startsWith('<div') || trimmed.startsWith('<a name=') || trimmed.startsWith('<a id=') || trimmed.startsWith('<hr')) {
       closeMainList();
       html += trimmed;
     } else {
       closeMainList();
-      html += `<p style="margin: 10px 0;">${trimmed}</p>`;
+      const content = formatInlineLinks(trimmed);
+      html += `<p style="margin: 10px 0;">${content}</p>`;
     }
   }
 
   closeMainList();
+  if (existingTimelineHtml && existingTimelineHtml.trim()) {
+    let normalizedTimeline = existingTimelineHtml.trim().replace(/<a\s+(?:name|id)="([^"]+)"(?:\s+(?:name|id)="[^"]+")*\s*>\s*<\/a>/gi, '<a id="$1" name="$1">&nbsp;</a>');
+    html += '<hr style="border: 0; border-top: 1px solid #cccccc; margin: 20px 0;"/>' + normalizedTimeline;
+  }
   html += '</body></html>';
   return html;
 }
@@ -177,7 +205,7 @@ export function convertJournalTextToHtml(text) {
  * Saves a journal text entry to Google Drive as a Google Doc under
  * Writing/Journals/<year>/<month>/.
  */
-export async function saveJournalDoc(accessToken, text, filename, localDate) {
+export async function saveJournalDoc(accessToken, text, filename, localDate, existingTimelineHtml = null) {
   let yearStr, monthStr, dayStr;
   if (localDate) {
     const parts = localDate.split('-');
@@ -202,15 +230,43 @@ export async function saveJournalDoc(accessToken, text, filename, localDate) {
     throw new Error(`Failed to resolve target folder path in Google Drive: ${folderErr.message}`);
   }
 
-  const htmlContent = convertJournalTextToHtml(text);
+  // Check for existing document for this date to replace in-place
+  let existingFileId = null;
+  try {
+    const q = `'${monthFolderId}' in parents and mimeType = 'application/vnd.google-apps.document' and trashed = false`;
+    const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1000&includeItemsFromAllDrives=true&supportsAllDrives=true`;
+    const searchRes = await fetch(searchUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (searchRes.ok) {
+      const searchData = await searchRes.json();
+      const files = searchData.files || [];
+      const match = files.find(f => {
+        const nameStr = f.name.trim();
+        if (localDate && nameStr.includes(localDate)) return true;
+        if (monthStr && dayStr && yearStr) {
+          const regex = new RegExp(`${monthStr}\\s+0?${dayStr}\\b.*${yearStr}`, 'i');
+          if (regex.test(nameStr)) return true;
+        }
+        return false;
+      });
+      if (match) existingFileId = match.id;
+    }
+  } catch (err) {
+    console.warn('Error searching for existing journal doc to replace:', err.message);
+  }
 
-  // Create a new file in Google Drive converting text/html to a Google Doc (multipart upload)
+  const htmlContent = convertJournalTextToHtml(text, existingTimelineHtml);
+  const targetName = filename || `${monthStr} ${dayStr} ${yearStr}`;
+
   const boundary = 'foo_bar_boundary';
-  const metadata = JSON.stringify({
-    name: filename || `${monthStr} ${dayStr} ${yearStr}`,
-    mimeType: 'application/vnd.google-apps.document',
-    parents: [monthFolderId]
-  });
+  const metadataObj = { name: targetName };
+  if (!existingFileId) {
+    metadataObj.mimeType = 'application/vnd.google-apps.document';
+    metadataObj.parents = [monthFolderId];
+  }
+  const metadata = JSON.stringify(metadataObj);
+
   const multipartBody = [
     `\r\n--${boundary}\r\n`,
     'Content-Type: application/json; charset=UTF-8\r\n\r\n',
@@ -221,8 +277,12 @@ export async function saveJournalDoc(accessToken, text, filename, localDate) {
     `\r\n--${boundary}--\r\n`
   ].join('');
 
-  const uploadRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
-    method: 'POST',
+  const uploadUrl = existingFileId 
+    ? `https://www.googleapis.com/upload/drive/v3/files/${existingFileId}?uploadType=multipart&supportsAllDrives=true`
+    : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true`;
+
+  const uploadRes = await fetch(uploadUrl, {
+    method: existingFileId ? 'PATCH' : 'POST',
     headers: {
       'Authorization': `Bearer ${accessToken}`,
       'Content-Type': `multipart/related; boundary=${boundary}`
@@ -244,16 +304,18 @@ export async function saveJournalDoc(accessToken, text, filename, localDate) {
  * Writing/Journals/<year>/<month>/.
  */
 export async function saveJournalAudio(accessToken, audioData, audioMimeType, filename, localDate) {
-  let yearStr, monthStr;
+  let yearStr, monthStr, dayStr;
   if (localDate) {
     const parts = localDate.split('-');
     const dateObj = new Date(Date.UTC(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2])));
     yearStr = dateObj.getUTCFullYear().toString();
     monthStr = dateObj.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+    dayStr = dateObj.getUTCDate().toString();
   } else {
     const now = new Date();
     yearStr = now.getFullYear().toString();
     monthStr = now.toLocaleDateString('en-US', { month: 'long' });
+    dayStr = now.getDate().toString();
   }
 
   let monthFolderId;
@@ -264,6 +326,32 @@ export async function saveJournalAudio(accessToken, audioData, audioMimeType, fi
     monthFolderId = await findOrCreateFolder(accessToken, monthStr, yearFolderId);
   } catch (folderErr) {
     throw new Error(`Failed to resolve target folder path in Google Drive: ${folderErr.message}`);
+  }
+
+  // Check for existing audio file for this date to replace in-place
+  let existingAudioId = null;
+  try {
+    const q = `'${monthFolderId}' in parents and mimeType != 'application/vnd.google-apps.document' and mimeType != 'application/vnd.google-apps.folder' and trashed = false`;
+    const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1000&includeItemsFromAllDrives=true&supportsAllDrives=true`;
+    const searchRes = await fetch(searchUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (searchRes.ok) {
+      const searchData = await searchRes.json();
+      const files = searchData.files || [];
+      const match = files.find(f => {
+        const nameStr = f.name.trim();
+        if (localDate && nameStr.includes(localDate)) return true;
+        if (monthStr && dayStr && yearStr) {
+          const regex = new RegExp(`${monthStr}\\s+0?${dayStr}\\b.*${yearStr}`, 'i');
+          if (regex.test(nameStr)) return true;
+        }
+        return false;
+      });
+      if (match) existingAudioId = match.id;
+    }
+  } catch (err) {
+    console.warn('Error searching for existing audio file to replace:', err.message);
   }
 
   // Determine file extension from mimeType
@@ -279,10 +367,11 @@ export async function saveJournalAudio(accessToken, audioData, audioMimeType, fi
   const audioFilename = `${filename || 'Audio Entry'}${extension}`;
 
   const boundary = 'foo_bar_boundary_audio';
-  const metadata = JSON.stringify({
-    name: audioFilename,
-    parents: [monthFolderId]
-  });
+  const metadataObj = { name: audioFilename };
+  if (!existingAudioId) {
+    metadataObj.parents = [monthFolderId];
+  }
+  const metadata = JSON.stringify(metadataObj);
 
   const multipartBody = [
     `\r\n--${boundary}\r\n`,
@@ -295,8 +384,12 @@ export async function saveJournalAudio(accessToken, audioData, audioMimeType, fi
     `\r\n--${boundary}--\r\n`
   ].join('');
 
-  const uploadRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
-    method: 'POST',
+  const uploadUrl = existingAudioId
+    ? `https://www.googleapis.com/upload/drive/v3/files/${existingAudioId}?uploadType=multipart&supportsAllDrives=true`
+    : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true`;
+
+  const uploadRes = await fetch(uploadUrl, {
+    method: existingAudioId ? 'PATCH' : 'POST',
     headers: {
       'Authorization': `Bearer ${accessToken}`,
       'Content-Type': `multipart/related; boundary=${boundary}`
@@ -360,11 +453,12 @@ export async function listJournalDates(accessToken, year, month) {
   const data = await res.json();
   const files = data.files || [];
 
-  const dateSet = new Set();
+  const dateMap = new Map();
 
   files.forEach(file => {
-    // 1) Match file names like "October 8 2026", "October 08 2026", "October 8, 2026", "2026-10-08"
     const nameStr = file.name.trim();
+    const isUnedited = /unedited/i.test(nameStr);
+    let dateStr = null;
 
     // ISO format: 2026-10-08
     const isoMatch = nameStr.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
@@ -372,26 +466,34 @@ export async function listJournalDates(accessToken, year, month) {
       const fYear = isoMatch[1];
       const fMonth = String(isoMatch[2]).padStart(2, '0');
       const fDay = String(isoMatch[3]).padStart(2, '0');
-      dateSet.add(`${fYear}-${fMonth}-${fDay}`);
-      return;
+      dateStr = `${fYear}-${fMonth}-${fDay}`;
+    } else {
+      // Written format: "October 8 2026" or "October 8, 2026"
+      const textMatch = nameStr.match(/([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/);
+      if (textMatch) {
+        const monthName = textMatch[1];
+        const day = parseInt(textMatch[2], 10);
+        const fileYear = parseInt(textMatch[3], 10);
+        const monthDate = new Date(`${monthName} 1, ${fileYear}`);
+        if (!isNaN(monthDate.getTime())) {
+          const monthNum = String(monthDate.getMonth() + 1).padStart(2, '0');
+          const dayNum = String(day).padStart(2, '0');
+          dateStr = `${fileYear}-${monthNum}-${dayNum}`;
+        }
+      }
     }
 
-    // Written format: "October 8 2026" or "October 8, 2026"
-    const textMatch = nameStr.match(/([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/);
-    if (textMatch) {
-      const monthName = textMatch[1];
-      const day = parseInt(textMatch[2], 10);
-      const fileYear = parseInt(textMatch[3], 10);
-      const monthDate = new Date(`${monthName} 1, ${fileYear}`);
-      if (!isNaN(monthDate.getTime())) {
-        const monthNum = String(monthDate.getMonth() + 1).padStart(2, '0');
-        const dayNum = String(day).padStart(2, '0');
-        dateSet.add(`${fileYear}-${monthNum}-${dayNum}`);
+    if (dateStr) {
+      const existing = dateMap.get(dateStr);
+      if (!existing) {
+        dateMap.set(dateStr, { date: dateStr, status: isUnedited ? 'unedited' : 'edited', isEdited: !isUnedited });
+      } else if (!isUnedited) {
+        dateMap.set(dateStr, { date: dateStr, status: 'edited', isEdited: true });
       }
     }
   });
 
-  return Array.from(dateSet);
+  return Array.from(dateMap.values());
 }
 
 /**
@@ -437,5 +539,149 @@ export async function checkJournalDocExists(accessToken, filename, localDate) {
 
   const data = await res.json();
   return !!(data.files && data.files.length > 0);
+}
+
+/**
+ * Parses the HTML version of a journal Google Doc to extract the original
+ * HTML timeline section (everything after the divider or timeline header/list).
+ */
+export function parseJournalDocHtml(rawHtml) {
+  if (!rawHtml) return { existingTimelineHtml: null };
+
+  let bodyContent = rawHtml;
+  const bodyMatch = rawHtml.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+  if (bodyMatch) {
+    bodyContent = bodyMatch[1];
+  }
+
+  const dividerRegex = /(?:<hr[^>]*>|<p[^>]*>\s*(?:<span[^>]*>)?\s*(?:-{3,}|_{3,})\s*(?:<\/span>)?\s*<\/p>|(?:<h\d[^>]*>|<p[^>]*>)\s*(?:<span[^>]*>)?\s*Daily Timeline|(?:<h\d[^>]*>|<p[^>]*>)\s*(?:<span[^>]*>)?\s*Web Browsing Details|<li[^>]*>\s*(?:<span[^>]*>)?\s*[-•]?\s*[📍🚙🏠📱💻])/i;
+
+  const match = bodyContent.match(dividerRegex);
+  if (match) {
+    const matchIndex = match.index;
+    let timelineHtml = bodyContent.slice(matchIndex).trim();
+    timelineHtml = timelineHtml.replace(/^(?:<hr[^>]*>|<p[^>]*>\s*(?:<span[^>]*>)?\s*(?:-{3,}|_{3,})\s*(?:<\/span>)?\s*<\/p>)\s*/i, '').trim();
+    timelineHtml = timelineHtml.replace(/<a\s+(?:name|id)="([^"]+)"(?:\s+(?:name|id)="[^"]+")*\s*>\s*<\/a>/gi, '<a id="$1" name="$1">&nbsp;</a>');
+    return { existingTimelineHtml: timelineHtml };
+  }
+
+  return { existingTimelineHtml: null };
+}
+
+/**
+ * Parses a journal document, separating the clean journal text from the
+ * timeline section (everything after signifiers like ---, ___, Daily Timeline, etc).
+ */
+export function parseJournalDocContent(fullText) {
+  if (!fullText) return { text: '', existingTimelineSection: null };
+  const signifierRegex = /\n\s*(?:-{3,}|_{3,}|<hr\s*\/?>|#+\s*Daily Timeline|Daily Timeline|#+\s*Web Browsing Details|Web Browsing Details|- [📍🚙🏠📱💻])/i;
+  const matchIndex = fullText.search(signifierRegex);
+  if (matchIndex !== -1) {
+    const text = fullText.slice(0, matchIndex).trim();
+    const rawSection = fullText.slice(matchIndex).trim();
+    const cleanSection = rawSection.replace(/^(?:-{3,}|_{3,}|<hr\s*\/?>)\s*\n?/i, '').trim();
+    return {
+      text,
+      existingTimelineSection: cleanSection
+    };
+  }
+  return {
+    text: fullText.trim(),
+    existingTimelineSection: null
+  };
+}
+
+export function extractJournalText(fullText) {
+  return parseJournalDocContent(fullText).text;
+}
+
+/**
+ * Fetches the raw text content of an existing journal Google Doc for a given date
+ * in Writing/Journals/<year>/<month>/.
+ */
+export async function getJournalDocContent(accessToken, localDate) {
+  let yearStr, monthStr, dayStr;
+  if (localDate) {
+    const parts = localDate.split('-');
+    const dateObj = new Date(Date.UTC(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2])));
+    yearStr = dateObj.getUTCFullYear().toString();
+    monthStr = dateObj.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+    dayStr = dateObj.getUTCDate().toString();
+  } else {
+    return null;
+  }
+
+  let monthFolderId;
+  try {
+    const writingFolderId = await findOrCreateFolder(accessToken, 'Writing');
+    const journalsFolderId = await findOrCreateFolder(accessToken, 'Journals', writingFolderId);
+    const yearFolderId = await findOrCreateFolder(accessToken, yearStr, journalsFolderId);
+    monthFolderId = await findOrCreateFolder(accessToken, monthStr, yearFolderId);
+  } catch (err) {
+    console.error('Error resolving folder path for getJournalDocContent:', err);
+    return null;
+  }
+
+  const q = `'${monthFolderId}' in parents and mimeType = 'application/vnd.google-apps.document' and trashed = false`;
+  const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,createdTime)&pageSize=1000&includeItemsFromAllDrives=true&supportsAllDrives=true`;
+
+  const res = await fetch(searchUrl, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+
+  if (!res.ok) {
+    console.error('Failed to list files for getJournalDocContent:', await res.text());
+    return null;
+  }
+
+  const data = await res.json();
+  const files = data.files || [];
+
+  // Look for file matching date pattern
+  const targetFile = files.find(f => {
+    const nameStr = f.name.trim();
+    if (nameStr.includes(localDate)) return true;
+    const regex = new RegExp(`${monthStr}\\s+0?${dayStr}\\b.*${yearStr}`, 'i');
+    return regex.test(nameStr);
+  });
+
+  if (!targetFile) return null;
+
+  // Export as text/plain
+  const exportUrl = `https://www.googleapis.com/drive/v3/files/${targetFile.id}/export?mimeType=text/plain`;
+  const exportRes = await fetch(exportUrl, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+
+  if (!exportRes.ok) {
+    console.error(`Failed to export journal doc "${targetFile.name}":`, await exportRes.text());
+    return null;
+  }
+
+  const rawText = await exportRes.text();
+  const parsed = parseJournalDocContent(rawText);
+
+  let existingTimelineHtml = null;
+  try {
+    const exportHtmlUrl = `https://www.googleapis.com/drive/v3/files/${targetFile.id}/export?mimeType=text/html`;
+    const exportHtmlRes = await fetch(exportHtmlUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (exportHtmlRes.ok) {
+      const rawHtml = await exportHtmlRes.text();
+      const parsedHtml = parseJournalDocHtml(rawHtml);
+      existingTimelineHtml = parsedHtml.existingTimelineHtml;
+    }
+  } catch (htmlErr) {
+    console.warn('Could not export HTML for timeline preservation:', htmlErr.message);
+  }
+
+  return {
+    fileId: targetFile.id,
+    name: targetFile.name,
+    text: parsed.text,
+    existingTimelineSection: parsed.existingTimelineSection,
+    existingTimelineHtml
+  };
 }
 

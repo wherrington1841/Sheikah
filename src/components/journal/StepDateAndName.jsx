@@ -12,7 +12,9 @@ function StepDateAndName({
   selectedDate,
   setSelectedDate,
   setMaxVisitedStep,
-  isGoogleConnected
+  isGoogleConnected,
+  onSelectDate,
+  isLoadingDoc
 }) {
   // Parse initial selected date to determine active view month/year
   const initialParts = selectedDate ? selectedDate.split('-') : [];
@@ -67,8 +69,13 @@ function StepDateAndName({
     const formattedMonth = String(viewMonth + 1).padStart(2, '0');
     const formattedDay = String(day).padStart(2, '0');
     const dateStr = `${viewYear}-${formattedMonth}-${formattedDay}`;
-    setSelectedDate(dateStr);
-    setMaxVisitedStep(1);
+    const status = getJournalStatus(dateStr);
+    if (onSelectDate) {
+      onSelectDate(dateStr, status);
+    } else {
+      setSelectedDate(dateStr);
+      setMaxVisitedStep(1);
+    }
   };
 
   const todayStr = (() => {
@@ -76,7 +83,15 @@ function StepDateAndName({
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   })();
 
-  const isJournaled = (dateStr) => journaledDates.includes(dateStr);
+  const getJournalStatus = (dateStr) => {
+    const found = journaledDates.find(item => {
+      if (typeof item === 'string') return item === dateStr;
+      return item?.date === dateStr;
+    });
+    if (!found) return null;
+    if (typeof found === 'string') return 'edited';
+    return found.status || (found.isEdited ? 'edited' : 'unedited');
+  };
 
   return (
     <div className="space-y-4">
@@ -131,11 +146,11 @@ function StepDateAndName({
 
         {/* Calendar Grid Container with Loading Overlay */}
         <div className="relative">
-          {isLoadingDates && (
+          {(isLoadingDates || isLoadingDoc) && (
             <div className="absolute inset-0 bg-slate-50/70 backdrop-blur-[1px] z-10 flex items-center justify-center rounded-xl transition-all">
               <div className="flex items-center space-x-2 bg-white px-4 py-2 rounded-xl shadow-md border border-slate-200 text-sm font-medium text-slate-700">
                 <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-                <span>Polling Google Drive...</span>
+                <span>{isLoadingDoc ? 'Loading existing journal...' : 'Polling Google Drive...'}</span>
               </div>
             </div>
           )}
@@ -154,14 +169,16 @@ function StepDateAndName({
               const dateStr = `${viewYear}-${formattedMonth}-${formattedDay}`;
 
               const isSelected = selectedDate === dateStr;
-              const hasJournal = isJournaled(dateStr);
+              const status = getJournalStatus(dateStr);
               const isToday = todayStr === dateStr;
 
               let cardStyles = 'bg-white border-slate-200 text-slate-700 hover:border-blue-400 hover:bg-blue-50/40';
               if (isSelected) {
                 cardStyles = 'bg-blue-600 text-white border-blue-700 shadow-md font-bold ring-2 ring-blue-300';
-              } else if (hasJournal) {
+              } else if (status === 'edited') {
                 cardStyles = 'bg-emerald-600 border-emerald-700 text-white font-bold shadow-sm hover:bg-emerald-500';
+              } else if (status === 'unedited') {
+                cardStyles = 'bg-amber-500 border-amber-600 text-white font-bold shadow-sm hover:bg-amber-400';
               } else if (isToday) {
                 cardStyles = 'bg-blue-50 border-blue-200 text-blue-800 font-semibold hover:bg-blue-100 hover:border-blue-300';
               }

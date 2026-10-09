@@ -48,7 +48,7 @@ export const transcribeAudio = async (audioBlob) => {
 };
 
 // Save voice note transcript (and optional audio) to Google Docs
-export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, audioBlob, preCompiledTimeline }) => {
+export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, audioBlob, preCompiledTimeline, existingTimelineSection, existingTimelineHtml }) => {
   let base64Data = null;
   let mimeType = null;
   if (audioBlob) {
@@ -67,7 +67,9 @@ export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, a
       timezoneOffset: new Date().getTimezoneOffset(),
       audioData: base64Data,
       audioMimeType: mimeType,
-      preCompiledTimeline
+      preCompiledTimeline,
+      existingTimelineSection,
+      existingTimelineHtml
     })
   });
 
@@ -306,6 +308,19 @@ export const fetchJournaledDates = async (year, month) => {
   } catch (err) {
     console.warn('Failed to fetch journaled dates:', err);
     return [];
+  }
+};
+
+// Fetch existing journal doc content for a given date
+export const fetchJournalDoc = async (localDate) => {
+  try {
+    const res = await fetch(`/api/journal-api?action=fetchJournalDoc&localDate=${localDate}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.doc || null;
+  } catch (err) {
+    console.warn('Failed to fetch journal doc:', err);
+    return null;
   }
 };
 

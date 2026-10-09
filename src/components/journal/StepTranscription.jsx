@@ -7,17 +7,19 @@ function StepTranscription({
   isTranscribing,
   transcription,
   setTranscription,
-  transcribeAudio
+  transcribeAudio,
+  isEdited = false,
+  setIsEdited
 }) {
   // Auto-save draft transcription to IndexedDB whenever it changes
   useEffect(() => {
     const timer = setTimeout(() => {
       if (audioBlob || transcription) {
-        saveJournalDraft({ audioBlob, transcription });
+        saveJournalDraft({ audioBlob, transcription, isEdited });
       }
     }, 500);
     return () => clearTimeout(timer);
-  }, [audioBlob, transcription]);
+  }, [audioBlob, transcription, isEdited]);
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -28,7 +30,7 @@ function StepTranscription({
               <button
                 onClick={transcribeAudio}
                 disabled={isTranscribing}
-                className="w-full py-3 px-6 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-400 transition-all flex items-center justify-center shadow-sm text-sm"
+                className="w-full py-3 px-6 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-400 transition-all flex items-center justify-center shadow-sm text-sm cursor-pointer"
               >
                 {isTranscribing ? (
                   <span className="flex items-center space-x-2">
@@ -45,9 +47,11 @@ function StepTranscription({
             )}
 
             <div className="flex flex-col flex-1 min-h-0 space-y-2">
-              <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold flex-shrink-0">
-                Draft Transcript
-              </label>
+              {!isEdited && (
+                <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold flex-shrink-0">
+                  Draft Transcript
+                </label>
+              )}
               <textarea
                 value={transcription}
                 onChange={(e) => setTranscription(e.target.value)}
@@ -58,11 +62,17 @@ function StepTranscription({
           </div>
         ) : (
           <div className="flex flex-col flex-1 min-h-0 space-y-4">
-            <p className="text-sm text-slate-500 italic flex-shrink-0">No audio recorded. You can write your journal entry here manually, or save just the timeline.</p>
+            {!isEdited && (
+              <p className="text-sm text-slate-500 italic flex-shrink-0">
+                No audio recorded. You can write your journal entry here manually, or save just the timeline.
+              </p>
+            )}
             <div className="flex flex-col flex-1 min-h-0 space-y-2">
-              <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold flex-shrink-0">
-                Draft Journal Entry
-              </label>
+              {!isEdited && (
+                <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold flex-shrink-0">
+                  Draft Journal Entry
+                </label>
+              )}
               <textarea
                 value={transcription}
                 onChange={(e) => setTranscription(e.target.value)}

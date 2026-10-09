@@ -160,6 +160,7 @@ export function useJournalTimeline({
   selectedDate,
   docName,
   isGoogleConnected,
+  isEdited = false,
   setError,
   setMaxVisitedStep,
   setShowSuccessDialog,
@@ -720,9 +721,18 @@ export function useJournalTimeline({
     setSavedTimelineDoc(null);
     setShowSuccessDialog(false);
 
+    let finalDocName = docName.trim();
+    if (!isEdited) {
+      if (!/\s*-\s*unedited$/i.test(finalDocName)) {
+        finalDocName = `${finalDocName} - UNEDITED`;
+      }
+    } else {
+      finalDocName = finalDocName.replace(/\s*-\s*unedited$/i, '');
+    }
+
     try {
       const data = await saveTimelineToGoogleDocs({
-        docName,
+        docName: finalDocName,
         selectedDate,
         userTimelineItems: unknownLocationsToName
       });

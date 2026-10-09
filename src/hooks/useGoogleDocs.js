@@ -8,6 +8,9 @@ export function useGoogleDocs({
   selectedDate,
   audioBlob,
   preCompiledTimeline,
+  existingTimelineSection,
+  existingTimelineHtml,
+  isEdited = false,
   setError,
   setShowSuccessDialog,
   journalAppStateCache
@@ -39,6 +42,15 @@ export function useGoogleDocs({
     setSavedDoc(null);
     setShowSuccessDialog(false);
 
+    let finalDocName = docName.trim();
+    if (!isEdited) {
+      if (!/\s*-\s*unedited$/i.test(finalDocName)) {
+        finalDocName = `${finalDocName} - UNEDITED`;
+      }
+    } else {
+      finalDocName = finalDocName.replace(/\s*-\s*unedited$/i, '');
+    }
+
     const hasAudio = !!audioBlob;
 
     // Dynamic progress stage updates during API request
@@ -53,10 +65,12 @@ export function useGoogleDocs({
     try {
       const data = await saveToGoogleDocs({
         transcription,
-        docName,
+        docName: finalDocName,
         selectedDate,
         audioBlob,
-        preCompiledTimeline: overrideTimeline !== undefined ? overrideTimeline : preCompiledTimeline
+        preCompiledTimeline: overrideTimeline !== undefined ? overrideTimeline : preCompiledTimeline,
+        existingTimelineSection,
+        existingTimelineHtml
       });
       clearTimeout(progressTimer);
       if (progressTimer2) clearTimeout(progressTimer2);
