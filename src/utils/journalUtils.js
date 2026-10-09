@@ -48,7 +48,7 @@ export const transcribeAudio = async (audioBlob) => {
 };
 
 // Save voice note transcript (and optional audio) to Google Docs
-export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, audioBlob }) => {
+export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, audioBlob, preCompiledTimeline }) => {
   let base64Data = null;
   let mimeType = null;
   if (audioBlob) {
@@ -66,7 +66,8 @@ export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, a
       localDate: selectedDate,
       timezoneOffset: new Date().getTimezoneOffset(),
       audioData: base64Data,
-      audioMimeType: mimeType
+      audioMimeType: mimeType,
+      preCompiledTimeline
     })
   });
 

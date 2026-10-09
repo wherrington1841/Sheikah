@@ -303,7 +303,7 @@ async function handleTranscribe(body, env, pool, headers) {
 }
 
 async function handleSaveDoc(body, env, pool, headers) {
-  let { text, filename, localDate, timezoneOffset, audioData, audioMimeType, userTimelineItems = body.unknownLocationsToName } = body;
+  let { text, filename, localDate, timezoneOffset, audioData, audioMimeType, userTimelineItems = body.unknownLocationsToName, preCompiledTimeline } = body;
   if (text === undefined || text === null) {
     return new Response(JSON.stringify({ error: 'Missing text parameter' }), { status: 400, headers });
   }
@@ -319,7 +319,62 @@ async function handleSaveDoc(body, env, pool, headers) {
     return new Response(JSON.stringify({ error: 'Google OAuth not connected or failed to retrieve token', details: err.message }), { status: 401, headers });
   }
 
-  text = await generateJournalContent(env, pool, accessToken, localDate, timezoneOffset, text, { userTimelineItems });
+  let timelineBlocks = [];
+  if (Array.isArray(preCompiledTimeline)) {
+    timelineBlocks = preCompiledTimeline;
+  } else if (preCompiledTimeline && Array.isArray(preCompiledTimeline.timeline)) {
+    timelineBlocks = preCompiledTimeline.timeline;
+  }
+
+  if (timelineBlocks && timelineBlocks.length > 0) {
+    let timelineSectionContent = '';
+    const chromeDetails = [];
+    let chromeDetailCounter = 0;
+
+    timelineBlocks.forEach((block, idx) => {
+      const icon = block.label === 'In Transit' ? '🚙' : (block.label === 'Home' ? '🏠' : '📍');
+      if (idx > 0) {
+        timelineSectionContent += '\n';
+      }
+      timelineSectionContent += `- ${icon} ${block.label} [${block.startStr} - ${block.endStr}] [${block.durationStr}]`;
+      if (block.events && block.events.length > 0) {
+        const indentedEvents = [];
+        block.events.forEach(ev => {
+          if (typeof ev === 'object' && ev.type === 'chrome-summary-group') {
+            chromeDetailCounter++;
+            const timeRange = ev.endTimeStr ? `${ev.startTimeStr} - ${ev.endTimeStr}` : ev.startTimeStr;
+            const deviceIcon = ev.isLocal === false ? '📱' : '💻';
+            const summaryPart = ev.summary 
+              ? `${ev.summary} (${ev.count} ${ev.count === 1 ? 'page' : 'pages'})` 
+              : `${ev.count} ${ev.count === 1 ? 'page' : 'pages'} browsed`;
+            const linkText = `<a name="chrome-back-${chromeDetailCounter}"></a><a href="#chrome-detail-${chromeDetailCounter}" style="color: #0284c7; text-decoration: underline;">${summaryPart}</a>`;
+            indentedEvents.push(`\t- [${timeRange}] ${deviceIcon} ${linkText}`);
+
+            let detailText = `<a name="chrome-detail-${chromeDetailCounter}"></a>\n`;
+            detailText += `#### ${ev.summary ? `${deviceIcon} ${ev.summary}` : `${deviceIcon} Web Browsing Details - ${block.label}`} (${timeRange})\n`;
+            if (ev.pages) {
+              ev.pages.forEach(p => {
+                detailText += `\t- [${p.timeStr}] <a href="${p.url}" style="color: #0284c7; text-decoration: underline;">${p.title || 'Page'}</a>\n`;
+              });
+            }
+            detailText += `<a href="#chrome-back-${chromeDetailCounter}" style="color: #0284c7; text-decoration: underline; font-size: 10pt;">[Back to Timeline]</a>\n`;
+            chromeDetails.push(detailText);
+          } else {
+            indentedEvents.push('\t' + ev);
+          }
+        });
+        timelineSectionContent += '\n' + indentedEvents.join('\n');
+      }
+    });
+
+    if (chromeDetails.length > 0) {
+      timelineSectionContent += '\n\n<div style="page-break-before: always;"></div>\n\n---\n\n' + chromeDetails.join('\n');
+    }
+
+    text = text + '\n\n---\n' + timelineSectionContent;
+  } else {
+    text = await generateJournalContent(env, pool, accessToken, localDate, timezoneOffset, text, { userTimelineItems });
+  }
 
   const savedDocResult = await saveJournalDoc(accessToken, text, filename, localDate);
 
@@ -328,7 +383,7 @@ async function handleSaveDoc(body, env, pool, headers) {
     try {
       savedAudioResult = await saveJournalAudio(accessToken, audioData, audioMimeType, filename, localDate);
     } catch (audioErr) {
-      console.error('Error saving audio file to Google Drive:', audioErr);
+      console.error('[SaveDoc] Error saving audio file to Google Drive:', audioErr);
     }
   }
 

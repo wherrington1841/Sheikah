@@ -93,26 +93,6 @@ function JournalApp() {
   const [currentStep, setCurrentStep] = useState(() => journalAppStateCache?.currentStep ?? 1);
   const [maxVisitedStep, setMaxVisitedStep] = useState(() => journalAppStateCache?.maxVisitedStep ?? 1);
 
-  // Google Docs and OAuth hook
-  const {
-    isGoogleConnected,
-    setIsGoogleConnected,
-    checkingAuth,
-    checkGoogleOAuthStatus,
-    isSaving,
-    savedDoc,
-    setSavedDoc,
-    handleSaveToGoogleDocs
-  } = useGoogleDocs({
-    transcription,
-    docName,
-    selectedDate,
-    audioBlob,
-    setError,
-    setShowSuccessDialog,
-    journalAppStateCache
-  });
-
   // Timeline state hook
   const {
     timelineStep,
@@ -151,9 +131,31 @@ function JournalApp() {
   } = useJournalTimeline({
     selectedDate,
     docName,
-    isGoogleConnected,
+    isGoogleConnected: true, // will receive google auth updates
     setError,
     setMaxVisitedStep,
+    setShowSuccessDialog,
+    journalAppStateCache
+  });
+
+  // Google Docs and OAuth hook
+  const {
+    isGoogleConnected,
+    setIsGoogleConnected,
+    checkingAuth,
+    checkGoogleOAuthStatus,
+    isSaving,
+    saveProgress,
+    savedDoc,
+    setSavedDoc,
+    handleSaveToGoogleDocs
+  } = useGoogleDocs({
+    transcription,
+    docName,
+    selectedDate,
+    audioBlob,
+    preCompiledTimeline: timelineData,
+    setError,
     setShowSuccessDialog,
     journalAppStateCache
   });
@@ -636,10 +638,8 @@ function JournalApp() {
             {/* Save Button in the middle */}
             <button
               onClick={async () => {
-                if (bothPopulated) {
-                  await handleSaveToGoogleDocs();
-                } else if (transcription.trim()) {
-                  await handleSaveToGoogleDocs();
+                if (bothPopulated || transcription.trim()) {
+                  await handleSaveToGoogleDocs(timelineData);
                 } else if (timelineData) {
                   await handleSaveTimelineToGoogleDocs();
                 }
@@ -653,7 +653,12 @@ function JournalApp() {
               {isSaving || isSavingTimeline ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Saving...</span>
+                  <span>
+                    {saveProgress === 'formatting' && 'Formatting document...'}
+                    {saveProgress === 'uploading' && 'Uploading Doc...'}
+                    {saveProgress === 'uploading-audio' && 'Uploading Audio...'}
+                    {saveProgress === 'idle' && 'Saving...'}
+                  </span>
                 </>
               ) : (
                 <>

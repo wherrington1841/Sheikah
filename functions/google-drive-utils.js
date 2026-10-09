@@ -2,11 +2,19 @@
  * Google Drive API utilities for journal file operations.
  */
 
+// In-memory cache for resolved folder IDs during function execution lifetime
+const folderIdCache = new Map();
+
 /**
  * Finds an existing folder by name (case-insensitive) under the given parent,
  * or creates it if it doesn't exist. Returns the folder's Drive ID.
  */
 export async function findOrCreateFolder(accessToken, folderName, parentId = null) {
+  const cacheKey = `${parentId || 'root'}:${folderName.toLowerCase()}`;
+  if (folderIdCache.has(cacheKey)) {
+    return folderIdCache.get(cacheKey);
+  }
+
   // Query all folders under parent (or root) to do case-insensitive matching in JS
   let q = `mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
   if (parentId) {
@@ -34,6 +42,7 @@ export async function findOrCreateFolder(accessToken, folderName, parentId = nul
   // Case-insensitive comparison
   const matchedFolder = folders.find(f => f.name.toLowerCase() === folderName.toLowerCase());
   if (matchedFolder) {
+    folderIdCache.set(cacheKey, matchedFolder.id);
     return matchedFolder.id;
   }
 
@@ -56,6 +65,7 @@ export async function findOrCreateFolder(accessToken, folderName, parentId = nul
   }
 
   const folderData = await createRes.json();
+  folderIdCache.set(cacheKey, folderData.id);
   return folderData.id;
 }
 
