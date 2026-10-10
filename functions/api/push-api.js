@@ -278,12 +278,22 @@ async function handleUpdatePushSettings(body, env, pool, headers) {
     ...(incomingSettings?.steam || {})
   };
 
+  const existingNintendo = existingSettings.nintendo || {
+    enabled: true
+  };
+
+  const mergedNintendo = {
+    ...existingNintendo,
+    ...(incomingSettings?.nintendo || {})
+  };
+
   const finalSettings = {
     todo: mergedTodo,
     budget: mergedBudget,
     fortnite: mergedFortnite,
     stremio: mergedStremio,
     steam: mergedSteam,
+    nintendo: mergedNintendo,
     system: mergedSystem
   };
 
