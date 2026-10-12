@@ -1,6 +1,6 @@
 import pg from 'pg';
 import { checkOAuthStatus, disconnectOAuth } from './google-auth.js';
-import { syncSpotifyPlaylist } from './spotify-api.js';
+import { syncSpotifyPlaylist, getSpotifyPlaylistPreview } from './spotify-api.js';
 
 const { Client } = pg;
 
@@ -24,6 +24,28 @@ export async function onRequest(context) {
 
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers });
+  }
+
+  // Handle Spotify actions that don't need database connection
+  if (action === 'getSpotifyPlaylistPreview' && request.method === 'GET') {
+    try {
+      const preview = await getSpotifyPlaylistPreview(env);
+      return new Response(JSON.stringify(preview), { status: 200, headers });
+    } catch (err) {
+      console.error('Error fetching playlist preview:', err);
+      return new Response(JSON.stringify({ error: err.message }), { status: 500, headers });
+    }
+  }
+
+  if (action === 'syncSpotifyPlaylist' && request.method === 'POST') {
+    try {
+      console.log('Manually syncing Spotify liked songs playlist via Control API...');
+      await syncSpotifyPlaylist(env);
+      return new Response(JSON.stringify({ success: true, message: 'Spotify playlist synced successfully.' }), { status: 200, headers });
+    } catch (err) {
+      console.error('Error syncing playlist:', err);
+      return new Response(JSON.stringify({ error: err.message }), { status: 500, headers });
+    }
   }
 
   let dbClient;
@@ -52,11 +74,6 @@ export async function onRequest(context) {
       if (action === 'disconnectOAuth') {
         const result = await disconnectOAuth(pool);
         return new Response(JSON.stringify(result), { status: 200, headers });
-      }
-      if (action === 'syncSpotifyPlaylist') {
-        console.log('Manually syncing Spotify liked songs playlist via Control API...');
-        await syncSpotifyPlaylist(env);
-        return new Response(JSON.stringify({ success: true, message: 'Spotify playlist synced successfully.' }), { status: 200, headers });
       }
       return new Response(JSON.stringify({ error: `Unknown action: ${action}` }), { status: 400, headers });
     }
