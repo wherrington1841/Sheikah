@@ -88,58 +88,10 @@ export async function syncLikedSongsPlaylist(env, accessToken) {
     return;
   }
 
-  const meRes = await fetch('https://api.spotify.com/v1/me', {
-    headers: { Authorization: `Bearer ${accessToken}` }
-  });
-  if (!meRes.ok) {
-    const text = await meRes.text();
-    throw new Error(`Failed to fetch Spotify user profile: ${text}`);
-  }
-  const meData = await meRes.json();
-  const userId = meData.id;
-
-  const PLAYLIST_NAME = 'Recently Liked Songs';
-  let playlistId = null;
-
-  let nextUrl = 'https://api.spotify.com/v1/me/playlists?limit=50';
-  while (nextUrl) {
-    const playlistRes = await fetch(nextUrl, {
-      headers: { Authorization: `Bearer ${accessToken}` }
-    });
-    if (!playlistRes.ok) {
-      const text = await playlistRes.text();
-      throw new Error(`Failed to fetch playlists: ${text}`);
-    }
-    const data = await playlistRes.json();
-    const existing = data.items.find(p => p.name === PLAYLIST_NAME && p.owner.id === userId);
-    if (existing) {
-      playlistId = existing.id;
-      break;
-    }
-    nextUrl = data.next;
-  }
-
+  // Target playlist ID (configurable via env, defaults to user's designated playlist)
+  const playlistId = env.SPOTIFY_PLAYLIST_ID || '6NfnbPT0mXq9nhK4qpdX3H';
   if (!playlistId) {
-    console.log(`Creating new playlist "${PLAYLIST_NAME}"...`);
-    const createRes = await fetch(`https://api.spotify.com/v1/me/playlists`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        name: PLAYLIST_NAME,
-        description: 'Your 100 most recent liked tracks, synced daily.',
-        public: false
-      })
-    });
-    if (!createRes.ok) {
-      const text = await createRes.text();
-      throw new Error(`Failed to create playlist: ${text}`);
-    }
-    const newPlaylist = await createRes.json();
-    playlistId = newPlaylist.id;
-    console.log(`Created playlist with ID: ${playlistId}`);
+    throw new Error('Spotify playlist sync failed: No target playlist ID configured.');
   }
 
   const replaceRes = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/items`, {
@@ -256,5 +208,133 @@ export async function syncSpotifyPlaylist(env) {
     throw new Error('Failed to refresh Spotify access token.');
   }
   return await syncLikedSongsPlaylist(env, accessToken);
+}
+
+export async function getSpotifyPlaylistPreview(env) {
+  const accessToken = await getSpotifyAccessToken(env);
+  if (!accessToken) {
+    throw new Error('Failed to refresh Spotify access token.');
+  }
+  const playlistId = env.SPOTIFY_PLAYLIST_ID || '6NfnbPT0mXq9nhK4qpdX3H';
+
+  // 1. Fetch Playlist metadata
+  const metaRes = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}?fields=id,name,description,images`, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+
+  if (!metaRes.ok) {
+    const text = await metaRes.text();
+    throw new Error(`Failed to fetch playlist details: ${text}`);
+  }
+  const metaData = await metaRes.json();
+
+  const parseTrackItem = (item, index) => {
+    const t = item.track || item.item;
+    if (!t || typeof t !== 'object') return null;
+    return {
+      index,
+      id: t.id,
+      name: t.name,
+      artists: (t.artists || []).map(a => a.name).join(', '),
+      album: t.album?.name,
+      albumArt: t.album?.images?.[0]?.url || null,
+      durationMs: t.duration_ms,
+      spotifyUrl: t.external_urls?.spotify || null
+    };
+  };
+
+  // Helper to fetch playlist items with limit and offset
+  const fetchItems = async (limit, offset = 0) => {
+    let res = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/items?limit=${limit}&offset=${offset}`, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (!res.ok) {
+      res = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/tracks?limit=${limit}&offset=${offset}`, {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+    }
+    if (!res.ok) return null;
+    return await res.json();
+  };
+
+  let totalTracks = 0;
+  let firstTracks = [];
+  let lastTracks = [];
+
+  // 2. Fetch first batch of tracks (limit = 3)
+  const firstBatch = await fetchItems(3, 0);
+  if (firstBatch) {
+    totalTracks = firstBatch.total || 0;
+    firstTracks = (firstBatch.items || [])
+      .map((item, idx) => parseTrackItem(item, idx + 1))
+      .filter(Boolean);
+
+    // If total > 6, fetch the last 3 tracks
+    if (totalTracks > 6) {
+      const lastOffset = totalTracks - 3;
+      const lastBatch = await fetchItems(3, lastOffset);
+      if (lastBatch) {
+        lastTracks = (lastBatch.items || [])
+          .map((item, idx) => parseTrackItem(item, lastOffset + idx + 1))
+          .filter(Boolean);
+      }
+    } else if (totalTracks > 3) {
+      // 4 to 6 tracks: just fetch the remainder so all are displayed
+      const remainder = await fetchItems(totalTracks - 3, 3);
+      if (remainder) {
+        lastTracks = (remainder.items || [])
+          .map((item, idx) => parseTrackItem(item, 3 + idx + 1))
+          .filter(Boolean);
+      }
+    }
+  }
+
+  // 3. Fetch latest liked track from user's library (/v1/me/tracks) to check sync status
+  let latestLikedTrack = null;
+  let totalLikedTracks = 0;
+  let isUpToDate = false;
+
+  try {
+    const likedRes = await fetch('https://api.spotify.com/v1/me/tracks?limit=1', {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (likedRes.ok) {
+      const likedData = await likedRes.json();
+      totalLikedTracks = likedData.total || 0;
+      if (likedData.items && likedData.items.length > 0) {
+        const topLiked = likedData.items[0].track;
+        if (topLiked) {
+          latestLikedTrack = {
+            id: topLiked.id,
+            name: topLiked.name,
+            artists: (topLiked.artists || []).map(a => a.name).join(', '),
+            addedAt: likedData.items[0].added_at
+          };
+
+          // Compare with top playlist track
+          const topPlaylistTrack = firstTracks[0];
+          if (topPlaylistTrack && (topPlaylistTrack.id === topLiked.id || topPlaylistTrack.name === topLiked.name)) {
+            isUpToDate = true;
+          }
+        }
+      }
+    }
+  } catch (likedErr) {
+    console.error('Error fetching latest liked track:', likedErr);
+  }
+
+  return {
+    id: metaData.id,
+    name: metaData.name,
+    description: metaData.description,
+    images: metaData.images || [],
+    totalTracks,
+    firstTracks,
+    lastTracks,
+    hasEllipsis: totalTracks > 6,
+    isUpToDate,
+    latestLikedTrack,
+    totalLikedTracks
+  };
 }
 
