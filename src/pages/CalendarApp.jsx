@@ -17,9 +17,7 @@ import { todoComparator, getLocalDateString } from '../utils/todoHelpers'
 
 function CalendarApp() {
   const wakeLock = useWakeLock()
-  const [isLargeUI, setIsLargeUI] = React.useState(() => {
-    return localStorage.getItem('sheikah-calendar-large-ui') === 'true'
-  })
+  const isLargeUI = true
 
   const [todos, setTodos] = React.useState([])
 
@@ -51,14 +49,6 @@ function CalendarApp() {
 
   const handleSync = async () => {
     await Promise.all([fetchEvents(), fetchTodos()])
-  }
-
-  const handleToggleLargeUI = () => {
-    setIsLargeUI(prev => {
-      const next = !prev
-      localStorage.setItem('sheikah-calendar-large-ui', String(next))
-      return next
-    })
   }
 
   const {
@@ -150,8 +140,6 @@ function CalendarApp() {
         onAddEvent={handleOpenAddEvent}
         selectedDate={selectedDate}
         wakeLock={wakeLock}
-        isLargeUI={isLargeUI}
-        onToggleLargeUI={handleToggleLargeUI}
         currentDate={currentDate}
         titleSliderRef={titleSliderRef}
         view={view}
