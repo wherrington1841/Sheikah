@@ -891,7 +891,8 @@ export async function handleImportCSV(body, env, pool, headers) {
         ]
       );
 
-      if (res.rowCount > 0) {
+      const rowCount = res.rowCount ?? res.rows?.length ?? 0;
+      if (rowCount > 0) {
         imported++;
         const newRow = { id, status: tx.status || 'posted', amount: txAmount, account_id: txAccountId, date: tx.date };
         dbMapById.set(id, newRow);

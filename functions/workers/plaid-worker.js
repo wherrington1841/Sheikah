@@ -246,7 +246,8 @@ async function syncPlaidData(env, pool) {
           try {
             await sendBudgetTransactionsNotification(env, client, {
               userId: connUserId,
-              count: connNewImported
+              count: connNewImported,
+              transactions: importData.insertedTransactions || []
             });
           } catch (pushErr) {
             console.error(`[Plaid Worker] Failed sending push notification to user ${connUserId}:`, pushErr);
