@@ -110,7 +110,12 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
     for (const sub of subscriptions) {
       try {
         const todoSettings = sub.settings?.todo || {};
+        const lastSent = todoSettings.last_digest_sent || {}; // e.g. { "2026-10-12": ["09:00"] }
+        const sentToday = Array.isArray(lastSent[todayLocalDateStr]) ? lastSent[todayLocalDateStr] : [];
+
         let shouldTrigger = isManual;
+        let triggeredSlot = null;
+
         if (!shouldTrigger && Array.isArray(todoSettings.digest_times)) {
           for (const timeStr of todoSettings.digest_times) {
             const parts = timeStr.split(':');
@@ -120,9 +125,11 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
             if (isNaN(hour) || isNaN(minute)) continue;
 
             const targetMinutes = hour * 60 + minute;
-            const diff = targetMinutes - currentLocalMinutes;
-            if (diff >= 0 && diff < 5) {
+            // Check if this time slot has passed today, hasn't been sent yet, and is within a 2-hour catch-up window
+            const diff = currentLocalMinutes - targetMinutes;
+            if (diff >= 0 && diff <= 120 && !sentToday.includes(timeStr)) {
               shouldTrigger = true;
+              triggeredSlot = timeStr;
               break;
             }
           }
@@ -130,12 +137,29 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
 
         if (!shouldTrigger) continue;
 
-        console.log(`[Push Worker] Triggering daily digest for subscription ${sub.endpoint.substring(0, 30)}...`);
+        console.log(`[Push Worker] Triggering daily digest for subscription ${sub.endpoint.substring(0, 30)}... (slot: ${triggeredSlot || 'manual'})`);
         const assigneeFilterSql = getAssigneeFilterSql(todoSettings.digest_assignee || 'all', sub.user_id);
         const tasksRes = await client.query(`
           SELECT title FROM todos 
           WHERE due_date <= $1 AND completed_at IS NULL ${assigneeFilterSql}
         `, [todayLocalDateStr, sub.user_id || null]);
+
+        // Even if there are 0 tasks, record that this slot was processed for today so we don't re-check repeatedly
+        if (triggeredSlot && !isManual) {
+          const updatedSettings = {
+            ...sub.settings,
+            todo: {
+              ...todoSettings,
+              last_digest_sent: {
+                [todayLocalDateStr]: Array.from(new Set([...sentToday, triggeredSlot]))
+              }
+            }
+          };
+          await client.query(
+            'UPDATE push_subscriptions SET settings = $1 WHERE endpoint = $2',
+            [JSON.stringify(updatedSettings), sub.endpoint]
+          );
+        }
 
         if (tasksRes.rows.length === 0) continue;
 
@@ -199,7 +223,14 @@ export async function sendDueTimeAlerts(env, client, localNow) {
 
     for (const sub of subscriptions) {
       const todoSettings = sub.settings?.todo || {};
+      const lastAlerts = todoSettings.last_due_alerts_sent || {}; // e.g. { "2026-10-12": [123, 456] }
+      const alertedToday = Array.isArray(lastAlerts[todayLocalDateStr]) ? lastAlerts[todayLocalDateStr] : [];
+      const newAlertedToday = [...alertedToday];
+
       for (const task of tasksRes.rows) {
+        // Skip if already alerted today for this task
+        if (newAlertedToday.includes(task.id)) continue;
+
         // Filter by assignee
         const targetAssignee = todoSettings.due_time_assignee || 'all';
         const taskAssignee = task.assigned_to ? task.assigned_to.trim().toLowerCase() : '';
@@ -228,10 +259,11 @@ export async function sendDueTimeAlerts(env, client, localNow) {
         const offsetMinutes = todoSettings.due_time_offset_minutes ?? 15;
         const alertMinutes = taskDueMinutes - offsetMinutes;
 
-        // Check if alert falls into the current 5-minute window [currentLocalMinutes, currentLocalMinutes + 5)
-        const diff = alertMinutes - currentLocalMinutes;
-        if (diff >= 0 && diff < 5) {
+        // Check if alert time has arrived/passed and is within a 60-minute catch-up window
+        const diff = currentLocalMinutes - alertMinutes;
+        if (diff >= 0 && diff <= 60) {
           console.log(`Alert triggered! Task "${task.title}" (due at ${task.due_time}) matches offset ${offsetMinutes} min for subscription ${sub.endpoint.substring(0, 30)}...`);
+          newAlertedToday.push(task.id);
           try {
             let offsetText = offsetMinutes === 0
               ? 'now'
@@ -258,6 +290,27 @@ export async function sendDueTimeAlerts(env, client, localNow) {
           } catch (err) {
             console.error(`Failed to send due time alert to ${sub.endpoint.substring(0, 40)}...:`, err.message);
           }
+        }
+      }
+
+      // Persist newly alerted task IDs for today so duplicate alerts are never sent
+      if (newAlertedToday.length > alertedToday.length) {
+        try {
+          const updatedSettings = {
+            ...sub.settings,
+            todo: {
+              ...todoSettings,
+              last_due_alerts_sent: {
+                [todayLocalDateStr]: newAlertedToday
+              }
+            }
+          };
+          await client.query(
+            'UPDATE push_subscriptions SET settings = $1 WHERE endpoint = $2',
+            [JSON.stringify(updatedSettings), sub.endpoint]
+          );
+        } catch (dbErr) {
+          console.error(`Failed to persist last_due_alerts_sent for ${sub.endpoint.substring(0, 30)}:`, dbErr);
         }
       }
     }
