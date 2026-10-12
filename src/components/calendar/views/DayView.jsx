@@ -1,7 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { Clock, MapPin, AlignLeft, Calendar as CalendarIcon, ChevronRight } from 'lucide-react'
-import { dayNames, getEventsForDate, getEventStyles, formatTime, getLocalDateString } from './calendarHelpers'
+import { dayNames, getEventsForDate, getEventStyles, formatTime, getLocalDateString } from '../utils/calendarHelpers'
 
 /**
  * Single-day detail list view.

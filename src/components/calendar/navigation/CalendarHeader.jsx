@@ -1,7 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { Calendar as CalendarIcon, Settings, RefreshCw, Plus, AlertCircle, Sun, Moon, ChevronLeft, ChevronRight, ListFilter, CalendarDays, CalendarRange } from 'lucide-react'
-import { monthNames } from './calendarHelpers'
+import { monthNames } from '../utils/calendarHelpers'
 
 /**
  * Top application header: branding, sync status, and action buttons.

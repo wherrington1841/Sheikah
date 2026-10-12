@@ -1,8 +1,8 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { Calendar, Plus, ChevronRight } from 'lucide-react'
-import { dayNames, getMonthDays, getEventsForDate, getLocalDateString, formatTime } from './calendarHelpers'
-import CalendarWeekRow from './CalendarWeekRow'
+import { dayNames, getMonthDays, getEventsForDate, getLocalDateString, formatTime } from '../utils/calendarHelpers'
+import CalendarWeekRow from '../grid/CalendarWeekRow'
 
 /**
  * Full-month calendar grid (6 rows × 7 columns).
@@ -10,7 +10,7 @@ import CalendarWeekRow from './CalendarWeekRow'
  * Mobile: compact grid (upper portion) + sticky day-detail panel (lower portion).
  * Desktop: full-height grid with event bars (unchanged).
  */
-export default function MonthView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown, isLargeUI, todos }) {
+export default function MonthView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown, todos }) {
   const monthDays = getMonthDays(currentDate)
   const weeks = []
   for (let i = 0; i < monthDays.length; i += 7) {
@@ -76,7 +76,6 @@ export default function MonthView({ currentDate, events, selectedDate, onSelectD
               onAddEvent={onAddEvent}
               onViewEvent={onViewEvent}
               onDrillDown={onDrillDown}
-              isLargeUI={isLargeUI}
             />
           )
         })}
