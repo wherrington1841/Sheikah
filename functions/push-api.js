@@ -350,12 +350,17 @@ export async function sendPushNotification(env, client, { title, body, url = '/j
   }
 }
 
-export async function sendBudgetTransactionsNotification(env, client, { userId, count }) {
+export async function sendBudgetTransactionsNotification(env, client, { userId, count, transactions = [] }) {
   try {
     if (!userId || !count || count <= 0) return;
 
+    const targetUser = String(userId).trim().toLowerCase();
     const subscriptions = await getPushSubscriptions(client, sub => {
-      if (sub.user_id !== userId) return false;
+      const subUser = String(sub.user_id || '').trim().toLowerCase();
+      const isUserMatch = subUser === targetUser || 
+                          ((targetUser === 'will' || targetUser === 'me') && (subUser === 'will' || subUser === 'me'));
+      if (!isUserMatch) return false;
+
       const budget = sub.settings?.budget;
       return budget?.enabled === true && budget?.notify_new_transactions !== false;
     });
@@ -365,12 +370,30 @@ export async function sendBudgetTransactionsNotification(env, client, { userId, 
       return;
     }
 
-    const title = 'Sheikah Budget';
-    const body = `${count} new transaction${count === 1 ? '' : 's'} need reviewing`;
+    const title = count === 1 ? '1 New Transaction' : `${count} New Transactions`;
+
+    let bodyText = '';
+    if (Array.isArray(transactions) && transactions.length > 0) {
+      const lines = transactions.map(tx => {
+        const amt = Math.abs(parseFloat(tx.amount || 0)).toFixed(2);
+        const name = tx.name || tx.description || 'Transaction';
+        return `$${amt} ${name}`;
+      });
+
+      if (count <= 3) {
+        bodyText = lines.join('\n');
+      } else {
+        const preview = lines.slice(0, 3).join('\n');
+        bodyText = `${preview}\n...and ${count - 3} more`;
+      }
+    } else {
+      bodyText = `${count} new transaction${count === 1 ? '' : 's'} need reviewing`;
+    }
+
     const message = {
       data: JSON.stringify({
         title,
-        body,
+        body: bodyText,
         url: '/budget'
       }),
       options: { ttl: 60 * 60 * 24 } // 24 hour TTL

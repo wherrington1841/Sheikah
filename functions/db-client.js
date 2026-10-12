@@ -30,7 +30,11 @@ export function getDbClient(env) {
     query: async (queryText, params = []) => {
       try {
         const rows = await sql.unsafe(queryText, params);
-        return { rows: Array.from(rows) };
+        const rowArray = Array.from(rows);
+        return { 
+          rows: rowArray,
+          rowCount: rows.count !== undefined ? rows.count : rowArray.length
+        };
       } catch (err) {
         const dbErr = new Error(`Database query error: ${err.message}`);
         dbErr.code = err.code;
