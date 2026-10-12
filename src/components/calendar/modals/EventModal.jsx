@@ -9,9 +9,9 @@ import {
   Edit2,
   ChevronDown,
 } from 'lucide-react'
-import { formatTime } from './calendarHelpers'
-import { DatePicker, TimePicker } from '../common/DateTimePickers'
-import Dropdown from '../common/Dropdown'
+import { formatTime } from '../utils/calendarHelpers'
+import { DatePicker, TimePicker } from '../../common/DateTimePickers'
+import Dropdown from '../../common/Dropdown'
 
 /**
  * Event detail / create / edit modal.

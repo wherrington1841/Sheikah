@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { calendarApiCall } from './calendarApi'
-import { getEventsForDate } from './calendarHelpers'
+import { calendarApiCall } from '../utils/calendarApi'
+import { getEventsForDate } from '../utils/calendarHelpers'
 
 export function useCalendarData() {
   const [currentDate, setCurrentDate] = useState(new Date())

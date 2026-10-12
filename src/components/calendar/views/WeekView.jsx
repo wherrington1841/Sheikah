@@ -1,6 +1,6 @@
 import React from 'react'
 import { Clock, MapPin } from 'lucide-react'
-import { dayNames, getWeekDays, getEventsForDate, getEventStyles, formatTime, getEventStartEnd } from './calendarHelpers'
+import { dayNames, getWeekDays, getEventsForDate, getEventStyles, formatTime, getEventStartEnd } from '../utils/calendarHelpers'
 
 /**
  * 7-column week view where each column is a day card.

@@ -2,24 +2,21 @@ import React, { useEffect } from 'react'
 import { RefreshCw, Settings } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-import CalendarHeader from '../components/calendar/CalendarHeader'
-import CalendarNav from '../components/calendar/CalendarNav'
-import MonthView from '../components/calendar/MonthView'
-import TwoWeeksView from '../components/calendar/TwoWeeksView'
-import DayView from '../components/calendar/DayView'
-import EventModal from '../components/calendar/EventModal'
-import QuickCalendarModal from '../components/calendar/QuickCalendarModal'
-import CalendarDetailPanel from '../components/calendar/CalendarDetailPanel'
-import { useCalendarData } from '../components/calendar/useCalendarData'
-import { useCalendarSwipe } from '../components/calendar/useCalendarSwipe'
+import CalendarHeader from '../components/calendar/navigation/CalendarHeader'
+import CalendarNav from '../components/calendar/navigation/CalendarNav'
+import MonthView from '../components/calendar/views/MonthView'
+import TwoWeeksView from '../components/calendar/views/TwoWeeksView'
+import DayView from '../components/calendar/views/DayView'
+import EventModal from '../components/calendar/modals/EventModal'
+import QuickCalendarModal from '../components/calendar/modals/QuickCalendarModal'
+import CalendarDetailPanel from '../components/calendar/detail/CalendarDetailPanel'
+import { useCalendarData } from '../components/calendar/hooks/useCalendarData'
+import { useCalendarSwipe } from '../components/calendar/hooks/useCalendarSwipe'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { todoComparator, getLocalDateString } from '../utils/todoHelpers'
 
 function CalendarApp() {
   const wakeLock = useWakeLock()
-  const [isLargeUI, setIsLargeUI] = React.useState(() => {
-    return localStorage.getItem('sheikah-calendar-large-ui') === 'true'
-  })
 
   const [todos, setTodos] = React.useState([])
 
@@ -51,14 +48,6 @@ function CalendarApp() {
 
   const handleSync = async () => {
     await Promise.all([fetchEvents(), fetchTodos()])
-  }
-
-  const handleToggleLargeUI = () => {
-    setIsLargeUI(prev => {
-      const next = !prev
-      localStorage.setItem('sheikah-calendar-large-ui', String(next))
-      return next
-    })
   }
 
   const {
@@ -135,7 +124,7 @@ function CalendarApp() {
   return (
     <div
       ref={mainContainerRef}
-      className={`bg-slate-50 text-slate-800 pt-0 px-0 md:p-0 flex flex-col font-sans overflow-hidden ${isLargeUI ? 'large-ui' : ''}`}
+      className="bg-slate-50 text-slate-800 pt-0 px-0 md:p-0 flex flex-col font-sans overflow-hidden large-ui"
       style={{
         height: `${viewportHeight}px`,
         maxHeight: `${viewportHeight}px`
@@ -150,8 +139,6 @@ function CalendarApp() {
         onAddEvent={handleOpenAddEvent}
         selectedDate={selectedDate}
         wakeLock={wakeLock}
-        isLargeUI={isLargeUI}
-        onToggleLargeUI={handleToggleLargeUI}
         currentDate={currentDate}
         titleSliderRef={titleSliderRef}
         view={view}
@@ -248,7 +235,6 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
-                      isLargeUI={isLargeUI}
                       todos={todos}
                     />
                   )}
@@ -261,7 +247,6 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
-                      isLargeUI={isLargeUI}
                       todos={todos}
                     />
                   )}
@@ -287,7 +272,6 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
-                      isLargeUI={isLargeUI}
                       todos={todos}
                     />
                   )}
@@ -300,7 +284,6 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
-                      isLargeUI={isLargeUI}
                       todos={todos}
                     />
                   )}
@@ -326,7 +309,6 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
-                      isLargeUI={isLargeUI}
                       todos={todos}
                     />
                   )}
@@ -339,7 +321,6 @@ function CalendarApp() {
                       onAddEvent={handleOpenAddEvent}
                       onViewEvent={handleOpenViewEvent}
                       onDrillDown={handleDrillDown}
-                      isLargeUI={isLargeUI}
                       todos={todos}
                     />
                   )}

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { usePullToRefresh } from '../../hooks/usePullToRefresh'
+import { usePullToRefresh } from '../../../hooks/usePullToRefresh'
 
 export function useCalendarSwipe({
   isEventModalOpen,

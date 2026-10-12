@@ -9,7 +9,7 @@ import {
   ListFilter,
   ChevronDown,
 } from 'lucide-react'
-import { monthNames } from './calendarHelpers'
+import { monthNames } from '../utils/calendarHelpers'
 
 /**
  * Navigation bar inside the calendar card: prev/next/today buttons,

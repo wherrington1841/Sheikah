@@ -1,7 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { Calendar as CalendarIcon, Settings, RefreshCw, Plus, AlertCircle, Sun, Moon, ZoomIn, ZoomOut, ChevronLeft, ChevronRight, ListFilter, CalendarDays, CalendarRange } from 'lucide-react'
-import { monthNames } from './calendarHelpers'
+import { Calendar as CalendarIcon, Settings, RefreshCw, Plus, AlertCircle, Sun, Moon, ChevronLeft, ChevronRight, ListFilter, CalendarDays, CalendarRange } from 'lucide-react'
+import { monthNames } from '../utils/calendarHelpers'
 
 /**
  * Top application header: branding, sync status, and action buttons.
@@ -17,8 +17,6 @@ export default function CalendarHeader({
   onAddEvent,
   selectedDate,
   wakeLock,
-  isLargeUI,
-  onToggleLargeUI,
   currentDate,
   titleSliderRef,
   view,
@@ -268,22 +266,6 @@ export default function CalendarHeader({
           )}
 
           {renderWakeLockButton()}
-
-          <button
-            onClick={onToggleLargeUI}
-            title={isLargeUI ? "Disable Large UI" : "Enable Large UI"}
-            className={`flex items-center justify-center p-2 border rounded-lg transition-all shadow-sm ${
-              isLargeUI 
-                ? 'border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300' 
-                : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
-            }`}
-          >
-            {isLargeUI ? (
-              <ZoomIn className="w-4 h-4 text-blue-600" strokeWidth={2.5} />
-            ) : (
-              <ZoomOut className="w-4 h-4 text-slate-400" strokeWidth={1.5} />
-            )}
-          </button>
 
           <Link
             to="/calendar/manage"

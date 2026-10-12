@@ -1,14 +1,14 @@
 import React from 'react'
 import { Cake } from 'lucide-react'
-import { dayNames, getTwoWeeksDays, getEventsForDate, getEventStyles, getLocalDateString, formatTime, isBirthdayEvent, getBirthdayDisplayName } from './calendarHelpers'
-import CalendarWeekRow from './CalendarWeekRow'
+import { dayNames, getTwoWeeksDays, getEventsForDate, getEventStyles, getLocalDateString, formatTime, isBirthdayEvent, getBirthdayDisplayName } from '../utils/calendarHelpers'
+import CalendarWeekRow from '../grid/CalendarWeekRow'
 
 /**
  * Two-week calendar grid.
  * Desktop (≥md): 2 rows × 7 columns (horizontal weeks).
  * Mobile (<md): 7 rows (Sun-Sat) × 2 columns (Week 1, Week 2) (flipped axes).
  */
-export default function TwoWeeksView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown, isLargeUI, todos }) {
+export default function TwoWeeksView({ currentDate, events, selectedDate, onSelectDate, onAddEvent, onViewEvent, onDrillDown, todos }) {
   const containerRef = React.useRef(null)
   const [cellHeight, setCellHeight] = React.useState(80)
 
@@ -79,7 +79,6 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
               onViewEvent={onViewEvent}
               onDrillDown={onDrillDown}
               isFortnight={true}
-              isLargeUI={isLargeUI}
             />
           )
         })}
