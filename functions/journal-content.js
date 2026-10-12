@@ -6,6 +6,7 @@ import { getCalendarEventsForDay } from './calendar-api.js';
 import { getChromeHistoryForDay, clusterChromeHistory, populateChromeHistorySummaries } from './chrome-history-utils.js';
 import { getStremioHistoryForDay } from './stremio-api.js';
 import { getSteamHistoryForDay } from './steam-api.js';
+import { getNintendoHistoryForDay } from './nintendo-api.js';
 
 
 function formatLocalTimeWithOffset(playedAt, timezoneOffset) {
@@ -422,6 +423,23 @@ export function buildUnifiedTimelineBlocks(timelineInput, locations, locationNam
     });
   });
 
+  const nintendoHistory = options.nintendoHistory || [];
+  nintendoHistory.forEach(item => {
+    const startMs = item.session_start ? new Date(item.session_start).getTime() : new Date(item.last_seen).getTime();
+    const endMs = item.session_end ? new Date(item.session_end).getTime() : new Date(item.last_seen).getTime();
+    const startStr = formatLocalTimeWithOffset(startMs, timezoneOffset);
+    const endStr = formatLocalTimeWithOffset(endMs, timezoneOffset);
+
+    const timeRangeStr = (startStr && endStr && startStr !== endStr)
+      ? `${startStr} - ${endStr}`
+      : startStr;
+
+    events.push({
+      time: startMs,
+      text: `- [${timeRangeStr}] 🎮 Played Switch Game: ${item.game_name}`
+    });
+  });
+
   const chromeGroups = options.chromeGroups || clusterChromeHistory(chromeHistory, timezoneOffset);
   chromeGroups.forEach(group => {
     events.push({
@@ -636,6 +654,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     let chromeHistory = [];
     let stremioHistory = [];
     let steamHistory = [];
+    let nintendoHistory = [];
 
     // Execute all history data fetches concurrently for maximum save performance
     const [
@@ -647,7 +666,8 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
       notesRes,
       chromeRes,
       stremioRes,
-      steamRes
+      steamRes,
+      nintendoRes
     ] = await Promise.allSettled([
       getSpotifyHistoryForDay(env, localDate, timezoneOffset, pool),
       accessToken ? getYouTubeLikedVideosForDay(accessToken, localDate, timezoneOffset) : Promise.resolve([]),
@@ -657,7 +677,8 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
       getNotesForDay(localDate, timezoneOffset, pool),
       getChromeHistoryForDay(localDate, timezoneOffset, pool),
       getStremioHistoryForDay(env, localDate, timezoneOffset, pool),
-      getSteamHistoryForDay(env, localDate, timezoneOffset, pool)
+      getSteamHistoryForDay(env, localDate, timezoneOffset, pool),
+      getNintendoHistoryForDay(env, localDate, timezoneOffset, pool)
     ]);
 
     spotifyTracks = spotifyRes.status === 'fulfilled' ? (spotifyRes.value || []) : [];
@@ -669,6 +690,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     chromeHistory = chromeRes.status === 'fulfilled' ? (chromeRes.value || []) : [];
     stremioHistory = stremioRes.status === 'fulfilled' ? (stremioRes.value || []) : [];
     steamHistory = steamRes.status === 'fulfilled' ? (steamRes.value || []) : [];
+    nintendoHistory = nintendoRes.status === 'fulfilled' ? (nintendoRes.value || []) : [];
 
     // 4. Fetch locations and names (only if userTimelineItems not provided)
     if (!options.userTimelineItems || options.userTimelineItems.length === 0) {
@@ -701,7 +723,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
     // 6. Generate the unified timeline content
     let timelineSectionContent = '';
     const hasUserItems = options.userTimelineItems && options.userTimelineItems.length > 0;
-    if (!hasUserItems && timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0 && chromeHistory.length === 0 && stremioHistory.length === 0 && steamHistory.length === 0) {
+    if (!hasUserItems && timeline.length === 0 && spotifyTracks.length === 0 && ytVideos.length === 0 && fortniteMatches.length === 0 && completedTodos.length === 0 && calendarEvents.length === 0 && notes.length === 0 && chromeHistory.length === 0 && stremioHistory.length === 0 && steamHistory.length === 0 && nintendoHistory.length === 0) {
       timelineSectionContent = 'No events or location history recorded for this day.';
     } else {
       let chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
@@ -713,7 +735,7 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
         }
       }
 
-      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, steamHistory });
+      const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { ...options, completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, steamHistory, nintendoHistory });
       const chromeDetails = [];
       let chromeDetailCounter = 0;
 

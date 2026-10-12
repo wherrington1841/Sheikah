@@ -5,6 +5,7 @@ import DigestScheduleModal from './DigestScheduleModal'
 import FortniteNotificationSection from './FortniteNotificationSection'
 import StremioNotificationSection from './StremioNotificationSection'
 import SteamNotificationSection from './SteamNotificationSection'
+import NintendoNotificationSection from './NintendoNotificationSection'
 import WorkerErrorNotificationSection from './WorkerErrorNotificationSection'
 import { useUser } from '../../context/UserContext'
 import { getAssigneeColor } from '../../utils/todoHelpers'
@@ -42,6 +43,9 @@ export default function NotificationSettingsSection() {
 
   // Steam Notification Options State
   const [steamEnabled, setSteamEnabled] = useState(true)
+
+  // Nintendo Notification Options State
+  const [nintendoEnabled, setNintendoEnabled] = useState(true)
 
   // Worker Error Notification Options State
   const [workerErrorsEnabled, setWorkerErrorsEnabled] = useState(false)
@@ -101,6 +105,9 @@ export default function NotificationSettingsSection() {
           const steamSettings = resData.settings?.steam || {}
           setSteamEnabled(steamSettings.enabled ?? true)
 
+          const nintendoSettings = resData.settings?.nintendo || {}
+          setNintendoEnabled(nintendoSettings.enabled ?? true)
+
           const systemSettings = resData.settings?.system || {}
           setWorkerErrorsEnabled(systemSettings.worker_errors ?? false)
         }
@@ -141,6 +148,10 @@ export default function NotificationSettingsSection() {
         enabled: updates.hasOwnProperty('steam_enabled') ? updates.steam_enabled : steamEnabled
       }
 
+      const updatedNintendo = {
+        enabled: updates.hasOwnProperty('nintendo_enabled') ? updates.nintendo_enabled : nintendoEnabled
+      }
+
       const updatedSystem = {
         worker_errors: updates.hasOwnProperty('worker_errors_enabled') ? updates.worker_errors_enabled : workerErrorsEnabled
       }
@@ -155,6 +166,7 @@ export default function NotificationSettingsSection() {
           fortnite: updatedFortnite,
           stremio: updatedStremio,
           steam: updatedSteam,
+          nintendo: updatedNintendo,
           system: updatedSystem
         }
       }
@@ -507,6 +519,15 @@ export default function NotificationSettingsSection() {
             onChange={(val) => {
               setSteamEnabled(val)
               savePushSettings({ steam_enabled: val })
+            }}
+          />
+
+          {/* Nintendo Notifications Section */}
+          <NintendoNotificationSection
+            enabled={nintendoEnabled}
+            onChange={(val) => {
+              setNintendoEnabled(val)
+              savePushSettings({ nintendo_enabled: val })
             }}
           />
 

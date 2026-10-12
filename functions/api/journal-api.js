@@ -11,6 +11,7 @@ import { saveJournalDoc, saveJournalAudio, listJournalDates, getJournalDocConten
 import { transcribeAudio } from '../gemini-utils.js';
 import { getStremioHistoryForDay } from '../stremio-api.js';
 import { getSteamHistoryForDay } from '../steam-api.js';
+import { getNintendoHistoryForDay } from '../nintendo-api.js';
 
 async function handleListJournalDates(url, env, pool, headers) {
   let accessToken;
@@ -109,6 +110,11 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
       console.log(`[handleFetchTimelineSource] steamHistory: fetched ${steamHistory.length} history items`);
       return new Response(JSON.stringify({ steamHistory }), { status: 200, headers });
     }
+    if (source === 'nintendo' || source === 'nintendoHistory') {
+      const nintendoHistory = await getNintendoHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+      console.log(`[handleFetchTimelineSource] nintendoHistory: fetched ${nintendoHistory.length} history items`);
+      return new Response(JSON.stringify({ nintendoHistory }), { status: 200, headers });
+    }
     console.warn(`[handleFetchTimelineSource] Invalid source parameter: "${source}"`);
     return new Response(JSON.stringify({ error: 'Invalid source parameter' }), { status: 400, headers });
   } catch (err) {
@@ -134,6 +140,7 @@ async function handleCompileTimeline(body, env, headers) {
     chromeHistory = [],
     stremioHistory = [],
     steamHistory = [],
+    nintendoHistory = [],
     timezoneOffset = 0
   } = body;
 
@@ -150,6 +157,7 @@ async function handleCompileTimeline(body, env, headers) {
     chromeHistory: chromeHistory.length,
     stremioHistory: stremioHistory.length,
     steamHistory: steamHistory.length,
+    nintendoHistory: nintendoHistory.length,
     timezoneOffset
   });
 
@@ -179,7 +187,7 @@ async function handleCompileTimeline(body, env, headers) {
     }
   }
 
-  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, steamHistory, userTimelineItems });
+  const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, steamHistory, nintendoHistory, userTimelineItems });
 
   console.log('[handleCompileTimeline] Output blocks count:', blocks.length, 'unknownLocations count:', unknownLocations.length);
 
@@ -273,6 +281,13 @@ async function handlePreviewTimeline(url, env, pool, headers) {
       console.error('Error fetching Steam history:', err);
     }
 
+    let nintendoHistory = [];
+    try {
+      nintendoHistory = await getNintendoHistoryForDay(env, localDate, timezoneOffset, pool) || [];
+    } catch (err) {
+      console.error('Error fetching Nintendo history:', err);
+    }
+
     try {
       locations = await getLocationHistoryForDay(env, localDate, timezoneOffset, pool) || [];
     } catch (err) {
@@ -303,7 +318,7 @@ async function handlePreviewTimeline(url, env, pool, headers) {
       }
     }
 
-    const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, steamHistory });
+    const blocks = buildUnifiedTimelineBlocks(timeline, locations, locationNames, spotifyTracks, ytVideos, fortniteMatches, timezoneOffset, { completedTodos, calendarEvents, notes, chromeHistory, chromeGroups, stremioHistory, steamHistory, nintendoHistory });
 
     return new Response(JSON.stringify({ timeline: blocks, unknownLocations }), { status: 200, headers });
   } finally {

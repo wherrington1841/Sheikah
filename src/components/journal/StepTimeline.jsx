@@ -136,6 +136,12 @@ function StepTimeline({
       label: 'Steam Activity',
       icon: Gamepad2,
       colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-100 hover:border-indigo-200',
+    },
+    {
+      id: 'nintendo',
+      label: 'Nintendo Switch',
+      icon: Gamepad2,
+      colorClass: 'text-rose-600 bg-rose-50 border-rose-100 hover:border-rose-200',
     }
   ];
 

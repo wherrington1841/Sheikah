@@ -18,5 +18,9 @@ service = "sheikah-stremio-sync"
 binding = "STEAM_WORKER"
 service = "sheikah-steam-sync"
 
+[[services]]
+binding = "NINTENDO_WORKER"
+service = "sheikah-nintendo-sync"
+
 [observability.logs]
 enabled = true

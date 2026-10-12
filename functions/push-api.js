@@ -49,7 +49,20 @@ export async function dispatchPushNotifications(env, client, subscriptions, mess
   for (const sub of subscriptions) {
     try {
       const payload = await buildPushPayload(message, sub, vapid);
-      const res = await fetch(sub.endpoint, payload);
+
+      // Apple Web Push requires explicit APNs alert headers to present immediate banners on iOS/macOS
+      let requestHeaders = payload.headers;
+      if (sub.endpoint.includes('push.apple.com')) {
+        requestHeaders = new Headers(payload.headers);
+        requestHeaders.set('apns-push-type', 'alert');
+        requestHeaders.set('apns-priority', '10');
+      }
+
+      const res = await fetch(sub.endpoint, {
+        method: 'POST',
+        headers: requestHeaders,
+        body: payload.body
+      });
       console.log(`[Push] Delivered notification to ${sub.endpoint.substring(0, 40)}... - Status: ${res.status}`);
       if (res.status === 410 || res.status === 404) {
         console.log(`[Push] Pruning expired subscription: ${sub.endpoint.substring(0, 40)}...`);
@@ -382,6 +395,29 @@ export async function sendSteamNotification(env, client, { title, body, url = '/
     await dispatchPushNotifications(env, client, subscriptions, message);
   } catch (err) {
     console.error('[Push] Error in sendSteamNotification:', err);
+  }
+}
+
+export async function sendNintendoNotification(env, client, { title, body, url = '/journal' }) {
+  try {
+    const subscriptions = await getPushSubscriptions(
+      client,
+      sub => sub.settings?.nintendo?.enabled === true
+    );
+
+    if (subscriptions.length === 0) {
+      console.log('[Push] No active push subscriptions for Nintendo notifications.');
+      return;
+    }
+
+    const message = {
+      data: JSON.stringify({ title, body, url }),
+      options: { ttl: 60 * 60 * 4 }
+    };
+
+    await dispatchPushNotifications(env, client, subscriptions, message);
+  } catch (err) {
+    console.error('[Push] Error in sendNintendoNotification:', err);
   }
 }
 

@@ -178,7 +178,8 @@ export function useJournalTimeline({
     notes: 'idle',
     chrome: 'idle',
     stremio: 'idle',
-    steam: 'idle'
+    steam: 'idle',
+    nintendo: 'idle'
   });
   const [sourceCounts, setSourceCounts] = useState(() => journalAppStateCache?.sourceCounts ?? {
     spotify: null,
@@ -190,7 +191,8 @@ export function useJournalTimeline({
     notes: null,
     chrome: null,
     stremio: null,
-    steam: null
+    steam: null,
+    nintendo: null
   });
   const [isSavingTimeline, setIsSavingTimeline] = useState(false);
   const [savedTimelineDoc, setSavedTimelineDoc] = useState(() => journalAppStateCache?.savedTimelineDoc ?? null);
@@ -206,6 +208,7 @@ export function useJournalTimeline({
   const [rawChromeData, setRawChromeData] = useState(() => journalAppStateCache?.rawChromeData ?? null);
   const [rawStremioData, setRawStremioData] = useState(() => journalAppStateCache?.rawStremioData ?? null);
   const [rawSteamData, setRawSteamData] = useState(() => journalAppStateCache?.rawSteamData ?? null);
+  const [rawNintendoData, setRawNintendoData] = useState(() => journalAppStateCache?.rawNintendoData ?? null);
   const [unknownLocationsToName, setUnknownLocationsToName] = useState(() => journalAppStateCache?.unknownLocationsToName ?? []);
   const prevFetchedDateRef = useRef(null);
 
@@ -242,7 +245,8 @@ export function useJournalTimeline({
       notes: 'idle',
       chrome: 'idle',
       stremio: 'idle',
-      steam: 'idle'
+      steam: 'idle',
+      nintendo: 'idle'
     });
 
     setSourceCounts({
@@ -255,7 +259,8 @@ export function useJournalTimeline({
       notes: null,
       chrome: null,
       stremio: null,
-      steam: null
+      steam: null,
+      nintendo: null
     });
 
     const loadLocations = async () => {
@@ -314,7 +319,8 @@ export function useJournalTimeline({
       notes: 'loading',
       chrome: 'loading',
       stremio: 'loading',
-      steam: 'loading'
+      steam: 'loading',
+      nintendo: 'loading'
     };
     setSourceStatuses(initialStatuses);
     setSourceCounts(prev => ({
@@ -327,7 +333,8 @@ export function useJournalTimeline({
       notes: null,
       chrome: null,
       stremio: null,
-      steam: null
+      steam: null,
+      nintendo: null
     }));
 
     let spotifyData = null;
@@ -339,6 +346,7 @@ export function useJournalTimeline({
     let chromeData = null;
     let stremioData = null;
     let steamData = null;
+    let nintendoData = null;
 
     const fetchWithMinTime = async (source, minMs) => {
       const start = Date.now();
@@ -456,6 +464,17 @@ export function useJournalTimeline({
           console.error('Steam fetch error:', err);
           setSourceStatuses(prev => ({ ...prev, steam: 'error' }));
         }
+      })(),
+      (async () => {
+        try {
+          const res = await fetchWithMinTime('nintendo', 1800);
+          nintendoData = res;
+          setSourceStatuses(prev => ({ ...prev, nintendo: 'success' }));
+          setSourceCounts(prev => ({ ...prev, nintendo: res.nintendoHistory?.length || 0 }));
+        } catch (err) {
+          console.error('Nintendo fetch error:', err);
+          setSourceStatuses(prev => ({ ...prev, nintendo: 'error' }));
+        }
       })()
     ];
 
@@ -472,6 +491,7 @@ export function useJournalTimeline({
       setRawChromeData(chromeData);
       setRawStremioData(stremioData);
       setRawSteamData(steamData);
+      setRawNintendoData(nintendoData);
 
       await new Promise(resolve => setTimeout(resolve, 400));
 
@@ -489,6 +509,7 @@ export function useJournalTimeline({
         chromeHistory: chromeData?.chromeHistory || [],
         stremioHistory: stremioData?.stremioHistory || [],
         steamHistory: steamData?.steamHistory || [],
+        nintendoHistory: nintendoData?.nintendoHistory || [],
         timezoneOffset: new Date().getTimezoneOffset()
       };
       const finalTimeline = await compileTimeline(compileData);
@@ -523,6 +544,7 @@ export function useJournalTimeline({
         chromeHistory: rawChromeData?.chromeHistory || [],
         stremioHistory: rawStremioData?.stremioHistory || [],
         steamHistory: rawSteamData?.steamHistory || [],
+        nintendoHistory: rawNintendoData?.nintendoHistory || [],
         timezoneOffset: new Date().getTimezoneOffset()
       };
       const finalTimeline = await compileTimeline(compileData);
@@ -791,6 +813,8 @@ export function useJournalTimeline({
     setRawStremioData,
     rawSteamData,
     setRawSteamData,
+    rawNintendoData,
+    setRawNintendoData,
     unknownLocationsToName,
     setUnknownLocationsToName,
 
