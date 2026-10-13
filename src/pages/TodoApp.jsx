@@ -380,7 +380,7 @@ function TodoApp() {
 
   const allExistingTags = Array.from(
     new Set([
-      'Errand', 'High Priority', 'Low Priority',
+      'Errand', 'High Priority', 'Low Priority', 'Flexible',
       ...todos.flatMap(t => t.tags || [])
     ])
   ).sort()
@@ -448,8 +448,10 @@ function TodoApp() {
   })
 
   const isCurrentViewNoFilter = viewFilter === 'current' && !filterDate
-  const dueTodayTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && t.due_date) : []
-  const doSoonTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && !t.due_date) : []
+  const isFlexible = (t) => t.tags && t.tags.includes('Flexible')
+  const dueTodayTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && t.due_date && !isFlexible(t)) : []
+  const doSoonTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && !t.due_date && !isFlexible(t)) : []
+  const flexibleTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && isFlexible(t)) : []
   const doneTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => t.completed_at) : []
 
   const ITEMS_PER_PAGE = 8;
@@ -543,6 +545,7 @@ function TodoApp() {
             <TodoGroupedList
               dueTodayTasks={dueTodayTasks}
               doSoonTasks={doSoonTasks}
+              flexibleTasks={flexibleTasks}
               doneTasks={doneTasks}
               onToggleComplete={handleToggleComplete}
               onEdit={handleOpenEditModal}

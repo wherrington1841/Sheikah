@@ -489,7 +489,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                   {[
                     { name: 'Errand', color: 'bg-blue-50 text-blue-700 border-blue-300' },
                     { name: 'High Priority', color: 'bg-rose-50 text-rose-700 border-rose-300' },
-                    { name: 'Low Priority', color: 'bg-slate-100 text-slate-700 border-slate-300' }
+                    { name: 'Low Priority', color: 'bg-slate-100 text-slate-700 border-slate-300' },
+                    { name: 'Flexible', color: 'bg-purple-50 text-purple-700 border-purple-300' }
                   ].map(predefined => {
                     const isSelected = tags.includes(predefined.name)
                     return (
