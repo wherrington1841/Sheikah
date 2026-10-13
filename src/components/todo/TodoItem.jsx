@@ -6,14 +6,15 @@ import { useUser } from '../../context/UserContext'
 
 function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJustCompleted = false }) {
   const { users } = useUser()
-  const isOverdue = getOverdueStatus(todo.due_date, todo.completed_at)
+  const isFlexible = todo.tags && todo.tags.includes('Flexible')
+  const isOverdue = !isFlexible && getOverdueStatus(todo.due_date, todo.completed_at)
   const daysLate = getDaysLate(todo.due_date, todo.completed_at)
   const assigneeColor = getAssigneeColor(todo.assigned_to, users)
   const assignedUser = users.find(u => u.id === todo.assigned_to || u.name?.toLowerCase() === todo.assigned_to?.toLowerCase())
 
   const isFloating = !todo.due_date && !todo.completed_at
   const { style: ageBadgeStyle, text: ageBadgeText } = isFloating
-    ? getAgeBadgeInfo(todo.created_at)
+    ? getAgeBadgeInfo(todo.created_at, isFlexible)
     : { style: '', text: '' }
 
   const hasBadges = todo.due_date || todo.repeat_type !== 'one-time' || todo.completed_at || isFloating || todo.depends_on_id || (todo.tags && todo.tags.length > 0)
@@ -122,17 +123,27 @@ function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJust
 
             {/* Due Date Badge */}
             {todo.due_date && (
-              <span
-                className={`flex items-center space-x-1 px-2 py-0.5 rounded border text-[10px] font-mono ${isOverdue
-                    ? 'bg-red-50 border-red-100 text-red-600 font-semibold'
-                    : todo.completed_at
-                      ? 'bg-slate-100 border-slate-200 text-slate-400'
-                      : 'bg-slate-100 border-slate-200/50 text-slate-600'
-                  }`}
-              >
-                <Calendar className="h-2.5 w-2.5" />
-                <span>{formatDueDate(todo.due_date)}{todo.due_time ? ` @ ${formatTimeStr(todo.due_time)}` : ''}</span>
-              </span>
+              isFlexible && daysLate > 0 && !todo.completed_at ? (
+                <span
+                  title={`Due: ${formatDueDate(todo.due_date)}${todo.due_time ? ` @ ${formatTimeStr(todo.due_time)}` : ''}`}
+                  className="flex items-center space-x-1 bg-slate-100 border border-slate-200/60 text-slate-600 px-2 py-0.5 rounded text-[10px] font-mono"
+                >
+                  <Calendar className="h-2.5 w-2.5" />
+                  <span>{daysLate} {daysLate === 1 ? 'day' : 'days'} late</span>
+                </span>
+              ) : (
+                <span
+                  className={`flex items-center space-x-1 px-2 py-0.5 rounded border text-[10px] font-mono ${isOverdue
+                      ? 'bg-red-50 border-red-100 text-red-600 font-semibold'
+                      : todo.completed_at
+                        ? 'bg-slate-100 border-slate-200 text-slate-400'
+                        : 'bg-slate-100 border-slate-200/50 text-slate-600'
+                    }`}
+                >
+                  <Calendar className="h-2.5 w-2.5" />
+                  <span>{formatDueDate(todo.due_date)}{todo.due_time ? ` @ ${formatTimeStr(todo.due_time)}` : ''}</span>
+                </span>
+              )
             )}
 
             {/* Overdue Days Late Badge */}

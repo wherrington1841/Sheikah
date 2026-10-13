@@ -215,6 +215,8 @@ export const getTagBadgeStyle = (tag) => {
       return 'bg-rose-50 text-rose-700 border-rose-250 font-medium'
     case 'Low Priority':
       return 'bg-slate-100 text-slate-600 border-slate-200'
+    case 'Flexible':
+      return 'bg-purple-50 text-purple-700 border-purple-200 font-medium'
     default:
       return 'bg-slate-50 text-slate-500 border-slate-200'
   }
@@ -223,7 +225,7 @@ export const getTagBadgeStyle = (tag) => {
 /**
  * Returns style and text for the age badge of a floating todo item
  */
-export const getAgeBadgeInfo = (createdAtStr) => {
+export const getAgeBadgeInfo = (createdAtStr, isFlexible = false) => {
   const daysExisted = getDaysExisted(createdAtStr)
   let style = ''
   let text = ''
@@ -234,7 +236,7 @@ export const getAgeBadgeInfo = (createdAtStr) => {
   } else if (daysExisted === 1) {
     style = 'bg-slate-55 border-slate-200 text-slate-500'
     text = '1 day old'
-  } else if (daysExisted < 7) {
+  } else if (daysExisted < 7 || isFlexible) {
     style = 'bg-slate-55 border-slate-200 text-slate-500'
     text = `${daysExisted} days old`
   } else if (daysExisted < 30) {

@@ -111,7 +111,11 @@ async function handleGetPushSettings(body, env, pool, headers) {
           due_time_offset_minutes: 15,
           digest_enabled: false,
           digest_times: ['09:00', '18:00'],
-          digest_assignee: user_id || 'all'
+          digest_assignee: user_id || 'all',
+          flexible_reminder_enabled: true,
+          flexible_reminder_day: 'Sunday',
+          flexible_reminder_time: '10:00',
+          flexible_reminder_assignee: user_id || 'all'
         },
         budget: {
           enabled: false,
@@ -142,7 +146,11 @@ async function handleGetPushSettings(body, env, pool, headers) {
     due_time_offset_minutes: 15,
     digest_enabled: false,
     digest_times: ['09:00', '18:00'],
-    digest_assignee: user_id || 'all'
+    digest_assignee: user_id || 'all',
+    flexible_reminder_enabled: true,
+    flexible_reminder_day: 'Sunday',
+    flexible_reminder_time: '10:00',
+    flexible_reminder_assignee: user_id || 'all'
   };
   const budgetSettings = settings.budget || {
     enabled: false,
@@ -218,7 +226,11 @@ async function handleUpdatePushSettings(body, env, pool, headers) {
     due_time_offset_minutes: 15,
     digest_enabled: false,
     digest_times: ['09:00', '18:00'],
-    digest_assignee: 'all'
+    digest_assignee: 'all',
+    flexible_reminder_enabled: true,
+    flexible_reminder_day: 'Sunday',
+    flexible_reminder_time: '10:00',
+    flexible_reminder_assignee: 'all'
   };
 
   const existingBudget = existingSettings.budget || {

@@ -1,5 +1,5 @@
 import { getDbClient } from '../db-client.js';
-import { sendDailyDigestReminders, sendDueTimeAlerts, sendWorkerErrorNotification } from '../push-api.js';
+import { sendDailyDigestReminders, sendDueTimeAlerts, sendFlexibleTaskReminders, sendWorkerErrorNotification } from '../push-api.js';
 
 function formatLogArg(arg) {
   if (arg instanceof Error) return arg.stack || arg.message;
@@ -34,6 +34,9 @@ export default {
 
       console.log('[Push Worker] Checking daily digest reminders...');
       await sendDailyDigestReminders(env, client, localNow, isManualPush);
+
+      console.log('[Push Worker] Checking flexible task reminders...');
+      await sendFlexibleTaskReminders(env, client, localNow, isManualPush);
 
       const durationMs = Date.now() - startTime;
       console.log(`[Push Worker] Completed run successfully in ${durationMs}ms.`);

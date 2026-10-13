@@ -1,16 +1,13 @@
 import React, { useState, useEffect } from 'react'
 import { Bell, BellOff, X, Loader2, Clock, CalendarClock, Send, DollarSign, Receipt } from 'lucide-react'
-import Dropdown from '../common/Dropdown'
-import DigestScheduleModal from './DigestScheduleModal'
+import TodoNotificationSection from './TodoNotificationSection'
 import FortniteNotificationSection from './FortniteNotificationSection'
 import StremioNotificationSection from './StremioNotificationSection'
 import SteamNotificationSection from './SteamNotificationSection'
 import NintendoNotificationSection from './NintendoNotificationSection'
 import WorkerErrorNotificationSection from './WorkerErrorNotificationSection'
 import { useUser } from '../../context/UserContext'
-import { getAssigneeColor } from '../../utils/todoHelpers'
 import { syncPushSubscription, unsubscribePush } from '../../utils/pushManager'
-import { formatTime12h } from '../../utils/dateUtils'
 
 export default function NotificationSettingsSection() {
   const { users, currentUserId } = useUser()
@@ -29,7 +26,10 @@ export default function NotificationSettingsSection() {
   const [dueTimeEnabled, setDueTimeEnabled] = useState(false)
   const [dueTimeAssignee, setDueTimeAssignee] = useState('all')
   const [dueTimeOffsetMinutes, setDueTimeOffsetMinutes] = useState(15)
-  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false)
+  const [flexibleReminderEnabled, setFlexibleReminderEnabled] = useState(false)
+  const [flexibleReminderDay, setFlexibleReminderDay] = useState('Sunday')
+  const [flexibleReminderTime, setFlexibleReminderTime] = useState('10:00')
+  const [flexibleReminderAssignee, setFlexibleReminderAssignee] = useState('all')
 
   // Budget Notification Options State
   const [budgetEnabled, setBudgetEnabled] = useState(false)
@@ -91,6 +91,10 @@ export default function NotificationSettingsSection() {
           setDueTimeEnabled(todoSettings.due_time_enabled ?? false)
           setDueTimeAssignee(todoSettings.due_time_assignee || currentUserId || 'all')
           setDueTimeOffsetMinutes(todoSettings.due_time_offset_minutes ?? 15)
+          setFlexibleReminderEnabled(todoSettings.flexible_reminder_enabled ?? false)
+          setFlexibleReminderDay(todoSettings.flexible_reminder_day || 'Sunday')
+          setFlexibleReminderTime(todoSettings.flexible_reminder_time || '10:00')
+          setFlexibleReminderAssignee(todoSettings.flexible_reminder_assignee || currentUserId || 'all')
 
           const budgetSettings = resData.settings?.budget || {}
           setBudgetEnabled(budgetSettings.enabled ?? false)
@@ -128,7 +132,11 @@ export default function NotificationSettingsSection() {
         digest_assignee: updates.hasOwnProperty('digest_assignee') ? updates.digest_assignee : digestAssignee,
         due_time_enabled: updates.hasOwnProperty('due_time_enabled') ? updates.due_time_enabled : dueTimeEnabled,
         due_time_assignee: updates.hasOwnProperty('due_time_assignee') ? updates.due_time_assignee : dueTimeAssignee,
-        due_time_offset_minutes: updates.hasOwnProperty('due_time_offset_minutes') ? updates.due_time_offset_minutes : dueTimeOffsetMinutes
+        due_time_offset_minutes: updates.hasOwnProperty('due_time_offset_minutes') ? updates.due_time_offset_minutes : dueTimeOffsetMinutes,
+        flexible_reminder_enabled: updates.hasOwnProperty('flexible_reminder_enabled') ? updates.flexible_reminder_enabled : flexibleReminderEnabled,
+        flexible_reminder_day: updates.hasOwnProperty('flexible_reminder_day') ? updates.flexible_reminder_day : flexibleReminderDay,
+        flexible_reminder_time: updates.hasOwnProperty('flexible_reminder_time') ? updates.flexible_reminder_time : flexibleReminderTime,
+        flexible_reminder_assignee: updates.hasOwnProperty('flexible_reminder_assignee') ? updates.flexible_reminder_assignee : flexibleReminderAssignee
       }
 
       const updatedBudget = {
@@ -314,157 +322,55 @@ export default function NotificationSettingsSection() {
       {isSubscribed && (
         <>
           {/* Todo Notifications Section */}
-          <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
-            <div>
-              <h2 className="text-lg font-bold text-slate-800">Todo Notifications</h2>
-            </div>
-
-            <div className="space-y-4">
-              {/* Daily Digest Reminders Option */}
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-sm font-semibold text-slate-800 cursor-pointer flex items-center space-x-2 select-none">
-                    <input
-                      type="checkbox"
-                      checked={digestEnabled}
-                      onChange={(e) => {
-                        const val = e.target.checked
-                        setDigestEnabled(val)
-                        savePushSettings({ digest_enabled: val })
-                      }}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
-                    />
-                    <span>Daily Digest Reminders</span>
-                  </label>
-                </div>
-
-                {digestEnabled && (
-                  <div className="space-y-3 border-t border-slate-200/60 pt-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs font-medium text-slate-600">Include tasks for:</span>
-                      <div className="shrink-0">
-                        <Dropdown
-                          value={digestAssignee}
-                          onChange={(val) => {
-                            setDigestAssignee(val)
-                            savePushSettings({ digest_assignee: val })
-                          }}
-                          options={[
-                            { value: 'all', label: 'All Assignees', color: '#64748b' },
-                            ...users.map(u => ({ value: u.id, label: u.name, color: getAssigneeColor(u.id, users) }))
-                          ]}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Digest Schedule Section */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-1.5 text-xs font-medium text-slate-600">
-                          <span>Schedule:</span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setIsScheduleModalOpen(true)}
-                          className="px-3 py-1.5 bg-white text-slate-700 hover:text-slate-900 rounded-lg text-xs font-bold transition-colors border border-slate-200"
-                        >
-                          Manage
-                        </button>
-                      </div>
-
-                      {/* White block of scheduled times */}
-                      <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-xs">
-                        {digestTimes.length === 0 ? (
-                          <p className="text-[11px] text-amber-600 italic">No times configured</p>
-                        ) : (
-                          <div className="flex flex-wrap gap-1.5">
-                            {digestTimes.map((timeStr) => (
-                              <span
-                                key={timeStr}
-                                className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80"
-                              >
-                                {formatTime12h(timeStr)}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Due Time Alerts Option */}
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-sm font-semibold text-slate-800 cursor-pointer flex items-center space-x-2 select-none">
-                    <input
-                      type="checkbox"
-                      checked={dueTimeEnabled}
-                      onChange={(e) => {
-                        const val = e.target.checked
-                        setDueTimeEnabled(val)
-                        savePushSettings({ due_time_enabled: val })
-                      }}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
-                    />
-                    <span>Due Time Alerts</span>
-                  </label>
-                </div>
-
-                {dueTimeEnabled && (
-                  <div className="space-y-3 border-t border-slate-200/60 pt-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs font-medium text-slate-600">Include tasks for:</span>
-                      <div className="shrink-0">
-                        <Dropdown
-                          value={dueTimeAssignee}
-                          onChange={(val) => {
-                            setDueTimeAssignee(val)
-                            savePushSettings({ due_time_assignee: val })
-                          }}
-                          options={[
-                            { value: 'all', label: 'All Assignees', color: '#64748b' },
-                            ...users.map(u => ({ value: u.id, label: u.name, color: getAssigneeColor(u.id, users) }))
-                          ]}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs font-medium text-slate-600">Alert time:</span>
-                      <div className="shrink-0">
-                        <Dropdown
-                          value={dueTimeOffsetMinutes}
-                          onChange={(val) => {
-                            setDueTimeOffsetMinutes(val)
-                            savePushSettings({ due_time_offset_minutes: val })
-                          }}
-                          options={[
-                            { value: 0, label: 'At due time' },
-                            { value: 5, label: '5 minutes before' },
-                            { value: 15, label: '15 minutes before' },
-                            { value: 30, label: '30 minutes before' },
-                            { value: 60, label: '1 hour before' },
-                            { value: 120, label: '2 hours before' }
-                          ]}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Schedule Management Modal */}
-            <DigestScheduleModal
-              isOpen={isScheduleModalOpen}
-              onClose={() => setIsScheduleModalOpen(false)}
-              times={digestTimes}
-              onSaveTimes={handleUpdateDigestTimes}
-            />
-          </section>
+          <TodoNotificationSection
+            digestEnabled={digestEnabled}
+            onDigestEnabledChange={(val) => {
+              setDigestEnabled(val)
+              savePushSettings({ digest_enabled: val })
+            }}
+            digestAssignee={digestAssignee}
+            onDigestAssigneeChange={(val) => {
+              setDigestAssignee(val)
+              savePushSettings({ digest_assignee: val })
+            }}
+            digestTimes={digestTimes}
+            onDigestTimesChange={handleUpdateDigestTimes}
+            dueTimeEnabled={dueTimeEnabled}
+            onDueTimeEnabledChange={(val) => {
+              setDueTimeEnabled(val)
+              savePushSettings({ due_time_enabled: val })
+            }}
+            dueTimeAssignee={dueTimeAssignee}
+            onDueTimeAssigneeChange={(val) => {
+              setDueTimeAssignee(val)
+              savePushSettings({ due_time_assignee: val })
+            }}
+            dueTimeOffsetMinutes={dueTimeOffsetMinutes}
+            onDueTimeOffsetMinutesChange={(val) => {
+              setDueTimeOffsetMinutes(val)
+              savePushSettings({ due_time_offset_minutes: val })
+            }}
+            flexibleReminderEnabled={flexibleReminderEnabled}
+            onFlexibleReminderEnabledChange={(val) => {
+              setFlexibleReminderEnabled(val)
+              savePushSettings({ flexible_reminder_enabled: val })
+            }}
+            flexibleReminderAssignee={flexibleReminderAssignee}
+            onFlexibleReminderAssigneeChange={(val) => {
+              setFlexibleReminderAssignee(val)
+              savePushSettings({ flexible_reminder_assignee: val })
+            }}
+            flexibleReminderDay={flexibleReminderDay}
+            onFlexibleReminderDayChange={(val) => {
+              setFlexibleReminderDay(val)
+              savePushSettings({ flexible_reminder_day: val })
+            }}
+            flexibleReminderTime={flexibleReminderTime}
+            onFlexibleReminderTimeChange={(val) => {
+              setFlexibleReminderTime(val)
+              savePushSettings({ flexible_reminder_time: val })
+            }}
+          />
 
           {/* Budget Notifications Section */}
           <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
