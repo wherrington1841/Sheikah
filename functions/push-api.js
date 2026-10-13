@@ -141,7 +141,14 @@ export async function sendDailyDigestReminders(env, client, localNow, isManual =
         const assigneeFilterSql = getAssigneeFilterSql(todoSettings.digest_assignee || 'all', sub.user_id);
         const tasksRes = await client.query(`
           SELECT title FROM todos 
-          WHERE due_date <= $1 AND completed_at IS NULL ${assigneeFilterSql}
+          WHERE due_date <= $1 
+            AND completed_at IS NULL 
+            AND (
+              tags IS NULL 
+              OR NOT ('Flexible' = ANY(tags)) 
+              OR due_date = $1
+            )
+            ${assigneeFilterSql}
         `, [todayLocalDateStr, sub.user_id || null]);
 
         // Even if there are 0 tasks, record that this slot was processed for today so we don't re-check repeatedly
@@ -316,6 +323,121 @@ export async function sendDueTimeAlerts(env, client, localNow) {
     }
   } catch (err) {
     console.error('Error sending due time alerts:', err);
+  }
+}
+
+export async function sendFlexibleTaskReminders(env, client, localNow, isManual = false) {
+  try {
+    const year = localNow.getUTCFullYear();
+    const month = String(localNow.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(localNow.getUTCDate()).padStart(2, '0');
+    const todayLocalDateStr = `${year}-${month}-${day}`;
+
+    const localHour = localNow.getUTCHours();
+    const localMinute = localNow.getUTCMinutes();
+    const currentLocalMinutes = localHour * 60 + localMinute;
+    const localDayOfWeek = localNow.getUTCDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
+
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const currentDayName = dayNames[localDayOfWeek];
+
+    const subscriptions = await getPushSubscriptions(
+      client,
+      sub => sub.settings?.todo?.flexible_reminder_enabled === true
+    );
+    if (subscriptions.length === 0) return;
+
+    for (const sub of subscriptions) {
+      try {
+        const todoSettings = sub.settings?.todo || {};
+        const lastSentDate = todoSettings.last_flexible_sent;
+        const targetDay = todoSettings.flexible_reminder_day || 'Sunday';
+        const targetTime = todoSettings.flexible_reminder_time || '10:00';
+
+        let shouldTrigger = isManual;
+
+        if (!shouldTrigger) {
+          const isTargetDay = targetDay.toLowerCase() === currentDayName.toLowerCase();
+          if (isTargetDay && lastSentDate !== todayLocalDateStr) {
+            const parts = targetTime.split(':');
+            if (parts.length === 2) {
+              const hour = parseInt(parts[0], 10);
+              const minute = parseInt(parts[1], 10);
+              if (!isNaN(hour) && !isNaN(minute)) {
+                const targetMinutes = hour * 60 + minute;
+                const diff = currentLocalMinutes - targetMinutes;
+                if (diff >= 0 && diff <= 120) {
+                  shouldTrigger = true;
+                }
+              }
+            }
+          }
+        }
+
+        if (!shouldTrigger) continue;
+
+        console.log(`[Push Worker] Triggering flexible task check-in for subscription ${sub.endpoint.substring(0, 30)}...`);
+
+        const assigneeFilterSql = getAssigneeFilterSql(todoSettings.flexible_reminder_assignee || 'all', sub.user_id);
+
+        const tasksRes = await client.query(`
+          SELECT title FROM todos 
+          WHERE completed_at IS NULL 
+            AND ('Flexible' = ANY(tags))
+            AND (due_date IS NULL OR due_date <= $1)
+            ${assigneeFilterSql}
+          ORDER BY due_date ASC NULLS LAST, created_at ASC
+        `, [todayLocalDateStr, sub.user_id || null]);
+
+        // Record that today was processed
+        if (!isManual) {
+          const updatedSettings = {
+            ...sub.settings,
+            todo: {
+              ...todoSettings,
+              last_flexible_sent: todayLocalDateStr
+            }
+          };
+          await client.query(
+            'UPDATE push_subscriptions SET settings = $1 WHERE endpoint = $2',
+            [JSON.stringify(updatedSettings), sub.endpoint]
+          );
+        }
+
+        if (tasksRes.rows.length === 0) continue;
+
+        const taskCount = tasksRes.rows.length;
+        const taskTitles = tasksRes.rows.map(t => t.title).filter(Boolean);
+        let bodyText = '';
+        if (taskCount <= 3) {
+          bodyText = taskTitles.join('\n');
+        } else {
+          const preview = taskTitles.slice(0, 3).join('\n');
+          bodyText = `${preview}\n...and ${taskCount - 3} more`;
+        }
+
+        const titleText = taskCount === 1
+          ? 'Weekly Check-in: 1 Flexible Task'
+          : `Weekly Check-in: ${taskCount} Flexible Tasks`;
+
+        const message = {
+          data: JSON.stringify({
+            title: titleText,
+            body: bodyText,
+            url: '/todo'
+          }),
+          options: {
+            ttl: 60 * 60 * 6 // 6 hours TTL
+          }
+        };
+
+        await dispatchPushNotifications(env, client, [sub], message);
+      } catch (subErr) {
+        console.error(`[Push Worker] Failed processing flexible reminder for subscription:`, subErr);
+      }
+    }
+  } catch (pushErr) {
+    console.error('Error sending flexible task reminders:', pushErr);
   }
 }
 

@@ -449,10 +449,18 @@ function TodoApp() {
 
   const isCurrentViewNoFilter = viewFilter === 'current' && !filterDate
   const isFlexible = (t) => t.tags && t.tags.includes('Flexible')
-  const dueTodayTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && t.due_date && !isFlexible(t)) : []
-  const doSoonTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && !t.due_date && !isFlexible(t)) : []
-  const flexibleTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => !t.completed_at && isFlexible(t)) : []
-  const doneTasks = isCurrentViewNoFilter ? filteredTodos.filter(t => t.completed_at) : []
+  const dueTodayTasks = isCurrentViewNoFilter
+    ? filteredTodos.filter(t => !t.completed_at && t.due_date && (!isFlexible(t) || t.due_date === today))
+    : []
+  const doSoonTasks = isCurrentViewNoFilter
+    ? filteredTodos.filter(t => !t.completed_at && !t.due_date && !isFlexible(t))
+    : []
+  const flexibleTasks = isCurrentViewNoFilter
+    ? filteredTodos.filter(t => !t.completed_at && isFlexible(t) && t.due_date !== today)
+    : []
+  const doneTasks = isCurrentViewNoFilter
+    ? filteredTodos.filter(t => t.completed_at)
+    : []
 
   const ITEMS_PER_PAGE = 8;
   const totalPages = Math.ceil(filteredTodos.length / ITEMS_PER_PAGE)
