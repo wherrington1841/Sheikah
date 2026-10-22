@@ -33,11 +33,13 @@ async function run() {
         last_seen TIMESTAMP WITH TIME ZONE NOT NULL,
         session_end TIMESTAMP WITH TIME ZONE,
         last_known_playing_time INTEGER DEFAULT 0,
+        daily_summary_date VARCHAR(10),
         synced_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
 
       CREATE INDEX IF NOT EXISTS idx_nintendo_history_session_start ON nintendo_history(session_start);
       CREATE INDEX IF NOT EXISTS idx_nintendo_history_session_end ON nintendo_history(session_end);
+      CREATE INDEX IF NOT EXISTS idx_nintendo_history_summary_date ON nintendo_history(daily_summary_date);
     `);
 
     console.log('✅ nintendo_history table and indexes created successfully!');
