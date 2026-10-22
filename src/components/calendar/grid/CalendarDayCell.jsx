@@ -68,6 +68,8 @@ export default function CalendarDayCell({
   // ── Todos for this day ───────────────────────────────────────────────────
   const dayTodos = React.useMemo(() => {
     return (todos || []).filter(todo => {
+      if (todo.tags?.includes('Flexible')) return false
+
       const isCompleted = !!todo.completed_at
       const completedDay = isCompleted ? getLocalDateString(new Date(todo.completed_at)) : null
 

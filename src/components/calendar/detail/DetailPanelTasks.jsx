@@ -7,11 +7,13 @@ export default function DetailPanelTasks({
   todos = [],
   todoUrl,
 }) {
+  const visibleTodos = todos.filter(todo => !todo.tags?.includes('Flexible'))
+
   return (
     <div>
       <div className="flex items-center justify-between mb-2 px-1 flex-shrink-0">
         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          Tasks ({todos.length})
+          Tasks ({visibleTodos.length})
         </h4>
         <Link
           to={todoUrl}
@@ -22,13 +24,13 @@ export default function DetailPanelTasks({
       </div>
 
       <div className="space-y-2">
-        {todos.length === 0 ? (
+        {visibleTodos.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-4 text-center gap-1 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
             <ListTodo className="w-4 h-4 text-slate-300" />
             <p className="text-[11px] text-slate-400 font-medium">No tasks scheduled</p>
           </div>
         ) : (
-          todos.map((todo) => {
+          visibleTodos.map((todo) => {
             const isCompleted = !!todo.completed_at
             const isOverdue = getOverdueStatus(todo.due_date, todo.completed_at)
             const dotColor = isCompleted
