@@ -232,11 +232,13 @@ async function syncPlaidData(env, pool) {
         totalFetched += connTransformed.length;
 
         let connNewImported = 0;
+        let insertedTransactions = [];
         if (connTransformed.length > 0) {
           const mockHeaders = { get: () => 'application/json' };
           const importRes = await handleImportCSV({ userId: connUserId, data: connTransformed }, env, pool, mockHeaders);
           const importData = await importRes.json();
           connNewImported = (importData.newImported || 0);
+          insertedTransactions = importData.insertedTransactions || [];
           totalImported += connNewImported;
           totalSkipped += (importData.skipped || 0);
         }
@@ -247,7 +249,7 @@ async function syncPlaidData(env, pool) {
             await sendBudgetTransactionsNotification(env, client, {
               userId: connUserId,
               count: connNewImported,
-              transactions: importData.insertedTransactions || []
+              transactions: insertedTransactions
             });
           } catch (pushErr) {
             console.error(`[Plaid Worker] Failed sending push notification to user ${connUserId}:`, pushErr);
