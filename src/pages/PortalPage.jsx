@@ -48,6 +48,7 @@ function PortalPage() {
         if (data && Array.isArray(data.todos)) {
           const today = getLocalDateString()
           const dueCount = data.todos.filter((t) => {
+            if (t.tags?.includes('Flexible')) return false
             if (t.completed_at) return false
             if (!t.due_date) return false
             const isAssignedToUserOrUnassigned = !t.assigned_to || t.assigned_to === currentUser.id
