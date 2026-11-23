@@ -39,8 +39,8 @@ export const transcribeAudio = async (audioBlob) => {
   });
 
   if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.message || data.error || 'Failed to transcribe audio.');
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.message || data.error || `Failed to transcribe audio (${res.status}).`);
   }
 
   const data = await res.json();

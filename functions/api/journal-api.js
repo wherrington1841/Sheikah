@@ -9,6 +9,7 @@ import { getYouTubeLikedVideosForDay } from '../youtube-api.js';
 import { getCalendarEventsForDay } from '../calendar-api.js';
 import { saveJournalDoc, saveJournalAudio, listJournalDates, getJournalDocContent } from '../google-drive-utils.js';
 import { transcribeAudio } from '../gemini-utils.js';
+import { ensureJournalDictionarySchema } from './journal-dictionary-api.js';
 import { getStremioHistoryForDay } from '../stremio-api.js';
 import { getSteamHistoryForDay } from '../steam-api.js';
 import { getNintendoHistoryForDay } from '../nintendo-api.js';
@@ -326,6 +327,29 @@ async function handlePreviewTimeline(url, env, pool, headers) {
   }
 }
 
+export function applyDictionaryReplacements(text, replacements) {
+  if (!text || !Array.isArray(replacements) || replacements.length === 0) {
+    return text;
+  }
+
+  // Sort longest source phrase first so multi-word phrases replace before shorter substrings
+  const sorted = [...replacements]
+    .filter(r => r.word && r.word.trim() && r.replacement && r.replacement.trim())
+    .sort((a, b) => b.word.trim().length - a.word.trim().length);
+
+  let result = text;
+  for (const entry of sorted) {
+    const source = entry.word.trim();
+    const target = entry.replacement.trim();
+    const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const prefix = /^\w/.test(source) ? '\\b' : '';
+    const suffix = /\w$/.test(source) ? '\\b' : '';
+    const regex = new RegExp(`${prefix}${escaped}${suffix}`, 'gi');
+    result = result.replace(regex, () => target);
+  }
+  return result;
+}
+
 async function handleTranscribe(body, env, pool, headers) {
   const { audioData, mimeType } = body;
   if (!audioData) {
@@ -333,11 +357,18 @@ async function handleTranscribe(body, env, pool, headers) {
   }
 
   let dictionaryText = '';
+  let replacementEntries = [];
   if (env.DATABASE_URL && pool) {
     const client = await pool.connect();
     try {
-      const res = await client.query('SELECT word, definition FROM journal_dictionary ORDER BY word ASC');
-      dictionaryText = res.rows.map(row => {
+      await ensureJournalDictionarySchema(client);
+      const res = await client.query(
+        'SELECT word, definition, entry_type, replacement FROM journal_dictionary ORDER BY word ASC'
+      );
+      const vocabularyEntries = res.rows.filter(row => row.entry_type !== 'replacement');
+      replacementEntries = res.rows.filter(row => row.entry_type === 'replacement');
+
+      dictionaryText = vocabularyEntries.map(row => {
         if (row.definition && row.definition.trim()) {
           return `- ${row.word}: ${row.definition.trim()}`;
         }
@@ -350,7 +381,8 @@ async function handleTranscribe(body, env, pool, headers) {
     }
   }
 
-  const text = await transcribeAudio(env, audioData, mimeType, dictionaryText);
+  const rawText = await transcribeAudio(env, audioData, mimeType, dictionaryText);
+  const text = applyDictionaryReplacements(rawText, replacementEntries);
   return new Response(JSON.stringify({ text }), { status: 200, headers });
 }
 
