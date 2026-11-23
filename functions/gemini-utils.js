@@ -25,6 +25,123 @@ export function getGeminiApiKey(env) {
   return apiKey;
 }
 
+const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
+const TRANSCRIPTION_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const DEFAULT_LITE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+/**
+ * Calls the Gemini generateContent endpoint with automatic retries (exponential backoff)
+ * and fallback across a prioritized list of models on transient errors (e.g. 503/429/5xx).
+ *
+ * @param {string} apiKey - Gemini API key.
+ * @param {object} requestBody - JSON payload for generateContent.
+ * @param {object} [options]
+ * @param {string[]} [options.models] - Ordered list of models to try.
+ * @param {number} [options.maxAttemptsPerModel=2] - Attempts per model before falling back.
+ * @param {number} [options.baseDelayMs=1000] - Base backoff delay in ms.
+ * @param {string} [options.label='generateContent'] - Log label.
+ * @returns {Promise<{ response: Response, result: object, model: string }>}
+ */
+async function fetchGeminiWithFallback(apiKey, requestBody, options = {}) {
+  const {
+    models = DEFAULT_LITE_MODELS,
+    maxAttemptsPerModel = 2,
+    baseDelayMs = 1000,
+    label = 'generateContent'
+  } = options;
+
+  const serializedBody = JSON.stringify(requestBody);
+  let lastError = null;
+
+  for (let modelIdx = 0; modelIdx < models.length; modelIdx++) {
+    const model = models[modelIdx];
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+    for (let attempt = 1; attempt <= maxAttemptsPerModel; attempt++) {
+      const startTime = Date.now();
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: serializedBody
+        });
+        const elapsed = Date.now() - startTime;
+
+        if (response.ok) {
+          console.log(`[Gemini] ${label} succeeded with ${model} (attempt ${attempt}/${maxAttemptsPerModel}) in ${elapsed}ms`);
+          const result = await response.json();
+          return { response, result, model };
+        }
+
+        const errText = await response.text();
+        let parsedErr = null;
+        try {
+          parsedErr = JSON.parse(errText);
+        } catch {
+          // Non-JSON error body
+        }
+
+        const errMessage = parsedErr?.error?.message || errText;
+        lastError = new Error(`Gemini API Error: ${response.statusText || response.status} - ${errText}`);
+        lastError.status = response.status;
+        lastError.apiMessage = errMessage;
+
+        const isRetryable = RETRYABLE_STATUS_CODES.has(response.status);
+        const isModelNotFound = response.status === 404;
+
+        console.warn(
+          `[Gemini] ${label} failed on ${model} (attempt ${attempt}/${maxAttemptsPerModel}, status ${response.status}, ${elapsed}ms): ${errMessage}`
+        );
+
+        if (isModelNotFound && modelIdx < models.length - 1) {
+          // Don't retry a 404 on the same model; immediately try the next fallback model
+          break;
+        }
+
+        if (!isRetryable) {
+          throw lastError;
+        }
+
+        if (attempt < maxAttemptsPerModel) {
+          const retryAfterHeader = response.headers.get('retry-after');
+          const retryAfterSec = retryAfterHeader ? Number(retryAfterHeader) : NaN;
+          const jitter = Math.floor(Math.random() * 300);
+          const delayMs = !Number.isNaN(retryAfterSec) && retryAfterSec > 0
+            ? Math.min(retryAfterSec * 1000, 5000)
+            : baseDelayMs * Math.pow(2, attempt - 1) + jitter;
+          console.log(`[Gemini] ${label} retrying ${model} in ${delayMs}ms...`);
+          await sleep(delayMs);
+        } else if (modelIdx < models.length - 1) {
+          console.log(`[Gemini] ${label} falling back from ${model} to ${models[modelIdx + 1]}`);
+        }
+      } catch (err) {
+        // Re-throw non-retryable HTTP errors immediately
+        if (err.status && !RETRYABLE_STATUS_CODES.has(err.status)) {
+          throw err;
+        }
+        lastError = err;
+        console.warn(
+          `[Gemini] ${label} network/fetch error on ${model} (attempt ${attempt}/${maxAttemptsPerModel}): ${err.message}`
+        );
+        if (attempt < maxAttemptsPerModel) {
+          const delayMs = baseDelayMs * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 300);
+          await sleep(delayMs);
+        } else if (modelIdx < models.length - 1) {
+          console.log(`[Gemini] ${label} falling back from ${model} to ${models[modelIdx + 1]}`);
+        }
+      }
+    }
+  }
+
+  throw lastError || new Error('Gemini API request failed');
+}
+
 /**
  * Transcribes audio data using the Gemini API, applying spelling corrections from a provided dictionary.
  * 
@@ -37,14 +154,9 @@ export function getGeminiApiKey(env) {
 export async function transcribeAudio(env, audioData, mimeType, dictionaryText) {
   const apiKey = getGeminiApiKey(env);
 
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
-  const startTime = Date.now();
-  const geminiRes = await fetch(geminiUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
+  const { result } = await fetchGeminiWithFallback(
+    apiKey,
+    {
       contents: [
         {
           parts: [
@@ -60,16 +172,13 @@ export async function transcribeAudio(env, audioData, mimeType, dictionaryText) 
           ]
         }
       ]
-    })
-  });
-  console.log(`[Gemini] transcribeAudio took ${Date.now() - startTime}ms`);
+    },
+    {
+      models: TRANSCRIPTION_MODELS,
+      label: 'transcribeAudio'
+    }
+  );
 
-  if (!geminiRes.ok) {
-    const errText = await geminiRes.text();
-    throw new Error(`Gemini API Error: ${geminiRes.statusText} - ${errText}`);
-  }
-
-  const result = await geminiRes.json();
   return result.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
 
@@ -86,40 +195,37 @@ export async function transcribeAndParseTodo(env, audioData, mimeType, currentLo
   const apiKey = getGeminiApiKey(env);
   const systemInstruction = getTranscribeTodoPrompt(currentLocalDateStr);
 
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
-  const startTime = Date.now();
-  const response = await fetch(geminiUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            {
-              inlineData: {
-                mimeType: mimeType || 'audio/webm',
-                data: audioData
+  let result;
+  try {
+    ({ result } = await fetchGeminiWithFallback(
+      apiKey,
+      {
+        contents: [
+          {
+            parts: [
+              {
+                inlineData: {
+                  mimeType: mimeType || 'audio/webm',
+                  data: audioData
+                }
               }
-            }
-          ]
+            ]
+          }
+        ],
+        systemInstruction: {
+          parts: [{ text: systemInstruction }]
+        },
+        generationConfig: {
+          responseMimeType: 'application/json'
         }
-      ],
-      systemInstruction: {
-        parts: [{ text: systemInstruction }]
       },
-      generationConfig: {
-        responseMimeType: 'application/json'
+      {
+        models: TRANSCRIPTION_MODELS,
+        label: 'transcribeAndParseTodo'
       }
-    })
-  });
-  console.log(`[Gemini] transcribeAndParseTodo took ${Date.now() - startTime}ms`);
-
-  const result = await response.json();
-
-  if (!response.ok) {
-    throw new Error(result.error?.message || `Gemini API error (${response.status})`);
+    ));
+  } catch (err) {
+    throw new Error(err.apiMessage || err.message);
   }
 
   const responseText = result.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -239,8 +345,6 @@ export function cleanJsonResponse(text) {
 
 // Call Gemini API
 export async function callGemini(apiKey, systemInstruction, contents, expectJson = false, options = {}) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
-
   const requestBody = {
     contents,
     systemInstruction: {
@@ -255,20 +359,14 @@ export async function callGemini(apiKey, systemInstruction, contents, expectJson
     };
   }
 
-  const startTime = Date.now();
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(requestBody)
-  });
-  console.log(`[Gemini] callGemini took ${Date.now() - startTime}ms`);
-
-  const result = await response.json();
-
-  if (!response.ok) {
-    throw new Error(result.error?.message || `Gemini API error (${response.status})`);
+  let result;
+  try {
+    ({ result } = await fetchGeminiWithFallback(apiKey, requestBody, {
+      models: options.models || DEFAULT_LITE_MODELS,
+      label: 'callGemini'
+    }));
+  } catch (err) {
+    throw new Error(err.apiMessage || err.message);
   }
 
   const responseText = result.candidates?.[0]?.content?.parts?.[0]?.text;
