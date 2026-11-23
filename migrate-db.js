@@ -198,9 +198,16 @@ async function runMigration() {
     await targetClient.query(`
       CREATE TABLE IF NOT EXISTS journal_dictionary (
         word VARCHAR(255) PRIMARY KEY,
-        definition TEXT NOT NULL DEFAULT ''
+        definition TEXT NOT NULL DEFAULT '',
+        entry_type VARCHAR(50) NOT NULL DEFAULT 'vocabulary',
+        replacement TEXT NOT NULL DEFAULT ''
       );
     `);
+
+    await targetClient.query(`
+      ALTER TABLE journal_dictionary ADD COLUMN IF NOT EXISTS entry_type VARCHAR(50) NOT NULL DEFAULT 'vocabulary';
+      ALTER TABLE journal_dictionary ADD COLUMN IF NOT EXISTS replacement TEXT NOT NULL DEFAULT '';
+    `).catch(err => console.log('Note: ALTER TABLE journal_dictionary columns failed/skipped:', err.message));
 
     await targetClient.query(`
       CREATE TABLE IF NOT EXISTS trakt_history (
