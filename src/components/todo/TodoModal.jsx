@@ -196,7 +196,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
     let newCompletedAt = null
     if (isCompleted && completedDate) {
       const [year, month, day] = completedDate.split('-').map(Number)
-      let hours = 0
+      let hours = 12
       let minutes = 0
       if (completedTime) {
         const [h, m] = completedTime.split(':').map(Number)
@@ -462,7 +462,11 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                     popoverPlacement="top"
                     onChange={(v) => {
                       setCompletedDate(v)
-                      if (!v) setCompletedTime('')
+                      if (!v) {
+                        setCompletedTime('')
+                      } else if (!completedTime) {
+                        setCompletedTime('12:00')
+                      }
                     }}
                     inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                   />
