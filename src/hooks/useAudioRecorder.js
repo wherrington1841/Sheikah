@@ -8,12 +8,14 @@ import {
   getJournalDraft,
   clearJournalDraft,
   mergeAudioBlobs,
+  convertBlobToMp3,
   getExactAudioBlobDuration
 } from '../utils/audioStorage.js';
 
 export function useAudioRecorder() {
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
+  const [isProcessingAudio, setIsProcessingAudio] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [audioBlob, setAudioBlob] = useState(null);
   const [audioUrl, setAudioUrl] = useState(null);
@@ -69,17 +71,19 @@ export function useAudioRecorder() {
 
         // Fallback to uncommitted raw chunks if draft audioBlob is not present
         if (recoveredChunks && recoveredChunks.chunkCount > 0 && isMounted) {
-          const exactDuration = (await getExactAudioBlobDuration(recoveredChunks.blob)) || recoveredChunks.durationSeconds;
-          const url = URL.createObjectURL(recoveredChunks.blob);
-          setAudioBlob(recoveredChunks.blob);
+          const converted = await convertBlobToMp3(recoveredChunks.blob);
+          const finalRecoveredBlob = converted.blob || recoveredChunks.blob;
+          const exactDuration = converted.durationSeconds || (await getExactAudioBlobDuration(finalRecoveredBlob)) || recoveredChunks.durationSeconds;
+          const url = URL.createObjectURL(finalRecoveredBlob);
+          setAudioBlob(finalRecoveredBlob);
           setAudioUrl(url);
           if (exactDuration > 0) setRecordingTime(exactDuration);
           setPendingRecoveryInfo({
             type: 'chunks',
             timestamp: recoveredChunks.timestamp,
             chunkCount: recoveredChunks.chunkCount,
-            sizeBytes: recoveredChunks.blob.size,
-            blob: recoveredChunks.blob,
+            sizeBytes: finalRecoveredBlob.size,
+            blob: finalRecoveredBlob,
             durationSeconds: exactDuration,
             draft
           });
@@ -284,31 +288,42 @@ export function useAudioRecorder() {
       };
 
       mediaRecorder.onstop = async () => {
-        const rawMime = mediaRecorder.mimeType || 'audio/webm';
-        const cleanMime = rawMime.split(';')[0].trim() || 'audio/webm';
-        const newClipBlob = new Blob(appendChunks, { type: cleanMime });
+        setIsProcessingAudio(true);
+        try {
+          const rawMime = mediaRecorder.mimeType || 'audio/webm';
+          const cleanMime = rawMime.split(';')[0].trim() || 'audio/webm';
+          const newClipBlob = new Blob(appendChunks, { type: cleanMime });
 
-        let finalBlob = newClipBlob;
-        let finalDurationSec = recordingTime;
+          let finalBlob = newClipBlob;
+          let finalDurationSec = recordingTime;
 
-        if (existingBlob) {
-          const mergedResult = await mergeAudioBlobs(existingBlob, newClipBlob);
-          finalBlob = mergedResult.blob;
-          if (mergedResult.durationSeconds > 0) {
-            finalDurationSec = mergedResult.durationSeconds;
+          if (existingBlob) {
+            const mergedResult = await mergeAudioBlobs(existingBlob, newClipBlob);
+            finalBlob = mergedResult.blob;
+            if (mergedResult.durationSeconds > 0) {
+              finalDurationSec = mergedResult.durationSeconds;
+            }
+          } else {
+            const mp3Result = await convertBlobToMp3(newClipBlob);
+            finalBlob = mp3Result.blob;
+            if (mp3Result.durationSeconds > 0) {
+              finalDurationSec = mp3Result.durationSeconds;
+            }
           }
-        }
 
-        console.log(`[useAudioRecorder] final blob size: ${(finalBlob.size / 1024).toFixed(1)} KB`);
-        const url = URL.createObjectURL(finalBlob);
-        setAudioBlob(finalBlob);
-        setAudioUrl(url);
-        if (finalDurationSec > 0) {
-          setRecordingTime(finalDurationSec);
-        }
+          console.log(`[useAudioRecorder] final blob (${finalBlob.type}) size: ${(finalBlob.size / 1024).toFixed(1)} KB`);
+          const url = URL.createObjectURL(finalBlob);
+          setAudioBlob(finalBlob);
+          setAudioUrl(url);
+          if (finalDurationSec > 0) {
+            setRecordingTime(finalDurationSec);
+          }
 
-        // Save complete draft blob to IndexedDB
-        await saveJournalDraft({ audioBlob: finalBlob });
+          // Save complete draft blob to IndexedDB
+          await saveJournalDraft({ audioBlob: finalBlob });
+        } finally {
+          setIsProcessingAudio(false);
+        }
       };
 
       // Start recording with 500ms chunk interval for fast IndexedDB streaming
@@ -451,6 +466,7 @@ export function useAudioRecorder() {
   return {
     isRecording,
     isPaused,
+    isProcessingAudio,
     recordingTime,
     audioBlob,
     audioUrl,

@@ -1,4 +1,5 @@
 // IndexedDB utility for stream-saving audio recording chunks and caching drafts
+import { Mp3Encoder } from '@breezystack/lamejs';
 
 const DB_NAME = 'SheikahAudioDB';
 const DB_VERSION = 1;
@@ -248,11 +249,92 @@ export function bufferToWavBlob(audioBuffer) {
 }
 
 /**
- * Seamlessly merge two audio Blobs into a single PCM WAV Blob using Web Audio API
+ * Convert an AudioBuffer into a mono MP3 Blob using lamejs (default 64 kbps for voice).
+ */
+export function bufferToMp3Blob(audioBuffer, kbps = 64) {
+  const numChannels = audioBuffer.numberOfChannels;
+  const sampleRate = audioBuffer.sampleRate;
+  const length = audioBuffer.length;
+
+  // Mix down to mono Int16 PCM
+  const monoSamples = new Int16Array(length);
+  if (numChannels === 1) {
+    const channelData = audioBuffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      const s = Math.max(-1, Math.min(1, channelData[i]));
+      monoSamples[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+    }
+  } else {
+    const channels = [];
+    for (let c = 0; c < numChannels; c++) {
+      channels.push(audioBuffer.getChannelData(c));
+    }
+    for (let i = 0; i < length; i++) {
+      let sum = 0;
+      for (let c = 0; c < numChannels; c++) {
+        sum += channels[c][i];
+      }
+      const s = Math.max(-1, Math.min(1, sum / numChannels));
+      monoSamples[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+    }
+  }
+
+  const encoder = new Mp3Encoder(1, sampleRate, kbps);
+  const mp3Chunks = [];
+  const blockSize = 1152;
+
+  for (let i = 0; i < length; i += blockSize) {
+    const chunk = monoSamples.subarray(i, i + blockSize);
+    const mp3buf = encoder.encodeBuffer(chunk);
+    if (mp3buf.length > 0) {
+      mp3Chunks.push(new Uint8Array(mp3buf));
+    }
+  }
+
+  const flushBuf = encoder.flush();
+  if (flushBuf.length > 0) {
+    mp3Chunks.push(new Uint8Array(flushBuf));
+  }
+
+  return new Blob(mp3Chunks, { type: 'audio/mpeg' });
+}
+
+/**
+ * Decode any browser-recorded audio Blob (e.g. WebM/Opus, MP4/AAC, WAV)
+ * and re-encode it into a universally playable MP3 Blob.
+ */
+export async function convertBlobToMp3(blob, kbps = 64) {
+  if (!blob || blob.size === 0) return { blob, durationSeconds: 0 };
+  if (blob.type === 'audio/mpeg' || blob.type === 'audio/mp3') {
+    const durationSeconds = await getExactAudioBlobDuration(blob);
+    return { blob, durationSeconds };
+  }
+
+  let ctx;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    ctx = new AudioCtx();
+    const arrayBuf = await blob.arrayBuffer();
+    const audioBuffer = await ctx.decodeAudioData(arrayBuf);
+    const durationSeconds = Math.round(audioBuffer.duration);
+    const mp3Blob = bufferToMp3Blob(audioBuffer, kbps);
+    return { blob: mp3Blob, durationSeconds };
+  } catch (err) {
+    console.error('Error converting audio blob to MP3, keeping original format:', err);
+    return { blob, durationSeconds: 0 };
+  } finally {
+    if (ctx && ctx.state !== 'closed') {
+      ctx.close().catch(console.error);
+    }
+  }
+}
+
+/**
+ * Seamlessly merge two audio Blobs into a single MP3 Blob using Web Audio API
  */
 export async function mergeAudioBlobs(blob1, blob2) {
-  if (!blob1) return { blob: blob2, durationSeconds: 0 };
-  if (!blob2) return { blob: blob1, durationSeconds: 0 };
+  if (!blob1) return convertBlobToMp3(blob2);
+  if (!blob2) return convertBlobToMp3(blob1);
 
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -279,9 +361,9 @@ export async function mergeAudioBlobs(blob1, blob2) {
       ctx.close().catch(console.error);
     }
 
-    const wavBlob = bufferToWavBlob(mergedBuffer);
     const durationSeconds = Math.round(mergedBuffer.duration);
-    return { blob: wavBlob, durationSeconds };
+    const mp3Blob = bufferToMp3Blob(mergedBuffer);
+    return { blob: mp3Blob, durationSeconds };
   } catch (err) {
     console.error('Error merging audio blobs via Web Audio API:', err);
     const rawBlob = new Blob([blob1, blob2], { type: blob1.type || 'audio/webm' });

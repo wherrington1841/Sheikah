@@ -1,11 +1,22 @@
 import React, { useState } from 'react';
-import { Square, Play, Pause, Trash2, Mic, Plus, Download } from 'lucide-react';
+import { Square, Play, Pause, Trash2, Mic, Plus, Download, Loader2 } from 'lucide-react';
 import TimelinePreview from './TimelinePreview';
+
+function getAudioFileExtension(mimeType = '') {
+  const lower = mimeType.toLowerCase();
+  if (lower.includes('mpeg') || lower.includes('mp3')) return 'mp3';
+  if (lower.includes('mp4') || lower.includes('m4a')) return 'm4a';
+  if (lower.includes('wav')) return 'wav';
+  if (lower.includes('ogg')) return 'ogg';
+  return 'webm';
+}
 
 function StepRecording({
   isRecording,
   isPaused,
+  isProcessingAudio = false,
   recordingTime,
+  audioBlob,
   audioUrl,
   isPlaying,
   canvasRef,
@@ -44,8 +55,11 @@ function StepRecording({
     if (!audioUrl) return;
     const a = document.createElement('a');
     a.href = audioUrl;
-    const filenameDate = selectedDate ? selectedDate.toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
-    a.download = `journal_audio_${filenameDate}.webm`;
+    const filenameDate = selectedDate instanceof Date
+      ? selectedDate.toISOString().split('T')[0]
+      : (typeof selectedDate === 'string' && selectedDate ? selectedDate : new Date().toISOString().split('T')[0]);
+    const ext = getAudioFileExtension(audioBlob?.type);
+    a.download = `journal_audio_${filenameDate}.${ext}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -108,6 +122,11 @@ function StepRecording({
               <span className={`text-xs font-medium tracking-wide ${isPaused ? 'text-amber-600 font-semibold' : 'text-red-500'}`}>
                 {isPaused ? 'Recording paused' : 'Recording in progress...'}
               </span>
+            </div>
+          ) : isProcessingAudio ? (
+            <div className="flex flex-col items-center space-y-3 py-4">
+              <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+              <span className="text-xs text-blue-600 font-medium tracking-wide">Encoding MP3 audio...</span>
             </div>
           ) : audioUrl ? (
             <div className="w-full flex flex-col items-center space-y-4 px-4">
