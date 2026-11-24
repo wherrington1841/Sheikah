@@ -36,6 +36,7 @@ function JournalApp() {
   const {
     isRecording,
     isPaused,
+    isProcessingAudio,
     recordingTime,
     audioBlob,
     audioUrl,
@@ -662,7 +663,9 @@ function JournalApp() {
               <StepRecording
                 isRecording={isRecording}
                 isPaused={isPaused}
+                isProcessingAudio={isProcessingAudio}
                 recordingTime={recordingTime}
+                audioBlob={audioBlob}
                 audioUrl={audioUrl}
                 isPlaying={isPlaying}
                 canvasRef={canvasRef}

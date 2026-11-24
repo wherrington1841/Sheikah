@@ -151,6 +151,12 @@ async function fetchGeminiWithFallback(apiKey, requestBody, options = {}) {
  * @param {string} dictionaryText - Formatted dictionary terms to correct spellings in the transcription.
  * @returns {Promise<string>} The transcribed text.
  */
+function normalizeGeminiAudioMimeType(mimeType) {
+  const clean = (mimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
+  if (clean === 'audio/mpeg') return 'audio/mp3';
+  return clean || 'audio/webm';
+}
+
 export async function transcribeAudio(env, audioData, mimeType, dictionaryText) {
   const apiKey = getGeminiApiKey(env);
 
@@ -162,7 +168,7 @@ export async function transcribeAudio(env, audioData, mimeType, dictionaryText) 
           parts: [
             {
               inlineData: {
-                mimeType: mimeType || 'audio/webm',
+                mimeType: normalizeGeminiAudioMimeType(mimeType),
                 data: audioData
               }
             },
@@ -205,7 +211,7 @@ export async function transcribeAndParseTodo(env, audioData, mimeType, currentLo
             parts: [
               {
                 inlineData: {
-                  mimeType: mimeType || 'audio/webm',
+                  mimeType: normalizeGeminiAudioMimeType(mimeType),
                   data: audioData
                 }
               }

@@ -355,16 +355,20 @@ export async function saveJournalAudio(accessToken, audioData, audioMimeType, fi
   }
 
   // Determine file extension from mimeType
+  const lowerMime = (audioMimeType || '').toLowerCase();
   let extension = '.webm';
-  if (audioMimeType.includes('ogg')) {
+  if (lowerMime.includes('mpeg') || lowerMime.includes('mp3')) {
+    extension = '.mp3';
+  } else if (lowerMime.includes('ogg')) {
     extension = '.ogg';
-  } else if (audioMimeType.includes('wav')) {
+  } else if (lowerMime.includes('wav')) {
     extension = '.wav';
-  } else if (audioMimeType.includes('mp4') || audioMimeType.includes('m4a')) {
+  } else if (lowerMime.includes('mp4') || lowerMime.includes('m4a')) {
     extension = '.m4a';
   }
 
-  const audioFilename = `${filename || 'Audio Entry'}${extension}`;
+  const cleanBaseName = (filename || 'Audio Entry').replace(/\s*-\s*unedited$/i, '').trim() || 'Audio Entry';
+  const audioFilename = `${cleanBaseName}${extension}`;
 
   const boundary = 'foo_bar_boundary_audio';
   const metadataObj = { name: audioFilename };
