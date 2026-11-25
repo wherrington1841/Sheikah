@@ -299,14 +299,10 @@ export async function suggestBatchLocationNames(env, locations) {
     }
   ];
 
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
   const startTime = Date.now();
-  const geminiRes = await fetch(geminiUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
+  const { result } = await fetchGeminiWithFallback(
+    geminiApiKey,
+    {
       contents,
       systemInstruction: {
         parts: [{ text: systemInstruction }]
@@ -316,18 +312,16 @@ export async function suggestBatchLocationNames(env, locations) {
           googleSearch: {}
         }
       ]
-    })
-  });
+    },
+    {
+      models: ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+      label: 'suggestBatchLocationNames'
+    }
+  );
 
   const duration = Date.now() - startTime;
   console.log(`[Timer] Gemini suggestBatchLocationNames call took ${duration}ms`);
 
-  if (!geminiRes.ok) {
-    const errText = await geminiRes.text();
-    throw new Error(`Gemini API Error: ${geminiRes.statusText} - ${errText}`);
-  }
-
-  const result = await geminiRes.json();
   const text = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
 
   let suggestions = [];

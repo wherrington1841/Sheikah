@@ -34,6 +34,7 @@ function LocationNamingStep({
   savingGeofenceRule,
   deletingGeofenceRule,
   aiSuggestions = {},
+  fetchingAiSuggestions = false,
   handleCompileTimelineWithCachedData,
   selectedDate
 }) {
@@ -231,6 +232,7 @@ function LocationNamingStep({
           savingGeofenceRule={savingGeofenceRule}
           deletingGeofenceRule={deletingGeofenceRule}
           preFetchedSuggestion={editingItemState ? aiSuggestions[locationKey(editingItemState.item)] || '' : ''}
+          fetchingAiSuggestion={fetchingAiSuggestions}
           editItem={editingItemState}
           locationNames={locationNames}
           rawLocationsData={rawLocationsData}

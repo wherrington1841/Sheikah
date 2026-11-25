@@ -144,31 +144,34 @@ function getLocationLabel(loc, locationNames = []) {
 // Thresholds for filtering brief in-transit / highway GPS pings
 const MIN_DWELL_MS = 3 * 60 * 1000; // 3 minutes: real stays are always preserved
 const MAX_SPEED_NEIGHBOR_GAP_MS = 10 * 60 * 1000; // Single-sided speed check: neighbors within 10 min
-const TRANSIT_SPEED_THRESHOLD_MPH = 15; // Implied speed >= 15 mph indicates moving vehicle
+const TRANSIT_SPEED_THRESHOLD_MPH = 10; // Implied speed >= 10 mph indicates a vehicle (walking is ~3 mph)
 const MAX_CONTINUOUS_DRIVE_GAP_MS = 60 * 60 * 1000; // Two-sided continuous drive check: up to 60 min each way
-const CONTINUOUS_DRIVE_SPEED_MPH = 20; // Both incoming & outgoing >= 20 mph straight-line indicates mid-drive ping
+const CONTINUOUS_DRIVE_SPEED_MPH = 12; // Both incoming & outgoing >= 12 mph straight-line indicates mid-drive ping (incl. city traffic)
 const MAX_UNCLOSED_CARPLAY_MS = 4 * 60 * 60 * 1000; // Safety cap if CarPlay Disconnected was missed
 
 /**
- * Detects Apple CoreLocation highway / road-only addresses:
- *  - Bare highway segments with no street number (e.g. "IH-30 E, Cumby TX 75433", "I-30 E, Hope AR")
- *  - Interpolated street-number ranges on highways (e.g. "2601–2691 US-380 E", "15293–15331 US-65 S")
+ * Detects Apple CoreLocation road-only / interpolated addresses (never a building parcel):
+ *  - Interpolated street-number ranges on any road (e.g. "13601–13633 Hillcrest Rd", "2601–2691 US-380 E")
+ *  - Bare highway or street names with no leading street number (e.g. "IH-30 E, Cumby TX", "Frankford Rd, Dallas TX")
  */
-function isHighwayRoadAddress(address) {
+function isRoadOnlyAddress(address) {
   if (!address || typeof address !== 'string') return false;
   const normalized = address.replace(/\r?\n/g, ', ').replace(/\s+/g, ' ').trim();
   const streetPart = normalized.split(',')[0].trim();
 
-  const highwayTokenRegex = /\b(IH-\d+|I-\d+|US-\d+|FM\s*\d+|[A-Z]{2}-\d+|Hwy|Highway|Fwy|Freeway|Interstate|Expy|Expressway|Pkwy|Parkway|Tollway|Turnpike|Loop\s*\d+)\b/i;
-  if (!highwayTokenRegex.test(streetPart)) return false;
+  // Interpolated street-number range (e.g. "13601–13633 Hillcrest Rd", "7012–7098 Alpha Rd")
+  if (/^\d+\s*[–-]\s*\d+\b/.test(streetPart)) {
+    return true;
+  }
 
-  // Bare highway (no leading street number, e.g. "IH-30 E", "I-40 W")
+  // Bare road / highway with no leading street number (e.g. "IH-30 E", "Frankford Rd")
   const hasLeadingStreetNumber = /^\d/.test(streetPart);
-  if (!hasLeadingStreetNumber) return true;
+  if (!hasLeadingStreetNumber) {
+    const roadOrHighwayRegex = /\b(IH-\d+|I-\d+|US-\d+|FM\s*\d+|[A-Z]{2}-\d+|Hwy|Highway|Fwy|Freeway|Interstate|Expy|Expressway|Pkwy|Parkway|Tollway|Turnpike|Loop\s*\d+|Rd|Road|St|Street|Ave|Avenue|Blvd|Boulevard|Dr|Drive|Ln|Lane|Way|Trl|Trail)\b/i;
+    return roadOrHighwayRegex.test(streetPart);
+  }
 
-  // Interpolated street-number range on a highway (e.g. "2601–2691 US-380 E")
-  const hasStreetNumberRange = /^\d+\s*[–-]\s*\d+\b/.test(streetPart);
-  return hasStreetNumberRange;
+  return false;
 }
 
 /**
@@ -288,8 +291,8 @@ function getTransitFilterReason(seg, index, allLocSegments, locationNames, carPl
     }
   }
 
-  // 6. Tie-breaker for lone zero-dwell pings on bare highways or interpolated highway road ranges
-  if (dwellMs === 0 && isHighwayRoadAddress(loc.address)) {
+  // 6. Road-only / interpolated address (e.g. bare road name or street-number range like "13601–13633 Hillcrest Rd")
+  if (isRoadOnlyAddress(loc.address)) {
     return 'highway';
   }
 
