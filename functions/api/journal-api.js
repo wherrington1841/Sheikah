@@ -98,8 +98,16 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
     }
     if (source === 'chrome' || source === 'chromeHistory') {
       const chromeHistory = await getChromeHistoryForDay(localDate, timezoneOffset, pool) || [];
-      console.log(`[handleFetchTimelineSource] chromeHistory: fetched ${chromeHistory.length} history items`);
-      return new Response(JSON.stringify({ chromeHistory }), { status: 200, headers });
+      const chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
+      if (env && chromeGroups.length > 0) {
+        try {
+          await populateChromeHistorySummaries(env, chromeGroups, pool);
+        } catch (err) {
+          console.error('[handleFetchTimelineSource] Error populating Chrome summaries:', err);
+        }
+      }
+      console.log(`[handleFetchTimelineSource] chromeHistory: fetched ${chromeHistory.length} history items (${chromeGroups.length} clusters)`);
+      return new Response(JSON.stringify({ chromeHistory, chromeGroups }), { status: 200, headers });
     }
     if (source === 'stremio' || source === 'stremioHistory') {
       const stremioHistory = await getStremioHistoryForDay(env, localDate, timezoneOffset, pool) || [];
@@ -126,7 +134,7 @@ async function handleFetchTimelineSource(url, env, pool, headers, source) {
   }
 }
 
-async function handleCompileTimeline(body, env, headers) {
+async function handleCompileTimeline(body, env, pool, headers) {
   console.log('[handleCompileTimeline] Request body keys:', Object.keys(body || {}));
   const {
     userTimelineItems = body.unknownLocationsToName || [],
@@ -139,6 +147,7 @@ async function handleCompileTimeline(body, env, headers) {
     calendarEvents = [],
     notes = [],
     chromeHistory = [],
+    chromeGroups: preClusteredChromeGroups = null,
     stremioHistory = [],
     steamHistory = [],
     nintendoHistory = [],
@@ -177,12 +186,14 @@ async function handleCompileTimeline(body, env, headers) {
     }
   }
 
-  const chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
-  console.log('[handleCompileTimeline] Clustered chrome history into groups:', chromeGroups.length);
+  const chromeGroups = Array.isArray(preClusteredChromeGroups) && preClusteredChromeGroups.length > 0
+    ? preClusteredChromeGroups
+    : clusterChromeHistory(chromeHistory, timezoneOffset);
+  console.log('[handleCompileTimeline] Chrome history groups:', chromeGroups.length);
 
-  if (env) {
+  if (env && chromeGroups.length > 0) {
     try {
-      await populateChromeHistorySummaries(env, chromeGroups);
+      await populateChromeHistorySummaries(env, chromeGroups, pool);
     } catch (e) {
       console.error('[handleCompileTimeline] Error generating Chrome summaries in compileTimeline:', e);
     }
@@ -311,9 +322,9 @@ async function handlePreviewTimeline(url, env, pool, headers) {
     }
 
     const chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
-    if (env) {
+    if (env && chromeGroups.length > 0) {
       try {
-        await populateChromeHistorySummaries(env, chromeGroups);
+        await populateChromeHistorySummaries(env, chromeGroups, pool);
       } catch (err) {
         console.error('Error populating Chrome summaries in preview:', err);
       }
@@ -521,7 +532,7 @@ export async function onRequest(context) {
     postActions: {
       transcribe: handleTranscribe,
       saveDoc: handleSaveDoc,
-      compileTimeline: (body, env, _pool, headers) => handleCompileTimeline(body, env, headers),
+      compileTimeline: (body, env, pool, headers) => handleCompileTimeline(body, env, pool, headers),
     },
   });
 }

@@ -109,19 +109,21 @@ function JournalApp() {
     setSourceStatuses,
     sourceCounts,
     setSourceCounts,
+    isCompilingTimeline,
     isSavingTimeline,
     savedTimelineDoc,
     setSavedTimelineDoc,
     rawSpotifyData,
-    setRawSpotifyData,
     rawYoutubeData,
-    setRawYoutubeData,
     rawFortniteData,
-    setRawFortniteData,
     rawLocationsData,
-    setRawLocationsData,
+    rawTodosData,
+    rawCalendarData,
     rawNotesData,
-    setRawNotesData,
+    rawChromeData,
+    rawStremioData,
+    rawSteamData,
+    rawNintendoData,
     unknownLocationsToName,
     setUnknownLocationsToName,
 
@@ -316,7 +318,13 @@ function JournalApp() {
       rawYoutubeData,
       rawFortniteData,
       rawLocationsData,
+      rawTodosData,
+      rawCalendarData,
       rawNotesData,
+      rawChromeData,
+      rawStremioData,
+      rawSteamData,
+      rawNintendoData,
       unknownLocationsToName
     };
   }, [
@@ -340,7 +348,13 @@ function JournalApp() {
     rawYoutubeData,
     rawFortniteData,
     rawLocationsData,
+    rawTodosData,
+    rawCalendarData,
     rawNotesData,
+    rawChromeData,
+    rawStremioData,
+    rawSteamData,
+    rawNintendoData,
     unknownLocationsToName
   ]);
 
@@ -585,10 +599,20 @@ function JournalApp() {
                   <button
                     id="generate-daily-history-btn"
                     onClick={() => handleCompileTimelineWithCachedData()}
-                    className="py-1.5 px-3.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl text-xs sm:text-sm transition-all shadow-sm flex items-center justify-center space-x-1.5"
+                    disabled={isCompilingTimeline}
+                    className="py-1.5 px-3.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-400 text-white font-semibold rounded-xl text-xs sm:text-sm transition-all shadow-sm flex items-center justify-center space-x-1.5"
                   >
-                    <FileText className="w-4 h-4" />
-                    <span>Generate</span>
+                    {isCompilingTimeline ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Generating...</span>
+                      </>
+                    ) : (
+                      <>
+                        <FileText className="w-4 h-4" />
+                        <span>Generate</span>
+                      </>
+                    )}
                   </button>
                 </div>
               )}
@@ -596,10 +620,11 @@ function JournalApp() {
                 <div className="flex items-center space-x-1.5">
                   <button
                     onClick={handleGenerateDailyHistory}
-                    title="Re-generate Timeline"
-                    className="p-1 text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-100 hover:border-blue-200 rounded-lg transition-colors shadow-sm"
+                    disabled={isCompilingTimeline}
+                    title={isCompilingTimeline ? 'Refreshing Timeline...' : 'Re-generate Timeline'}
+                    className="p-1 text-blue-600 bg-blue-50 hover:bg-blue-100 disabled:opacity-60 border border-blue-100 hover:border-blue-200 rounded-lg transition-colors shadow-sm"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
+                    <RefreshCw className={`w-3.5 h-3.5 ${isCompilingTimeline ? 'animate-spin' : ''}`} />
                   </button>
                   <button
                     onClick={() => {
