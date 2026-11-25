@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2, Sparkles, RefreshCw, X } from 'lucide-react';
 import { saveJournalDraft } from '../../utils/audioStorage.js';
 
 function StepTranscription({
@@ -47,10 +47,38 @@ function StepTranscription({
             )}
 
             <div className="flex flex-col flex-1 min-h-0 space-y-2">
-              {!isEdited && (
-                <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold flex-shrink-0">
-                  Draft Transcript
-                </label>
+              {(!isEdited || transcription || isTranscribing) && (
+                <div className="flex items-center justify-between flex-shrink-0 min-h-[26px]">
+                  {!isEdited ? (
+                    <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold">
+                      Draft Transcript
+                    </label>
+                  ) : (
+                    <span />
+                  )}
+                  {(transcription || isTranscribing) && (
+                    <div className="flex items-center space-x-1.5">
+                      <button
+                        type="button"
+                        onClick={transcribeAudio}
+                        disabled={isTranscribing}
+                        title="Re-transcribe Audio"
+                        className="p-1 text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-100 hover:border-blue-200 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${isTranscribing ? 'animate-spin' : ''}`} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTranscription('')}
+                        disabled={isTranscribing}
+                        title="Clear Transcription"
+                        className="p-1 text-red-600 bg-red-50 hover:bg-red-100 border border-red-100 hover:border-red-200 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
               <textarea
                 value={transcription}
@@ -68,10 +96,26 @@ function StepTranscription({
               </p>
             )}
             <div className="flex flex-col flex-1 min-h-0 space-y-2">
-              {!isEdited && (
-                <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold flex-shrink-0">
-                  Draft Journal Entry
-                </label>
+              {(!isEdited || transcription) && (
+                <div className="flex items-center justify-between flex-shrink-0 min-h-[26px]">
+                  {!isEdited ? (
+                    <label className="text-xs uppercase tracking-wider text-slate-500 font-semibold">
+                      Draft Journal Entry
+                    </label>
+                  ) : (
+                    <span />
+                  )}
+                  {transcription && (
+                    <button
+                      type="button"
+                      onClick={() => setTranscription('')}
+                      title="Clear Transcription"
+                      className="p-1 text-red-600 bg-red-50 hover:bg-red-100 border border-red-100 hover:border-red-200 rounded-lg transition-colors shadow-sm"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               )}
               <textarea
                 value={transcription}

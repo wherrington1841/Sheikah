@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Users, MapPin, Book } from 'lucide-react'
 import Header from '../common/Header'
 
-function JournalHeader({ loading }) {
+function JournalHeader({ loading, subtitle }) {
   const dictionaryButton = (
     <Link
       to="/journal/dictionary"
@@ -37,6 +37,7 @@ function JournalHeader({ loading }) {
   return (
     <Header
       title="Journal Assistant"
+      subtitle={subtitle}
       loading={loading}
       mobileRight={
         <div className="flex items-center space-x-1">
