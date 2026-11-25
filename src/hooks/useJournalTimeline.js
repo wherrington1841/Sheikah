@@ -156,6 +156,47 @@ export const buildFormattedTimelineItems = (locs, locNames, currentItemsToPreser
   return finalMerged;
 };
 
+const NON_LOCATION_SOURCES = [
+  { id: 'spotify', countKey: 'spotifyTracks' },
+  { id: 'youtube', countKey: 'ytVideos' },
+  { id: 'fortnite', countKey: 'fortniteMatches' },
+  { id: 'todos', countKey: 'completedTodos' },
+  { id: 'calendar', countKey: 'calendarEvents' },
+  { id: 'notes', countKey: 'notes' },
+  { id: 'chrome', countKey: 'chromeHistory' },
+  { id: 'stremio', countKey: 'stremioHistory' },
+  { id: 'steam', countKey: 'steamHistory' },
+  { id: 'nintendo', countKey: 'nintendoHistory' }
+];
+
+const INITIAL_SOURCE_STATUSES = {
+  spotify: 'idle',
+  youtube: 'idle',
+  fortnite: 'idle',
+  locations: 'idle',
+  todos: 'idle',
+  calendar: 'idle',
+  notes: 'idle',
+  chrome: 'idle',
+  stremio: 'idle',
+  steam: 'idle',
+  nintendo: 'idle'
+};
+
+const INITIAL_SOURCE_COUNTS = {
+  spotify: null,
+  youtube: null,
+  fortnite: null,
+  locations: null,
+  todos: null,
+  calendar: null,
+  notes: null,
+  chrome: null,
+  stremio: null,
+  steam: null,
+  nintendo: null
+};
+
 export function useJournalTimeline({
   selectedDate,
   docName,
@@ -168,32 +209,9 @@ export function useJournalTimeline({
 }) {
   const [timelineStep, setTimelineStep] = useState(() => journalAppStateCache?.timelineStep ?? null);
   const [timelineData, setTimelineData] = useState(() => journalAppStateCache?.timelineData ?? null);
-  const [sourceStatuses, setSourceStatuses] = useState(() => journalAppStateCache?.sourceStatuses ?? {
-    spotify: 'idle',
-    youtube: 'idle',
-    fortnite: 'idle',
-    locations: 'idle',
-    todos: 'idle',
-    calendar: 'idle',
-    notes: 'idle',
-    chrome: 'idle',
-    stremio: 'idle',
-    steam: 'idle',
-    nintendo: 'idle'
-  });
-  const [sourceCounts, setSourceCounts] = useState(() => journalAppStateCache?.sourceCounts ?? {
-    spotify: null,
-    youtube: null,
-    fortnite: null,
-    locations: null,
-    todos: null,
-    calendar: null,
-    notes: null,
-    chrome: null,
-    stremio: null,
-    steam: null,
-    nintendo: null
-  });
+  const [sourceStatuses, setSourceStatuses] = useState(() => journalAppStateCache?.sourceStatuses ?? { ...INITIAL_SOURCE_STATUSES });
+  const [sourceCounts, setSourceCounts] = useState(() => journalAppStateCache?.sourceCounts ?? { ...INITIAL_SOURCE_COUNTS });
+  const [isCompilingTimeline, setIsCompilingTimeline] = useState(false);
   const [isSavingTimeline, setIsSavingTimeline] = useState(false);
   const [savedTimelineDoc, setSavedTimelineDoc] = useState(() => journalAppStateCache?.savedTimelineDoc ?? null);
 
@@ -211,8 +229,77 @@ export function useJournalTimeline({
   const [rawNintendoData, setRawNintendoData] = useState(() => journalAppStateCache?.rawNintendoData ?? null);
   const [unknownLocationsToName, setUnknownLocationsToName] = useState(() => journalAppStateCache?.unknownLocationsToName ?? []);
   const prevFetchedDateRef = useRef(null);
+  const prefetchRef = useRef(null);
 
-  // Auto-fetch location data when selectedDate changes or on initial mount
+  const rawDataSetters = {
+    spotify: setRawSpotifyData,
+    youtube: setRawYoutubeData,
+    fortnite: setRawFortniteData,
+    todos: setRawTodosData,
+    calendar: setRawCalendarData,
+    notes: setRawNotesData,
+    chrome: setRawChromeData,
+    stremio: setRawStremioData,
+    steam: setRawSteamData,
+    nintendo: setRawNintendoData
+  };
+
+  // Start fetching all non-location sources in parallel (no artificial delays)
+  const startNonLocationPrefetch = (dateToFetch) => {
+    if (prefetchRef.current) {
+      prefetchRef.current.cancelled = true;
+    }
+
+    const session = {
+      date: dateToFetch,
+      cancelled: false,
+      isComplete: false,
+      results: {},
+      promise: null
+    };
+    prefetchRef.current = session;
+
+    setSourceStatuses(prev => {
+      const next = { ...prev };
+      NON_LOCATION_SOURCES.forEach(({ id }) => {
+        next[id] = 'loading';
+      });
+      return next;
+    });
+    setSourceCounts(prev => {
+      const next = { ...prev };
+      NON_LOCATION_SOURCES.forEach(({ id }) => {
+        next[id] = null;
+      });
+      return next;
+    });
+
+    const fetchPromises = NON_LOCATION_SOURCES.map(async ({ id, countKey }) => {
+      try {
+        const res = await fetchTimelineSource({ source: id, selectedDate: dateToFetch });
+        if (session.cancelled) return;
+        session.results[id] = res;
+        rawDataSetters[id](res);
+        setSourceStatuses(prev => ({ ...prev, [id]: 'success' }));
+        setSourceCounts(prev => ({ ...prev, [id]: res[countKey]?.length || 0 }));
+      } catch (err) {
+        if (session.cancelled) return;
+        console.error(`${id} fetch error:`, err);
+        setSourceStatuses(prev => ({ ...prev, [id]: 'error' }));
+      }
+    });
+
+    session.promise = Promise.all(fetchPromises).then(() => {
+      if (!session.cancelled) {
+        session.isComplete = true;
+      }
+      return session.results;
+    });
+
+    return session;
+  };
+
+  // Auto-fetch location data AND prefetch all non-location sources when selectedDate changes
   useEffect(() => {
     let isMounted = true;
 
@@ -234,34 +321,13 @@ export function useJournalTimeline({
     setRawChromeData(null);
     setRawStremioData(null);
     setRawSteamData(null);
+    setRawNintendoData(null);
 
     setSourceStatuses({
-      spotify: 'idle',
-      youtube: 'idle',
-      fortnite: 'idle',
-      locations: 'loading',
-      todos: 'idle',
-      calendar: 'idle',
-      notes: 'idle',
-      chrome: 'idle',
-      stremio: 'idle',
-      steam: 'idle',
-      nintendo: 'idle'
+      ...INITIAL_SOURCE_STATUSES,
+      locations: 'loading'
     });
-
-    setSourceCounts({
-      spotify: null,
-      youtube: null,
-      fortnite: null,
-      locations: null,
-      todos: null,
-      calendar: null,
-      notes: null,
-      chrome: null,
-      stremio: null,
-      steam: null,
-      nintendo: null
-    });
+    setSourceCounts({ ...INITIAL_SOURCE_COUNTS });
 
     const loadLocations = async () => {
       try {
@@ -294,260 +360,100 @@ export function useJournalTimeline({
     };
 
     loadLocations();
+    const prefetchSession = startNonLocationPrefetch(selectedDate);
 
     return () => {
       isMounted = false;
+      prefetchSession.cancelled = true;
     };
   }, [selectedDate]);
 
-  // Step 2: fetch remaining sources and compile the full daily history
+  const buildCompilePayload = (results = {}, locData = rawLocationsData) => ({
+    userTimelineItems: unknownLocationsToName,
+    spotifyTracks: results.spotify?.spotifyTracks ?? rawSpotifyData?.spotifyTracks ?? [],
+    ytVideos: results.youtube?.ytVideos ?? rawYoutubeData?.ytVideos ?? [],
+    fortniteMatches: results.fortnite?.fortniteMatches ?? rawFortniteData?.fortniteMatches ?? [],
+    completedTodos: results.todos?.completedTodos ?? rawTodosData?.completedTodos ?? [],
+    calendarEvents: results.calendar?.calendarEvents ?? rawCalendarData?.calendarEvents ?? [],
+    locations: locData?.locations || [],
+    locationNames: locData?.locationNames || [],
+    notes: results.notes?.notes ?? rawNotesData?.notes ?? [],
+    chromeHistory: results.chrome?.chromeHistory ?? rawChromeData?.chromeHistory ?? [],
+    chromeGroups: results.chrome?.chromeGroups ?? rawChromeData?.chromeGroups ?? null,
+    stremioHistory: results.stremio?.stremioHistory ?? rawStremioData?.stremioHistory ?? [],
+    steamHistory: results.steam?.steamHistory ?? rawSteamData?.steamHistory ?? [],
+    nintendoHistory: results.nintendo?.nintendoHistory ?? rawNintendoData?.nintendoHistory ?? [],
+    timezoneOffset: new Date().getTimezoneOffset()
+  });
+
+  // Force a fresh fetch of all non-location sources and compile (used for explicit Re-generate)
   const handleGenerateDailyHistory = async () => {
-    setTimelineStep('generating');
-    setTimelineData(null);
+    const isRefreshingReview = timelineStep === 'review' && Boolean(timelineData);
     setError(null);
     setSavedTimelineDoc(null);
     setShowSuccessDialog(false);
-    setMaxVisitedStep(2);
 
-    const initialStatuses = {
-      spotify: 'loading',
-      youtube: 'loading',
-      fortnite: 'loading',
-      locations: sourceStatuses.locations || 'success',
-      todos: 'loading',
-      calendar: 'loading',
-      notes: 'loading',
-      chrome: 'loading',
-      stremio: 'loading',
-      steam: 'loading',
-      nintendo: 'loading'
-    };
-    setSourceStatuses(initialStatuses);
-    setSourceCounts(prev => ({
-      ...prev,
-      spotify: null,
-      youtube: null,
-      fortnite: null,
-      todos: null,
-      calendar: null,
-      notes: null,
-      chrome: null,
-      stremio: null,
-      steam: null,
-      nintendo: null
-    }));
+    if (isRefreshingReview) {
+      setIsCompilingTimeline(true);
+    } else {
+      setTimelineStep('generating');
+      setTimelineData(null);
+      setMaxVisitedStep(2);
+    }
 
-    let spotifyData = null;
-    let youtubeData = null;
-    let fortniteData = null;
-    let todosData = null;
-    let calendarData = null;
-    let notesData = null;
-    let chromeData = null;
-    let stremioData = null;
-    let steamData = null;
-    let nintendoData = null;
-
-    const fetchWithMinTime = async (source, minMs) => {
-      const start = Date.now();
-      let data = null;
-      let error = null;
-      try {
-        data = await fetchTimelineSource({ source, selectedDate });
-      } catch (err) {
-        error = err;
-      }
-      const elapsed = Date.now() - start;
-      if (elapsed < minMs) {
-        await new Promise(resolve => setTimeout(resolve, minMs - elapsed));
-      }
-      if (error) throw error;
-      return data;
-    };
-
-    const fetchPromises = [
-      (async () => {
-        try {
-          const res = await fetchWithMinTime('spotify', 600);
-          spotifyData = res;
-          setSourceStatuses(prev => ({ ...prev, spotify: 'success' }));
-          setSourceCounts(prev => ({ ...prev, spotify: res.spotifyTracks?.length || 0 }));
-        } catch (err) {
-          console.error('Spotify fetch error:', err);
-          setSourceStatuses(prev => ({ ...prev, spotify: 'error' }));
-        }
-      })(),
-      (async () => {
-        try {
-          const res = await fetchWithMinTime('youtube', 1200);
-          youtubeData = res;
-          setSourceStatuses(prev => ({ ...prev, youtube: 'success' }));
-          setSourceCounts(prev => ({ ...prev, youtube: res.ytVideos?.length || 0 }));
-        } catch (err) {
-          console.error('YouTube fetch error:', err);
-          setSourceStatuses(prev => ({ ...prev, youtube: 'error' }));
-        }
-      })(),
-      (async () => {
-        try {
-          const res = await fetchWithMinTime('fortnite', 1800);
-          fortniteData = res;
-          setSourceStatuses(prev => ({ ...prev, fortnite: 'success' }));
-          setSourceCounts(prev => ({ ...prev, fortnite: res.fortniteMatches?.length || 0 }));
-        } catch (err) {
-          console.error('Fortnite fetch error:', err);
-          setSourceStatuses(prev => ({ ...prev, fortnite: 'error' }));
-        }
-      })(),
-      (async () => {
-        try {
-          const res = await fetchWithMinTime('todos', 2400);
-          todosData = res;
-          setSourceStatuses(prev => ({ ...prev, todos: 'success' }));
-          setSourceCounts(prev => ({ ...prev, todos: res.completedTodos?.length || 0 }));
-        } catch (err) {
-          console.error('Todos fetch error:', err);
-          setSourceStatuses(prev => ({ ...prev, todos: 'error' }));
-        }
-      })(),
-      (async () => {
-        try {
-          const res = await fetchWithMinTime('calendar', 2400);
-          calendarData = res;
-          setSourceStatuses(prev => ({ ...prev, calendar: 'success' }));
-          setSourceCounts(prev => ({ ...prev, calendar: res.calendarEvents?.length || 0 }));
-        } catch (err) {
-          console.error('Calendar fetch error:', err);
-          setSourceStatuses(prev => ({ ...prev, calendar: 'error' }));
-        }
-      })(),
-      (async () => {
-        try {
-          const res = await fetchWithMinTime('notes', 2400);
-          notesData = res;
-          setSourceStatuses(prev => ({ ...prev, notes: 'success' }));
-          setSourceCounts(prev => ({ ...prev, notes: res.notes?.length || 0 }));
-        } catch (err) {
-          console.error('Notes fetch error:', err);
-          setSourceStatuses(prev => ({ ...prev, notes: 'error' }));
-        }
-      })(),
-      (async () => {
-        try {
-          const res = await fetchWithMinTime('chrome', 2400);
-          chromeData = res;
-          setSourceStatuses(prev => ({ ...prev, chrome: 'success' }));
-          setSourceCounts(prev => ({ ...prev, chrome: res.chromeHistory?.length || 0 }));
-        } catch (err) {
-          console.error('Chrome history fetch error:', err);
-          setSourceStatuses(prev => ({ ...prev, chrome: 'error' }));
-        }
-      })(),
-      (async () => {
-        try {
-          const res = await fetchWithMinTime('stremio', 1800);
-          stremioData = res;
-          setSourceStatuses(prev => ({ ...prev, stremio: 'success' }));
-          setSourceCounts(prev => ({ ...prev, stremio: res.stremioHistory?.length || 0 }));
-        } catch (err) {
-          console.error('Stremio fetch error:', err);
-          setSourceStatuses(prev => ({ ...prev, stremio: 'error' }));
-        }
-      })(),
-      (async () => {
-        try {
-          const res = await fetchWithMinTime('steam', 1800);
-          steamData = res;
-          setSourceStatuses(prev => ({ ...prev, steam: 'success' }));
-          setSourceCounts(prev => ({ ...prev, steam: res.steamHistory?.length || 0 }));
-        } catch (err) {
-          console.error('Steam fetch error:', err);
-          setSourceStatuses(prev => ({ ...prev, steam: 'error' }));
-        }
-      })(),
-      (async () => {
-        try {
-          const res = await fetchWithMinTime('nintendo', 1800);
-          nintendoData = res;
-          setSourceStatuses(prev => ({ ...prev, nintendo: 'success' }));
-          setSourceCounts(prev => ({ ...prev, nintendo: res.nintendoHistory?.length || 0 }));
-        } catch (err) {
-          console.error('Nintendo fetch error:', err);
-          setSourceStatuses(prev => ({ ...prev, nintendo: 'error' }));
-        }
-      })()
-    ];
+    const session = startNonLocationPrefetch(selectedDate);
 
     try {
-      await Promise.all(fetchPromises);
+      const results = await session.promise;
+      if (session.cancelled) return;
 
-      // Cache raw data in state
-      setRawSpotifyData(spotifyData);
-      setRawYoutubeData(youtubeData);
-      setRawFortniteData(fortniteData);
-      setRawTodosData(todosData);
-      setRawCalendarData(calendarData);
-      setRawNotesData(notesData);
-      setRawChromeData(chromeData);
-      setRawStremioData(stremioData);
-      setRawSteamData(steamData);
-      setRawNintendoData(nintendoData);
-
-      await new Promise(resolve => setTimeout(resolve, 400));
-
-      // Compile the timeline using user-edited location state
-      const compileData = {
-        userTimelineItems: unknownLocationsToName,
-        spotifyTracks: spotifyData?.spotifyTracks || [],
-        ytVideos: youtubeData?.ytVideos || [],
-        fortniteMatches: fortniteData?.fortniteMatches || [],
-        completedTodos: todosData?.completedTodos || [],
-        calendarEvents: calendarData?.calendarEvents || [],
-        locations: rawLocationsData?.locations || [],
-        locationNames: rawLocationsData?.locationNames || [],
-        notes: notesData?.notes || [],
-        chromeHistory: chromeData?.chromeHistory || [],
-        stremioHistory: stremioData?.stremioHistory || [],
-        steamHistory: steamData?.steamHistory || [],
-        nintendoHistory: nintendoData?.nintendoHistory || [],
-        timezoneOffset: new Date().getTimezoneOffset()
-      };
+      const compileData = buildCompilePayload(results, rawLocationsData);
       const finalTimeline = await compileTimeline(compileData);
+      if (session.cancelled) return;
+
       setTimelineData(finalTimeline);
       setTimelineStep('review');
-      setMaxVisitedStep(3); // Lock next step to Step 3 (Record Audio)
+      setMaxVisitedStep(3); // Unlock next step to Step 3 (Record Audio)
     } catch (err) {
       console.error('Timeline preview error:', err);
       setError(err.message || 'An error occurred while generating the timeline.');
-      setTimelineStep('naming-locations');
+      if (!isRefreshingReview) {
+        setTimelineStep('naming-locations');
+      }
+    } finally {
+      setIsCompilingTimeline(false);
     }
   };
 
+  // Compile timeline immediately using prefetched data (only showing the loading grid if prefetch is still in flight)
   const handleCompileTimelineWithCachedData = async (locData = rawLocationsData) => {
-    // If remaining data sources have not been loaded yet, trigger handleGenerateDailyHistory
-    if (!rawSpotifyData && !rawYoutubeData && !rawCalendarData) {
+    const session = prefetchRef.current;
+
+    // If no prefetch exists for the active date, perform a fresh fetch
+    if (!session || session.date !== selectedDate) {
       return await handleGenerateDailyHistory();
     }
 
-    setTimelineStep('generating');
+    setError(null);
+    setSavedTimelineDoc(null);
+    setShowSuccessDialog(false);
+
+    const needsToWaitForPrefetch = !session.isComplete;
+    if (needsToWaitForPrefetch) {
+      setTimelineStep('generating');
+      setMaxVisitedStep(2);
+    } else {
+      setIsCompilingTimeline(true);
+    }
+
     try {
-      const compileData = {
-        userTimelineItems: unknownLocationsToName,
-        spotifyTracks: rawSpotifyData?.spotifyTracks || [],
-        ytVideos: rawYoutubeData?.ytVideos || [],
-        fortniteMatches: rawFortniteData?.fortniteMatches || [],
-        completedTodos: rawTodosData?.completedTodos || [],
-        calendarEvents: rawCalendarData?.calendarEvents || [],
-        locations: locData?.locations || [],
-        locationNames: locData?.locationNames || [],
-        notes: rawNotesData?.notes || [],
-        chromeHistory: rawChromeData?.chromeHistory || [],
-        stremioHistory: rawStremioData?.stremioHistory || [],
-        steamHistory: rawSteamData?.steamHistory || [],
-        nintendoHistory: rawNintendoData?.nintendoHistory || [],
-        timezoneOffset: new Date().getTimezoneOffset()
-      };
+      const results = needsToWaitForPrefetch ? await session.promise : session.results;
+      if (session.cancelled) return;
+
+      const compileData = buildCompilePayload(results, locData);
       const finalTimeline = await compileTimeline(compileData);
+      if (session.cancelled) return;
+
       setTimelineData(finalTimeline);
       setTimelineStep('review');
       setMaxVisitedStep(3); // Unlock next step to Step 3 (Record Audio)
@@ -555,6 +461,8 @@ export function useJournalTimeline({
       console.error('Timeline compile error:', err);
       setError(err.message || 'An error occurred while compiling the timeline.');
       setTimelineStep('naming-locations');
+    } finally {
+      setIsCompilingTimeline(false);
     }
   };
 
@@ -790,6 +698,7 @@ export function useJournalTimeline({
     setSourceStatuses,
     sourceCounts,
     setSourceCounts,
+    isCompilingTimeline,
     isSavingTimeline,
     savedTimelineDoc,
     setSavedTimelineDoc,

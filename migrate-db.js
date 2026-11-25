@@ -356,6 +356,18 @@ async function runMigration() {
     });
 
     await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS chrome_history_summaries (
+        cluster_hash VARCHAR(64) PRIMARY KEY,
+        summary TEXT NOT NULL,
+        start_time TIMESTAMP WITH TIME ZONE,
+        end_time TIMESTAMP WITH TIME ZONE,
+        is_local BOOLEAN DEFAULT TRUE,
+        page_count INTEGER DEFAULT 0,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await targetClient.query(`
       CREATE TABLE IF NOT EXISTS stremio_shuffler_playlists (
         id VARCHAR(255) PRIMARY KEY,
         playlists JSONB NOT NULL,

@@ -727,9 +727,9 @@ export async function generateJournalContent(env, pool, accessToken, localDate, 
       timelineSectionContent = 'No events or location history recorded for this day.';
     } else {
       let chromeGroups = clusterChromeHistory(chromeHistory, timezoneOffset);
-      if (env) {
+      if (env && chromeGroups.length > 0) {
         try {
-          await populateChromeHistorySummaries(env, chromeGroups);
+          await populateChromeHistorySummaries(env, chromeGroups, pool);
         } catch (err) {
           console.error('Error populating Chrome history summaries:', err);
         }
