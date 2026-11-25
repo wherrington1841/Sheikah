@@ -177,7 +177,10 @@ export async function transcribeAudio(env, audioData, mimeType, dictionaryText) 
             }
           ]
         }
-      ]
+      ],
+      generationConfig: {
+        maxOutputTokens: 65536
+      }
     },
     {
       models: TRANSCRIPTION_MODELS,
@@ -185,7 +188,12 @@ export async function transcribeAudio(env, audioData, mimeType, dictionaryText) 
     }
   );
 
-  return result.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const candidate = result.candidates?.[0];
+  if (candidate?.finishReason && candidate.finishReason !== 'STOP') {
+    console.warn(`[Gemini] transcribeAudio finished with non-STOP finishReason: ${candidate.finishReason}`);
+  }
+
+  return candidate?.content?.parts?.[0]?.text || '';
 }
 
 /**
