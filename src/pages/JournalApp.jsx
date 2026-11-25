@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Save, Loader2, ChevronLeft, ChevronRight, RefreshCw, X, FileText, AlertCircle } from 'lucide-react';
+import { Save, Loader2, ChevronLeft, ChevronRight, RefreshCw, X, FileText, AlertCircle, Calendar } from 'lucide-react';
 import JournalHeader from '../components/journal/JournalHeader';
 import WizardSteps from '../components/journal/WizardSteps';
 import StepDateAndName from '../components/journal/StepDateAndName';
@@ -504,6 +504,21 @@ function JournalApp() {
 
   const bothPopulated = timelineStep === 'review' && timelineData && transcription.trim().length > 0;
 
+  const formattedSelectedDate = React.useMemo(() => {
+    if (!selectedDate) return '';
+    const parts = selectedDate.split('-');
+    if (parts.length !== 3) return selectedDate;
+    const [year, month, day] = parts.map(Number);
+    const dateObj = new Date(year, month - 1, day);
+    if (isNaN(dateObj.getTime())) return selectedDate;
+    return dateObj.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  }, [selectedDate]);
+
   return (
     <div className="bg-slate-50 text-slate-800 h-screen flex flex-col font-sans overflow-hidden">
 
@@ -537,10 +552,18 @@ function JournalApp() {
 
         <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm flex-1 flex flex-col justify-between min-h-0">
           <div className="flex-1 flex flex-col min-h-0 overflow-y-auto pr-1">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-2">
-              <h2 className="text-lg font-semibold text-slate-800 tracking-wide">
-                {currentStep === 4 && isEdited ? 'Edit Journal Entry' : stepTitles[currentStep - 1]}
-              </h2>
+            <div className="flex items-center justify-between gap-2 mb-4 border-b border-slate-100 pb-2">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+                <h2 className="text-lg font-semibold text-slate-800 tracking-wide">
+                  {currentStep === 4 && isEdited ? 'Edit Journal Entry' : stepTitles[currentStep - 1]}
+                </h2>
+                {currentStep > 1 && formattedSelectedDate && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100 whitespace-nowrap">
+                    <Calendar className="w-3 h-3 text-blue-500 flex-shrink-0" />
+                    <span>{formattedSelectedDate}</span>
+                  </span>
+                )}
+              </div>
               {currentStep === 4 && (
                 <label className="flex items-center space-x-2 cursor-pointer select-none text-slate-600 hover:text-slate-900 transition-colors">
                   <span className="text-sm font-semibold">Edited</span>
