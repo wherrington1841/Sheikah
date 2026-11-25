@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AlertTriangle, RefreshCw, FileText, Loader2, Check, Music, Play, Gamepad2, MapPin, Edit3, CheckCircle2, Calendar, Globe, Tv, Clock, Trash2 } from 'lucide-react';
 import TimelinePreview from './TimelinePreview';
-import { saveLocationName, deleteLocationName, locationKey, fetchBatchLocationSuggestions, getDistanceMeters } from '../../utils/journalUtils';
+import { saveLocationName, deleteLocationName, locationKey, fetchBatchLocationSuggestions, getDistanceMeters, findLocationNameEntry } from '../../utils/journalUtils';
 
 function formatTimeString(isoString) {
   if (!isoString) return null;
@@ -50,14 +50,21 @@ function StepTimeline({
 
   const fetchBatchSuggestions = async (unknownsList) => {
     if (!unknownsList || unknownsList.length === 0) return;
-    
-    // Mark keys as requested to avoid duplicate calls
-    unknownsList.forEach(loc => requestedKeysRef.current.add(locationKey(loc)));
+
+    const batchKeys = unknownsList.map(loc => locationKey(loc)).filter(Boolean);
+    // Mark keys as requested to avoid duplicate concurrent calls
+    batchKeys.forEach(key => requestedKeysRef.current.add(key));
     setFetchingAiSuggestions(true);
     try {
       const suggestionsMap = await fetchBatchLocationSuggestions(unknownsList);
-      setAiSuggestions(prev => ({ ...prev, ...suggestionsMap }));
+      if (Object.keys(suggestionsMap).length === 0) {
+        // Allow retry if the request returned nothing (e.g., transient 500/429)
+        batchKeys.forEach(key => requestedKeysRef.current.delete(key));
+      } else {
+        setAiSuggestions(prev => ({ ...prev, ...suggestionsMap }));
+      }
     } catch (err) {
+      batchKeys.forEach(key => requestedKeysRef.current.delete(key));
       console.warn('[AI Suggestions] Batch request failed:', err.message);
     } finally {
       setFetchingAiSuggestions(false);
@@ -65,16 +72,28 @@ function StepTimeline({
   };
 
   useEffect(() => {
-    if (unknownLocationsToName && unknownLocationsToName.length > 0) {
-      const missing = unknownLocationsToName.filter(loc => {
-        const key = locationKey(loc);
-        return !aiSuggestions[key] && !requestedKeysRef.current.has(key);
-      });
-      if (missing.length > 0) {
-        fetchBatchSuggestions(missing);
-      }
+    // Wait until rawLocationsData is loaded so saved location_names are known
+    if (!rawLocationsData || !unknownLocationsToName || unknownLocationsToName.length === 0) {
+      return;
     }
-  }, [unknownLocationsToName]);
+
+    const savedNames = rawLocationsData.locationNames || [];
+    const seenKeys = new Set();
+    const missing = unknownLocationsToName.filter(item => {
+      if (!item || item.label === 'In Transit') return false;
+      const loc = item.locEntry || (item.latitude != null ? item : null);
+      if (!loc) return false;
+      const saved = findLocationNameEntry(loc, savedNames);
+      if (saved && saved.display_name && saved.display_name.trim()) return false;
+      const key = locationKey(item);
+      if (!key || seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return !aiSuggestions[key] && !requestedKeysRef.current.has(key);
+    });
+    if (missing.length > 0) {
+      fetchBatchSuggestions(missing);
+    }
+  }, [unknownLocationsToName, rawLocationsData]);
 
   const sources = [
     {
@@ -324,6 +343,7 @@ function StepTimeline({
             savingGeofenceRule={isSavingLocation}
             deletingGeofenceRule={isDeletingLocation}
             aiSuggestions={aiSuggestions}
+            fetchingAiSuggestions={fetchingAiSuggestions}
             handleCompileTimelineWithCachedData={handleCompileTimelineWithCachedData}
             selectedDate={selectedDate}
           />

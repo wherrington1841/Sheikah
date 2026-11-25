@@ -22,6 +22,7 @@ async function handleSuggestBatchLocationNames(body, env, headers) {
         const suggestions = await suggestBatchLocationNames(env, locations);
         return new Response(JSON.stringify({ suggestions }), { status: 200, headers });
     } catch (err) {
+        console.error('[location-names-api] suggestBatchLocationNames failed:', err);
         return new Response(JSON.stringify({ error: err.message }), { status: 500, headers });
     }
 }

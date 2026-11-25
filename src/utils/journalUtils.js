@@ -247,19 +247,35 @@ export const getJournalDate = () => {
 };
 
 // Generate a unique location key for storage and tracking
-export const locationKey = (loc) =>
-  loc.address
-    ? loc.address.replace(/\s+/g, ' ').trim().toLowerCase()
-    : `${loc.latitude},${loc.longitude}`;
+export const locationKey = (loc) => {
+  const entry = loc?.locEntry || loc;
+  if (!entry) return '';
+  if (entry.address) {
+    return entry.address.replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  if (entry.latitude != null && entry.longitude != null) {
+    return `${entry.latitude},${entry.longitude}`;
+  }
+  return '';
+};
 
 // Fetch batch location suggestions from the AI endpoint
 export const fetchBatchLocationSuggestions = async (unknownsList) => {
-  const locationsPayload = unknownsList.map((loc) => ({
-    id: locationKey(loc),
-    address: loc.address,
-    latitude: loc.latitude,
-    longitude: loc.longitude
-  }));
+  const locationsPayload = unknownsList
+    .map((loc) => {
+      const entry = loc?.locEntry || loc;
+      const id = locationKey(loc);
+      if (!entry || !id) return null;
+      return {
+        id,
+        address: entry.address,
+        latitude: entry.latitude,
+        longitude: entry.longitude
+      };
+    })
+    .filter(Boolean);
+
+  if (locationsPayload.length === 0) return {};
 
   try {
     const res = await fetch('/api/location-names-api', {

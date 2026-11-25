@@ -45,7 +45,8 @@ function TimelineBlockModal({
   initialTimeRange = {},
   initialCoordinates = null,
   selectedDate,
-  preFetchedSuggestion = ''
+  preFetchedSuggestion = '',
+  fetchingAiSuggestion = false
 }) {
   const isEditMode = !!editItem;
 
@@ -523,7 +524,7 @@ function TimelineBlockModal({
                     {suggestion}
                   </button>
                 ))}
-                {preFetchedSuggestion && preFetchedSuggestion.toLowerCase() !== label.toLowerCase() && (
+                {preFetchedSuggestion && preFetchedSuggestion.toLowerCase() !== label.toLowerCase() ? (
                   <button
                     key={preFetchedSuggestion}
                     type="button"
@@ -532,6 +533,11 @@ function TimelineBlockModal({
                   >
                     <span>🪄 {preFetchedSuggestion}</span>
                   </button>
+                ) : fetchingAiSuggestion && !editItem?.existingRule?.display_name && (
+                  <span className="px-2 py-1 text-[11px] font-medium bg-slate-50 text-slate-400 rounded-lg border border-slate-200 flex items-center space-x-1">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>Finding place name...</span>
+                  </span>
                 )}
               </div>
             </div>
