@@ -1,0 +1,258 @@
+import { useMemo, useState } from 'react'
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  Cell,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  ReferenceLine
+} from 'recharts'
+import { format, parseISO } from 'date-fns'
+
+const formatCurrency = (val) =>
+  new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0
+  }).format(val || 0)
+
+function SavingsMomentumCard({ analytics, onMonthClick }) {
+  const [mode, setMode] = useState('savingsRate') // 'savingsRate' | 'cumulative' | 'net'
+  const [range, setRange] = useState('6M') // '6M' | '12M'
+
+  const { chartData, headlineValue, headlineLabel, subLabel, isPositive } = useMemo(() => {
+    const raw = analytics?.cashflow12M || []
+    const slice = range === '6M' ? raw.slice(-6) : raw
+
+    let running = 0
+    const mapped = slice.map(row => {
+      running += row.net || 0
+      let shortLabel = row.month
+      let fullLabel = row.month
+      try {
+        const d = parseISO(`${row.month}-01`)
+        shortLabel = range === '6M' ? format(d, 'MMM') : format(d, 'MMM')[0]
+        fullLabel = format(d, 'MMMM yyyy')
+      } catch {
+        // fallback
+      }
+      return {
+        ...row,
+        shortLabel,
+        fullLabel,
+        windowCumulative: Math.round(running * 100) / 100
+      }
+    })
+
+    const totalIncome = mapped.reduce((s, r) => s + (r.income || 0), 0)
+    const totalExpense = mapped.reduce((s, r) => s + (r.expense || 0), 0)
+    const totalNet = totalIncome - totalExpense
+    const avgRate = totalIncome > 0 ? Math.round(((totalNet / totalIncome) * 100) * 10) / 10 : 0
+
+    if (mode === 'savingsRate') {
+      const latest = mapped[mapped.length - 1]
+      return {
+        chartData: mapped,
+        headlineValue: `${avgRate}%`,
+        headlineLabel: `${range} Avg Savings Rate`,
+        subLabel: latest?.savingsRate !== null && latest?.savingsRate !== undefined
+          ? `${latest.fullLabel}: ${latest.savingsRate}%`
+          : 'Based on income vs. expenses',
+        isPositive: avgRate >= 0
+      }
+    }
+
+    if (mode === 'cumulative') {
+      return {
+        chartData: mapped,
+        headlineValue: `${totalNet >= 0 ? '+' : ''}${formatCurrency(totalNet)}`,
+        headlineLabel: `${range} Cumulative Net`,
+        subLabel: `${formatCurrency(totalIncome)} in · ${formatCurrency(totalExpense)} out`,
+        isPositive: totalNet >= 0
+      }
+    }
+
+    const avgNet = mapped.length > 0 ? totalNet / mapped.length : 0
+    return {
+      chartData: mapped,
+      headlineValue: `${avgNet >= 0 ? '+' : ''}${formatCurrency(avgNet)}/mo`,
+      headlineLabel: `${range} Avg Monthly Net`,
+      subLabel: `Total net: ${totalNet >= 0 ? '+' : ''}${formatCurrency(totalNet)}`,
+      isPositive: avgNet >= 0
+    }
+  }, [analytics, mode, range])
+
+  const CustomTooltip = ({ active, payload }) => {
+    if (!active || !payload || !payload.length) return null
+    const d = payload[0]?.payload
+    if (!d) return null
+    return (
+      <div className="bg-slate-900/95 text-white px-3 py-2 rounded-xl shadow-xl text-xs space-y-1 border border-slate-700/80">
+        <div className="font-semibold text-slate-300">{d.fullLabel}</div>
+        <div className="flex justify-between gap-4">
+          <span className="text-slate-400">Income</span>
+          <span className="font-semibold text-emerald-400">{formatCurrency(d.income)}</span>
+        </div>
+        <div className="flex justify-between gap-4">
+          <span className="text-slate-400">Expenses</span>
+          <span className="font-semibold text-rose-400">{formatCurrency(d.expense)}</span>
+        </div>
+        <div className="flex justify-between gap-4 pt-1 border-t border-slate-700">
+          <span className="text-slate-300">Net</span>
+          <span className={`font-bold ${d.net >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+            {d.net >= 0 ? '+' : ''}{formatCurrency(d.net)}
+          </span>
+        </div>
+        {d.savingsRate !== null && d.savingsRate !== undefined && (
+          <div className="flex justify-between gap-4">
+            <span className="text-slate-400">Savings Rate</span>
+            <span className="font-bold text-white">{d.savingsRate}%</span>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+      <div className="px-4 pt-3.5 pb-2 border-b border-slate-100">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              {headlineLabel}
+            </p>
+            <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
+              <span className={`text-xl font-extrabold ${isPositive ? 'text-emerald-600' : 'text-rose-600'}`}>
+                {headlineValue}
+              </span>
+              <span className="text-[11px] text-slate-400">{subLabel}</span>
+            </div>
+          </div>
+
+          <div className="inline-flex bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold shrink-0">
+            {['6M', '12M'].map(r => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRange(r)}
+                className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
+                  range === r ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Mode Switcher */}
+        <div className="flex items-center gap-1.5 mt-2.5">
+          {[
+            { id: 'savingsRate', label: 'Savings Rate %' },
+            { id: 'cumulative', label: 'Cumulative Net' },
+            { id: 'net', label: 'Monthly Net' }
+          ].map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setMode(tab.id)}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
+                mode === tab.id
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="p-3 pt-4">
+        <div className="h-44 w-full select-none [&_.recharts-surface]:outline-none [&_*]:outline-none">
+          <ResponsiveContainer width="100%" height="100%">
+            {mode === 'cumulative' ? (
+              <AreaChart data={chartData} margin={{ top: 6, right: 10, left: -18, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="cumNetGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={isPositive ? '#10b981' : '#f43f5e'} stopOpacity={0.28} />
+                    <stop offset="95%" stopColor={isPositive ? '#10b981' : '#f43f5e'} stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <XAxis dataKey="shortLabel" tick={{ fontSize: 10, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
+                <YAxis
+                  tick={{ fontSize: 10, fill: '#94a3b8' }}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(v) => (Math.abs(v) >= 1000 ? `$${(v / 1000).toFixed(0)}k` : `$${v}`)}
+                />
+                <ReferenceLine y={0} stroke="#cbd5e1" strokeDasharray="3 3" />
+                <Tooltip content={<CustomTooltip />} />
+                <Area
+                  type="monotone"
+                  dataKey="windowCumulative"
+                  stroke={isPositive ? '#10b981' : '#f43f5e'}
+                  strokeWidth={2.5}
+                  fill="url(#cumNetGrad)"
+                  isAnimationActive={false}
+                />
+              </AreaChart>
+            ) : (
+              <BarChart
+                data={chartData}
+                margin={{ top: 6, right: 10, left: -18, bottom: 0 }}
+                onClick={(state) => {
+                  const key = state?.activePayload?.[0]?.payload?.month
+                  if (key && onMonthClick) onMonthClick(key)
+                }}
+              >
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <XAxis dataKey="shortLabel" tick={{ fontSize: 10, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
+                <YAxis
+                  tick={{ fontSize: 10, fill: '#94a3b8' }}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(v) =>
+                    mode === 'savingsRate'
+                      ? `${v}%`
+                      : (Math.abs(v) >= 1000 ? `$${(v / 1000).toFixed(0)}k` : `$${v}`)
+                  }
+                />
+                <ReferenceLine y={0} stroke="#cbd5e1" />
+                {mode === 'savingsRate' && (
+                  <ReferenceLine y={20} stroke="#10b981" strokeDasharray="4 4" strokeOpacity={0.5} />
+                )}
+                <Tooltip content={<CustomTooltip />} />
+                <Bar
+                  dataKey={mode === 'savingsRate' ? 'savingsRate' : 'net'}
+                  radius={[4, 4, 4, 4]}
+                  maxBarSize={range === '6M' ? 32 : 18}
+                  isAnimationActive={false}
+                  className="cursor-pointer"
+                >
+                  {chartData.map((entry, idx) => {
+                    const val = mode === 'savingsRate' ? (entry.savingsRate || 0) : (entry.net || 0)
+                    return (
+                      <Cell
+                        key={`mom-${idx}`}
+                        fill={val >= 0 ? '#10b981' : '#f43f5e'}
+                      />
+                    )
+                  })}
+                </Bar>
+              </BarChart>
+            )}
+          </ResponsiveContainer>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default SavingsMomentumCard

@@ -39,7 +39,7 @@ function BudgetTransactionsPage() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
   const [editingTransaction, setEditingTransaction] = useState(null)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(initialFilters?.search || '')
   const [selectedCategory, setSelectedCategory] = useState(initialFilters?.categoryId || '')
   const [selectedType, setSelectedType] = useState(initialFilters?.type || '')
   const [selectedAccount, setSelectedAccount] = useState(initialFilters?.accountId || '')
