@@ -5,10 +5,47 @@ const NINTENDO_TOKEN_URL = 'https://accounts.nintendo.com/connect/1.0.0/api/toke
 const PARENTAL_CLIENT_ID = '54789befb391a838';
 const MOON_BASE_URL = 'https://api-lp1.pctl.srv.nintendo.net/moon';
 
-const ZNMA_VERSION = '2.6.0';
-const ZNMA_BUILD = '700';
+const DEFAULT_ZNMA_VERSION = '2.7.0';
+const DEFAULT_ZNMA_BUILD = '740';
 const ZNMA_OS_VERSION = '34';
-const ZNMA_USER_AGENT = `moon_ANDROID/${ZNMA_VERSION} (com.nintendo.znma; build:${ZNMA_BUILD}; ANDROID ${ZNMA_OS_VERSION})`;
+
+let cachedZnmaVersion = DEFAULT_ZNMA_VERSION;
+let cachedZnmaBuild = DEFAULT_ZNMA_BUILD;
+
+function buildUserAgent(version, build) {
+  return `moon_ANDROID/${version} (com.nintendo.znma; build:${build}; ANDROID ${ZNMA_OS_VERSION})`;
+}
+
+/**
+ * Look up the latest published Nintendo Switch Parental Controls app version
+ * from Apple's iTunes Lookup API so we can self-heal on 400/update_required.
+ */
+async function fetchLatestZnmaVersion() {
+  try {
+    const res = await fetch('https://itunes.apple.com/lookup?bundleId=com.nintendo.znma');
+    if (!res.ok) return null;
+    const data = await res.json();
+    const version = data?.results?.[0]?.version;
+    if (version && /^\d+\.\d+\.\d+$/.test(version)) {
+      return version;
+    }
+  } catch (err) {
+    console.warn('[Nintendo API] Failed to lookup latest app version:', err.message);
+  }
+  return null;
+}
+
+/**
+ * Estimate a safe Android build/versionCode when auto-bumping past DEFAULT_ZNMA_VERSION.
+ * Historical progression: 2.4.0 -> 660, 2.6.0 -> 700, 2.7.0 -> 740 (~+20-40 per minor).
+ */
+function estimateZnmaBuild(version) {
+  if (version === DEFAULT_ZNMA_VERSION) return DEFAULT_ZNMA_BUILD;
+  const [maj, min, pat] = version.split('.').map(Number);
+  const [defMaj, defMin] = DEFAULT_ZNMA_VERSION.split('.').map(Number);
+  const minorSteps = Math.max(1, (maj - defMaj) * 10 + (min - defMin));
+  return String(Number(DEFAULT_ZNMA_BUILD) + minorSteps * 40 + (pat || 0));
+}
 
 /**
  * Trade NSO_PARENTAL_SESSION_TOKEN for a Parental Controls access token & parse Nintendo Account ID (naId)
@@ -62,7 +99,7 @@ export async function getParentalAccessToken(sessionToken) {
 /**
  * Headers matching official Nintendo Switch Parental Controls app
  */
-function getParentalHeaders(accessToken, timeZone = 'America/Denver', language = 'en-US') {
+function getParentalHeaders(accessToken, timeZone = 'America/Denver', language = 'en-US', version = cachedZnmaVersion, build = cachedZnmaBuild) {
   return {
     'Authorization': `Bearer ${accessToken}`,
     'Cache-Control': 'no-store',
@@ -74,10 +111,46 @@ function getParentalHeaders(accessToken, timeZone = 'America/Denver', language =
     'X-Moon-TimeZone': timeZone,
     'X-Moon-Os-Language': language,
     'X-Moon-App-Language': language,
-    'X-Moon-App-Display-Version': ZNMA_VERSION,
-    'X-Moon-App-Internal-Version': ZNMA_BUILD,
-    'User-Agent': ZNMA_USER_AGENT,
+    'X-Moon-App-Display-Version': version,
+    'X-Moon-App-Internal-Version': build,
+    'User-Agent': buildUserAgent(version, build),
   };
+}
+
+/**
+ * Fetch wrapper for Moon API endpoints that automatically retries with the latest
+ * published app version if Nintendo returns 400/update_required.
+ */
+async function fetchMoonEndpoint(url, accessToken, timeZone, label) {
+  let res = await fetch(url, {
+    method: 'GET',
+    headers: getParentalHeaders(accessToken, timeZone),
+  });
+
+  if (!res.ok) {
+    let errText = await res.text();
+    if (res.status === 400 && errText.includes('update_required')) {
+      console.warn(`[Nintendo API] ${label} received update_required with v${cachedZnmaVersion} (build ${cachedZnmaBuild}); checking latest app version...`);
+      const latestVersion = await fetchLatestZnmaVersion();
+      if (latestVersion && latestVersion !== cachedZnmaVersion) {
+        const nextBuild = estimateZnmaBuild(latestVersion);
+        console.log(`[Nintendo API] Retrying ${label} with v${latestVersion} (build ${nextBuild})`);
+        cachedZnmaVersion = latestVersion;
+        cachedZnmaBuild = nextBuild;
+        res = await fetch(url, {
+          method: 'GET',
+          headers: getParentalHeaders(accessToken, timeZone, 'en-US', latestVersion, nextBuild),
+        });
+        if (res.ok) {
+          return res.json();
+        }
+        errText = await res.text();
+      }
+    }
+    throw new Error(`${label} failed (${res.status}): ${errText}`);
+  }
+
+  return res.json();
 }
 
 /**
@@ -85,17 +158,7 @@ function getParentalHeaders(accessToken, timeZone = 'America/Denver', language =
  */
 export async function fetchParentalDevices(accessToken, naId, timeZone = 'America/Denver') {
   const url = `${MOON_BASE_URL}/v1/users/${encodeURIComponent(naId)}/devices`;
-  const res = await fetch(url, {
-    method: 'GET',
-    headers: getParentalHeaders(accessToken, timeZone),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`getDevices failed (${res.status}): ${errText}`);
-  }
-
-  const data = await res.json();
+  const data = await fetchMoonEndpoint(url, accessToken, timeZone, 'getDevices');
   return data.items || [];
 }
 
@@ -104,17 +167,7 @@ export async function fetchParentalDevices(accessToken, naId, timeZone = 'Americ
  */
 export async function fetchDailySummaries(accessToken, deviceId, timeZone = 'America/Denver') {
   const url = `${MOON_BASE_URL}/v1/devices/${encodeURIComponent(deviceId)}/daily_summaries`;
-  const res = await fetch(url, {
-    method: 'GET',
-    headers: getParentalHeaders(accessToken, timeZone),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`getDailySummaries failed (${res.status}): ${errText}`);
-  }
-
-  const data = await res.json();
+  const data = await fetchMoonEndpoint(url, accessToken, timeZone, 'getDailySummaries');
   return data.items || [];
 }
 
