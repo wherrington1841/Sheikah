@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useLocation, useOutletContext } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import CategoryManager from '../../components/budget/CategoryManager'
 import TransactionModal from '../../components/budget/TransactionModal'
 
 function BudgetCategoriesPage() {
+  const location = useLocation()
+  const navState = location.state || {}
   const {
     userId,
     setLoading: setHeaderLoading,
@@ -29,6 +31,12 @@ function BudgetCategoriesPage() {
   }, [setHeaderLoading])
   const [editingTransaction, setEditingTransaction] = useState(null)
   const [selectedMonth, setSelectedMonth] = useState(() => {
+    if (navState.monthStr && /^\d{4}-\d{2}$/.test(navState.monthStr)) {
+      const [y, m] = navState.monthStr.split('-').map(Number)
+      if (!isNaN(y) && !isNaN(m) && m >= 1 && m <= 12) {
+        return { year: y, month: m - 1 }
+      }
+    }
     const now = new Date()
     return { year: now.getFullYear(), month: now.getMonth() }
   })
@@ -81,7 +89,11 @@ function BudgetCategoriesPage() {
       if (txRes.ok) {
         const txData = await txRes.json()
         if (txData.transactions && setTransactions) {
-          setTransactions(txData.transactions)
+          setTransactions(prev => {
+            const incomingIds = new Set(txData.transactions.map(t => t.id))
+            const kept = (prev || []).filter(t => !incomingIds.has(t.id))
+            return [...txData.transactions, ...kept]
+          })
         }
       }
     } catch (error) {
@@ -96,9 +108,9 @@ function BudgetCategoriesPage() {
   const fetchCategoryTransactions = useCallback(async (categoryId, categoryType) => {
     try {
       const uParam = userId ? `&userId=${encodeURIComponent(userId)}` : ''
-      const url = categoryId
-        ? `/budget-api?categoryId=${categoryId}&year=${selectedMonth.year}&month=${selectedMonth.month}&limit=1000${uParam}`
-        : `/budget-api?type=income&year=${selectedMonth.year}&month=${selectedMonth.month}&limit=1000${uParam}`
+      const url = categoryType === 'income'
+        ? `/budget-api?action=getTransactions&type=income&limit=1000${uParam}`
+        : `/budget-api?action=getTransactions&categoryId=${categoryId}&limit=1000${uParam}`
       const res = await fetch(url, { method: 'GET' })
       if (res.ok) {
         const data = await res.json()
@@ -113,7 +125,7 @@ function BudgetCategoriesPage() {
     } catch (err) {
       console.error('Error fetching category transactions:', err)
     }
-  }, [selectedMonth, setTransactions, userId])
+  }, [setTransactions, userId])
 
   const addCategory = async (category) => {
     try {
@@ -254,6 +266,8 @@ function BudgetCategoriesPage() {
         isAdding={isAddingCategory}
         setIsAdding={setIsAddingCategory}
         onFetchCategoryTransactions={fetchCategoryTransactions}
+        initialCategoryId={navState.categoryId}
+        initialCategoryName={navState.categoryName}
       />
 
       {editingTransaction && (

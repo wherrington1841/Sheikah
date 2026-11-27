@@ -179,6 +179,10 @@ function BudgetDashboardPage() {
     navigate('/budget/transactions', { state: { filters } })
   }
 
+  const handleNavigateToCategory = ({ categoryId, name, monthStr } = {}) => {
+    navigate('/budget/categories', { state: { categoryId, categoryName: name, monthStr } })
+  }
+
   return (
     <>
       <Dashboard
@@ -188,6 +192,7 @@ function BudgetDashboardPage() {
         onEditTransaction={(tx) => setEditingTransaction(tx)}
         onUpdateTransactionOptimistically={updateTransactionOptimistically}
         onNavigateToTransactions={handleNavigateToTransactions}
+        onNavigateToCategory={handleNavigateToCategory}
         onLoadMore={loadMoreData}
         hasMoreServer={hasMore}
         loadingMoreServer={loadingMore}

@@ -981,6 +981,501 @@ async function handleGetCashflow(url, env, pool, headers) {
 }
 
 
+async function handleGetDashboardAnalytics(url, env, pool, headers) {
+  const now = new Date();
+  const yearParam = url.searchParams.get('year');
+  const monthParam = url.searchParams.get('month');
+
+  const year = yearParam !== null && yearParam !== undefined ? parseInt(yearParam, 10) : now.getFullYear();
+  let month = now.getMonth(); // 0-indexed
+  if (monthParam !== null && monthParam !== undefined) {
+    const mNum = parseInt(monthParam, 10);
+    month = (mNum >= 0 && mNum <= 11) ? mNum : mNum - 1;
+  }
+
+  const startOfMonth = new Date(Date.UTC(year, month, 1));
+  const endOfMonth = new Date(Date.UTC(year, month + 1, 0));
+  const daysInMonth = endOfMonth.getUTCDate();
+  const monthStr = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const startDateStr = startOfMonth.toISOString().split('T')[0];
+  const endDateStr = endOfMonth.toISOString().split('T')[0];
+
+  const prevMonthStart = new Date(Date.UTC(year, month - 1, 1));
+  const prevMonthEnd = new Date(Date.UTC(year, month, 0));
+  const prevDaysInMonth = prevMonthEnd.getUTCDate();
+  const prevMonthStr = `${prevMonthStart.getUTCFullYear()}-${String(prevMonthStart.getUTCMonth() + 1).padStart(2, '0')}`;
+
+  // 12-month window ending at selected month
+  const twelveMonthsStart = new Date(Date.UTC(year, month - 11, 1));
+  const twelveMonthsStartStr = twelveMonthsStart.toISOString().split('T')[0];
+
+  // Prior 3 months (excluding selected month) for 3M average comparisons
+  const prior3Start = new Date(Date.UTC(year, month - 3, 1));
+  const prior3StartStr = prior3Start.toISOString().split('T')[0];
+  const prior3EndStr = prevMonthEnd.toISOString().split('T')[0];
+
+  const monthKeys12 = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(Date.UTC(year, month - i, 1));
+    monthKeys12.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
+  }
+  const prior3MonthKeys = monthKeys12.slice(8, 11);
+
+  const client = await pool.connect();
+  const userId = await resolveUserId(client, url.searchParams.get('userId'));
+
+  try {
+    // 1. Fetch all categories
+    const catRes = await client.query(
+      `SELECT
+        id,
+        name,
+        color,
+        icon_id AS "iconId",
+        COALESCE(budget, 0)::float AS budget,
+        COALESCE(category_type, 'expense') AS "categoryType",
+        COALESCE(target_goal_amount, 0)::float AS "targetGoalAmount",
+        target_goal_date AS "targetGoalDate"
+       FROM budget_categories
+       WHERE user_id = $1
+       ORDER BY id ASC`,
+      [userId]
+    );
+    const categories = catRes.rows;
+    const catById = new Map(categories.map(c => [String(c.id), c]));
+    const catByName = new Map(categories.map(c => [c.name.trim().toLowerCase(), c]));
+
+    const resolveCategory = (categoryId, categoryName) => {
+      if (categoryId !== null && categoryId !== undefined && catById.has(String(categoryId))) {
+        return catById.get(String(categoryId));
+      }
+      if (categoryName && catByName.has(categoryName.trim().toLowerCase())) {
+        return catByName.get(categoryName.trim().toLowerCase());
+      }
+      return null;
+    };
+
+    // 2. Fetch selected month expense transactions (for daily spend, heatmap drilldown, top merchants, patterns)
+    const monthTxRes = await client.query(
+      `SELECT
+        id,
+        date::text AS date,
+        name AS description,
+        amount::float AS amount,
+        category_id AS "categoryId",
+        category,
+        type,
+        recurring,
+        tags
+       FROM budget_transactions
+       WHERE user_id = $1
+         AND date >= $2
+         AND date <= $3
+         AND (excluded = false OR excluded IS NULL)
+         AND (status IS NULL OR (status != 'split_parent' AND status != 'split_parent_posted'))
+         AND (type IS NULL OR (type != 'income' AND type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow'))
+       ORDER BY date DESC, id DESC`,
+      [userId, startDateStr, endDateStr]
+    );
+
+    const dailyMap = {};
+    const dailyTransactions = {};
+    const merchantMap = {};
+    const dowMonthMap = Array.from({ length: 7 }, () => ({ total: 0, count: 0 }));
+    let recurringTotal = 0;
+    let recurringCount = 0;
+    let discretionaryTotal = 0;
+    let discretionaryCount = 0;
+
+    for (const tx of monthTxRes.rows) {
+      const dateStr = (tx.date || '').substring(0, 10);
+      const dayNum = parseInt(dateStr.substring(8, 10), 10);
+      // Expenses are stored as negative amounts in budget_transactions; negate so spend is positive and refunds reduce spend
+      const amt = -(Number(tx.amount) || 0);
+
+      if (!isNaN(dayNum) && dayNum >= 1 && dayNum <= daysInMonth) {
+        if (!dailyMap[dayNum]) dailyMap[dayNum] = { amount: 0, count: 0 };
+        dailyMap[dayNum].amount += amt;
+        dailyMap[dayNum].count += 1;
+
+        if (!dailyTransactions[dateStr]) dailyTransactions[dateStr] = [];
+        const matchedCat = resolveCategory(tx.categoryId, tx.category);
+        dailyTransactions[dateStr].push({
+          id: tx.id,
+          date: dateStr,
+          description: tx.description || 'Untitled',
+          amount: amt,
+          category: matchedCat?.name || tx.category || 'Uncategorized',
+          categoryId: matchedCat?.id || tx.categoryId || null,
+          color: matchedCat?.color || '#9ca3af',
+          iconId: matchedCat?.iconId || 0,
+          recurring: Boolean(tx.recurring)
+        });
+      }
+
+      // Day of week (UTC from YYYY-MM-DD so timezone never shifts the day)
+      const [y, m, d] = dateStr.split('-').map(Number);
+      if (y && m && d) {
+        const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Sun..6=Sat
+        dowMonthMap[dow].total += amt;
+        dowMonthMap[dow].count += 1;
+      }
+
+      // Recurring vs Discretionary
+      if (tx.recurring) {
+        recurringTotal += amt;
+        recurringCount += 1;
+      } else {
+        discretionaryTotal += amt;
+        discretionaryCount += 1;
+      }
+
+      // Top Merchants (aggregate by trimmed description)
+      const merchName = (tx.description || 'Unknown').trim();
+      if (!merchantMap[merchName]) {
+        const matchedCat = resolveCategory(tx.categoryId, tx.category);
+        merchantMap[merchName] = {
+          name: merchName,
+          total: 0,
+          count: 0,
+          category: matchedCat?.name || tx.category || 'Uncategorized',
+          categoryId: matchedCat?.id || tx.categoryId || null,
+          color: matchedCat?.color || '#64748b',
+          iconId: matchedCat?.iconId || 0
+        };
+      }
+      merchantMap[merchName].total += amt;
+      merchantMap[merchName].count += 1;
+    }
+
+    const dailySpending = [];
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateStr = `${monthStr}-${String(day).padStart(2, '0')}`;
+      const entry = dailyMap[day] || { amount: 0, count: 0 };
+      dailySpending.push({
+        day,
+        date: dateStr,
+        amount: Math.round(entry.amount * 100) / 100,
+        count: entry.count
+      });
+    }
+
+    const topMerchants = Object.values(merchantMap)
+      .filter(m => m.total > 0)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 12)
+      .map(m => ({ ...m, total: Math.round(m.total * 100) / 100 }));
+
+    // 3. Prior 3 months daily spending (for last-month shadow line, 3M avg pace line, and 3M day-of-week)
+    const prior3DailyRes = await client.query(
+      `SELECT
+        SUBSTRING(date::text, 1, 7) AS month,
+        EXTRACT(DAY FROM date::date)::int AS day,
+        EXTRACT(DOW FROM date::date)::int AS dow,
+        (-SUM(amount))::float AS amount,
+        COUNT(*)::int AS count
+       FROM budget_transactions
+       WHERE user_id = $1
+         AND date >= $2
+         AND date <= $3
+         AND (excluded = false OR excluded IS NULL)
+         AND (status IS NULL OR (status != 'split_parent' AND status != 'split_parent_posted'))
+         AND (type IS NULL OR (type != 'income' AND type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow'))
+       GROUP BY 1, 2, 3`,
+      [userId, prior3StartStr, prior3EndStr]
+    );
+
+    const prevDailyMap = {};
+    const prior3ByMonthDay = {};
+    const dow3MMap = Array.from({ length: 7 }, () => ({ total: 0, count: 0 }));
+
+    for (const row of prior3DailyRes.rows) {
+      const amt = Number(row.amount) || 0;
+      const day = row.day;
+      if (row.month === prevMonthStr) {
+        prevDailyMap[day] = (prevDailyMap[day] || 0) + amt;
+      }
+      if (!prior3ByMonthDay[row.month]) prior3ByMonthDay[row.month] = {};
+      prior3ByMonthDay[row.month][day] = (prior3ByMonthDay[row.month][day] || 0) + amt;
+
+      if (row.dow >= 0 && row.dow <= 6) {
+        dow3MMap[row.dow].total += amt;
+        dow3MMap[row.dow].count += row.count;
+      }
+    }
+
+    const prevMonthDailySpending = [];
+    for (let day = 1; day <= prevDaysInMonth; day++) {
+      prevMonthDailySpending.push({
+        day,
+        amount: Math.round((prevDailyMap[day] || 0) * 100) / 100
+      });
+    }
+
+    // Compute 3-month average cumulative spending curve for days 1..31
+    const activePriorMonths = prior3MonthKeys.filter(mk => prior3ByMonthDay[mk]);
+    const avg3MDivisor = activePriorMonths.length || 1;
+    const avg3MCumulativeByDay = [];
+    const runningPerMonth = {};
+    activePriorMonths.forEach(mk => { runningPerMonth[mk] = 0; });
+    for (let day = 1; day <= 31; day++) {
+      let sumCum = 0;
+      for (const mk of activePriorMonths) {
+        runningPerMonth[mk] += (prior3ByMonthDay[mk]?.[day] || 0);
+        sumCum += runningPerMonth[mk];
+      }
+      avg3MCumulativeByDay.push({
+        day,
+        cumulative: activePriorMonths.length > 0 ? Math.round((sumCum / avg3MDivisor) * 100) / 100 : null
+      });
+    }
+
+    const dowLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const byDayOfWeekMonth = dowLabels.map((label, idx) => ({
+      dayIndex: idx,
+      label,
+      total: Math.round(dowMonthMap[idx].total * 100) / 100,
+      count: dowMonthMap[idx].count
+    }));
+    const byDayOfWeek3M = dowLabels.map((label, idx) => ({
+      dayIndex: idx,
+      label,
+      total: Math.round((dow3MMap[idx].total / avg3MDivisor) * 100) / 100,
+      count: Math.round(dow3MMap[idx].count / avg3MDivisor)
+    }));
+
+    // 4. 12-month category spending breakdown (powers Category Budget Bars + Category Trend Explorer)
+    const catTrendRes = await client.query(
+      `SELECT
+        SUBSTRING(date::text, 1, 7) AS month,
+        category_id AS "categoryId",
+        category,
+        (-SUM(amount))::float AS amount
+       FROM budget_transactions
+       WHERE user_id = $1
+         AND date >= $2
+         AND date <= $3
+         AND (excluded = false OR excluded IS NULL)
+         AND (status IS NULL OR (status != 'split_parent' AND status != 'split_parent_posted'))
+         AND (type IS NULL OR (type != 'income' AND type != 'internal transfer' AND type != 'investment_trade' AND type != 'savings outflow' AND type != 'savings_outflow'))
+       GROUP BY 1, 2, 3`,
+      [userId, twelveMonthsStartStr, endDateStr]
+    );
+
+    // Map spending to resolved category IDs (or 'uncategorized')
+    const catMonthTotals = {}; // key -> { monthStr -> amount }
+    for (const row of catTrendRes.rows) {
+      const matched = resolveCategory(row.categoryId, row.category);
+      const key = matched ? String(matched.id) : 'uncategorized';
+      if (!catMonthTotals[key]) catMonthTotals[key] = {};
+      catMonthTotals[key][row.month] = (catMonthTotals[key][row.month] || 0) + (Number(row.amount) || 0);
+    }
+
+    const expenseCategories = categories.filter(c => c.categoryType === 'expense');
+    const categoryBudgets = expenseCategories.map(cat => {
+      const key = String(cat.id);
+      const mTotals = catMonthTotals[key] || {};
+      const spent = Math.round((mTotals[monthStr] || 0) * 100) / 100;
+      const prevSpent = Math.round((mTotals[prevMonthStr] || 0) * 100) / 100;
+      const prior3Sum = prior3MonthKeys.reduce((acc, mk) => acc + (mTotals[mk] || 0), 0);
+      const avg3MSpent = Math.round((prior3Sum / 3) * 100) / 100;
+
+      return {
+        id: cat.id,
+        name: cat.name,
+        color: cat.color || '#64748b',
+        iconId: cat.iconId || 0,
+        budget: Number(cat.budget) || 0,
+        spent,
+        prevSpent,
+        avg3MSpent,
+        monthlyTotals: monthKeys12.map(mk => ({
+          month: mk,
+          amount: Math.round((mTotals[mk] || 0) * 100) / 100
+        }))
+      };
+    });
+
+    // Include Uncategorized if it has any spending in the 12-month window
+    if (catMonthTotals['uncategorized']) {
+      const mTotals = catMonthTotals['uncategorized'];
+      const spent = Math.round((mTotals[monthStr] || 0) * 100) / 100;
+      const prevSpent = Math.round((mTotals[prevMonthStr] || 0) * 100) / 100;
+      const prior3Sum = prior3MonthKeys.reduce((acc, mk) => acc + (mTotals[mk] || 0), 0);
+      const hasAny = Object.values(mTotals).some(v => Math.abs(v) > 0.01);
+      if (hasAny) {
+        categoryBudgets.push({
+          id: 'uncategorized',
+          name: 'Uncategorized',
+          color: '#9ca3af',
+          iconId: 0,
+          budget: 0,
+          spent,
+          prevSpent,
+          avg3MSpent: Math.round((prior3Sum / 3) * 100) / 100,
+          monthlyTotals: monthKeys12.map(mk => ({
+            month: mk,
+            amount: Math.round((mTotals[mk] || 0) * 100) / 100
+          }))
+        });
+      }
+    }
+
+    // 5. Savings Goals progress (all-time balance for category_type = 'goal')
+    const goalCategories = categories.filter(c => c.categoryType === 'goal');
+    let goals = [];
+    if (goalCategories.length > 0) {
+      const goalIds = goalCategories.map(g => g.id);
+      const goalNames = goalCategories.map(g => g.name.trim().toLowerCase());
+      const goalTxRes = await client.query(
+        `SELECT
+          category_id AS "categoryId",
+          category,
+          SUBSTRING(date::text, 1, 7) AS month,
+          type,
+          amount::float AS amount
+         FROM budget_transactions
+         WHERE user_id = $1
+           AND (status IS NULL OR (status != 'split_parent' AND status != 'split_parent_posted'))
+           AND (category_id = ANY($2::int[]) OR LOWER(TRIM(COALESCE(category, ''))) = ANY($3::text[]))`,
+        [userId, goalIds, goalNames]
+      );
+
+      const goalStats = {};
+      goalCategories.forEach(g => {
+        goalStats[String(g.id)] = {
+          totalSaved: 0,
+          thisMonthContributed: 0,
+          prior3Net: 0
+        };
+      });
+
+      const recent3Set = new Set([monthStr, ...prior3MonthKeys.slice(1)]);
+
+      for (const tx of goalTxRes.rows) {
+        const matched = resolveCategory(tx.categoryId, tx.category);
+        if (!matched || matched.categoryType !== 'goal') continue;
+        const stat = goalStats[String(matched.id)];
+        if (!stat) continue;
+
+        const amt = Math.abs(Number(tx.amount) || 0);
+        const isOutflow = tx.type === 'savings outflow' || tx.type === 'savings_outflow';
+        const delta = isOutflow ? -amt : amt;
+
+        stat.totalSaved += delta;
+        if (tx.month === monthStr) {
+          stat.thisMonthContributed += delta;
+        }
+        if (recent3Set.has(tx.month)) {
+          stat.prior3Net += delta;
+        }
+      }
+
+      goals = goalCategories.map(g => {
+        const stat = goalStats[String(g.id)] || { totalSaved: 0, thisMonthContributed: 0, prior3Net: 0 };
+        return {
+          id: g.id,
+          name: g.name,
+          color: g.color || '#8b5cf6',
+          iconId: g.iconId || 0,
+          monthlyBudget: Number(g.budget) || 0,
+          targetGoalAmount: Number(g.targetGoalAmount) || 0,
+          targetGoalDate: g.targetGoalDate || null,
+          totalSaved: Math.round(stat.totalSaved * 100) / 100,
+          thisMonthContributed: Math.round(stat.thisMonthContributed * 100) / 100,
+          avgMonthlyContribution3M: Math.round((stat.prior3Net / 3) * 100) / 100
+        };
+      });
+    }
+
+    // 6. 12-month Cashflow + Savings Rate + Cumulative Net Savings
+    const cashflowRes = await client.query(
+      `SELECT
+        SUBSTRING(date::text, 1, 7) AS month,
+        SUM(
+          CASE
+            WHEN (category = 'Investment Income' OR (note IS NOT NULL AND note LIKE '%subtype: sell%') OR cost_basis IS NOT NULL)
+              THEN COALESCE(net_gain, CASE WHEN cost_basis IS NOT NULL THEN (amount - cost_basis) ELSE 0 END)
+            WHEN type = 'income' THEN COALESCE(net_gain, ABS(amount))
+            ELSE 0
+          END
+        )::float AS income,
+        ABS(SUM(CASE WHEN (type IS NULL OR (type != 'income' AND type != 'savings outflow' AND type != 'savings_outflow')) THEN amount ELSE 0 END))::float AS expense,
+        SUM(CASE WHEN (type = 'savings outflow' OR type = 'savings_outflow') THEN ABS(amount) ELSE 0 END)::float AS savings_outflow
+       FROM budget_transactions
+       WHERE user_id = $1
+         AND (excluded = false OR excluded IS NULL)
+         AND (status IS NULL OR (status != 'split_parent' AND status != 'split_parent_posted'))
+         AND (type IS NULL OR (type != 'internal transfer' AND type != 'investment_trade'))
+         AND date >= $2
+         AND date <= $3
+       GROUP BY SUBSTRING(date::text, 1, 7)
+       ORDER BY month ASC`,
+      [userId, twelveMonthsStartStr, endDateStr]
+    );
+
+    const cfMap = {};
+    cashflowRes.rows.forEach(r => { cfMap[r.month] = r; });
+    let cumulativeNet = 0;
+    const cashflow12M = monthKeys12.map(mk => {
+      const r = cfMap[mk] || { income: 0, expense: 0, savings_outflow: 0 };
+      const income = Math.round((Number(r.income) || 0) * 100) / 100;
+      const expense = Math.round((Number(r.expense) || 0) * 100) / 100;
+      const savingsOutflow = Math.round((Number(r.savings_outflow) || 0) * 100) / 100;
+      const net = Math.round((income - expense) * 100) / 100;
+      cumulativeNet = Math.round((cumulativeNet + net) * 100) / 100;
+      const savingsRate = income > 0 ? Math.round(((net / income) * 100) * 10) / 10 : null;
+      return {
+        month: mk,
+        income,
+        expense,
+        savingsOutflow,
+        net,
+        cumulativeNet,
+        savingsRate
+      };
+    });
+
+    const totalExpenseBudget = Math.round(
+      expenseCategories.reduce((sum, c) => sum + (Number(c.budget) || 0), 0) * 100
+    ) / 100;
+
+    return new Response(JSON.stringify({
+      monthMeta: {
+        year,
+        month,
+        monthStr,
+        daysInMonth,
+        prevMonthStr,
+        prevDaysInMonth
+      },
+      totalExpenseBudget,
+      dailySpending,
+      dailyTransactions,
+      prevMonthDailySpending,
+      avg3MCumulativeByDay,
+      categoryBudgets,
+      monthKeys12,
+      goals,
+      topMerchants,
+      spendingPatterns: {
+        byDayOfWeekMonth,
+        byDayOfWeek3M,
+        recurringSplit: {
+          recurringTotal: Math.round(recurringTotal * 100) / 100,
+          recurringCount,
+          discretionaryTotal: Math.round(discretionaryTotal * 100) / 100,
+          discretionaryCount
+        }
+      },
+      cashflow12M
+    }), { status: 200, headers });
+  } finally {
+    client.release();
+  }
+}
+
+
 // ─── Entry Point ─────────────────────────────────────────────────────────────
 
 export async function onRequest(context) {
@@ -1000,6 +1495,7 @@ export async function onRequest(context) {
       getCategories: handleGetCategories,
       getPlaidConnections: handleGetPlaidConnections,
       getCashflow: handleGetCashflow,
+      getDashboardAnalytics: handleGetDashboardAnalytics,
     },
     postActions: {
       getTransactions: handleGetTransactions,
@@ -1019,6 +1515,7 @@ export async function onRequest(context) {
       updatePlaidConnection: handleUpdatePlaidConnection,
       deletePlaidConnection: handleDeletePlaidConnection,
       getCashflow: handleGetCashflow,
+      getDashboardAnalytics: handleGetDashboardAnalytics,
     }
   });
 }
