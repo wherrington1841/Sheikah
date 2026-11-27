@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { Plus, ChevronLeft, ChevronRight, Loader2, Sigma, Sparkles, Wallet, Scale } from 'lucide-react'
 import { CategoryIcon } from '../../utils/categoryIcons'
 import CategoryDetailPane from './CategoryDetailPane'
@@ -22,6 +22,8 @@ function CategoryManager({
   isAdding: externalIsAdding,
   setIsAdding: externalSetIsAdding,
   onFetchCategoryTransactions,
+  initialCategoryId,
+  initialCategoryName,
 }) {
   const [internalIsAdding, setInternalIsAdding] = useState(false)
   const isAdding = externalIsAdding !== undefined ? externalIsAdding : internalIsAdding
@@ -138,22 +140,43 @@ function CategoryManager({
     }, { budget: 0, spent: 0, incomeBudget: 0, incomeSpent: 0 })
   }, [allCategories])
 
+  const appliedInitialKeyRef = useRef(null)
+
   useEffect(() => {
     if (allCategories.length > 0) {
-      if (!activeCategory) {
-        setActiveCategory(allCategories[0])
-      } else {
-        const updated = allCategories.find(c => c.id === activeCategory.id)
-        if (updated && (
-          updated.spent !== activeCategory.spent ||
-          updated.budget !== activeCategory.budget ||
-          updated.name !== activeCategory.name
-        )) {
-          setActiveCategory(updated)
+      const targetKey = (initialCategoryId || initialCategoryName)
+        ? `${initialCategoryId || ''}:${initialCategoryName || ''}`
+        : null
+
+      if (targetKey && appliedInitialKeyRef.current !== targetKey) {
+        const match = allCategories.find(c =>
+          (initialCategoryId && String(c.id) === String(initialCategoryId)) ||
+          (initialCategoryName && c.name && c.name.trim().toLowerCase() === initialCategoryName.trim().toLowerCase())
+        )
+        if (match) {
+          appliedInitialKeyRef.current = targetKey
+          setActiveCategory(match)
+          setShowMobileDetail(true)
+          return
         }
       }
+
+      // Use functional updater so React StrictMode's double-effect mount cannot
+      // overwrite the queued initial category selection with allCategories[0].
+      setActiveCategory(prev => {
+        if (!prev) return allCategories[0]
+        const updated = allCategories.find(c => c.id === prev.id)
+        if (updated && (
+          updated.spent !== prev.spent ||
+          updated.budget !== prev.budget ||
+          updated.name !== prev.name
+        )) {
+          return updated
+        }
+        return prev
+      })
     }
-  }, [allCategories])
+  }, [allCategories, initialCategoryId, initialCategoryName])
 
   const handleSelectCategory = (category) => {
     if (activeCategory?.id !== category.id) {

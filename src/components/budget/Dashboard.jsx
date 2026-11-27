@@ -93,6 +93,7 @@ function Dashboard({
   onEditTransaction,
   onUpdateTransactionOptimistically,
   onNavigateToTransactions,
+  onNavigateToCategory,
   onLoadMore,
   hasMoreServer,
   loadingMoreServer
@@ -330,7 +331,6 @@ function Dashboard({
   }
 
   const handleCategoryDrilldown = (categoryData) => {
-    if (!onNavigateToTransactions) return
     const catName = typeof categoryData === 'object' ? categoryData.name : categoryData
     const catId = typeof categoryData === 'object' ? categoryData.categoryId : null
     const targetMonthStr = typeof categoryData === 'object' ? categoryData.monthStr : null
@@ -340,10 +340,22 @@ function Dashboard({
     if (!matchedCat && catName) matchedCat = categories.find(c => c.name === catName)
 
     const filterCategoryId = matchedCat ? String(matchedCat.id) : (catId || '')
-    onNavigateToTransactions({
-      categoryId: filterCategoryId,
-      monthStr: targetMonthStr || ''
-    })
+
+    if (onNavigateToCategory) {
+      onNavigateToCategory({
+        categoryId: filterCategoryId,
+        name: matchedCat?.name || catName || '',
+        monthStr: targetMonthStr || ''
+      })
+      return
+    }
+
+    if (onNavigateToTransactions) {
+      onNavigateToTransactions({
+        categoryId: filterCategoryId,
+        monthStr: targetMonthStr || ''
+      })
+    }
   }
 
   const renderWidget = (id) => {
