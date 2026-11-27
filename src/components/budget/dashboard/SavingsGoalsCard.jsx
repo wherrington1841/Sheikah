@@ -66,12 +66,9 @@ function SavingsGoalsCard({ analytics, onGoalSelect }) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
       <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">Savings Goals</h3>
-          <p className="text-[10px] text-slate-400">Cumulative progress across goal categories</p>
-        </div>
+        <h3 className="text-sm font-bold text-slate-900">Savings Goals</h3>
         {goals.length > 0 && (
-          <span className="text-xs font-bold text-purple-700 bg-purple-50 border border-purple-200/70 px-2.5 py-0.5 rounded-full">
+          <span className="text-xs font-bold text-purple-700 bg-purple-50 border border-purple-200/70 px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
             {formatCurrency(totalSavedAll)} saved
           </span>
         )}

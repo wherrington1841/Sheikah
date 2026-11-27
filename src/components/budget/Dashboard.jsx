@@ -19,8 +19,6 @@ import SavingsMomentumCard from './dashboard/SavingsMomentumCard'
 import CategoryTrendCard from './dashboard/CategoryTrendCard'
 import SavingsGoalsCard from './dashboard/SavingsGoalsCard'
 import DailySpendHeatmapCard from './dashboard/DailySpendHeatmapCard'
-import TopMerchantsCard from './dashboard/TopMerchantsCard'
-import SpendingPatternsCard from './dashboard/SpendingPatternsCard'
 import DashboardCustomizeModal from './dashboard/DashboardCustomizeModal'
 
 const WIDGET_DEFINITIONS = [
@@ -59,16 +57,6 @@ const WIDGET_DEFINITIONS = [
     id: 'dailyHeatmap',
     title: 'Daily Spend Heatmap',
     subtitle: 'Calendar intensity view, no-spend days & daily drilldown'
-  },
-  {
-    id: 'topMerchants',
-    title: 'Top Merchants',
-    subtitle: 'Ranked spending by merchant / description'
-  },
-  {
-    id: 'spendingPatterns',
-    title: 'Spending Patterns',
-    subtitle: 'Day-of-week spending & recurring vs. flexible split'
   }
 ]
 
@@ -416,19 +404,6 @@ function Dashboard({
             }}
           />
         )
-      case 'topMerchants':
-        return (
-          <TopMerchantsCard
-            analytics={analytics}
-            onMerchantSelect={({ search, monthStr: mStr }) => {
-              if (onNavigateToTransactions) {
-                onNavigateToTransactions({ search, monthStr: mStr })
-              }
-            }}
-          />
-        )
-      case 'spendingPatterns':
-        return <SpendingPatternsCard analytics={analytics} />
       default:
         return null
     }

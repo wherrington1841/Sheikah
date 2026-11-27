@@ -35,11 +35,17 @@ function DailySpendHeatmapCard({ analytics, onDayTransactionClick }) {
     const elapsedDays = isFut ? 0 : isCurr ? Math.min(now.getDate(), days) : days
 
     const firstWeekday = new Date(Date.UTC(year, month, 1)).getUTCDay() // 0=Sun..6=Sat
-    const positiveSpends = daily.map(d => Math.max(0, d.amount || 0)).filter(v => v > 0)
-    const maxVal = positiveSpends.length > 0 ? Math.max(...positiveSpends) : 0
-    const avgVal = positiveSpends.length > 0
-      ? positiveSpends.reduce((s, v) => s + v, 0) / positiveSpends.length
-      : 0
+    const positiveSpends = daily
+      .map(d => Math.max(0, d.amount || 0))
+      .filter(v => v > 0)
+      .sort((a, b) => a - b)
+    const maxVal = positiveSpends.length > 0 ? positiveSpends[positiveSpends.length - 1] : 0
+    const mid = Math.floor(positiveSpends.length / 2)
+    const medianVal = positiveSpends.length === 0
+      ? 0
+      : positiveSpends.length % 2 === 1
+        ? positiveSpends[mid]
+        : (positiveSpends[mid - 1] + positiveSpends[mid]) / 2
 
     let zeroCount = 0
     const grid = []
@@ -61,12 +67,12 @@ function DailySpendHeatmapCard({ analytics, onDayTransactionClick }) {
         zeroCount += 1
       }
 
-      // Compute intensity bucket 0..4 relative to avg & max
+      // Compute intensity bucket 0..4 relative to median spend day so outlier bills (like rent) don't skew the scale
       let level = 0
       if (!isFutureDay && spend > 0.01) {
-        if (spend <= avgVal * 0.5) level = 1
-        else if (spend <= avgVal * 1.1) level = 2
-        else if (spend <= avgVal * 2.0) level = 3
+        if (spend <= medianVal * 0.6) level = 1
+        else if (spend <= medianVal * 1.3) level = 2
+        else if (spend <= medianVal * 2.2) level = 3
         else level = 4
       }
 
@@ -86,9 +92,7 @@ function DailySpendHeatmapCard({ analytics, onDayTransactionClick }) {
     return {
       cells: grid,
       noSpendDays: zeroCount,
-      maxSpend: maxVal,
-      avgSpend: avgVal,
-      todayStr: tStr
+      maxSpend: maxVal
     }
   }, [analytics, meta])
 
@@ -106,13 +110,10 @@ function DailySpendHeatmapCard({ analytics, onDayTransactionClick }) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
       <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">Daily Spend Heatmap</h3>
-          <p className="text-[10px] text-slate-400">Tap any day to inspect purchases</p>
-        </div>
+        <h3 className="text-sm font-bold text-slate-900">Daily Spend Heatmap</h3>
 
-        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-[11px] font-bold">
-          <Flame className="w-3.5 h-3.5" />
+        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-[11px] font-bold whitespace-nowrap shrink-0">
+          <Flame className="w-3.5 h-3.5 shrink-0" />
           <span>{noSpendDays} no-spend</span>
         </div>
       </div>

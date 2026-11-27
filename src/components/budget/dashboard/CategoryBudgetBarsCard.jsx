@@ -29,16 +29,19 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
         const budget = Number(c.budget) || 0
         const pct = budget > 0 ? (spent / budget) * 100 : (spent > 0 ? 100 : 0)
         const remaining = budget - spent
-        const paceDiff = budget > 0 ? pct - expectedPct : (spent > 0 ? 50 : -100)
-        const isOver = budget > 0 && spent > budget
-        const isHot = budget > 0 && !isOver && pct > expectedPct + 12
+        const expectedDollars = budget * (expectedPct / 100)
+        const paceDollarDiff = budget > 0 ? spent - expectedDollars : spent
+        const isGold = budget > 0 && Math.round(spent) === Math.round(budget)
+        const isOver = budget > 0 && !isGold && spent > budget
+        const isHot = budget > 0 && !isGold && !isOver && pct > expectedPct + 12
         return {
           ...c,
           spent,
           budget,
           pct,
           remaining,
-          paceDiff,
+          paceDollarDiff,
+          isGold,
           isOver,
           isHot
         }
@@ -47,9 +50,10 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
     enriched.sort((a, b) => {
       if (sortBy === 'spent') return b.spent - a.spent
       if (sortBy === 'remaining') return a.remaining - b.remaining
-      // Default: 'pace' — over-budget first, then hottest vs pace, then unbudgeted with spend
+      // Default: 'pace' — over-budget first by dollar overage, then dollar pace ahead of ideal
       if (a.isOver !== b.isOver) return a.isOver ? -1 : 1
-      if (a.budget > 0 && b.budget > 0) return b.paceDiff - a.paceDiff
+      if (a.isOver && b.isOver) return (b.spent - b.budget) - (a.spent - a.budget)
+      if (a.budget > 0 && b.budget > 0) return b.paceDollarDiff - a.paceDollarDiff
       if (a.budget > 0 !== b.budget > 0) return a.budget > 0 ? -1 : 1
       return b.spent - a.spent
     })
@@ -63,12 +67,7 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
       <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">Category Budgets</h3>
-          <p className="text-[10px] text-slate-400">
-            {isCurrentMonth ? 'Tick mark shows today’s ideal pace' : 'Full month actual vs. budget'}
-          </p>
-        </div>
+        <h3 className="text-sm font-bold text-slate-900">Category Budgets</h3>
 
         <div className="inline-flex bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold">
           {[
@@ -101,12 +100,8 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
         ) : (
           <>
             {visibleItems.map(item => {
-              const barWidth = Math.min(Math.max(item.pct, 0), 100)
-              const barColor = item.isOver
-                ? '#f43f5e'
-                : item.isHot
-                  ? '#f59e0b'
-                  : item.color || '#10b981'
+              const barWidth = item.isGold ? 100 : Math.min(Math.max(item.pct, 0), 100)
+              const barColor = item.color || '#64748b'
 
               return (
                 <div
@@ -146,17 +141,17 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
                       </span>
                       {item.budget > 0 && (
                         <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md min-w-[54px] text-center ${
-                            item.isOver
-                              ? 'bg-rose-50 text-rose-600'
-                              : item.isHot
-                                ? 'bg-amber-50 text-amber-700'
-                                : 'bg-emerald-50 text-emerald-700'
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-md min-w-[46px] text-center ${
+                            item.isGold
+                              ? 'bg-yellow-50 text-yellow-700'
+                              : item.isOver
+                                ? 'bg-rose-50 text-rose-600'
+                                : item.isHot
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-emerald-50 text-emerald-700'
                           }`}
                         >
-                          {item.isOver
-                            ? `+${formatCurrency(Math.abs(item.remaining))}`
-                            : `${formatCurrency(item.remaining)} left`}
+                          {formatCurrency(Math.abs(item.remaining))}
                         </span>
                       )}
                     </div>
@@ -165,10 +160,10 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
                   {/* Progress Track with Copilot-style Today Pace Tick */}
                   <div className="relative h-2 bg-slate-100 rounded-full overflow-visible">
                     <div
-                      className="h-full rounded-full transition-all duration-300"
+                      className={`h-full rounded-full transition-all duration-300 ${item.isGold ? 'shiny-gold-bar' : ''}`}
                       style={{
                         width: `${barWidth}%`,
-                        backgroundColor: barColor
+                        backgroundColor: item.isGold ? undefined : barColor
                       }}
                     />
                     {isCurrentMonth && item.budget > 0 && (

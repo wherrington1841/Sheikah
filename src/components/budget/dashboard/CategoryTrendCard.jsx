@@ -30,7 +30,18 @@ function CategoryTrendCard({ analytics, onCategoryMonthSelect }) {
         const total12 = (c.monthlyTotals || []).reduce((s, m) => s + Math.abs(m.amount || 0), 0)
         return total12 > 0 || c.budget > 0
       })
-      .sort((a, b) => (b.spent || 0) - (a.spent || 0))
+      .map(c => {
+        // Detect flat fixed categories (like Rent) where all non-zero recent months are nearly identical
+        const recent = (c.monthlyTotals || []).slice(-6).map(m => Math.max(0, m.amount || 0)).filter(v => v > 0)
+        const minVal = recent.length > 0 ? Math.min(...recent) : 0
+        const maxVal = recent.length > 0 ? Math.max(...recent) : 0
+        const isFlatFixed = recent.length >= 2 && (maxVal - minVal) <= Math.max(5, maxVal * 0.02)
+        return { ...c, isFlatFixed }
+      })
+      .sort((a, b) => {
+        if (a.isFlatFixed !== b.isFlatFixed) return a.isFlatFixed ? 1 : -1
+        return (b.spent || 0) - (a.spent || 0)
+      })
   }, [analytics])
 
   useEffect(() => {
@@ -100,10 +111,7 @@ function CategoryTrendCard({ analytics, onCategoryMonthSelect }) {
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
       <div className="px-4 pt-3.5 pb-2.5 border-b border-slate-100">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Category Trends</h3>
-            <p className="text-[10px] text-slate-400">Tap a category to spot multi-month drift</p>
-          </div>
+          <h3 className="text-sm font-bold text-slate-900">Category Trends</h3>
           <div className="inline-flex bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold">
             {['6M', '12M'].map(r => (
               <button
@@ -153,7 +161,7 @@ function CategoryTrendCard({ analytics, onCategoryMonthSelect }) {
           {/* Selected Category Mini Stats */}
           <div className="grid grid-cols-3 gap-2 mb-3 bg-slate-50/80 rounded-xl p-2 text-center border border-slate-100">
             <div>
-              <span className="text-[10px] text-slate-400 block">Selected Mo</span>
+              <span className="text-[10px] text-slate-400 block">Current</span>
               <span className="text-xs font-bold text-slate-900">{formatCurrency(latestAmount)}</span>
             </div>
             <div>
@@ -185,7 +193,16 @@ function CategoryTrendCard({ analytics, onCategoryMonthSelect }) {
                 }}
               >
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="shortLabel" tick={{ fontSize: 10, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
+                <XAxis
+                  dataKey="month"
+                  tick={{ fontSize: 10, fill: '#94a3b8' }}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(mKey) => {
+                    const found = chartData.find(d => d.month === mKey)
+                    return found ? found.shortLabel : mKey
+                  }}
+                />
                 <YAxis
                   tick={{ fontSize: 10, fill: '#94a3b8' }}
                   tickLine={false}
@@ -208,16 +225,13 @@ function CategoryTrendCard({ analytics, onCategoryMonthSelect }) {
                   isAnimationActive={false}
                   className="cursor-pointer"
                 >
-                  {chartData.map((entry, idx) => {
-                    const over = budget > 0 && entry.amount > budget
-                    return (
-                      <Cell
-                        key={`ct-${idx}`}
-                        fill={over ? '#f43f5e' : (activeCategory.color || '#3b82f6')}
-                        fillOpacity={idx === chartData.length - 1 ? 1 : 0.78}
-                      />
-                    )
-                  })}
+                  {chartData.map((entry, idx) => (
+                    <Cell
+                      key={`ct-${idx}`}
+                      fill={activeCategory.color || '#3b82f6'}
+                      fillOpacity={idx === chartData.length - 1 ? 1 : 0.68}
+                    />
+                  ))}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
