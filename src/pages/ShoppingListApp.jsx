@@ -451,7 +451,7 @@ function ShoppingListApp() {
   const totalChecked = activeItems.filter(i => i.checked).length
 
   return (
-    <div ref={mainContainerRef} className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans large-ui">
+    <div ref={mainContainerRef} className="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col font-sans large-ui">
       <ShoppingListHeader
         loading={loading}
         totalActive={totalActive}
@@ -461,12 +461,12 @@ function ShoppingListApp() {
       >
         {/* Error Notification */}
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-start justify-between text-red-700 mt-2">
+          <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl p-3 flex items-start justify-between text-red-700 dark:text-red-400 mt-2">
             <div className="flex items-center space-x-2">
-              <AlertCircle className="h-5 w-5 text-red-500 flex-shrink-0" />
+              <AlertCircle className="h-5 w-5 text-red-500 dark:text-red-400 flex-shrink-0" />
               <span className="text-sm font-medium">{error}</span>
             </div>
-            <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700">
+            <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300">
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -488,14 +488,14 @@ function ShoppingListApp() {
 
       {/* Pull-to-refresh UI Indicator */}
       <div
-        className={`md:hidden flex items-center justify-center overflow-hidden bg-slate-50 ${pullState === 'idle' ? 'transition-all duration-150 ease-out' : ''} ${pullOffset > 0 ? 'border-b border-slate-100' : ''}`}
+        className={`md:hidden flex items-center justify-center overflow-hidden bg-slate-50 dark:bg-slate-950 ${pullState === 'idle' ? 'transition-all duration-150 ease-out' : ''} ${pullOffset > 0 ? 'border-b border-slate-100 dark:border-slate-800' : ''}`}
         style={{
           height: pullState === 'refreshing' ? '0px' : `${pullOffset}px`,
           opacity: pullState === 'refreshing' ? 0 : (pullOffset > 0 ? 1 : 0),
         }}
       >
-        <div className="flex items-center gap-2 py-2 text-xs font-semibold text-slate-500">
-          <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${pullOffset >= 60 ? 'animate-spin' : ''}`} style={{
+        <div className="flex items-center gap-2 py-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 ${pullOffset >= 60 ? 'animate-spin' : ''}`} style={{
             transform: pullOffset >= 60 ? undefined : `rotate(${pullOffset * 6}deg)`,
           }} />
           <span>
@@ -511,19 +511,19 @@ function ShoppingListApp() {
         <div className="flex-1 md:!mt-3">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 space-y-3 px-4 sm:px-0">
-              <RefreshCw className="h-8 w-8 text-emerald-600 animate-spin" />
-              <p className="text-xs text-slate-400">Loading your shopping list...</p>
+              <RefreshCw className="h-8 w-8 text-emerald-600 dark:text-emerald-400 animate-spin" />
+              <p className="text-xs text-slate-400 dark:text-slate-500">Loading your shopping list...</p>
             </div>
           ) : activeItems.length === 0 ? (
-            <div className="mx-4 sm:mx-0 bg-white border border-slate-200 border-dashed rounded-2xl py-12 px-6 text-center shadow-sm">
-              <div className="mx-auto w-12 h-12 bg-slate-50 text-slate-400 rounded-full flex items-center justify-center mb-3">
+            <div className="mx-4 sm:mx-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-dashed rounded-2xl py-12 px-6 text-center shadow-sm">
+              <div className="mx-auto w-12 h-12 bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500 rounded-full flex items-center justify-center mb-3">
                 <ShoppingBag className="h-6 w-6" />
               </div>
-              <p className="text-slate-800 font-medium text-sm">Your shopping list is empty</p>
-              <p className="text-slate-400 text-xs mt-1">Type an item above to add it</p>
+              <p className="text-slate-800 dark:text-slate-100 font-medium text-sm">Your shopping list is empty</p>
+              <p className="text-slate-400 dark:text-slate-500 text-xs mt-1">Type an item above to add it</p>
             </div>
           ) : (
-            <div className="bg-white border-y border-slate-200 divide-y divide-slate-100 sm:bg-transparent sm:border-0 sm:divide-y-0 sm:space-y-6">
+            <div className="bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 sm:bg-transparent sm:dark:bg-transparent sm:border-0 sm:divide-y-0 sm:space-y-6">
               {sortedCategories.map(category => {
                 const catObj = categories.find(c => c.name === category)
                 const catColor = catObj?.color || '#10B981'
@@ -531,28 +531,28 @@ function ShoppingListApp() {
                 return (
                   <div key={category} className="sm:space-y-3">
                     {/* Category Title Header */}
-                    <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-b border-slate-100 sm:bg-transparent sm:border-0 sm:px-0 sm:pt-2 sm:pb-2">
+                    <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-100 dark:border-slate-800 sm:bg-transparent sm:dark:bg-transparent sm:border-0 sm:px-0 sm:pt-2 sm:pb-2">
                       <div className="flex items-center space-x-1.5">
                         <ShoppingCategoryIcon
                           name={catObj?.icon || 'Tag'}
                           className="h-3.5 w-3.5"
                           style={{ color: catColor }}
                         />
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                           {category}
                         </span>
                       </div>
-                      <span className="text-[10px] bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-bold">
+                      <span className="text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full font-bold">
                         {groupedActive[category].length}
                       </span>
                     </div>
 
                     {/* Category Items List */}
-                    <ul className="bg-white divide-y divide-slate-100 sm:bg-transparent sm:divide-y-0 sm:space-y-2">
+                    <ul className="bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800 sm:bg-transparent sm:dark:bg-transparent sm:divide-y-0 sm:space-y-2">
                       {groupedActive[category].map(item => (
                         <li
                           key={item.id}
-                          className={`relative ${openDropdownId === item.id ? '' : 'overflow-hidden'} ${openDropdownId === item.id ? 'z-10' : 'z-0'} sm:rounded-xl sm:border sm:border-slate-200 sm:bg-white sm:shadow-sm`}
+                          className={`relative ${openDropdownId === item.id ? '' : 'overflow-hidden'} ${openDropdownId === item.id ? 'z-10' : 'z-0'} sm:rounded-xl sm:border sm:border-slate-200 sm:dark:border-slate-800 sm:bg-white sm:dark:bg-slate-900 sm:shadow-sm`}
                         >
                           {/* Swipe Actions Background Layer */}
                           <div className="absolute inset-0 pointer-events-none">
@@ -576,7 +576,7 @@ function ShoppingListApp() {
                             style={{
                               transform: `translateX(${swipingItemId === item.id ? swipeX : 0}px)`,
                             }}
-                            className={`py-3 px-4 flex items-center justify-between gap-2.5 sm:gap-3 bg-white select-none group sm:rounded-xl ${swipingItemId === item.id ? '' : 'transition-transform duration-200'
+                            className={`py-3 px-4 flex items-center justify-between gap-2.5 sm:gap-3 bg-white dark:bg-slate-900 select-none group sm:rounded-xl ${swipingItemId === item.id ? '' : 'transition-transform duration-200'
                               }`}
                           >
                             {/* Category Selector on Left */}
@@ -617,12 +617,12 @@ function ShoppingListApp() {
                                       }
                                     }}
                                     autoFocus
-                                    className="w-full text-sm font-medium text-slate-800 bg-white border border-emerald-500 rounded px-2 py-0.5 outline-none focus:ring-2 focus:ring-emerald-500/20 shadow-sm min-w-0"
+                                    className="w-full text-sm font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-emerald-500 rounded px-2 py-0.5 outline-none focus:ring-2 focus:ring-emerald-500/20 shadow-sm min-w-0"
                                   />
                                 </form>
                               ) : (
                                 <span
-                                  className={`text-sm line-clamp-2 break-words select-none cursor-pointer hover:text-emerald-600 transition-colors min-w-0 flex-1 ${item.checked ? 'text-slate-400 line-through' : 'text-slate-700 font-medium'
+                                  className={`text-sm line-clamp-2 break-words select-none cursor-pointer hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors min-w-0 flex-1 ${item.checked ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-slate-700 dark:text-slate-200 font-medium'
                                     }`}
                                   onClick={(e) => {
                                     e.stopPropagation()
@@ -654,13 +654,13 @@ function ShoppingListApp() {
                                 onTouchStart={(e) => e.stopPropagation()}
                                 onTouchEnd={(e) => e.stopPropagation()}
                                 onClick={(e) => e.stopPropagation()}
-                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all shrink-0"
+                                className="h-5 w-5 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600 transition-all shrink-0"
                               />
 
                               {/* Remove button (desktop) */}
                               <button
                                 onClick={() => handleDeleteItem(item.id, true)}
-                                className="hidden sm:inline-block p-1 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-md transition-colors"
+                                className="hidden sm:inline-block p-1 hover:bg-red-50 dark:hover:bg-red-500/15 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-md transition-colors"
                                 title="Remove item from list"
                               >
                                 <Trash2 className="h-4 w-4" />
@@ -688,10 +688,10 @@ function ShoppingListApp() {
           onClick={() => setShowClearConfirm(false)}
         >
           {/* Backdrop */}
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
+          <div className="absolute inset-0 bg-black/40 dark:bg-slate-950/75 backdrop-blur-sm" />
           {/* Dialog card */}
           <div
-            className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl overflow-hidden"
+            className="relative w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Top accent bar */}
@@ -699,20 +699,20 @@ function ShoppingListApp() {
             <div className="px-6 pt-5 pb-6">
               {/* Icon + title */}
               <div className="flex items-center gap-3 mb-3">
-                <div className="flex-shrink-0 w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center">
-                  <CopyCheck className="h-4.5 w-4.5 text-rose-500" />
+                <div className="flex-shrink-0 w-9 h-9 rounded-full bg-rose-50 dark:bg-rose-500/15 flex items-center justify-center">
+                  <CopyCheck className="h-4.5 w-4.5 text-rose-500 dark:text-rose-400" />
                 </div>
-                <h2 className="text-base font-semibold text-slate-800">Clear checked items?</h2>
+                <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Clear checked items?</h2>
               </div>
               {/* Body */}
-              <p className="text-sm text-slate-600">
-                Are you sure you want to remove all <span className="font-semibold text-slate-800">{totalChecked}</span> checked items from your active shopping list?
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                Are you sure you want to remove all <span className="font-semibold text-slate-800 dark:text-slate-100">{totalChecked}</span> checked items from your active shopping list?
               </p>
               {/* Actions */}
               <div className="flex gap-2 mt-5">
                 <button
                   onClick={() => setShowClearConfirm(false)}
-                  className="flex-1 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 active:bg-slate-100 transition-colors"
+                  className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 active:bg-slate-100 transition-colors"
                 >
                   Cancel
                 </button>
