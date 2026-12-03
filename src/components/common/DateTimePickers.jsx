@@ -166,7 +166,7 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
           type="button"
           tabIndex={-1}
           onClick={() => setOpen((o) => !o)}
-          className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+          className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
         >
           <ChevronDown
             className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
@@ -183,24 +183,24 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
       {open && (
         <div
           onMouseDown={(e) => e.preventDefault()}
-          className={`absolute z-[60] ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-72 animate-fade-in ${popoverPlacement === 'top' ? 'bottom-full mb-1.5' : 'mt-1.5'}`}
+          className={`absolute z-[60] ${align === 'right' ? 'right-0' : 'left-0'} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl shadow-slate-200/60 dark:shadow-black/50 overflow-hidden w-72 animate-fade-in ${popoverPlacement === 'top' ? 'bottom-full mb-1.5' : 'mt-1.5'}`}
         >
           {/* Month navigation */}
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
             <button
               type="button"
               onClick={() => setViewDate((d) => subMonths(d, 1))}
-              className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors"
+              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="text-sm font-bold text-slate-800 tracking-tight">
+            <span className="text-sm font-bold text-slate-800 dark:text-slate-100 tracking-tight">
               {format(viewDate, 'MMMM yyyy')}
             </span>
             <button
               type="button"
               onClick={() => setViewDate((d) => addMonths(d, 1))}
-              className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors"
+              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -211,7 +211,7 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
             {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
               <div
                 key={d}
-                className="text-center text-[9px] font-bold uppercase tracking-widest text-slate-400 py-1"
+                className="text-center text-[9px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 py-1"
               >
                 {d}
               </div>
@@ -235,10 +235,10 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
                     ${isSelected
                       ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/20 scale-[1.05]'
                       : isTodayDay && !isSelected
-                      ? 'text-blue-600 font-bold'
+                      ? 'text-blue-600 dark:text-blue-400 font-bold'
                       : isCurrentMonth
-                      ? 'text-slate-700 hover:bg-slate-100'
-                      : 'text-slate-300 hover:bg-slate-50'
+                      ? 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      : 'text-slate-300 dark:text-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                     }
                   `}
                 >
@@ -373,7 +373,7 @@ function ScrollColumn({ items, selected, onSelect, format: fmt, loop = true }) {
               flex-shrink-0 h-9 flex items-center justify-center text-sm rounded-lg mx-1 transition-all duration-100
               ${isSelected
                 ? 'bg-blue-600 text-white font-bold shadow-sm scale-105'
-                : 'text-slate-600 hover:bg-slate-100 font-medium'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'
               }
             `}
           >
@@ -524,7 +524,7 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
             }}
             title="Clear time"
             aria-label="Clear time"
-            className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded transition-colors cursor-pointer disabled:cursor-not-allowed"
+            className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer disabled:cursor-not-allowed"
           >
             <X className="w-3.5 h-3.5 flex-shrink-0" />
           </button>
@@ -534,7 +534,7 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
             tabIndex={-1}
             disabled={disabled}
             onClick={() => setOpen((o) => !o)}
-            className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer disabled:cursor-not-allowed"
+            className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer disabled:cursor-not-allowed"
           >
             <ChevronDown
               className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
@@ -547,10 +547,10 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
       {open && (
         <div
           onMouseDown={(e) => e.preventDefault()}
-          className={`absolute z-[60] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden w-56 animate-fade-in`}
+          className={`absolute z-[60] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl shadow-slate-200/60 dark:shadow-black/50 overflow-hidden w-56 animate-fade-in`}
         >
           {/* Label row */}
-          <div className="grid grid-cols-3 text-[9px] font-bold uppercase tracking-widest text-slate-400 px-3 pt-3 pb-1">
+          <div className="grid grid-cols-3 text-[9px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-3 pt-3 pb-1">
             <div className="text-center">Hour</div>
             <div className="text-center">Min</div>
             <div className="text-center">AM/PM</div>
@@ -558,10 +558,10 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
 
           {/* Gradient masks for scroll fade effect */}
           <div className="relative">
-            <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-white to-transparent z-10 pointer-events-none" />
-            <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent z-10 pointer-events-none" />
+            <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-white dark:from-slate-900 to-transparent z-10 pointer-events-none" />
+            <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white dark:from-slate-900 to-transparent z-10 pointer-events-none" />
 
-            <div className="grid grid-cols-3 divide-x divide-slate-100">
+            <div className="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800">
               <ScrollColumn
                 items={HOURS}
                 selected={localHour}
@@ -593,7 +593,7 @@ export function TimePicker({ value, onChange, inputCls, required, disabled, alig
                   setInputText('')
                   setOpen(false)
                 }}
-                className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all active:scale-95 cursor-pointer"
+                className="flex-1 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition-all active:scale-95 cursor-pointer"
               >
                 Clear
               </button>
@@ -645,9 +645,9 @@ export function MonthWheelPicker({
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between bg-slate-50 border border-slate-300 hover:border-slate-400 p-2.5 rounded-xl transition-colors cursor-pointer text-left h-[38px]"
+        className="w-full flex items-center justify-between bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 p-2.5 rounded-xl transition-colors cursor-pointer text-left h-[38px]"
       >
-        <span className="text-xs font-semibold text-slate-800">
+        <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
           {value} {value === 1 ? 'Month' : 'Months'}
         </span>
         <ChevronDown className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
@@ -656,15 +656,15 @@ export function MonthWheelPicker({
       {open && (
         <div
           onMouseDown={(e) => e.preventDefault()}
-          className={`absolute z-[60] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden w-36 animate-fade-in`}
+          className={`absolute z-[60] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl dark:shadow-black/50 overflow-hidden w-36 animate-fade-in`}
         >
-          <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 px-3 pt-2.5 pb-1 text-center border-b border-slate-100">
+          <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-3 pt-2.5 pb-1 text-center border-b border-slate-100 dark:border-slate-800">
             Months
           </div>
 
           <div className="relative">
-            <div className="absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-white to-transparent z-10 pointer-events-none" />
-            <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white to-transparent z-10 pointer-events-none" />
+            <div className="absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-white dark:from-slate-900 to-transparent z-10 pointer-events-none" />
+            <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white dark:from-slate-900 to-transparent z-10 pointer-events-none" />
 
             <div className="px-2 py-1">
               <ScrollColumn
@@ -677,7 +677,7 @@ export function MonthWheelPicker({
             </div>
           </div>
 
-          <div className="p-2 border-t border-slate-100 bg-slate-50">
+          <div className="p-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80">
             <button
               type="button"
               onClick={() => setOpen(false)}
@@ -810,7 +810,7 @@ export function WheelDatePicker({
           readOnly
           onClick={() => setOpen(o => !o)}
           placeholder={mode === 'month' ? 'Select Month' : 'Select Date'}
-          className={`${inputCls || "w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl font-medium text-slate-800 cursor-pointer shadow-2xs"} ${value && !required ? 'pr-8' : ''}`}
+          className={`${inputCls || "w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-100 cursor-pointer shadow-2xs"} ${value && !required ? 'pr-8' : ''}`}
         />
         {value && !required && (
           <button
@@ -820,7 +820,7 @@ export function WheelDatePicker({
               onChange('')
               setOpen(false)
             }}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
             title={mode === 'month' ? 'Clear month' : 'Clear date'}
           >
             <X className="w-3.5 h-3.5" />
@@ -831,10 +831,10 @@ export function WheelDatePicker({
       {open && (
         <div
           onMouseDown={(e) => e.preventDefault()}
-          className={`absolute z-[100] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-slate-200/60 overflow-hidden ${mode === 'month' ? 'w-56' : 'w-64'} animate-fade-in`}
+          className={`absolute z-[100] ${position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'right' ? 'right-0' : 'left-0'} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl shadow-slate-200/60 dark:shadow-black/50 overflow-hidden ${mode === 'month' ? 'w-56' : 'w-64'} animate-fade-in`}
         >
           {/* Header */}
-          <div className={`grid ${mode === 'month' ? 'grid-cols-2' : 'grid-cols-3'} text-[9px] font-bold uppercase tracking-widest text-slate-400 px-3 pt-3 pb-1`}>
+          <div className={`grid ${mode === 'month' ? 'grid-cols-2' : 'grid-cols-3'} text-[9px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-3 pt-3 pb-1`}>
             <div className="text-center">Month</div>
             {mode !== 'month' && <div className="text-center">Day</div>}
             <div className="text-center">Year</div>
@@ -842,10 +842,10 @@ export function WheelDatePicker({
 
           {/* Wheel columns */}
           <div className="relative pb-2">
-            <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-white to-transparent z-10 pointer-events-none" />
-            <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent z-10 pointer-events-none" />
+            <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-white dark:from-slate-900 to-transparent z-10 pointer-events-none" />
+            <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white dark:from-slate-900 to-transparent z-10 pointer-events-none" />
 
-            <div className={`grid ${mode === 'month' ? 'grid-cols-2' : 'grid-cols-3'} divide-x divide-slate-100`}>
+            <div className={`grid ${mode === 'month' ? 'grid-cols-2' : 'grid-cols-3'} divide-x divide-slate-100 dark:divide-slate-800`}>
               <ScrollColumn
                 items={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
                 selected={selectedMonth}
