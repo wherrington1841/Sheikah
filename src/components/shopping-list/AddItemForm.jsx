@@ -152,7 +152,7 @@ function AddItemForm({
             placeholder="Add item (e.g. '10 lbs beef' or '2 dozen eggs')"
             disabled={loading}
             autoComplete="off"
-            className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all shadow-sm placeholder:text-slate-400 text-slate-800"
+            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all shadow-sm placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-800 dark:text-slate-100"
           />
         </div>
         <button
@@ -170,7 +170,7 @@ function AddItemForm({
 
       {/* Autocomplete Dropdown */}
       {isOpen && suggestions.length > 0 && (
-        <div className="absolute top-full left-0 right-14 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden divide-y divide-slate-100 max-h-60 overflow-y-auto">
+        <div className="absolute top-full left-0 right-14 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 max-h-60 overflow-y-auto">
           {suggestions.map((item, idx) => {
             const isHighlighted = idx === highlightedIndex
             const catObj = categories.find((c) => c.name === item.category)
@@ -182,19 +182,19 @@ function AddItemForm({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleSelectSuggestion(item.name)}
                 className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between transition-colors ${
-                  isHighlighted ? 'bg-emerald-50 text-emerald-900 font-medium' : 'hover:bg-slate-50 text-slate-700'
+                  isHighlighted ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-900 dark:text-emerald-300 font-medium' : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
                 }`}
               >
                 <div className="flex items-center space-x-2 min-w-0">
                   {item.active && (
-                    <Check className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                   )}
                   <span className="truncate">{item.name}</span>
                 </div>
 
                 {item.category && (
                   <div
-                    className="p-1 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-center flex-shrink-0"
+                    className="p-1 rounded-md bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 flex items-center justify-center flex-shrink-0"
                     title={item.category}
                   >
                     <ShoppingCategoryIcon

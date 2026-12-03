@@ -51,7 +51,7 @@ function CalendarDropdown({ calendars, value, onChange, disabled, inputCls, labe
       label="Calendar"
       labelCls={labelCls}
       triggerCls={`${inputCls} flex items-center gap-2.5 text-left cursor-pointer`}
-      listCls="absolute z-50 mt-1.5 w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden animate-fade-in"
+      listCls="absolute z-50 mt-1.5 w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden animate-fade-in"
       itemCls="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-left transition-colors"
     />
   )
@@ -77,9 +77,9 @@ export default function EventModal({
     onChange: (e) => setEventForm({ ...eventForm, [key]: e.target.value }),
   })
 
-  const inputCls = 'w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm shadow-sm placeholder:text-slate-400'
+  const inputCls = 'w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm shadow-sm placeholder:text-slate-400 dark:placeholder:text-slate-500'
   const inputSmCls = inputCls.replace('text-sm', 'text-xs')
-  const labelCls = 'block text-[10px] font-bold text-slate-400 uppercase tracking-widest'
+  const labelCls = 'block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest'
 
   const activeCalColor = selectedEvent?.color || (calendars.find(c => c.id === eventForm.calendarId)?.color || '#0d6efd')
 
@@ -96,11 +96,11 @@ export default function EventModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[4px] p-4 animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 dark:bg-black/70 backdrop-blur-[4px] p-4 animate-fade-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden transform transition-all duration-300 scale-100 flex flex-col text-slate-800"
+        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden transform transition-all duration-300 scale-100 flex flex-col text-slate-800 dark:text-slate-100"
       >
         {/* Dynamic top accent bar */}
         <div
@@ -109,14 +109,14 @@ export default function EventModal({
         />
 
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h3 className="text-sm md:text-base font-bold text-slate-800 flex items-center gap-2">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
+          <h3 className="text-sm md:text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
             <CalendarIcon className="w-4.5 h-4.5" style={{ color: activeCalColor }} />
             <span>{selectedEvent ? (isEditing ? 'Edit Event' : 'Event Details') : 'New Calendar Event'}</span>
           </h3>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 transition-colors p-1.5 rounded-lg hover:bg-slate-50"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800"
           >
             <X className="w-4.5 h-4.5" />
           </button>
@@ -129,7 +129,7 @@ export default function EventModal({
             {!isEditing && selectedEvent && (
               <div className="space-y-5">
                 <div className="space-y-3">
-                  <h4 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">
+                  <h4 className="text-xl md:text-2xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight leading-tight">
                     {eventForm.summary || '(No Title)'}</h4>
 
                   {/* Calendar & Time badge */}
@@ -138,9 +138,9 @@ export default function EventModal({
                       <span
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border"
                         style={{
-                          backgroundColor: `${selectedEvent.color || '#0d6efd'}10`,
+                          backgroundColor: `${selectedEvent.color || '#0d6efd'}18`,
                           color: selectedEvent.color || '#0d6efd',
-                          borderColor: `${selectedEvent.color || '#0d6efd'}30`
+                          borderColor: `${selectedEvent.color || '#0d6efd'}38`
                         }}
                       >
                         <span
@@ -152,7 +152,7 @@ export default function EventModal({
                     )}
 
                     {eventForm.allDay && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                         All Day
                       </span>
                     )}
@@ -160,43 +160,43 @@ export default function EventModal({
                 </div>
 
                 {/* Time section */}
-                <div className="flex gap-3 items-start bg-slate-50/50 hover:bg-slate-50 p-3.5 rounded-xl border border-slate-100/80 transition-colors">
-                  <div className="p-2 bg-blue-50 text-blue-600 rounded-lg shrink-0">
+                <div className="flex gap-3 items-start bg-slate-50/50 dark:bg-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-800 p-3.5 rounded-xl border border-slate-100/80 dark:border-slate-800 transition-colors">
+                  <div className="p-2 bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 rounded-lg shrink-0">
                     <Clock className="w-4 h-4" />
                   </div>
                   <div className="space-y-2 flex-grow">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Date & Time</div>
+                    <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Date & Time</div>
 
                     {eventForm.allDay ? (
-                      <div className="text-xs font-medium text-slate-700 leading-normal">
+                      <div className="text-xs font-medium text-slate-700 dark:text-slate-200 leading-normal">
                         {eventForm.startDate === eventForm.endDate ? (
-                          <div>{eventForm.startDate} <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider ml-1.5">(All Day)</span></div>
+                          <div>{eventForm.startDate} <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider ml-1.5">(All Day)</span></div>
                         ) : (
-                          <div className="grid grid-cols-2 gap-4 text-xs font-medium text-slate-700 leading-normal">
+                          <div className="grid grid-cols-2 gap-4 text-xs font-medium text-slate-700 dark:text-slate-200 leading-normal">
                             <div className="space-y-0.5">
-                              <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Starts</div>
-                              <div className="text-slate-800 font-semibold">{eventForm.startDate}</div>
-                              <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">All Day</div>
+                              <div className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Starts</div>
+                              <div className="text-slate-800 dark:text-slate-100 font-semibold">{eventForm.startDate}</div>
+                              <div className="text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider">All Day</div>
                             </div>
-                            <div className="space-y-0.5 border-l border-slate-200/80 pl-4">
-                              <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Ends</div>
-                              <div className="text-slate-800 font-semibold">{eventForm.endDate}</div>
-                              <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">All Day</div>
+                            <div className="space-y-0.5 border-l border-slate-200/80 dark:border-slate-700 pl-4">
+                              <div className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Ends</div>
+                              <div className="text-slate-800 dark:text-slate-100 font-semibold">{eventForm.endDate}</div>
+                              <div className="text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider">All Day</div>
                             </div>
                           </div>
                         )}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-2 gap-4 text-xs font-medium text-slate-700 leading-normal">
+                      <div className="grid grid-cols-2 gap-4 text-xs font-medium text-slate-700 dark:text-slate-200 leading-normal">
                         <div className="space-y-0.5">
-                          <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Starts</div>
-                          <div className="text-slate-800 font-semibold">{eventForm.startDate}</div>
-                          <div className="text-slate-500">{formatTime(eventForm.startTime)} {tzAbbr ? `(${tzAbbr})` : ''}</div>
+                          <div className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Starts</div>
+                          <div className="text-slate-800 dark:text-slate-100 font-semibold">{eventForm.startDate}</div>
+                          <div className="text-slate-500 dark:text-slate-400">{formatTime(eventForm.startTime)} {tzAbbr ? `(${tzAbbr})` : ''}</div>
                         </div>
-                        <div className="space-y-0.5 border-l border-slate-200/80 pl-4">
-                          <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Ends</div>
-                          <div className="text-slate-800 font-semibold">{eventForm.endDate}</div>
-                          <div className="text-slate-500">{formatTime(eventForm.endTime)} {tzAbbr ? `(${tzAbbr})` : ''}</div>
+                        <div className="space-y-0.5 border-l border-slate-200/80 dark:border-slate-700 pl-4">
+                          <div className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Ends</div>
+                          <div className="text-slate-800 dark:text-slate-100 font-semibold">{eventForm.endDate}</div>
+                          <div className="text-slate-500 dark:text-slate-400">{formatTime(eventForm.endTime)} {tzAbbr ? `(${tzAbbr})` : ''}</div>
                         </div>
                       </div>
                     )}
@@ -204,25 +204,25 @@ export default function EventModal({
                 </div>
 
                 {eventForm.location && (
-                  <div className="flex gap-3 items-start bg-slate-50/50 hover:bg-slate-50 p-3.5 rounded-xl border border-slate-100/80 transition-colors">
-                    <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg shrink-0">
+                  <div className="flex gap-3 items-start bg-slate-50/50 dark:bg-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-800 p-3.5 rounded-xl border border-slate-100/80 dark:border-slate-800 transition-colors">
+                    <div className="p-2 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 rounded-lg shrink-0">
                       <MapPin className="w-4 h-4" />
                     </div>
                     <div className="space-y-1">
-                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Location</div>
-                      <div className="text-xs font-medium text-slate-700 leading-normal">{eventForm.location}</div>
+                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Location</div>
+                      <div className="text-xs font-medium text-slate-700 dark:text-slate-200 leading-normal">{eventForm.location}</div>
                     </div>
                   </div>
                 )}
 
                 {eventForm.description && (
-                  <div className="flex gap-3 items-start bg-slate-50/50 hover:bg-slate-50 p-3.5 rounded-xl border border-slate-100/80 transition-colors">
-                    <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg shrink-0">
+                  <div className="flex gap-3 items-start bg-slate-50/50 dark:bg-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-800 p-3.5 rounded-xl border border-slate-100/80 dark:border-slate-800 transition-colors">
+                    <div className="p-2 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 rounded-lg shrink-0">
                       <AlignLeft className="w-4 h-4" />
                     </div>
                     <div className="space-y-1">
-                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Description</div>
-                      <div className="text-xs text-slate-600 whitespace-pre-wrap leading-relaxed mt-0.5 font-normal">
+                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Description</div>
+                      <div className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed mt-0.5 font-normal">
                         {eventForm.description}
                       </div>
                     </div>
@@ -231,11 +231,11 @@ export default function EventModal({
 
                 {/* Footer: hide edit/delete for read-only group calendars */}
                 {!selectedEvent?.calendarId?.endsWith('@group.v.calendar.google.com') ? (
-                  <div className="flex justify-between pt-4 border-t border-slate-100 mt-6">
+                  <div className="flex justify-between pt-4 border-t border-slate-100 dark:border-slate-800 mt-6">
                     <button
                       type="button"
                       onClick={onDelete}
-                      className="flex items-center justify-center space-x-1.5 px-3.5 py-2 border border-red-200/80 hover:border-red-300 text-red-600 hover:text-red-700 bg-red-50/50 hover:bg-red-50 rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95"
+                      className="flex items-center justify-center space-x-1.5 px-3.5 py-2 border border-red-200/80 dark:border-red-500/30 hover:border-red-300 dark:hover:border-red-500/50 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 bg-red-50/50 dark:bg-red-500/10 hover:bg-red-50 dark:hover:bg-red-500/20 rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Delete</span>
@@ -244,7 +244,7 @@ export default function EventModal({
                       <button
                         type="button"
                         onClick={onClose}
-                        className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-bold rounded-xl transition-all active:scale-95"
+                        className="px-4 py-2 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 text-xs font-bold rounded-xl transition-all active:scale-95"
                       >
                         Close
                       </button>
@@ -259,11 +259,11 @@ export default function EventModal({
                     </div>
                   </div>
                 ) : (
-                  <div className="flex justify-end pt-4 border-t border-slate-100 mt-6">
+                  <div className="flex justify-end pt-4 border-t border-slate-100 dark:border-slate-800 mt-6">
                     <button
                       type="button"
                       onClick={onClose}
-                      className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-bold rounded-xl transition-all active:scale-95"
+                      className="px-4 py-2 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 text-xs font-bold rounded-xl transition-all active:scale-95"
                     >
                       Close
                     </button>
@@ -305,8 +305,8 @@ export default function EventModal({
                     onClick={() => setEventForm({ ...eventForm, allDay: !eventForm.allDay })}
                     className={`w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold border transition-all active:scale-95 ${
                       eventForm.allDay
-                        ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm'
-                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-400 shadow-sm'
+                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
                     }`}
                   >
                     <Clock className="h-3.5 w-3.5" />
@@ -386,7 +386,7 @@ export default function EventModal({
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100 mt-6">
+                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100 dark:border-slate-800 mt-6">
                   <button
                     type="button"
                     onClick={() => {
@@ -396,7 +396,7 @@ export default function EventModal({
                         onClose()
                       }
                     }}
-                    className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-bold rounded-xl transition-all active:scale-95"
+                    className="px-4 py-2 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 text-xs font-bold rounded-xl transition-all active:scale-95"
                   >
                     Cancel
                   </button>

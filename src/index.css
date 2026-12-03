@@ -2,19 +2,18 @@
 @tailwind components;
 @tailwind utilities;
 
-/* BotW/Sheikah Theme Base */
+/* Base Theme */
 @layer base {
   html {
-    background: #0f172a;
+    background: #f8fafc;
+    color-scheme: light;
     min-height: 100vh;
     /* Prevent Chrome's horizontal swipe back/forward navigation */
     overscroll-behavior-x: none;
   }
 
   body {
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-    background-size: 400% 400%;
-    animation: gradient-shift 20s ease infinite;
+    background: #f8fafc;
     min-height: 100vh;
     /* Prevent Chrome's horizontal swipe back/forward navigation */
     overscroll-behavior-x: none;
@@ -22,24 +21,23 @@
 
   #root {
     min-height: 100vh;
-    background: #0f172a;
+    background: #f8fafc;
   }
 
-  @keyframes gradient-shift {
-    0% {
-      background-position: 0% 50%;
-    }
-
-    50% {
-      background-position: 100% 50%;
-    }
-
-    100% {
-      background-position: 0% 50%;
-    }
+  html.dark {
+    background: #020617;
+    color-scheme: dark;
   }
 
-  /* Research Theme Override */
+  html.dark body {
+    background: #020617;
+  }
+
+  html.dark #root {
+    background: #020617;
+  }
+
+  /* Research Theme Override (legacy class used by sub-apps) */
   html.theme-research {
     background: #f8fafc;
   }
@@ -51,6 +49,19 @@
 
   html.theme-research #root {
     background: #f8fafc;
+  }
+
+  html.dark.theme-research,
+  html.dark.theme-research body,
+  html.dark.theme-research #root {
+    background: #020617;
+  }
+
+  /* Calendar event chip dark mode contrast boost */
+  html.dark .calendar-event-chip {
+    background-color: color-mix(in srgb, var(--event-color, #3b82f6) 22%, transparent) !important;
+    color: color-mix(in srgb, var(--event-color, #3b82f6) 68%, white) !important;
+    border-color: color-mix(in srgb, var(--event-color, #3b82f6) 38%, transparent) !important;
   }
 }
 
@@ -72,6 +83,10 @@
     padding: 1rem;
   }
 
+  html.dark .modal-backdrop {
+    background: rgba(2, 6, 23, 0.72);
+  }
+
   .modal-content {
     background: #ffffff;
     color: #1e293b;
@@ -85,6 +100,13 @@
     z-index: 51;
     margin: 0;
     width: 100%;
+  }
+
+  html.dark .modal-content {
+    background: #0f172a;
+    color: #f1f5f9;
+    border-color: #1e293b;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
   }
 
   /* Nested modal styles for proper layering */

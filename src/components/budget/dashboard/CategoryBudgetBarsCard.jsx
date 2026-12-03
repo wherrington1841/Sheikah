@@ -65,11 +65,11 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
   const monthStr = analytics?.monthMeta?.monthStr || ''
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-slate-900">Category Budgets</h3>
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Category Budgets</h3>
 
-        <div className="inline-flex bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold">
+        <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[10px] font-semibold">
           {[
             { id: 'pace', label: 'Pace' },
             { id: 'spent', label: 'Spent' },
@@ -81,8 +81,8 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
               onClick={() => setSortBy(opt.id)}
               className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
                 sortBy === opt.id
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
               }`}
             >
               {opt.label}
@@ -93,7 +93,7 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
 
       <div className="p-3 sm:p-4 space-y-3">
         {items.length === 0 ? (
-          <div className="text-center py-8 text-slate-400 text-xs">
+          <div className="text-center py-8 text-slate-400 dark:text-slate-500 text-xs">
             <SlidersHorizontal className="w-7 h-7 mx-auto mb-2 opacity-40" />
             No category spending or budgets yet for this month.
           </div>
@@ -115,7 +115,7 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
                       })
                     }
                   }}
-                  className="group cursor-pointer rounded-xl p-2 -mx-2 hover:bg-slate-50 active:bg-slate-100/80 transition-colors"
+                  className="group cursor-pointer rounded-xl p-2 -mx-2 hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100/80 dark:active:bg-slate-800 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <div className="flex items-center gap-2 min-w-0">
@@ -125,16 +125,16 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
                         iconId={item.iconId}
                         size="w-6 h-6"
                       />
-                      <span className="text-xs font-semibold text-slate-800 truncate">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
                         {item.name}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 text-right">
-                      <span className="text-xs font-bold text-slate-900">
+                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
                         {formatCurrency(item.spent)}
                         {item.budget > 0 && (
-                          <span className="text-[10px] font-normal text-slate-400">
+                          <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500">
                             {' '}/ {formatCurrency(item.budget)}
                           </span>
                         )}
@@ -143,12 +143,12 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-md min-w-[46px] text-center ${
                             item.isGold
-                              ? 'bg-yellow-50 text-yellow-700'
+                              ? 'bg-yellow-50 dark:bg-yellow-500/15 text-yellow-700 dark:text-yellow-400'
                               : item.isOver
-                                ? 'bg-rose-50 text-rose-600'
+                                ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400'
                                 : item.isHot
-                                  ? 'bg-amber-50 text-amber-700'
-                                  : 'bg-emerald-50 text-emerald-700'
+                                  ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                                  : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
                           }`}
                         >
                           {formatCurrency(Math.abs(item.remaining))}
@@ -158,7 +158,7 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
                   </div>
 
                   {/* Progress Track with Copilot-style Today Pace Tick */}
-                  <div className="relative h-2 bg-slate-100 rounded-full overflow-visible">
+                  <div className="relative h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-visible">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${item.isGold ? 'shiny-gold-bar' : ''}`}
                       style={{
@@ -168,7 +168,7 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
                     />
                     {isCurrentMonth && item.budget > 0 && (
                       <div
-                        className="absolute top-[-2px] bottom-[-2px] w-[2px] bg-slate-800/75 rounded-full pointer-events-none"
+                        className="absolute top-[-2px] bottom-[-2px] w-[2px] bg-slate-800/75 dark:bg-slate-200/80 rounded-full pointer-events-none"
                         style={{ left: `${Math.min(Math.max(pacePct, 2), 98)}%` }}
                         title={`Ideal pace (${Math.round(pacePct)}%)`}
                       />
@@ -182,7 +182,7 @@ function CategoryBudgetBarsCard({ analytics, onCategorySelect }) {
               <button
                 type="button"
                 onClick={() => setShowAll(prev => !prev)}
-                className="w-full pt-2 mt-1 border-t border-slate-100 flex items-center justify-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+                className="w-full pt-2 mt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 cursor-pointer"
               >
                 {showAll ? (
                   <>

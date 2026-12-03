@@ -11,6 +11,7 @@ import {
   ReferenceLine
 } from 'recharts'
 import { format, parseISO } from 'date-fns'
+import { useTheme } from '../../../context/ThemeContext'
 
 const formatCurrency = (val) =>
   new Intl.NumberFormat('en-US', {
@@ -20,6 +21,7 @@ const formatCurrency = (val) =>
   }).format(val || 0)
 
 function CategoryTrendCard({ analytics, onCategoryMonthSelect }) {
+  const { isDark } = useTheme()
   const [range, setRange] = useState('6M') // '6M' | '12M'
   const [selectedCatId, setSelectedCatId] = useState(null)
 
@@ -108,18 +110,18 @@ function CategoryTrendCard({ analytics, onCategoryMonthSelect }) {
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-      <div className="px-4 pt-3.5 pb-2.5 border-b border-slate-100">
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="px-4 pt-3.5 pb-2.5 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-slate-900">Category Trends</h3>
-          <div className="inline-flex bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Category Trends</h3>
+          <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[10px] font-semibold">
             {['6M', '12M'].map(r => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setRange(r)}
                 className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
-                  range === r ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                  range === r ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 {r}
@@ -140,8 +142,8 @@ function CategoryTrendCard({ analytics, onCategoryMonthSelect }) {
                   onClick={() => setSelectedCatId(String(cat.id))}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 transition-all cursor-pointer border ${
                     isSelected
-                      ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                      : 'bg-slate-50 text-slate-700 border-slate-200/80 hover:bg-slate-100'
+                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-sm'
+                      : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
                 >
                   <span
@@ -159,18 +161,18 @@ function CategoryTrendCard({ analytics, onCategoryMonthSelect }) {
       {activeCategory ? (
         <div className="p-3 pt-3">
           {/* Selected Category Mini Stats */}
-          <div className="grid grid-cols-3 gap-2 mb-3 bg-slate-50/80 rounded-xl p-2 text-center border border-slate-100">
+          <div className="grid grid-cols-3 gap-2 mb-3 bg-slate-50/80 dark:bg-slate-800/60 rounded-xl p-2 text-center border border-slate-100 dark:border-slate-700/80">
             <div>
-              <span className="text-[10px] text-slate-400 block">Current</span>
-              <span className="text-xs font-bold text-slate-900">{formatCurrency(latestAmount)}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 block">Current</span>
+              <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{formatCurrency(latestAmount)}</span>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 block">{range} Avg</span>
-              <span className="text-xs font-bold text-slate-900">{formatCurrency(avgAmount)}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 block">{range} Avg</span>
+              <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{formatCurrency(avgAmount)}</span>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 block">Budget</span>
-              <span className="text-xs font-bold text-slate-900">
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 block">Budget</span>
+              <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
                 {budget > 0 ? formatCurrency(budget) : '—'}
               </span>
             </div>
@@ -192,7 +194,7 @@ function CategoryTrendCard({ analytics, onCategoryMonthSelect }) {
                   }
                 }}
               >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDark ? '#1e293b' : '#f1f5f9'} />
                 <XAxis
                   dataKey="month"
                   tick={{ fontSize: 10, fill: '#94a3b8' }}
@@ -213,7 +215,7 @@ function CategoryTrendCard({ analytics, onCategoryMonthSelect }) {
                 {budget > 0 && (
                   <ReferenceLine
                     y={budget}
-                    stroke="#64748b"
+                    stroke={isDark ? '#94a3b8' : '#64748b'}
                     strokeDasharray="4 4"
                     strokeWidth={1.5}
                   />

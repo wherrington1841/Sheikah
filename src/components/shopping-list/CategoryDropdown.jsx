@@ -48,7 +48,7 @@ function CategoryDropdown({ item, categories, openDropdownId, setOpenDropdownId,
       <button
         ref={buttonRef}
         onClick={() => setOpenDropdownId(isOpen ? null : item.id)}
-        className="flex items-center justify-between gap-1.5 bg-slate-50 hover:bg-slate-100 text-[11px] text-slate-500 font-semibold px-2 py-1 rounded-md border border-slate-200 transition-colors cursor-pointer"
+        className="flex items-center justify-between gap-1.5 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] text-slate-500 dark:text-slate-300 font-semibold px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
       >
         <div className="flex items-center space-x-1">
           <ShoppingCategoryIcon
@@ -63,7 +63,7 @@ function CategoryDropdown({ item, categories, openDropdownId, setOpenDropdownId,
 
       {isOpen && (
         <div
-          className={`absolute left-0 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50 max-h-60 overflow-y-auto animate-in fade-in duration-100 ${
+          className={`absolute left-0 w-44 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1 z-50 max-h-60 overflow-y-auto animate-in fade-in duration-100 ${
             openUpward
               ? 'bottom-full mb-1 slide-in-from-bottom-1'
               : 'mt-1 slide-in-from-top-1'
@@ -78,8 +78,8 @@ function CategoryDropdown({ item, categories, openDropdownId, setOpenDropdownId,
               }}
               className={`w-full text-left px-3 py-1.5 text-xs font-semibold transition-colors flex items-center justify-between ${
                 item.category === cat.name
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-800'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100'
               }`}
             >
               <div className="flex items-center space-x-2">

@@ -78,24 +78,24 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
   }, [entry.address, entry.latitude, entry.longitude, preFetchedSuggestion]);
 
   return createPortal(
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-      <div className="bg-white rounded-2xl shadow-xl border border-slate-100 max-w-lg w-full overflow-hidden flex flex-col max-h-[95vh] animate-scale-up">
+    <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-800 max-w-lg w-full overflow-hidden flex flex-col max-h-[95vh] animate-scale-up">
 
         {/* Modal Header */}
-        <div className="p-5 border-b border-slate-150 flex items-center justify-between bg-slate-50">
+        <div className="p-5 border-b border-slate-150 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900/80">
           <div className="flex items-center space-x-2">
             {entry.isTransit ? (
-              <Navigation className="w-5 h-5 text-amber-600" />
+              <Navigation className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             ) : (
-              <MapPin className="w-5 h-5 text-blue-600" />
+              <MapPin className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             )}
-            <h3 className="text-lg font-bold text-slate-800">
+            <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
               {entry.isTransit ? 'In Transit' : 'Edit Location'}
             </h3>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-650 hover:bg-slate-200/60 rounded-full transition-colors"
+            className="p-1.5 text-slate-400 hover:text-slate-650 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 rounded-full transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -105,22 +105,22 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
           {entry.isTransit ? (
             <div className="space-y-4">
-              <div className="flex items-center justify-between bg-amber-50 border border-amber-200 p-3 rounded-xl">
-                <div className="flex items-center space-x-2 text-amber-800">
-                  <Navigation className="w-4 h-4 text-amber-600" />
+              <div className="flex items-center justify-between bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 p-3 rounded-xl">
+                <div className="flex items-center space-x-2 text-amber-800 dark:text-amber-300">
+                  <Navigation className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   <span className="text-xs font-semibold uppercase tracking-wider">Travel Time Range</span>
                 </div>
-                <span className="text-sm font-bold text-amber-900 font-mono">
+                <span className="text-sm font-bold text-amber-900 dark:text-amber-200 font-mono">
                   {formatLocationTimeRange(entry.firstTimestamp, entry.lastTimestamp) || 'In Transit'}
                 </span>
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
                     Travel Route Preview
                   </label>
-                  <div className="flex items-center space-x-3 text-[11px] text-slate-500 font-medium">
+                  <div className="flex items-center space-x-3 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                     <span className="flex items-center space-x-1">
                       <span className="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>
                       <span>{rawPings.length} {rawPings.length === 1 ? 'Ping' : 'GPS Pings'}</span>
@@ -141,7 +141,7 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
             <>
               {/* Display Name Input */}
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
                   Display Name
                 </label>
                 <input
@@ -149,18 +149,18 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
                   value={editDisplayName}
                   onChange={(e) => setEditDisplayName(e.target.value)}
                   placeholder="e.g. Home, Work, Gym (leave blank to use address)"
-                  className="w-full text-sm font-medium rounded-xl border border-slate-300 bg-slate-50/90 px-3.5 py-2.5 text-slate-800 placeholder-slate-400 hover:bg-slate-100/70 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm transition-all"
+                  className="w-full text-sm font-medium rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800 px-3.5 py-2.5 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 hover:bg-slate-100/70 dark:hover:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm transition-all"
                 />
                 {/* Suggestions list */}
                 <div className="flex flex-wrap gap-1.5 pt-1 items-center">
-                  <span className="text-xs text-slate-500 mr-1 font-medium">Suggestions:</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 mr-1 font-medium">Suggestions:</span>
 
                   {getLocalSuggestions().map((suggestion) => (
                     <button
                       key={suggestion}
                       type="button"
                       onClick={() => setEditDisplayName(suggestion)}
-                      className="px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition-colors"
+                      className="px-2 py-1 text-[11px] font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"
                     >
                       {suggestion}
                     </button>
@@ -171,7 +171,7 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
                       key={aiSuggestion}
                       type="button"
                       onClick={() => setEditDisplayName(aiSuggestion)}
-                      className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg border border-emerald-200 transition-colors flex items-center space-x-1"
+                      className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 rounded-lg border border-emerald-200 dark:border-emerald-500/30 transition-colors flex items-center space-x-1"
                     >
                       <span>🪄 {aiSuggestion}</span>
                     </button>
@@ -182,10 +182,10 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
               {/* Radius Input / Slider */}
               <div className="space-y-2">
                 <div className="flex justify-between items-center">
-                  <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
                     Geofence Radius
                   </label>
-                  <span className="text-sm font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-100 font-mono">
+                  <span className="text-sm font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/15 px-2 py-0.5 rounded-lg border border-blue-100 dark:border-blue-500/30 font-mono">
                     {editRadiusMeters || 0} meters
                   </span>
                 </div>
@@ -197,7 +197,7 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
                     step="10"
                     value={editRadiusMeters || 10}
                     onChange={(e) => setEditRadiusMeters(Number(e.target.value))}
-                    className="flex-1 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                    className="flex-1 h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
                   />
                   <input
                     type="number"
@@ -211,10 +211,10 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
                         setEditRadiusMeters(Number(val));
                       }
                     }}
-                    className="w-20 p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-center text-xs font-semibold focus:outline-none focus:border-blue-500 font-mono"
+                    className="w-20 p-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-lg text-center text-xs font-semibold focus:outline-none focus:border-blue-500 font-mono"
                   />
                 </div>
-                <p className="text-xs text-slate-400 italic">
+                <p className="text-xs text-slate-400 dark:text-slate-500 italic">
                   Defines the sensitivity. GPS readings within this distance will map to this location.
                 </p>
               </div>
@@ -223,10 +223,10 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
               {editLatitude && editLongitude && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
                       Location Preview
                     </label>
-                    <div className="flex items-center space-x-3 text-[11px] text-slate-500 font-medium">
+                    <div className="flex items-center space-x-3 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                       <span className="flex items-center space-x-1">
                         <span className="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>
                         <span>Geofence</span>
@@ -249,9 +249,9 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
                       setEditLongitude(lng);
                     }}
                   />
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-200/50 font-sans">
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 p-2 rounded-lg border border-slate-200/50 dark:border-slate-700 font-sans">
                     <span className="flex items-center space-x-1">
-                      <Navigation className="w-3.5 h-3.5 text-blue-500" />
+                      <Navigation className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
                       <span className="font-mono">{editLatitude.toFixed(6)}, {editLongitude.toFixed(6)}</span>
                     </span>
                     <span className="truncate max-w-[200px]" title={formatAddress(entry)}>
@@ -265,7 +265,7 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
+        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-between">
           {entry.isTransit ? (
             <div />
           ) : entry.id && !String(entry.id).startsWith('temp-') ? (
@@ -273,7 +273,7 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
               type="button"
               onClick={(e) => onDelete(entry.id, e)}
               disabled={deleting || saving}
-              className="p-2 text-red-600 hover:bg-red-50 rounded-xl transition-colors flex items-center justify-center disabled:opacity-50"
+              className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/15 rounded-xl transition-colors flex items-center justify-center disabled:opacity-50"
               title="Delete Location"
             >
               {deleting ? (
@@ -290,7 +290,7 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-sm font-medium transition-colors"
+                className="px-5 py-2 bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-xl text-sm font-medium transition-colors"
               >
                 Close
               </button>
@@ -300,7 +300,7 @@ function LocationEditModal({ entry, onClose, onSave, saving, onDelete, deleting,
                   type="button"
                   onClick={onClose}
                   disabled={deleting || saving}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-100 rounded-xl text-sm font-medium transition-colors disabled:opacity-50"
+                  className="px-4 py-2 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl text-sm font-medium transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>

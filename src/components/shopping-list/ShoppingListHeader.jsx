@@ -16,7 +16,7 @@ function ShoppingListHeader({
   const clearCheckedButton = totalChecked > 0 && (
     <button
       onClick={onClearChecked}
-      className="p-2 hover:bg-rose-50 rounded-lg text-rose-600 transition-colors"
+      className="p-2 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-lg text-rose-600 dark:text-rose-400 transition-colors"
       title={`Clear ${totalChecked} checked items`}
     >
       <CopyCheck className="h-4 w-4" />
@@ -27,7 +27,7 @@ function ShoppingListHeader({
     <button
       onClick={onFetchItems}
       disabled={loading}
-      className="p-2 hover:bg-slate-100 rounded-lg text-slate-600 transition-colors"
+      className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
       title="Refresh list"
     >
       <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
@@ -37,7 +37,7 @@ function ShoppingListHeader({
   const pastItemsButton = (
     <Link
       to="/shopping/past"
-      className="p-2 hover:bg-slate-100 rounded-lg text-slate-600 transition-colors"
+      className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
       title="Past Items"
     >
       <Clock className="h-4 w-4" />
@@ -47,7 +47,7 @@ function ShoppingListHeader({
   const settingsButton = (
     <Link
       to="/shopping/categories"
-      className="p-2 hover:bg-slate-100 rounded-lg text-slate-600 transition-colors"
+      className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
       title="Manage Categories"
     >
       <Settings className="h-4 w-4" />

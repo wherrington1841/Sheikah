@@ -273,19 +273,19 @@ function CategoryManager({
         {/* Categories List: Visible on lg+ or when mobile detail is NOT active */}
         <div className={`lg:col-span-7 space-y-3 ${showMobileDetail ? 'hidden lg:block' : 'block'}`}>
           <div
-            className="card shadow-xs border border-gray-200 rounded-xl bg-white px-2 py-3 flex flex-col overflow-hidden"
+            className="card shadow-xs border border-gray-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 px-2 py-3 flex flex-col overflow-hidden"
             style={{
               height: `${contentHeight}px`,
               maxHeight: `${contentHeight}px`
             }}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-2 shrink-0 px-2">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800 mb-2 shrink-0 px-2">
               {/* Far Left: Previous Month Arrow */}
               <button
                 type="button"
                 onClick={goToPreviousMonth}
                 disabled={loading}
-                className="p-1.5 rounded-lg hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                 title="Previous Month"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -293,10 +293,10 @@ function CategoryManager({
 
               {/* Center: Month Title */}
               <div className="flex items-center space-x-1.5 min-w-[120px] justify-center">
-                <span className="text-sm font-bold text-gray-900 text-center">
+                <span className="text-sm font-bold text-gray-900 dark:text-slate-100 text-center">
                   {getMonthName(selectedMonth.month)} {selectedMonth.year}
                 </span>
-                {loading && <Loader2 className="w-3.5 h-3.5 text-blue-600 animate-spin shrink-0" />}
+                {loading && <Loader2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 animate-spin shrink-0" />}
               </div>
 
               {/* Far Right: Next Month Arrow & Balance Button */}
@@ -305,7 +305,7 @@ function CategoryManager({
                   type="button"
                   onClick={goToNextMonth}
                   disabled={loading}
-                  className="p-1.5 rounded-lg hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50"
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
                   title="Next Month"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -314,10 +314,10 @@ function CategoryManager({
                 <button
                   type="button"
                   onClick={() => setShowBalancingModal(true)}
-                  className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 hover:text-blue-800 border border-blue-200/80 rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+                  className="px-2.5 py-1 bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 border border-blue-200/80 dark:border-blue-500/30 rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
                   title="Open Zero-Based Budget Balancing Screen"
                 >
-                  <Scale className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <Scale className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                   <span>Balance</span>
                 </button>
               </div>
@@ -325,11 +325,11 @@ function CategoryManager({
 
             {loading ? (
               <div className="flex flex-col items-center justify-center py-12 space-y-3 flex-1">
-                <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
-                <p className="text-xs text-gray-500 font-medium">Loading category budgets...</p>
+                <Loader2 className="w-8 h-8 text-blue-600 dark:text-blue-400 animate-spin" />
+                <p className="text-xs text-gray-500 dark:text-slate-400 font-medium">Loading category budgets...</p>
               </div>
             ) : (
-              <div className="divide-y divide-gray-100 flex-1 overflow-y-auto min-h-0 pr-0.5">
+              <div className="divide-y divide-gray-100 dark:divide-slate-800 flex-1 overflow-y-auto min-h-0 pr-0.5">
                 {(() => {
                   const incomeCategories = allCategories.filter(c => c.categoryType === 'income')
                   const expenseCategories = allCategories.filter(c => c.categoryType !== 'income')
@@ -358,8 +358,8 @@ function CategoryManager({
                         key={category.id}
                         onClick={() => handleSelectCategory(category)}
                         className={`grid grid-cols-12 gap-2 items-center py-2.5 px-1 rounded-lg transition-all cursor-pointer group ${isSelected
-                          ? 'bg-primary/10 font-semibold'
-                          : 'hover:bg-gray-50'
+                          ? 'bg-primary/10 dark:bg-blue-500/15 font-semibold'
+                          : 'hover:bg-gray-50 dark:hover:bg-slate-800/60'
                           }`}
                       >
                         {/* Icon */}
@@ -376,10 +376,10 @@ function CategoryManager({
                         <div className="col-span-5 flex items-center min-w-0 pr-1">
                           <span className={`text-xs truncate ${
                             category.categoryType === 'income'
-                              ? (isSelected ? 'text-emerald-800 font-bold' : 'text-emerald-700 font-semibold group-hover:text-emerald-900')
+                              ? (isSelected ? 'text-emerald-800 dark:text-emerald-300 font-bold' : 'text-emerald-700 dark:text-emerald-400 font-semibold group-hover:text-emerald-900 dark:group-hover:text-emerald-300')
                               : category.categoryType === 'goal'
-                              ? (isSelected ? 'text-purple-800 font-bold' : 'text-purple-700 font-semibold group-hover:text-purple-900')
-                              : (isSelected ? 'text-primary font-bold' : 'text-gray-900 font-medium group-hover:text-primary')
+                              ? (isSelected ? 'text-purple-800 dark:text-purple-300 font-bold' : 'text-purple-700 dark:text-purple-400 font-semibold group-hover:text-purple-900 dark:group-hover:text-purple-300')
+                              : (isSelected ? 'text-primary dark:text-blue-400 font-bold' : 'text-gray-900 dark:text-slate-100 font-medium group-hover:text-primary dark:group-hover:text-blue-400')
                           }`}>
                             {category.name}
                           </span>
@@ -392,12 +392,12 @@ function CategoryManager({
                             return (
                               <span className={`text-xs font-semibold ${
                                 isOverBudget
-                                  ? 'text-red-600 font-bold'
+                                  ? 'text-red-600 dark:text-red-400 font-bold'
                                   : category.categoryType === 'income'
-                                  ? 'text-emerald-600 font-bold'
+                                  ? 'text-emerald-600 dark:text-emerald-400 font-bold'
                                   : category.categoryType === 'goal'
-                                  ? 'text-purple-700 font-bold'
-                                  : 'text-gray-900'
+                                  ? 'text-purple-700 dark:text-purple-400 font-bold'
+                                  : 'text-gray-900 dark:text-slate-100'
                               }`}>
                                 {category.categoryType === 'income'
                                   ? formatCurrency(Math.abs(category.spent))
@@ -413,25 +413,25 @@ function CategoryManager({
                         {/* Progress Bar */}
                         <div className="col-span-2">
                           {category.categoryType === 'income' && category.budget > 0 ? (
-                            <div className="w-full bg-emerald-100 rounded-full h-1.5 overflow-hidden">
+                            <div className="w-full bg-emerald-100 dark:bg-emerald-950/60 rounded-full h-1.5 overflow-hidden">
                               <div
                                 className="h-1.5 rounded-full bg-emerald-500 transition-all duration-300"
                                 style={{ width: `${Math.min((Math.abs(category.spent) / category.budget) * 100, 100)}%` }}
                               />
                             </div>
                           ) : category.categoryType === 'goal' && (category.budget > 0 || category.targetGoalAmount > 0) ? (
-                            <div className="w-full bg-purple-100 rounded-full h-1.5 overflow-hidden">
+                            <div className="w-full bg-purple-100 dark:bg-purple-950/60 rounded-full h-1.5 overflow-hidden">
                               <div
-                                className="h-1.5 rounded-full bg-purple-600 transition-all duration-300"
+                                className="h-1.5 rounded-full bg-purple-600 dark:bg-purple-500 transition-all duration-300"
                                 style={{ width: `${Math.min((Math.abs(category.spent) / (category.budget > 0 ? category.budget : category.targetGoalAmount)) * 100, 100)}%` }}
                               />
                             </div>
                           ) : category.budget > 0 && (() => {
                             const isGold = Math.abs(Math.abs(category.spent) - category.budget) < 0.01
                             return (
-                              <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden relative">
+                              <div className="w-full bg-gray-200 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden relative">
                                 <div
-                                  className="absolute top-0 bottom-0 w-0.5 bg-gray-900 z-10 opacity-70"
+                                  className="absolute top-0 bottom-0 w-0.5 bg-gray-900 dark:bg-slate-100 z-10 opacity-70"
                                   style={{
                                     left: `${Math.min((getTargetSpending(category.budget) / category.budget) * 100, 100)}%`,
                                   }}
@@ -451,15 +451,15 @@ function CategoryManager({
                         {/* Budget / Goal Target */}
                         <div className="col-span-2 text-right">
                           {category.categoryType === 'income' ? (
-                            <span className="text-xs text-emerald-700 font-bold" title="Expected Monthly Income">
+                            <span className="text-xs text-emerald-700 dark:text-emerald-400 font-bold" title="Expected Monthly Income">
                               {formatCurrency(category.budget || 0)}
                             </span>
                           ) : category.categoryType === 'goal' ? (
-                            <span className="text-xs text-purple-700 font-bold" title={`Total Goal: ${formatCurrency(category.targetGoalAmount || 0)}`}>
+                            <span className="text-xs text-purple-700 dark:text-purple-400 font-bold" title={`Total Goal: ${formatCurrency(category.targetGoalAmount || 0)}`}>
                               {formatCurrency(category.budget || 0)}
                             </span>
                           ) : (
-                            <span className="text-xs text-gray-900 font-semibold">
+                            <span className="text-xs text-gray-900 dark:text-slate-100 font-semibold">
                               {formatCurrency(category.budget || 0)}
                             </span>
                           )}
@@ -471,7 +471,7 @@ function CategoryManager({
                   if (allCategories.length === 0) {
                     return (
                       <div className="text-center py-8 flex-1 flex items-center justify-center">
-                        <p className="text-gray-500 text-sm mb-0">No categories created yet</p>
+                        <p className="text-gray-500 dark:text-slate-400 text-sm mb-0">No categories created yet</p>
                       </div>
                     )
                   }
@@ -486,7 +486,7 @@ function CategoryManager({
                         key="total_summary"
                         onClick={() => handleSelectCategory(totalCategoryObj)}
                         className={`grid grid-cols-12 gap-2 items-center py-2.5 px-1 rounded-lg transition-all cursor-pointer group ${
-                          isTotalSelected ? 'bg-primary/10 font-semibold' : 'hover:bg-gray-50'
+                          isTotalSelected ? 'bg-primary/10 dark:bg-blue-500/15 font-semibold' : 'hover:bg-gray-50 dark:hover:bg-slate-800/60'
                         }`}
                       >
                         {/* Icon */}
@@ -498,14 +498,14 @@ function CategoryManager({
 
                         {/* Name */}
                         <div className="col-span-5 flex items-center min-w-0 pr-1">
-                          <span className={`text-xs truncate font-bold ${isTotalSelected ? 'text-primary' : 'text-gray-900'}`}>
+                          <span className={`text-xs truncate font-bold ${isTotalSelected ? 'text-primary dark:text-blue-400' : 'text-gray-900 dark:text-slate-100'}`}>
                             Total
                           </span>
                         </div>
 
                         {/* Amount Spent */}
                         <div className="col-span-2 text-right">
-                          <span className={`text-xs font-bold ${totals.budget > 0 && Math.abs(totals.spent) > totals.budget ? 'text-red-600' : 'text-gray-900'}`}>
+                          <span className={`text-xs font-bold ${totals.budget > 0 && Math.abs(totals.spent) > totals.budget ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-slate-100'}`}>
                             {totals.spent === 0 ? formatCurrency(0) : totals.spent >= 0 ? `-${formatCurrency(totals.spent)}` : formatCurrency(Math.abs(totals.spent))}
                           </span>
                         </div>
@@ -513,9 +513,9 @@ function CategoryManager({
                         {/* Progress Bar */}
                         <div className="col-span-2">
                           {totals.budget > 0 && (
-                            <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden relative">
+                            <div className="w-full bg-gray-200 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden relative">
                               <div
-                                className="absolute top-0 bottom-0 w-0.5 bg-gray-900 z-10 opacity-70"
+                                className="absolute top-0 bottom-0 w-0.5 bg-gray-900 dark:bg-slate-100 z-10 opacity-70"
                                 style={{
                                   left: `${Math.min((targetSpending / totals.budget) * 100, 100)}%`,
                                 }}
@@ -533,7 +533,7 @@ function CategoryManager({
 
                         {/* Total Budgeted */}
                         <div className="col-span-2 text-right">
-                          <span className="text-xs font-bold text-gray-900">
+                          <span className="text-xs font-bold text-gray-900 dark:text-slate-100">
                             {formatCurrency(totals.budget)}
                           </span>
                         </div>
@@ -558,9 +558,9 @@ function CategoryManager({
           }}
         >
           {loading ? (
-            <div className="card shadow-xs border border-gray-200 rounded-xl bg-white p-12 flex flex-col items-center justify-center space-y-3 h-full">
-              <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
-              <p className="text-xs text-gray-500 font-medium">Loading details...</p>
+            <div className="card shadow-xs border border-gray-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 p-12 flex flex-col items-center justify-center space-y-3 h-full">
+              <Loader2 className="w-8 h-8 text-blue-600 dark:text-blue-400 animate-spin" />
+              <p className="text-xs text-gray-500 dark:text-slate-400 font-medium">Loading details...</p>
             </div>
           ) : (
             <CategoryDetailPane

@@ -171,7 +171,7 @@ function CategorySpendingChart({
     if (active && payload && payload.length) {
       const data = payload[0].payload
       return (
-        <div className="bg-white border border-gray-200 p-2.5 rounded-lg shadow-lg text-xs space-y-1">
+        <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 p-2.5 rounded-lg shadow-lg text-xs space-y-1">
           <div className="flex items-center space-x-2">
             <CategoryIcon
               categoryName={data.name}
@@ -179,9 +179,9 @@ function CategorySpendingChart({
               iconId={data.iconId}
               size="w-5 h-5"
             />
-            <span className="font-semibold text-gray-900">{data.name}</span>
+            <span className="font-semibold text-gray-900 dark:text-slate-100">{data.name}</span>
           </div>
-          <div className="text-gray-600 font-medium">
+          <div className="text-gray-600 dark:text-slate-300 font-medium">
             {formatCurrency(data.value)} ({data.percentage}%)
           </div>
         </div>
@@ -191,25 +191,25 @@ function CategorySpendingChart({
   }
 
   return (
-    <div className="card shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden flex flex-col h-full">
-      <div className="card-header bg-gray-50 border-b border-gray-200 px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between">
+    <div className="card shadow-sm border border-gray-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 overflow-hidden flex flex-col h-full">
+      <div className="card-header bg-gray-50 dark:bg-slate-900/80 border-b border-gray-200 dark:border-slate-800 px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between">
         <button
           type="button"
           onClick={goToPreviousMonth}
-          className="p-1 rounded-md hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50"
+          className="p-1 rounded-md hover:bg-gray-100 dark:hover:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
           title="Previous Month"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
         <div className="flex items-center space-x-1.5 min-w-[110px] justify-center">
-          <span className="text-sm font-bold text-gray-900 text-center">
+          <span className="text-sm font-bold text-gray-900 dark:text-slate-100 text-center">
             Spending {getMonthName(selectedMonth.month)} {selectedMonth.year}
           </span>
         </div>
         <button
           type="button"
           onClick={goToNextMonth}
-          className="p-1 rounded-md hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer disabled:opacity-50"
+          className="p-1 rounded-md hover:bg-gray-100 dark:hover:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
           title="Next Month"
         >
           <ChevronRight className="w-4 h-4" />
@@ -218,14 +218,14 @@ function CategorySpendingChart({
 
       <div className="p-4 flex-1 flex flex-col justify-between relative min-h-[240px]">
         {loading && (
-          <div className="absolute inset-0 bg-white/75 backdrop-blur-[1px] flex flex-col items-center justify-center z-10 rounded-b-lg">
+          <div className="absolute inset-0 bg-white/75 dark:bg-slate-900/75 backdrop-blur-[1px] flex flex-col items-center justify-center z-10 rounded-b-2xl">
             <Loader2 className="w-6 h-6 animate-spin text-blue-500 mb-2" />
-            <p className="text-xs font-medium text-gray-600">Loading spending data...</p>
+            <p className="text-xs font-medium text-gray-600 dark:text-slate-300">Loading spending data...</p>
           </div>
         )}
 
         {chartData.items.length === 0 ? (
-          <div className="flex flex-col items-center justify-center flex-1 min-h-[208px] text-gray-400">
+          <div className="flex flex-col items-center justify-center flex-1 min-h-[208px] text-gray-400 dark:text-slate-500">
             <PieChartIcon className="w-10 h-10 mb-2 stroke-1" />
             <p className="text-sm font-medium">No expense data for this range</p>
           </div>
@@ -263,8 +263,8 @@ function CategorySpendingChart({
                 </PieChart>
               </ResponsiveContainer>
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-xs text-gray-500 font-medium">Total Spent</span>
-                <span className="text-sm font-bold text-gray-900">{formatCurrency(chartData.totalSpending)}</span>
+                <span className="text-xs text-gray-500 dark:text-slate-400 font-medium">Total Spent</span>
+                <span className="text-sm font-bold text-gray-900 dark:text-slate-100">{formatCurrency(chartData.totalSpending)}</span>
               </div>
             </div>
 
@@ -279,7 +279,7 @@ function CategorySpendingChart({
                       onCategorySelect({ name: item.name, categoryId: item.categoryId, monthStr })
                     }
                   }}
-                  className="flex items-center justify-between text-xs p-1.5 rounded-md hover:bg-gray-50 cursor-pointer transition-colors"
+                  className="flex items-center justify-between text-xs p-1.5 rounded-md hover:bg-gray-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
                 >
                   <div className="flex items-center space-x-2 min-w-0">
                     <CategoryIcon
@@ -288,11 +288,11 @@ function CategorySpendingChart({
                       iconId={item.iconId}
                       size="w-6 h-6"
                     />
-                    <span className="text-gray-700 font-medium truncate">{item.name}</span>
+                    <span className="text-gray-700 dark:text-slate-200 font-medium truncate">{item.name}</span>
                   </div>
                   <div className="text-right flex-shrink-0 ml-2">
-                    <span className="font-semibold text-gray-900">{formatCurrency(item.value)}</span>
-                    <span className="text-gray-400 ml-1 text-[11px]">({item.percentage}%)</span>
+                    <span className="font-semibold text-gray-900 dark:text-slate-100">{formatCurrency(item.value)}</span>
+                    <span className="text-gray-400 dark:text-slate-500 ml-1 text-[11px]">({item.percentage}%)</span>
                   </div>
                 </div>
               ))}

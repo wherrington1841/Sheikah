@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom'
 import { UserProvider } from './context/UserContext'
+import { ThemeProvider } from './context/ThemeContext'
 import PortalPage from './pages/PortalPage'
 import BudgetApp from './pages/BudgetApp'
 import BudgetDashboardPage from './pages/budget/BudgetDashboardPage'
@@ -72,34 +73,36 @@ function TitleUpdater() {
 
 function App() {
   return (
-    <UserProvider>
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <TitleUpdater />
-        <Routes>
-          <Route path="/" element={<PortalPage />} />
-          <Route path="/budget" element={<BudgetApp />}>
-            <Route index element={<Navigate to="/budget/dashboard" replace />} />
-            <Route path="dashboard" element={<BudgetDashboardPage />} />
-            <Route path="transactions" element={<BudgetTransactionsPage />} />
-            <Route path="categories" element={<BudgetCategoriesPage />} />
-            <Route path="bank-connect" element={<BudgetPlaidPage />} />
-          </Route>
-          <Route path="/research" element={<ResearchApp />} />
-          <Route path="/calendar" element={<CalendarApp />} />
-          <Route path="/calendar/manage" element={<ManageCalendars />} />
-          <Route path="/journal" element={<JournalApp />} />
-          <Route path="/journal/locations" element={<LocationNamesApp />} />
-          <Route path="/journal/dictionary" element={<JournalDictionaryApp />} />
-          <Route path="/todo" element={<TodoApp />} />
-          <Route path="/todo/settings" element={<TodoSettings />} />
-          <Route path="/shopping" element={<ShoppingListApp />} />
-          <Route path="/shopping/past" element={<PastItemsApp />} />
-          <Route path="/shopping/categories" element={<ManageCategories />} />
-          <Route path="/control" element={<ControlApp />} />
-          <Route path="/stremio" element={<ShowShufflerApp />} />
-        </Routes>
-      </BrowserRouter>
-    </UserProvider>
+    <ThemeProvider>
+      <UserProvider>
+        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <TitleUpdater />
+          <Routes>
+            <Route path="/" element={<PortalPage />} />
+            <Route path="/budget" element={<BudgetApp />}>
+              <Route index element={<Navigate to="/budget/dashboard" replace />} />
+              <Route path="dashboard" element={<BudgetDashboardPage />} />
+              <Route path="transactions" element={<BudgetTransactionsPage />} />
+              <Route path="categories" element={<BudgetCategoriesPage />} />
+              <Route path="bank-connect" element={<BudgetPlaidPage />} />
+            </Route>
+            <Route path="/research" element={<ResearchApp />} />
+            <Route path="/calendar" element={<CalendarApp />} />
+            <Route path="/calendar/manage" element={<ManageCalendars />} />
+            <Route path="/journal" element={<JournalApp />} />
+            <Route path="/journal/locations" element={<LocationNamesApp />} />
+            <Route path="/journal/dictionary" element={<JournalDictionaryApp />} />
+            <Route path="/todo" element={<TodoApp />} />
+            <Route path="/todo/settings" element={<TodoSettings />} />
+            <Route path="/shopping" element={<ShoppingListApp />} />
+            <Route path="/shopping/past" element={<PastItemsApp />} />
+            <Route path="/shopping/categories" element={<ManageCategories />} />
+            <Route path="/control" element={<ControlApp />} />
+            <Route path="/stremio" element={<ShowShufflerApp />} />
+          </Routes>
+        </BrowserRouter>
+      </UserProvider>
+    </ThemeProvider>
   )
 }
 

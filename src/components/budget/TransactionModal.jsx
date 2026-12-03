@@ -572,7 +572,7 @@ function TransactionModal({
           <button
             type="button"
             onClick={handleModalClose}
-            className="absolute top-3.5 left-3.5 p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer z-10"
+            className="absolute top-3.5 left-3.5 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer z-10"
             aria-label="Close modal"
           >
             <X className="w-5 h-5" />
@@ -612,21 +612,21 @@ function TransactionModal({
                     el.style.height = `${Math.min(el.scrollHeight, 60)}px`
                   }
                 }}
-                className="w-full px-3 py-1 bg-white border border-blue-500 rounded-lg text-slate-800 text-center text-lg font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm resize-none break-words leading-tight max-h-[60px] overflow-y-auto scrollbar-hide"
+                className="w-full px-3 py-1 bg-white dark:bg-slate-800 border border-blue-500 rounded-lg text-slate-800 dark:text-slate-100 text-center text-lg font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm resize-none break-words leading-tight max-h-[60px] overflow-y-auto scrollbar-hide"
                 placeholder={formData.originalDescription || 'Enter description'}
                 tabIndex={1}
                 autoFocus
               />
             ) : (
               <div
-                className="w-full min-h-[36px] px-3 py-0.5 text-lg sm:text-xl font-medium text-slate-800 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100/60 text-center break-words [overflow-wrap:anywhere] whitespace-normal leading-tight flex items-center justify-center"
+                className="w-full min-h-[36px] px-3 py-0.5 text-lg sm:text-xl font-medium text-slate-800 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors rounded-lg hover:bg-slate-100/60 dark:hover:bg-slate-800/60 text-center break-words [overflow-wrap:anywhere] whitespace-normal leading-tight flex items-center justify-center"
                 title={formData.description || formData.originalDescription || ''}
               >
                 {formData.description || formData.originalDescription || 'Tap to add description'}
               </div>
             )}
             {errors.description && (
-              <div className="text-red-500 text-xs text-center mt-0.5 font-medium">{errors.description}</div>
+              <div className="text-red-500 dark:text-red-400 text-xs text-center mt-0.5 font-medium">{errors.description}</div>
             )}
           </div>
 
@@ -653,18 +653,18 @@ function TransactionModal({
                 }}
                 onClick={(e) => e.stopPropagation()}
                 onBlur={closeEditingField}
-                className="h-[44px] px-3 bg-white border border-blue-500 rounded text-slate-900 text-center text-3xl font-bold w-full max-w-xs focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm"
+                className="h-[44px] px-3 bg-white dark:bg-slate-800 border border-blue-500 rounded text-slate-900 dark:text-slate-100 text-center text-3xl font-bold w-full max-w-xs focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm"
                 placeholder="0.00"
                 tabIndex={2}
                 autoFocus
               />
             ) : (
-              <div className="inline-flex items-center justify-center h-[44px] px-3 text-3xl sm:text-4xl font-bold text-slate-900 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100/60">
+              <div className="inline-flex items-center justify-center h-[44px] px-3 text-3xl sm:text-4xl font-bold text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors rounded-lg hover:bg-slate-100/60 dark:hover:bg-slate-800/60">
                 {formatCurrency(formData.amount)}
               </div>
             )}
             {errors.amount && (
-              <div className="text-red-500 text-xs text-center mt-0.5 font-medium">{errors.amount}</div>
+              <div className="text-red-500 dark:text-red-400 text-xs text-center mt-0.5 font-medium">{errors.amount}</div>
             )}
           </div>
 
@@ -688,7 +688,7 @@ function TransactionModal({
                   }
                 }}
                 containerCls="flex-1 min-w-0"
-                inputCls="w-full h-[34px] sm:h-[36px] pl-2.5 pr-6 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
+                inputCls="w-full h-[34px] sm:h-[36px] pl-2.5 pr-6 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-500 rounded-lg text-slate-800 dark:text-slate-100 text-center text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
                 required={true}
               />
               <TimePicker
@@ -731,11 +731,11 @@ function TransactionModal({
                 }}
                 align="right"
                 containerCls="flex-1 min-w-0"
-                inputCls="w-full h-[34px] sm:h-[36px] pl-2.5 pr-6 bg-white border border-slate-200 hover:border-blue-500 rounded-lg text-slate-800 text-center text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
+                inputCls="w-full h-[34px] sm:h-[36px] pl-2.5 pr-6 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-500 rounded-lg text-slate-800 dark:text-slate-100 text-center text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-sm transition-colors"
               />
             </div>
             {errors.date && (
-              <div className="text-red-500 text-xs text-center mt-0.5 font-medium">{errors.date}</div>
+              <div className="text-red-500 dark:text-red-400 text-xs text-center mt-0.5 font-medium">{errors.date}</div>
             )}
           </div>
         </div>
@@ -743,18 +743,18 @@ function TransactionModal({
         {/* Bottom Section */}
         <div className="space-y-2">
           {/* Transaction Type */}
-          <div className="flex items-center justify-between p-2 px-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all">
+          <div className="flex items-center justify-between p-2 px-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">
             <div className="flex items-center">
-              <Hash className="w-4 h-4 mr-2 text-blue-600" />
-              <span className="text-slate-600 text-sm font-medium">Type:</span>
+              <Hash className="w-4 h-4 mr-2 text-blue-600 dark:text-blue-400" />
+              <span className="text-slate-600 dark:text-slate-300 text-sm font-medium">Type:</span>
             </div>
             <div className="flex items-center gap-2">
               <Dropdown
                 value={formData.type}
                 onChange={(val) => updateFieldValue('type', val)}
                 options={transactionTypes}
-                triggerCls="inline-flex items-center justify-between gap-1.5 px-3 py-1 bg-white border border-slate-200 hover:border-blue-300 hover:bg-slate-50 rounded-lg text-sm font-medium text-slate-800 transition-all shadow-2xs cursor-pointer min-w-[130px]"
-                listCls="absolute right-0 z-50 mt-1 w-44 bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden animate-fade-in"
+                triggerCls="inline-flex items-center justify-between gap-1.5 px-3 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-500/50 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg text-sm font-medium text-slate-800 dark:text-slate-100 transition-all shadow-2xs cursor-pointer min-w-[130px]"
+                listCls="absolute right-0 z-50 mt-1 w-44 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden animate-fade-in"
                 itemCls="w-full flex items-center justify-between px-3.5 py-2 text-xs font-medium text-left transition-colors"
               />
             </div>
@@ -762,16 +762,16 @@ function TransactionModal({
 
           {/* Category Row */}
           <div className={`flex flex-col transition-all duration-200 ${(formData.type !== 'regular' && formData.type !== 'income' && formData.type !== 'savings outflow') ? 'opacity-40 pointer-events-none' : ''}`}>
-            <div className="flex items-center justify-between p-2 px-3 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all">
+            <div className="flex items-center justify-between p-2 px-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">
               <div className="flex items-center">
-                <Tag className="w-4 h-4 mr-2 text-blue-600" />
-                <span className="text-slate-600 text-sm font-medium">Category:</span>
+                <Tag className="w-4 h-4 mr-2 text-blue-600 dark:text-blue-400" />
+                <span className="text-slate-600 dark:text-slate-300 text-sm font-medium">Category:</span>
               </div>
               <div className="flex items-center gap-2">
                 {(formData.type !== 'regular' && formData.type !== 'income' && formData.type !== 'savings outflow') ? (
                   <button
                     disabled
-                    className="px-3 py-1 text-sm text-slate-400 bg-slate-100 border border-slate-200 rounded-full cursor-not-allowed italic"
+                    className="px-3 py-1 text-sm text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full cursor-not-allowed italic"
                   >
                     Not Applicable
                   </button>
@@ -786,7 +786,7 @@ function TransactionModal({
                 ) : (
                   <button
                     onClick={() => setShowCategoryPicker(true)}
-                    className="px-3 py-1 text-sm text-blue-600 hover:text-blue-700 hover:bg-blue-50 transition-colors border border-blue-300 rounded-full"
+                    className="px-3 py-1 text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/15 transition-colors border border-blue-300 dark:border-blue-500/40 rounded-full"
                   >
                     Set Category
                   </button>
@@ -794,27 +794,27 @@ function TransactionModal({
               </div>
             </div>
           {errors.category && (
-            <div className="text-red-500 text-xs text-right mt-1 px-1 font-medium">{errors.category}</div>
+            <div className="text-red-500 dark:text-red-400 text-xs text-right mt-1 px-1 font-medium">{errors.category}</div>
           )}
         </div>
 
         {/* Cost Basis & Net Realized Gain Row (for Income / Investment Sales) */}
         {(formData.type === 'income' || formData.type === 'investment_trade' || formData.category === 'Investment Income') && (
-          <div className="flex flex-col p-2.5 px-3 bg-gradient-to-r from-emerald-50/60 to-blue-50/60 border border-emerald-200/80 rounded-lg space-y-2">
+          <div className="flex flex-col p-2.5 px-3 bg-gradient-to-r from-emerald-50/60 to-blue-50/60 dark:from-emerald-500/10 dark:to-blue-500/10 border border-emerald-200/80 dark:border-emerald-500/30 rounded-lg space-y-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center">
-                <Landmark className="w-4 h-4 mr-2 text-emerald-600" />
-                <span className="text-slate-700 text-sm font-medium">Cost Basis (Purchase Cost):</span>
+                <Landmark className="w-4 h-4 mr-2 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-slate-700 dark:text-slate-200 text-sm font-medium">Cost Basis (Purchase Cost):</span>
               </div>
               <div className="flex items-center gap-1">
-                <span className="text-slate-500 text-sm">$</span>
+                <span className="text-slate-500 dark:text-slate-400 text-sm">$</span>
                 <input
                   type="number"
                   step="0.01"
                   value={formData.costBasis || ''}
                   onChange={(e) => updateFieldValue('costBasis', e.target.value)}
                   placeholder={formData.amount || '0.00'}
-                  className="w-28 h-7 px-2 bg-white border border-slate-300 rounded text-slate-800 text-right text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                  className="w-28 h-7 px-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 text-right text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
                 />
               </div>
             </div>
@@ -828,9 +828,9 @@ function TransactionModal({
               const pct = basis > 0 ? ((net / basis) * 100).toFixed(1) : '0.0';
               const isProfitable = net >= 0;
               return (
-                <div className="flex items-center justify-between text-xs font-semibold pt-1 border-t border-emerald-200/60">
-                  <span className="text-slate-600">Net Realized Income:</span>
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full ${isProfitable ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
+                <div className="flex items-center justify-between text-xs font-semibold pt-1 border-t border-emerald-200/60 dark:border-emerald-500/30">
+                  <span className="text-slate-600 dark:text-slate-300">Net Realized Income:</span>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full ${isProfitable ? 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300' : 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300'}`}>
                     {isProfitable ? '+' : ''}{formatCurrency(net)} ({isProfitable ? '+' : ''}{pct}%)
                   </span>
                 </div>
@@ -840,11 +840,11 @@ function TransactionModal({
         )}
 
           {/* Excluded Row */}
-          <div className={`flex items-center justify-between p-2 px-3 bg-slate-50 border border-slate-200 rounded-lg transition-all duration-200 ${formData.type !== 'regular' ? 'opacity-50' : 'hover:bg-slate-100'
+          <div className={`flex items-center justify-between p-2 px-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg transition-all duration-200 ${formData.type !== 'regular' ? 'opacity-50' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}>
             <div className="flex items-center">
-              <ToggleLeft className="w-4 h-4 mr-2 text-blue-600" />
-              <span className="text-slate-600 text-sm font-medium">Excluded:</span>
+              <ToggleLeft className="w-4 h-4 mr-2 text-blue-600 dark:text-blue-400" />
+              <span className="text-slate-600 dark:text-slate-300 text-sm font-medium">Excluded:</span>
             </div>
             <label className={`flex items-center ${formData.type !== 'regular' ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
               <input
@@ -855,17 +855,17 @@ function TransactionModal({
                 disabled={formData.type !== 'regular'}
                 className="sr-only"
               />
-              <div className={`relative w-10 h-6 rounded-full transition-all ${formData.excluded ? 'bg-blue-600' : 'bg-slate-300'}`}>
+              <div className={`relative w-10 h-6 rounded-full transition-all ${formData.excluded ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-600'}`}>
                 <div className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${formData.excluded ? 'translate-x-4' : 'translate-x-0'}`}></div>
               </div>
             </label>
           </div>
 
           {/* Account Row - Positioned at bottom of form & locked in edit mode */}
-          <div className={`flex items-center justify-between p-2 px-3 bg-slate-50 border border-slate-200 rounded-lg transition-all ${isEditMode ? 'opacity-75' : 'hover:bg-slate-100'}`}>
+          <div className={`flex items-center justify-between p-2 px-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg transition-all ${isEditMode ? 'opacity-75' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
             <div className="flex items-center">
-              <Landmark className="w-4 h-4 mr-2 text-blue-600" />
-              <span className="text-slate-600 text-sm font-medium">Account:</span>
+              <Landmark className="w-4 h-4 mr-2 text-blue-600 dark:text-blue-400" />
+              <span className="text-slate-600 dark:text-slate-300 text-sm font-medium">Account:</span>
             </div>
             <div className="flex items-center gap-2">
               <Dropdown
@@ -873,8 +873,8 @@ function TransactionModal({
                 onChange={handleAccountSelect}
                 options={accountOptions}
                 disabled={isEditMode}
-                triggerCls={`inline-flex items-center justify-between gap-1.5 px-3 py-1 bg-white border border-slate-200 hover:border-blue-300 hover:bg-slate-50 rounded-lg text-sm font-medium text-slate-800 transition-all shadow-2xs ${isEditMode ? 'cursor-not-allowed opacity-75 bg-slate-100' : 'cursor-pointer'} min-w-[160px]`}
-                listCls="absolute right-0 z-[100] mt-1 w-64 bg-white border border-slate-200 rounded-lg shadow-2xl overflow-hidden animate-fade-in"
+                triggerCls={`inline-flex items-center justify-between gap-1.5 px-3 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-500/50 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg text-sm font-medium text-slate-800 dark:text-slate-100 transition-all shadow-2xs ${isEditMode ? 'cursor-not-allowed opacity-75 bg-slate-100 dark:bg-slate-800' : 'cursor-pointer'} min-w-[160px]`}
+                listCls="absolute right-0 z-[100] mt-1 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl overflow-hidden animate-fade-in"
                 itemCls="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-left transition-colors"
               />
             </div>
@@ -885,25 +885,25 @@ function TransactionModal({
             if (formData.status !== 'pending' && !formData.tags && !formData.note) return null
 
             return (
-              <div className="space-y-1.5 text-sm bg-slate-50 p-2.5 px-3 rounded-lg border border-slate-200">
+              <div className="space-y-1.5 text-sm bg-slate-50 dark:bg-slate-800/60 p-2.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700">
                 {formData.status === 'pending' && (
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-500 font-medium">Posting Status:</span>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+                    <span className="text-slate-500 dark:text-slate-400 font-medium">Posting Status:</span>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30">
                       Pending
                     </span>
                   </div>
                 )}
                 {formData.tags && (
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Tags:</span>
-                    <span className="text-slate-800 font-medium">{formData.tags}</span>
+                    <span className="text-slate-500 dark:text-slate-400">Tags:</span>
+                    <span className="text-slate-800 dark:text-slate-200 font-medium">{formData.tags}</span>
                   </div>
                 )}
                 {formData.note && (
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Note:</span>
-                    <span className="text-slate-800 font-medium">{formData.note}</span>
+                    <span className="text-slate-500 dark:text-slate-400">Note:</span>
+                    <span className="text-slate-800 dark:text-slate-200 font-medium">{formData.note}</span>
                   </div>
                 )}
               </div>
@@ -919,7 +919,7 @@ function TransactionModal({
                 type="button"
                 onClick={handleDelete}
                 disabled={isLoading}
-                className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                className="p-2 text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
                 title="Delete transaction"
                 aria-label="Delete transaction"
               >
@@ -931,7 +931,7 @@ function TransactionModal({
                 type="button"
                 onClick={() => setShowSplitModal(true)}
                 disabled={isLoading}
-                className="px-3 py-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:bg-blue-50 border border-blue-200 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-3 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/15 border border-blue-200 dark:border-blue-500/30 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
                 title="Split this transaction into multiple charges"
               >
                 <GitFork className="w-3.5 h-3.5" />
@@ -943,7 +943,7 @@ function TransactionModal({
                 type="button"
                 onClick={() => setShowSpreadModal(true)}
                 disabled={isLoading}
-                className="px-3 py-1.5 text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-3 py-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
                 title="Spread/amortize this charge evenly across multiple months"
               >
                 <Layers className="w-3.5 h-3.5" />
@@ -959,7 +959,7 @@ function TransactionModal({
                 disabled={isLoading}
                 className={`flex items-center justify-center px-5 py-2 rounded-lg transition-all text-sm font-medium shadow-sm cursor-pointer ${isValid
                     ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                    : 'bg-blue-300 text-white hover:bg-blue-400'
+                    : 'bg-blue-300 dark:bg-blue-600/40 text-white hover:bg-blue-400 dark:hover:bg-blue-600/60'
                   } disabled:opacity-50`}
               >
                 {isLoading ? 'Creating...' : 'Create'}
@@ -991,14 +991,8 @@ function TransactionModal({
           onClick={handleModalClose}
         >
           <div
-            className="modal-content max-w-2xl bg-white border border-slate-200 rounded-xl shadow-xl w-full text-slate-800 relative z-[90] overflow-visible"
+            className="modal-content max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl w-full text-slate-800 dark:text-slate-100 relative z-[90] overflow-visible"
             onClick={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: '#ffffff',
-              color: '#1e293b',
-              borderColor: '#e2e8f0',
-              boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
-            }}
           >
             {content}
           </div>
@@ -1061,7 +1055,7 @@ function TransactionModal({
   // Render as full page
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-md text-slate-800">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-md text-slate-800 dark:text-slate-100">
         {content}
       </div>
 

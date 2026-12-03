@@ -7,9 +7,9 @@ export default function Dropdown({
   options = [],
   disabled = false,
   label,
-  labelCls = "block text-[10px] font-bold text-slate-400 uppercase tracking-widest",
-  triggerCls = "w-full flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-all text-left shadow-sm min-w-[140px]",
-  listCls = "absolute left-0 z-50 mt-1.5 w-full bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden animate-fade-in min-w-[140px]",
+  labelCls = "block text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-widest",
+  triggerCls = "w-full flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/80 transition-all text-left shadow-sm min-w-[140px]",
+  listCls = "absolute left-0 z-50 mt-1.5 w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg overflow-hidden animate-fade-in min-w-[140px]",
   itemCls = "w-full flex items-center gap-2 px-3 py-2 text-xs text-left transition-colors"
 }) {
   const [open, setOpen] = useState(false)
@@ -34,11 +34,11 @@ export default function Dropdown({
           type="button"
           disabled={disabled}
           onClick={() => !disabled && setOpen(o => !o)}
-          className={`${triggerCls} disabled:cursor-default disabled:bg-slate-50 disabled:opacity-75`}
+          className={`${triggerCls} disabled:cursor-default disabled:bg-slate-50 dark:disabled:bg-slate-800/50 disabled:opacity-75`}
         >
           {selectedOpt?.color && (
             <span
-              className="w-2.5 h-2.5 rounded-full border border-black/10 shadow-sm flex-shrink-0 mr-1"
+              className="w-2.5 h-2.5 rounded-full border border-black/10 dark:border-white/20 shadow-sm flex-shrink-0 mr-1"
               style={{ backgroundColor: selectedOpt.color }}
             />
           )}
@@ -53,7 +53,7 @@ export default function Dropdown({
         {open && (
           <div className={listCls}>
             {options.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-slate-400 italic">No options</div>
+              <div className="px-3 py-2 text-xs text-slate-400 dark:text-slate-500 italic">No options</div>
             ) : (
               <ul className="py-1 max-h-48 overflow-y-auto">
                 {options.map(opt => (
@@ -63,8 +63,8 @@ export default function Dropdown({
                       onClick={() => { onChange(opt.value); setOpen(false) }}
                       className={`${itemCls}
                         ${opt.value === value
-                          ? 'bg-slate-50 font-bold text-slate-900'
-                          : 'hover:bg-slate-50 text-slate-700 font-semibold'
+                          ? 'bg-slate-50 dark:bg-slate-800 font-bold text-slate-900 dark:text-slate-100'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300 font-semibold'
                         }`}
                     >
                       {opt.color && (

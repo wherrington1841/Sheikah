@@ -347,10 +347,10 @@ function LocationMap({ latitude, longitude, radiusMeters, rawPings = [], isTrans
   }, [leafletLoaded, rawPings, isTransit]);
 
   return (
-    <div className="relative w-full h-64 rounded-xl overflow-hidden border border-slate-200 shadow-inner bg-slate-100 z-10">
+    <div className="relative w-full h-64 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-inner bg-slate-100 dark:bg-slate-800 z-10">
       {!leafletLoaded && (
-        <div className="absolute inset-0 flex items-center justify-center space-x-2 text-slate-500 bg-slate-50">
-          <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
+        <div className="absolute inset-0 flex items-center justify-center space-x-2 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800">
+          <Loader2 className="w-5 h-5 animate-spin text-blue-600 dark:text-blue-400" />
           <span className="text-sm font-medium">Loading Map...</span>
         </div>
       )}

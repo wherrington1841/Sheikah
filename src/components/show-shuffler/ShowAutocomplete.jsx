@@ -94,7 +94,7 @@ function ShowAutocomplete({ addedShowIds, onAdd }) {
           }}
           onFocus={() => setShowDropdown(true)}
           placeholder="Add TV Show"
-          className="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
+          className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
         />
         {searchQuery && (
           <button
@@ -102,7 +102,7 @@ function ShowAutocomplete({ addedShowIds, onAdd }) {
               setSearchQuery('');
               setShowDropdown(false);
             }}
-            className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 text-sm font-semibold"
+            className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-semibold"
           >
             ✕
           </button>
@@ -116,14 +116,14 @@ function ShowAutocomplete({ addedShowIds, onAdd }) {
             className="fixed inset-0 z-10"
             onClick={() => setShowDropdown(false)}
           />
-          <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-20 max-h-[300px] overflow-y-auto p-2 space-y-2">
+          <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-20 max-h-[300px] overflow-y-auto p-2 space-y-2">
             {searching ? (
-              <div className="text-center text-slate-400 py-6 flex justify-center items-center space-x-2 text-xs">
-                <div className="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+              <div className="text-center text-slate-400 dark:text-slate-500 py-6 flex justify-center items-center space-x-2 text-xs">
+                <div className="w-3.5 h-3.5 border-2 border-blue-600 dark:border-blue-400 border-t-transparent rounded-full animate-spin" />
                 <span>Searching Cinemeta...</span>
               </div>
             ) : searchResults.length === 0 ? (
-              <div className="text-center text-slate-400 py-6 text-xs font-medium">
+              <div className="text-center text-slate-400 dark:text-slate-500 py-6 text-xs font-medium">
                 No shows found.
               </div>
             ) : (
@@ -140,7 +140,7 @@ function ShowAutocomplete({ addedShowIds, onAdd }) {
                     actionButton={
                       <span
                         className={`text-[10px] px-2 py-1 rounded-md font-semibold ${
-                          isAdded ? 'text-slate-400 bg-slate-100' : 'text-blue-600 bg-blue-50'
+                          isAdded ? 'text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800' : 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/15'
                         }`}
                       >
                         {isAdded ? 'Added' : '+ Add'}

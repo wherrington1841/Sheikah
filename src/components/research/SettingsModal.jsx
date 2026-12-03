@@ -59,17 +59,17 @@ function SettingsModal({ isOpen, onClose, projects = [], onImportProjects, isLoa
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-40 backdrop-blur-sm p-4 animate-fade-in">
-      <div className="w-full max-w-md bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden transform transition-all duration-300 scale-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 dark:bg-black/70 backdrop-blur-sm p-4 animate-fade-in">
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden transform transition-all duration-300 scale-100">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <div className="flex items-center space-x-2 font-semibold text-slate-800">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center space-x-2 font-semibold text-slate-800 dark:text-slate-100">
             <Settings className="w-5 h-5 text-blue-500 animate-spin-slow" />
             <span>Research Workspace Settings</span>
           </div>
           <button 
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded-lg hover:bg-slate-50"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800"
           >
             <X className="w-5 h-5" />
           </button>
@@ -80,11 +80,11 @@ function SettingsModal({ isOpen, onClose, projects = [], onImportProjects, isLoa
 
           {/* Quiz Configuration */}
           <div className="space-y-3">
-            <label className="block text-sm font-semibold text-slate-700 flex items-center space-x-2">
+            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center space-x-2">
               <Sliders className="w-4 h-4 text-blue-500" />
               <span>Evaluation Quiz Size</span>
             </label>
-            <p className="text-xs text-slate-500 leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
               Choose the default number of questions generated to evaluate your understanding of a subtopic.
             </p>
             <div className="grid grid-cols-3 gap-2 pt-1">
@@ -95,8 +95,8 @@ function SettingsModal({ isOpen, onClose, projects = [], onImportProjects, isLoa
                   onClick={() => handleQuizSizeChange({ target: { value: size } })}
                   className={`py-2 px-3 text-sm font-medium rounded-lg border transition-all ${
                     quizSize === size
-                      ? 'bg-blue-50 border-blue-500 text-blue-700 shadow-sm'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-800'
+                      ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-500 text-blue-700 dark:text-blue-400 shadow-sm'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100'
                   }`}
                 >
                   {size} Questions
@@ -105,15 +105,15 @@ function SettingsModal({ isOpen, onClose, projects = [], onImportProjects, isLoa
             </div>
           </div>
 
-          <hr className="border-slate-100" />
+          <hr className="border-slate-100 dark:border-slate-800" />
 
           {/* Data Backup & Restore */}
           <div className="space-y-4">
-            <label className="block text-sm font-semibold text-slate-700 flex items-center space-x-2">
+            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center space-x-2">
               <Download className="w-4 h-4 text-emerald-500" />
               <span>Data Backup & Restore</span>
             </label>
-            <p className="text-xs text-slate-500 leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
               Export all your current research projects to a file, or restore them from a previous backup.
             </p>
             
@@ -121,14 +121,14 @@ function SettingsModal({ isOpen, onClose, projects = [], onImportProjects, isLoa
               <button
                 type="button"
                 onClick={handleExport}
-                className="flex items-center justify-center space-x-2 px-3 py-2.5 border border-slate-200 hover:border-slate-300 text-slate-700 hover:text-slate-800 hover:bg-slate-50 rounded-lg text-sm font-medium transition-all shadow-sm"
+                className="flex items-center justify-center space-x-2 px-3 py-2.5 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg text-sm font-medium transition-all shadow-sm"
               >
-                <Download className="w-4 h-4 text-slate-500" />
+                <Download className="w-4 h-4 text-slate-500 dark:text-slate-400" />
                 <span>Export Backup</span>
               </button>
 
-              <label className="flex items-center justify-center space-x-2 px-3 py-2.5 border border-slate-200 hover:border-slate-300 text-slate-700 hover:text-slate-800 hover:bg-slate-50 rounded-lg text-sm font-medium transition-all shadow-sm cursor-pointer">
-                <Upload className="w-4 h-4 text-slate-500" />
+              <label className="flex items-center justify-center space-x-2 px-3 py-2.5 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg text-sm font-medium transition-all shadow-sm cursor-pointer">
+                <Upload className="w-4 h-4 text-slate-500 dark:text-slate-400" />
                 <span>{importing || isLoading ? 'Importing...' : 'Import Backup'}</span>
                 <input
                   type="file"
@@ -141,7 +141,7 @@ function SettingsModal({ isOpen, onClose, projects = [], onImportProjects, isLoa
             </div>
           </div>
 
-          <hr className="border-slate-100" />
+          <hr className="border-slate-100 dark:border-slate-800" />
 
           {/* Footer */}
           <div className="flex justify-end pt-1">

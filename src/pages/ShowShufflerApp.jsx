@@ -376,7 +376,7 @@ function ShowShufflerApp() {
   }, [manifestUrl, configId]);
 
   return (
-    <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans large-ui">
+    <div className="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col font-sans large-ui">
       <Header
         title="Show Shuffler"
         subtitle={addonVersion ? `v${addonVersion}` : "Stremio Show Shuffler Addon"}
@@ -391,11 +391,11 @@ function ShowShufflerApp() {
                 setTimeout(() => setCopiedId(null), 2000);
               }}
               title={copiedId === 'global' ? 'Copied!' : 'Copy Stremio Addon Link'}
-              className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+              className="flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm"
             >
-              {copiedId === 'global' ? <span className="text-xs text-green-600 font-semibold px-0.5">✓</span> : <Files className="w-4 h-4" />}
+              {copiedId === 'global' ? <span className="text-xs text-green-600 dark:text-green-400 font-semibold px-0.5">✓</span> : <Files className="w-4 h-4" />}
             </button>
-            <div className="flex items-center bg-white border border-slate-200 p-1 rounded-lg shadow-sm gap-1">
+            <div className="flex items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-1 rounded-lg shadow-sm gap-1">
               {[
                 { id: 'playlists', label: 'Playlist Builder', icon: ListVideo },
                 { id: 'addons', label: 'Addon Manager', icon: SquareChartGantt }
@@ -407,8 +407,8 @@ function ShowShufflerApp() {
                     onClick={() => setActiveTab(tab.id)}
                     title={tab.label}
                     className={`p-1.5 rounded-md transition-all ${activeTab === tab.id
-                      ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'
+                      ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-500/30 shadow-sm'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 border border-transparent'
                       }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -427,13 +427,13 @@ function ShowShufflerApp() {
                 setTimeout(() => setCopiedId(null), 2000);
               }}
               title={copiedId === 'global' ? 'Copied!' : 'Copy Stremio Addon Link'}
-              className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+              className="flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm"
             >
-              {copiedId === 'global' ? <span className="text-xs text-green-600 font-semibold px-0.5">✓</span> : <Files className="w-4 h-4" />}
+              {copiedId === 'global' ? <span className="text-xs text-green-600 dark:text-green-400 font-semibold px-0.5">✓</span> : <Files className="w-4 h-4" />}
             </button>
             <button
               onClick={() => setActiveTab(activeTab === 'playlists' ? 'addons' : 'playlists')}
-              className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+              className="flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm"
               title={activeTab === 'playlists' ? 'Addon Manager' : 'Playlist Builder'}
             >
               {activeTab === 'playlists' ? (
@@ -452,15 +452,15 @@ function ShowShufflerApp() {
           <div className="space-y-4 flex flex-col flex-1">
 
             {/* Mobile Playlist Selector Dropdown (Only visible on mobile) */}
-            <div className="lg:hidden flex items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm relative">
+            <div className="lg:hidden flex items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm relative">
               <div className="flex-1 min-w-0 relative">
-                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Select Playlist</label>
+                <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Select Playlist</label>
                 <button
                   onClick={() => setPickerOpen(!pickerOpen)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-semibold text-slate-800 flex items-center justify-between shadow-sm cursor-pointer"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-between shadow-sm cursor-pointer"
                 >
                   <span className="truncate">{activePlaylist.name}</span>
-                  <ChevronDown className="h-3.5 w-3.5 text-slate-400 ml-1 flex-shrink-0" />
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 ml-1 flex-shrink-0" />
                 </button>
 
                 {pickerOpen && (
@@ -469,7 +469,7 @@ function ShowShufflerApp() {
                       className="fixed inset-0 z-30"
                       onClick={() => setPickerOpen(false)}
                     />
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-40 max-h-60 overflow-y-auto py-1 animate-in fade-in duration-100">
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-40 max-h-60 overflow-y-auto py-1 animate-in fade-in duration-100">
                       {playlists.map((playlist) => (
                         <button
                           key={playlist.id}
@@ -478,15 +478,15 @@ function ShowShufflerApp() {
                             setPickerOpen(false);
                           }}
                           className={`w-full text-left px-3.5 py-2.5 text-xs font-semibold transition-colors flex items-center justify-between ${playlist.id === activeId
-                            ? 'bg-blue-50 text-blue-700'
-                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-850'
+                            ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
                             }`}
                         >
                           <span className="truncate flex items-center gap-1.5">
                             {playlist.name}
-                            {playlist.shuffleMode && <Shuffle className="w-3 h-3 text-violet-500 flex-shrink-0" />}
+                            {playlist.shuffleMode && <Shuffle className="w-3 h-3 text-violet-500 dark:text-violet-400 flex-shrink-0" />}
                           </span>
-                          <span className="text-[10px] text-slate-400 font-normal">({playlist.shows.length})</span>
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-normal">({playlist.shows.length})</span>
                         </button>
                       ))}
                     </div>
@@ -496,13 +496,13 @@ function ShowShufflerApp() {
               <div className="flex items-end self-end gap-1.5 flex-shrink-0 z-10">
                 <button
                   onClick={createPlaylist}
-                  className="bg-blue-50 border border-blue-200 text-blue-600 px-3 py-2 rounded-lg hover:bg-blue-100 transition-all text-xs font-bold shadow-sm"
+                  className="bg-blue-50 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-500/30 text-blue-600 dark:text-blue-400 px-3 py-2 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-500/25 transition-all text-xs font-bold shadow-sm"
                 >
                   + New
                 </button>
                 <button
                   onClick={() => deletePlaylist(activeId)}
-                  className="bg-red-50 border border-red-200 text-red-600 px-3 py-2 rounded-lg hover:bg-red-100 transition-all text-xs font-bold shadow-sm"
+                  className="bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-400 px-3 py-2 rounded-lg hover:bg-red-100 dark:hover:bg-red-500/25 transition-all text-xs font-bold shadow-sm"
                   title="Delete Playlist"
                 >
                   ✕
@@ -513,13 +513,13 @@ function ShowShufflerApp() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-8 flex-1 items-stretch">
 
               {/* Column 1: Playlist Navigator (3 cols) - Hidden on mobile */}
-              <div className="hidden lg:flex lg:col-span-3 bg-white border border-slate-200 p-5 rounded-xl shadow-sm flex-col justify-between min-h-[400px]">
+              <div className="hidden lg:flex lg:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm flex-col justify-between min-h-[400px]">
                 <div className="space-y-4 w-full">
-                  <div className="flex justify-between items-center border-b border-slate-100 pb-2">
-                    <h2 className="text-lg font-bold text-slate-800">Playlists</h2>
+                  <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2">
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Playlists</h2>
                     <button
                       onClick={createPlaylist}
-                      className="text-xs bg-blue-50 border border-blue-200 text-blue-600 px-2 py-1 rounded-lg hover:bg-blue-100 transition-all font-semibold shadow-sm"
+                      className="text-xs bg-blue-50 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-500/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-500/25 transition-all font-semibold shadow-sm"
                     >
                       + New
                     </button>
@@ -531,8 +531,8 @@ function ShowShufflerApp() {
                         key={playlist.id}
                         onClick={() => setActiveId(playlist.id)}
                         className={`p-3 rounded-xl border cursor-pointer transition-all flex justify-between items-center ${playlist.id === activeId
-                          ? 'bg-blue-50 border-blue-200 text-blue-700 font-semibold shadow-sm'
-                          : 'bg-white border-slate-100 text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                          ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-400 font-semibold shadow-sm'
+                          : 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100'
                           }`}
                       >
                         <div className="truncate pr-2">
@@ -540,18 +540,18 @@ function ShowShufflerApp() {
                             {playlist.name}
                             {playlist.shuffleMode && (
                               <span title="Shuffle Mode" className="inline-flex items-center">
-                                <Shuffle className="w-3 h-3 text-violet-500 flex-shrink-0" />
+                                <Shuffle className="w-3 h-3 text-violet-500 dark:text-violet-400 flex-shrink-0" />
                               </span>
                             )}
                           </div>
-                          <div className="text-[10px] text-slate-400 font-medium">{playlist.shows.length} shows</div>
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">{playlist.shows.length} shows</div>
                         </div>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             deletePlaylist(playlist.id);
                           }}
-                          className="text-xs text-red-500 hover:bg-red-50 hover:text-red-600 p-1.5 rounded-lg transition-colors font-semibold"
+                          className="text-xs text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-300 p-1.5 rounded-lg transition-colors font-semibold"
                           title="Delete Playlist"
                         >
                           ✕
@@ -563,17 +563,17 @@ function ShowShufflerApp() {
               </div>
 
               {/* Column 2: Active Playlist Editor (9 cols) */}
-              <div className="lg:col-span-9 bg-white border border-slate-200 p-6 rounded-xl shadow-sm flex flex-col w-full flex-1 min-h-0">
+              <div className="lg:col-span-9 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-xl shadow-sm flex flex-col w-full flex-1 min-h-0">
                 <div className="space-y-6 flex-1 flex flex-col">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="block text-xs font-medium text-slate-400">Playlist Name</label>
+                      <label className="block text-xs font-medium text-slate-400 dark:text-slate-500">Playlist Name</label>
                       <button
                         onClick={() => updateActivePlaylist({ shuffleMode: !activePlaylist.shuffleMode })}
                         title={activePlaylist.shuffleMode ? 'Switch to Roll' : 'Switch to Shuffle All'}
                         className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-semibold border transition-all ${activePlaylist.shuffleMode
-                          ? 'bg-violet-50 border-violet-200 text-violet-600 hover:bg-violet-100'
-                          : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                          ? 'bg-violet-50 dark:bg-violet-500/15 border-violet-200 dark:border-violet-500/30 text-violet-600 dark:text-violet-400 hover:bg-violet-100 dark:hover:bg-violet-500/25'
+                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200'
                           }`}
                       >
                         {activePlaylist.shuffleMode
@@ -585,7 +585,7 @@ function ShowShufflerApp() {
                       type="text"
                       value={activePlaylist.name}
                       onChange={(e) => updateActivePlaylist({ name: e.target.value })}
-                      className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
+                      className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
                       placeholder="Playlist Name"
                     />
                   </div>
@@ -598,7 +598,7 @@ function ShowShufflerApp() {
 
                   <div className="space-y-2 flex-1 flex flex-col min-h-0">
                     {activePlaylist.shows.length === 0 ? (
-                      <div className="border border-dashed border-slate-200 rounded-xl p-8 text-center text-slate-400 flex items-center justify-center bg-slate-50/50 text-sm">
+                      <div className="border border-dashed border-slate-200 dark:border-slate-700 rounded-xl p-8 text-center text-slate-400 dark:text-slate-500 flex items-center justify-center bg-slate-50/50 dark:bg-slate-800/40 text-sm">
                         No shows added yet. Search above to add TV shows.
                       </div>
                     ) : (
@@ -631,12 +631,12 @@ function ShowShufflerApp() {
 
         {activeTab === 'addons' ? (
           /* Addon Manager (Reordering Tool) Layout */
-          <div className="bg-white border border-slate-200 p-6 rounded-xl shadow-sm space-y-6">
-            <h2 className="text-xl font-bold text-slate-800 border-b border-slate-100 pb-2">Stremio Addon Manager</h2>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-xl shadow-sm space-y-6">
+            <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-2">Stremio Addon Manager</h2>
 
-            <div className="bg-slate-50 p-4 border border-slate-200/60 rounded-xl space-y-4">
+            <div className="bg-slate-50 dark:bg-slate-800/60 p-4 border border-slate-200/60 dark:border-slate-700/60 rounded-xl space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-800">Your Addon Collection</h3>
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Your Addon Collection</h3>
                 <button
                   onClick={() => fetchAddons()}
                   disabled={fetchingAddons}
@@ -645,13 +645,13 @@ function ShowShufflerApp() {
                   {fetchingAddons ? 'Fetching...' : 'Load Addons'}
                 </button>
               </div>
-              <p className="text-xs text-slate-500 leading-relaxed font-medium">
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium">
                 Fetch and reorder your Stremio addons. The account is linked via a server-side environment variable — no credentials needed here.
               </p>
             </div>
 
             {statusMsg && (
-              <div className={`p-3 rounded-lg text-xs border ${statusMsg.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 font-semibold' : 'bg-red-50 border-red-200 text-red-700 font-semibold'
+              <div className={`p-3 rounded-lg text-xs border ${statusMsg.type === 'success' ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 font-semibold' : 'bg-red-50 dark:bg-red-500/15 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-400 font-semibold'
                 }`}>
                 {statusMsg.text}
               </div>
@@ -659,8 +659,8 @@ function ShowShufflerApp() {
 
             {addons.length > 0 && (
               <div className="space-y-4">
-                <div className="flex justify-between items-center border-b border-slate-100 pb-2">
-                  <h3 className="text-sm font-semibold text-slate-800">2. Drag to Reorder Addons</h3>
+                <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2">
+                  <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">2. Drag to Reorder Addons</h3>
                   <button
                     onClick={saveAddonOrder}
                     disabled={savingAddons}
@@ -670,7 +670,7 @@ function ShowShufflerApp() {
                   </button>
                 </div>
 
-                <p className="text-[10px] text-slate-500 font-medium">
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
                   The addons at the top of the list will render their catalog rows first on your Stremio home screen.
                 </p>
 
@@ -682,21 +682,21 @@ function ShowShufflerApp() {
                       onDragStart={(e) => handleDragStart(e, index)}
                       onDragOver={(e) => handleDragOver(e, index)}
                       onDrop={(e) => handleDrop(e, index)}
-                      className="flex items-center justify-between bg-white border border-slate-200 rounded-xl p-3 cursor-grab hover:bg-slate-50 transition-colors shadow-sm"
+                      className="flex items-center justify-between bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-3 cursor-grab hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm"
                     >
                       <div className="flex items-center space-x-3 min-w-0">
-                        <span className="text-slate-400 font-mono text-xs select-none w-5">{index + 1}.</span>
+                        <span className="text-slate-400 dark:text-slate-500 font-mono text-xs select-none w-5">{index + 1}.</span>
                         {addon.manifest.logo ? (
-                          <img src={addon.manifest.logo} alt="" className="w-8 h-8 rounded object-contain bg-slate-50 border border-slate-100" />
+                          <img src={addon.manifest.logo} alt="" className="w-8 h-8 rounded object-contain bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700" />
                         ) : (
-                          <div className="w-8 h-8 rounded bg-slate-50 border border-slate-100 flex items-center justify-center text-xs">🧩</div>
+                          <div className="w-8 h-8 rounded bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700 flex items-center justify-center text-xs">🧩</div>
                         )}
                         <div className="min-w-0">
-                          <div className="font-bold text-slate-800 text-xs truncate">{addon.manifest.name}</div>
-                          <div className="text-[10px] text-slate-400 truncate font-mono">{addon.transportUrl}</div>
+                          <div className="font-bold text-slate-800 dark:text-slate-100 text-xs truncate">{addon.manifest.name}</div>
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate font-mono">{addon.transportUrl}</div>
                         </div>
                       </div>
-                      <div className="text-slate-400 text-sm select-none px-2 font-mono">☰</div>
+                      <div className="text-slate-400 dark:text-slate-500 text-sm select-none px-2 font-mono">☰</div>
                     </div>
                   ))}
                 </div>

@@ -158,29 +158,23 @@ export default function SplitTransactionModal({
   }
 
   return createPortal(
-    <div className="modal-backdrop z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm fixed inset-0 overflow-y-auto" onClick={onClose}>
+    <div className="modal-backdrop z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/60 backdrop-blur-sm fixed inset-0 overflow-y-auto" onClick={onClose}>
       <div 
-        className="bg-white border border-slate-200 rounded-2xl w-full max-w-3xl shadow-xl overflow-hidden flex flex-col my-auto max-h-[90vh] text-slate-800"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-3xl shadow-xl overflow-hidden flex flex-col my-auto max-h-[90vh] text-slate-800 dark:text-slate-100"
         onClick={e => e.stopPropagation()}
-        style={{
-          backgroundColor: '#ffffff',
-          color: '#1e293b',
-          borderColor: '#e2e8f0',
-          boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)'
-        }}
       >
         {/* Header */}
-        <div className="relative flex items-center justify-between px-4 py-3.5 border-b border-slate-200 bg-white">
+        <div className="relative flex items-center justify-between px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
           <button 
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer flex-shrink-0 -ml-1"
+            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer flex-shrink-0 -ml-1"
             title="Close"
           >
             <X className="w-5 h-5" />
           </button>
 
-          <h2 className="text-lg font-bold text-slate-800 text-center flex-1 mx-4">
+          <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 text-center flex-1 mx-4">
             Split Transaction
           </h2>
 
@@ -197,7 +191,7 @@ export default function SplitTransactionModal({
               return (
                 <div 
                   key={split.id}
-                  className="flex items-center gap-2 bg-slate-50 hover:bg-slate-100/80 p-2.5 rounded-xl border border-slate-200 transition-colors"
+                  className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100/80 dark:hover:bg-slate-800 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 transition-colors"
                 >
                   {/* Category Selector Field (Icon Only) */}
                   <div className="flex-shrink-0">
@@ -205,7 +199,7 @@ export default function SplitTransactionModal({
                       type="button"
                       onClick={() => setActiveCategoryIndex(index)}
                       title={split.category ? `Category: ${split.category}` : 'Select Category'}
-                      className="w-9 h-9 flex items-center justify-center bg-white border border-slate-300 hover:border-slate-400 rounded-lg transition-colors shadow-sm cursor-pointer"
+                      className="w-9 h-9 flex items-center justify-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 rounded-lg transition-colors shadow-sm cursor-pointer"
                     >
                       <CategoryIcon 
                         categoryName={split.category || 'Uncategorized'}
@@ -223,7 +217,7 @@ export default function SplitTransactionModal({
                       value={split.description}
                       onChange={e => handleUpdateSplit(index, 'description', e.target.value)}
                       placeholder="Line item description"
-                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                     />
                   </div>
 
@@ -234,7 +228,7 @@ export default function SplitTransactionModal({
                       value={split.rawAmount}
                       onChange={e => handleUpdateSplit(index, 'rawAmount', e.target.value)}
                       placeholder="0.00"
-                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs text-slate-900 text-right font-mono focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-900 dark:text-slate-100 text-right font-mono focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                     />
                   </div>
 
@@ -244,7 +238,7 @@ export default function SplitTransactionModal({
                       type="button"
                       onClick={() => handleRemoveSplitRow(index)}
                       disabled={splits.length <= 2}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:hover:text-slate-400 disabled:hover:bg-transparent rounded-md transition-colors"
+                      className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 disabled:opacity-30 disabled:hover:text-slate-400 disabled:hover:bg-transparent rounded-md transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -258,7 +252,7 @@ export default function SplitTransactionModal({
             <button
               type="button"
               onClick={() => handleAddSplitRow(false)}
-              className="flex-1 py-2.5 border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/50 rounded-xl text-xs font-medium text-blue-600 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="flex-1 py-2.5 border border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 hover:bg-blue-50/50 dark:hover:bg-blue-500/10 rounded-xl text-xs font-medium text-blue-600 dark:text-blue-400 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add Split Line</span>
@@ -267,7 +261,7 @@ export default function SplitTransactionModal({
               type="button"
               onClick={() => handleAddSplitRow(true)}
               disabled={remainingUnallocated <= 0}
-              className="flex-1 py-2.5 border border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/50 disabled:opacity-40 disabled:hover:border-slate-300 disabled:hover:bg-transparent rounded-xl text-xs font-medium text-emerald-600 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="flex-1 py-2.5 border border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-500/10 disabled:opacity-40 disabled:hover:border-slate-300 dark:disabled:hover:border-slate-700 disabled:hover:bg-transparent rounded-xl text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add Remainder</span>
@@ -276,11 +270,11 @@ export default function SplitTransactionModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="px-4 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-between">
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-2 rounded-xl text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 transition-colors cursor-pointer -ml-1"
+            className="px-3 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer -ml-1"
           >
             Cancel
           </button>

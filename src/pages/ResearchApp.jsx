@@ -258,7 +258,7 @@ function ResearchApp() {
   };
 
   return (
-    <div className={`bg-slate-50 text-slate-800 font-sans flex flex-col ${(currentView === 'learn' || currentView === 'define')
+    <div className={`bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans flex flex-col ${(currentView === 'learn' || currentView === 'define')
       ? 'h-screen md:min-h-screen overflow-hidden'
       : 'min-h-screen'
       }`}>
@@ -271,7 +271,7 @@ function ResearchApp() {
 
         {/* Error Callouts */}
         {error && (
-          <div className="mb-6 mx-4 md:mx-0 flex items-center space-x-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl p-4">
+          <div className="mb-6 mx-4 md:mx-0 flex items-center space-x-2 text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl p-4">
             <AlertCircle className="w-5 h-5 flex-shrink-0" />
             <span>{error}</span>
           </div>
@@ -279,11 +279,11 @@ function ResearchApp() {
 
         {/* Local Persistence Fallback Banner */}
         {isFallbackMode && (
-          <div className="mb-6 mx-4 md:mx-0 flex items-start space-x-3 text-xs md:text-sm text-amber-800 bg-amber-50/50 border border-amber-200 rounded-xl p-4">
-            <Database className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+          <div className="mb-6 mx-4 md:mx-0 flex items-start space-x-3 text-xs md:text-sm text-amber-800 dark:text-amber-300 bg-amber-50/50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl p-4">
+            <Database className="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold">Local Storage Persistence Fallback</p>
-              <p className="text-amber-700 mt-0.5 leading-relaxed">
+              <p className="text-amber-700 dark:text-amber-400/90 mt-0.5 leading-relaxed">
                 Google Sheets integration parameters (GOOGLE_SHEETS_ID, etc.) are missing on the server.
                 Data is currently saved directly inside your browser's local storage so you can experiment freely.
               </p>

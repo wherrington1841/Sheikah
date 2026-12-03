@@ -91,33 +91,30 @@ export default function SpreadTransactionModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
       {/* Modal Card */}
       <div
-        className="relative w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden text-slate-800 z-10 flex flex-col my-auto max-h-[90vh]"
-        style={{
-          boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
-        }}
+        className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden text-slate-800 dark:text-slate-100 z-10 flex flex-col my-auto max-h-[90vh]"
       >
         {/* Header */}
-        <div className="relative flex items-center justify-between px-4 py-3.5 border-b border-slate-200 bg-white">
+        <div className="relative flex items-center justify-between px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer flex-shrink-0 -ml-1"
+            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer flex-shrink-0 -ml-1"
             title="Close"
           >
             <X className="w-5 h-5" />
           </button>
 
-          <h2 className="text-lg font-bold text-slate-800 text-center flex-1 mx-4">
+          <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 text-center flex-1 mx-4">
             Spread Across Months
           </h2>
 
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-mono flex-shrink-0">
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30 font-mono flex-shrink-0">
             {formatCurrency(originalAmount)}
           </span>
         </div>
@@ -128,13 +125,13 @@ export default function SpreadTransactionModal({
           <div className="grid grid-cols-3 gap-2.5">
             {/* Category Picker Button */}
             <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1.5 truncate">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5 truncate">
                 Category
               </label>
               <button
                 type="button"
                 onClick={() => setShowCategoryPicker(true)}
-                className="w-full flex items-center justify-between bg-slate-50 border border-slate-300 hover:border-slate-400 px-2.5 py-2 rounded-xl transition-colors cursor-pointer text-left h-[38px]"
+                className="w-full flex items-center justify-between bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 px-2.5 py-2 rounded-xl transition-colors cursor-pointer text-left h-[38px]"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <CategoryIcon
@@ -143,7 +140,7 @@ export default function SpreadTransactionModal({
                     iconId={matchedCat?.iconId}
                     size="w-4 h-4"
                   />
-                  <span className="text-xs font-medium text-slate-800 truncate">
+                  <span className="text-xs font-medium text-slate-800 dark:text-slate-100 truncate">
                     {selectedCategory || 'Uncategorized'}
                   </span>
                 </div>
@@ -153,7 +150,7 @@ export default function SpreadTransactionModal({
 
             {/* Number of Months Field */}
             <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1.5 truncate">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5 truncate">
                 Months
               </label>
               <MonthWheelPicker
@@ -166,19 +163,19 @@ export default function SpreadTransactionModal({
 
             {/* Numbering Suffix Toggle */}
             <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1.5 truncate">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5 truncate">
                 Numbering
               </label>
               <button
                 type="button"
                 onClick={() => setAppendSuffix(prev => !prev)}
-                className="w-full flex items-center justify-between bg-slate-50 border border-slate-300 hover:border-slate-400 px-2.5 py-2 rounded-xl transition-colors cursor-pointer h-[38px]"
+                className="w-full flex items-center justify-between bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 px-2.5 py-2 rounded-xl transition-colors cursor-pointer h-[38px]"
                 title="Append (1/N, 2/N...) to descriptions"
               >
-                <span className="text-xs font-medium text-slate-800 truncate">
+                <span className="text-xs font-medium text-slate-800 dark:text-slate-100 truncate">
                   Add (1/N)
                 </span>
-                <div className={`w-4 h-4 rounded border flex items-center justify-center transition-colors flex-shrink-0 ml-1 ${appendSuffix ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'
+                <div className={`w-4 h-4 rounded border flex items-center justify-center transition-colors flex-shrink-0 ml-1 ${appendSuffix ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
                   }`}>
                   {appendSuffix && <Check className="w-3 h-3" />}
                 </div>
@@ -188,28 +185,28 @@ export default function SpreadTransactionModal({
 
           {/* Monthly Preview List */}
           <div className="space-y-2 pt-2">
-            <div className="flex items-center justify-between text-xs text-slate-500 font-medium px-1">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-medium px-1">
               <span>Preview Monthly Installments</span>
               <span>{formatCurrency(Math.abs(installments[0]?.amount || 0))}/mo</span>
             </div>
 
-            <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50 max-h-48 overflow-y-auto">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800 bg-slate-50/50 dark:bg-slate-800/40 max-h-48 overflow-y-auto">
               {installments.map(item => (
-                <div key={item.index} className="p-2.5 flex items-center justify-between text-xs hover:bg-white transition-colors">
+                <div key={item.index} className="p-2.5 flex items-center justify-between text-xs hover:bg-white dark:hover:bg-slate-800 transition-colors">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-5 text-center text-slate-400 font-mono text-[11px]">
+                    <span className="w-5 text-center text-slate-400 dark:text-slate-500 font-mono text-[11px]">
                       {item.index}.
                     </span>
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-800 truncate">
+                      <p className="font-medium text-slate-800 dark:text-slate-200 truncate">
                         {item.description}
                       </p>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         {item.date}
                       </p>
                     </div>
                   </div>
-                  <span className="font-semibold text-slate-900 font-mono flex-shrink-0 ml-2">
+                  <span className="font-semibold text-slate-900 dark:text-slate-100 font-mono flex-shrink-0 ml-2">
                     {formatCurrency(Math.abs(item.amount))}
                   </span>
                 </div>
@@ -219,11 +216,11 @@ export default function SpreadTransactionModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="px-4 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-between">
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-2 rounded-xl text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 transition-colors cursor-pointer -ml-1"
+            className="px-3 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer -ml-1"
           >
             Cancel
           </button>

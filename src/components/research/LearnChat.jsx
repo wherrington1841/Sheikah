@@ -144,11 +144,11 @@ function LearnChat({ project, subtopic, onBack, onStartQuiz, onUpdateProject }) 
   return (
     <div className="flex flex-col h-full min-h-0 gap-4 lg:gap-0">
       {/* Mobile Tab Navigation */}
-      <div className="lg:hidden flex border-b border-slate-200 bg-white flex-shrink-0 items-stretch">
+      <div className="lg:hidden flex border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0 items-stretch">
         <button
           type="button"
           onClick={onBack}
-          className="flex-shrink-0 px-4 py-3 flex items-center justify-center border-r border-slate-100 text-slate-500 hover:text-slate-700 transition-colors"
+          className="flex-shrink-0 px-4 py-3 flex items-center justify-center border-r border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
@@ -156,8 +156,8 @@ function LearnChat({ project, subtopic, onBack, onStartQuiz, onUpdateProject }) 
           type="button"
           onClick={() => setActiveTab('chat')}
           className={`flex-1 py-3 text-center text-sm font-semibold border-b-2 transition-all ${activeTab === 'chat'
-              ? 'border-blue-600 text-blue-600 font-bold'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'border-blue-600 dark:border-blue-400 text-blue-600 dark:text-blue-400 font-bold'
+              : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
         >
           Study Chat
@@ -166,8 +166,8 @@ function LearnChat({ project, subtopic, onBack, onStartQuiz, onUpdateProject }) 
           type="button"
           onClick={() => setActiveTab('roadmap')}
           className={`flex-1 py-3 text-center text-sm font-semibold border-b-2 transition-all ${activeTab === 'roadmap'
-              ? 'border-blue-600 text-blue-600 font-bold'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'border-blue-600 dark:border-blue-400 text-blue-600 dark:text-blue-400 font-bold'
+              : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
         >
           Roadmap Checklist
@@ -178,26 +178,26 @@ function LearnChat({ project, subtopic, onBack, onStartQuiz, onUpdateProject }) 
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-6 items-stretch">
 
         {/* Left pane: Learning Chat (col-span-8) */}
-        <div className={`lg:col-span-8 flex flex-col bg-white border-b lg:border border-slate-200 rounded-none lg:rounded-xl overflow-hidden shadow-none lg:shadow-sm min-h-0 flex-1 ${activeTab === 'chat' ? 'flex' : 'hidden lg:flex'
+        <div className={`lg:col-span-8 flex flex-col bg-white dark:bg-slate-900 border-b lg:border border-slate-200 dark:border-slate-800 rounded-none lg:rounded-xl overflow-hidden shadow-none lg:shadow-sm min-h-0 flex-1 ${activeTab === 'chat' ? 'flex' : 'hidden lg:flex'
           }`}>
           {/* Chat Window Header (Desktop-Only) */}
-          <div className="hidden lg:flex items-center space-x-3 px-4 py-3 border-b border-slate-100 bg-white flex-shrink-0">
+          <div className="hidden lg:flex items-center space-x-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0">
             <button
               onClick={onBack}
-              className="text-slate-400 hover:text-slate-600 transition-colors p-1.5 rounded-lg hover:bg-slate-50 border border-slate-100"
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-100 dark:border-slate-800"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div>
-              <h2 className="text-sm md:text-base font-bold text-slate-800 leading-tight">
+              <h2 className="text-sm md:text-base font-bold text-slate-800 dark:text-slate-100 leading-tight">
                 Study Room: {subtopic.title}
               </h2>
-              <p className="text-slate-450 text-[10px] md:text-xs mt-0.5">Topic: {project.topic}</p>
+              <p className="text-slate-450 dark:text-slate-400 text-[10px] md:text-xs mt-0.5">Topic: {project.topic}</p>
             </div>
           </div>
 
           {/* Chat messages */}
-          <div ref={chatContainerRef} className="relative flex-1 overflow-y-auto p-4 md:p-6 space-y-4 bg-slate-50/50">
+          <div ref={chatContainerRef} className="relative flex-1 overflow-y-auto p-4 md:p-6 space-y-4 bg-slate-50/50 dark:bg-slate-950/60">
             {messages.map((msg, index) => {
               const isUser = msg.sender === 'user';
               return (
@@ -209,11 +209,11 @@ function LearnChat({ project, subtopic, onBack, onStartQuiz, onUpdateProject }) 
                   <div
                     className={`max-w-[85%] md:max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${isUser
                         ? 'bg-blue-600 text-white rounded-tr-none'
-                        : 'bg-white text-slate-800 border border-slate-200 rounded-tl-none shadow-sm'
+                        : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-tl-none shadow-sm'
                       }`}
                   >
                     <p className="whitespace-pre-wrap leading-relaxed">{formatMessageText(msg.text)}</p>
-                    <span className={`text-[10px] block mt-1 text-right ${isUser ? 'text-blue-200' : 'text-slate-400'}`}>
+                    <span className={`text-[10px] block mt-1 text-right ${isUser ? 'text-blue-200' : 'text-slate-400 dark:text-slate-500'}`}>
                       {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
@@ -223,16 +223,16 @@ function LearnChat({ project, subtopic, onBack, onStartQuiz, onUpdateProject }) 
 
             {isSending && (
               <div className="flex justify-start">
-                <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-none px-4 py-3 shadow-sm flex space-x-1 items-center">
-                  <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
-                  <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
-                  <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl rounded-tl-none px-4 py-3 shadow-sm flex space-x-1 items-center">
+                  <div className="w-1.5 h-1.5 bg-slate-400 dark:bg-slate-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
+                  <div className="w-1.5 h-1.5 bg-slate-400 dark:bg-slate-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
+                  <div className="w-1.5 h-1.5 bg-slate-400 dark:bg-slate-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
                 </div>
               </div>
             )}
 
             {error && (
-              <div className="flex items-center space-x-2 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg p-3">
+              <div className="flex items-center space-x-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/30 rounded-lg p-3">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{error}</span>
               </div>
@@ -240,19 +240,19 @@ function LearnChat({ project, subtopic, onBack, onStartQuiz, onUpdateProject }) 
           </div>
 
           {/* Form input */}
-          <form onSubmit={handleSend} className="p-3 md:p-4 border-t border-slate-100 bg-white flex items-center space-x-3 flex-shrink-0">
+          <form onSubmit={handleSend} className="p-3 md:p-4 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center space-x-3 flex-shrink-0">
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask a question, write a response, or say 'ready for the next concept'..."
-              className="flex-1 px-4 py-2.5 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-base md:text-sm"
+              className="flex-1 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-base md:text-sm"
               disabled={isSending}
             />
             <button
               type="submit"
               disabled={isSending || !input.trim()}
-              className="p-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-lg transition-colors flex items-center justify-center"
+              className="p-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 dark:disabled:bg-blue-600/40 text-white rounded-lg transition-colors flex items-center justify-center"
             >
               <Send className="w-4 h-4" />
             </button>
@@ -260,20 +260,20 @@ function LearnChat({ project, subtopic, onBack, onStartQuiz, onUpdateProject }) 
         </div>
 
         {/* Right pane: Outline Sidebar (col-span-4) */}
-        <div className={`lg:col-span-4 bg-white rounded-none lg:rounded-xl border-b lg:border border-slate-200 shadow-none lg:shadow-sm p-5 md:p-6 flex flex-col justify-between overflow-y-auto min-h-0 flex-1 ${activeTab === 'roadmap' ? 'flex' : 'hidden lg:flex'
+        <div className={`lg:col-span-4 bg-white dark:bg-slate-900 rounded-none lg:rounded-xl border-b lg:border border-slate-200 dark:border-slate-800 shadow-none lg:shadow-sm p-5 md:p-6 flex flex-col justify-between overflow-y-auto min-h-0 flex-1 ${activeTab === 'roadmap' ? 'flex' : 'hidden lg:flex'
           }`}>
           <div className="space-y-4">
             {/* Module Title and Description */}
-            <div className="border-b border-slate-100 pb-4 mb-4">
-              <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">Current Module</span>
-              <h2 className="text-base font-extrabold text-slate-800 mt-1 leading-snug">{subtopic.title}</h2>
+            <div className="border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
+              <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Current Module</span>
+              <h2 className="text-base font-extrabold text-slate-800 dark:text-slate-100 mt-1 leading-snug">{subtopic.title}</h2>
               {subtopic.description && (
-                <p className="text-xs text-slate-500 mt-2 leading-relaxed">{subtopic.description}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">{subtopic.description}</p>
               )}
             </div>
 
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Lesson Roadmap Checklist</h3>
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <h3 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Lesson Roadmap Checklist</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               Your tutor guides the study session through these items. Once covered, take the chapter quiz to test your mastery!
             </p>
             <ul className="space-y-3.5 pt-2">
@@ -285,16 +285,16 @@ function LearnChat({ project, subtopic, onBack, onStartQuiz, onUpdateProject }) 
 
                 return (
                   <li key={idx} className="space-y-1">
-                    <div className="flex items-start space-x-3 text-slate-800 text-sm font-semibold">
+                    <div className="flex items-start space-x-3 text-slate-800 dark:text-slate-100 text-sm font-semibold">
                       <CheckCircle className={`w-4 h-4 mt-0.5 flex-shrink-0 ${
-                        isCompleted ? 'text-green-500' : 'text-slate-300'
+                        isCompleted ? 'text-green-500 dark:text-green-400' : 'text-slate-300 dark:text-slate-600'
                       }`} />
                       <span>{moduleName}</span>
                     </div>
                     {coreConcepts && Array.isArray(coreConcepts) && (
-                      <ul className="pl-7 space-y-1 border-l border-slate-100 ml-2">
+                      <ul className="pl-7 space-y-1 border-l border-slate-100 dark:border-slate-800 ml-2">
                         {coreConcepts.map((concept, cIdx) => (
-                          <li key={cIdx} className="text-xs text-slate-500 list-disc list-inside">
+                          <li key={cIdx} className="text-xs text-slate-500 dark:text-slate-400 list-disc list-inside">
                             {concept}
                           </li>
                         ))}
@@ -306,12 +306,12 @@ function LearnChat({ project, subtopic, onBack, onStartQuiz, onUpdateProject }) 
             </ul>
           </div>
 
-          <div className="bg-slate-50 border border-slate-100 rounded-lg p-4 space-y-3 mt-6 flex-shrink-0">
-            <div className="flex items-center space-x-2 text-slate-700 font-semibold text-xs uppercase tracking-wider">
-              <HelpCircle className="w-4 h-4 text-blue-500" />
+          <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700 rounded-lg p-4 space-y-3 mt-6 flex-shrink-0">
+            <div className="flex items-center space-x-2 text-slate-700 dark:text-slate-200 font-semibold text-xs uppercase tracking-wider">
+              <HelpCircle className="w-4 h-4 text-blue-500 dark:text-blue-400" />
               <span>Ready for validation?</span>
             </div>
-            <p className="text-xs text-slate-500 leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
               You can jump to the evaluation at any time. The quiz consists of 5 short-answer questions.
             </p>
             <button

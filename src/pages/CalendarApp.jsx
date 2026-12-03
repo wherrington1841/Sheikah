@@ -124,7 +124,7 @@ function CalendarApp() {
   return (
     <div
       ref={mainContainerRef}
-      className="bg-slate-50 text-slate-800 pt-0 px-0 md:p-0 flex flex-col font-sans overflow-hidden large-ui"
+      className="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 pt-0 px-0 md:p-0 flex flex-col font-sans overflow-hidden large-ui"
       style={{
         height: `${viewportHeight}px`,
         maxHeight: `${viewportHeight}px`
@@ -151,14 +151,14 @@ function CalendarApp() {
 
       {/* Pull-to-refresh UI Indicator */}
       <div
-        className="md:hidden flex items-center justify-center overflow-hidden transition-all duration-150 ease-out bg-slate-50 border-b border-slate-100"
+        className="md:hidden flex items-center justify-center overflow-hidden transition-all duration-150 ease-out bg-slate-50 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800"
         style={{
           height: pullState === 'refreshing' ? '0px' : `${pullOffset}px`,
           opacity: pullState === 'refreshing' ? 0 : (pullOffset > 0 ? 1 : 0),
         }}
       >
-        <div className="flex items-center gap-2 py-2 text-xs font-semibold text-slate-500">
-          <RefreshCw className={`w-3.5 h-3.5 text-blue-600 ${pullOffset >= 60 ? 'animate-spin' : ''}`} style={{
+        <div className="flex items-center gap-2 py-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <RefreshCw className={`w-3.5 h-3.5 text-blue-600 dark:text-blue-400 ${pullOffset >= 60 ? 'animate-spin' : ''}`} style={{
             transform: pullOffset >= 60 ? undefined : `rotate(${pullOffset * 6}deg)`,
           }} />
           <span>
@@ -168,7 +168,7 @@ function CalendarApp() {
       </div>
 
       <main className="w-full flex flex-col md:flex-row items-stretch flex-grow min-h-0 overflow-hidden px-0 pt-0">
-        <div className="flex-grow bg-white overflow-hidden flex flex-col min-w-0 min-h-0">
+        <div className="flex-grow bg-white dark:bg-slate-900 overflow-hidden flex flex-col min-w-0 min-h-0">
 
           <CalendarNav
             currentDate={currentDate}
@@ -193,17 +193,17 @@ function CalendarApp() {
             className="flex-grow min-h-0 flex flex-col overflow-hidden"
           >
             {loading && events.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full gap-3 py-20 text-blue-600">
+              <div className="flex flex-col items-center justify-center h-full gap-3 py-20 text-blue-600 dark:text-blue-400">
                 <RefreshCw className="w-8 h-8 animate-spin" />
-                <p className="text-sm text-slate-500 font-medium">Accessing Google Calendar Data...</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Accessing Google Calendar Data...</p>
               </div>
             ) : !loadingCalendars && calendars.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full py-20 text-center max-w-md mx-auto space-y-4">
-                <div className="p-4 bg-blue-50 rounded-xl border border-blue-100 text-blue-600">
+                <div className="p-4 bg-blue-50 dark:bg-blue-500/15 rounded-xl border border-blue-100 dark:border-blue-500/30 text-blue-600 dark:text-blue-400">
                   <Settings className="w-8 h-8" />
                 </div>
-                <h3 className="text-lg font-bold text-slate-800">Google Calendar Sync Setup Required</h3>
-                <p className="text-sm text-slate-600">
+                <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">Google Calendar Sync Setup Required</h3>
+                <p className="text-sm text-slate-600 dark:text-slate-400">
                   To load and display your events, you must configure a Google Calendar ID and share it with the system service account.
                 </p>
                 <Link
@@ -225,7 +225,7 @@ function CalendarApp() {
                 }}
               >
                 {/* Left Pane (Previous) */}
-                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden bg-white">
+                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900">
                   {view === 'month' && (
                     <MonthView
                       currentDate={prevDate}
@@ -262,7 +262,7 @@ function CalendarApp() {
                 </div>
 
                 {/* Center Pane (Current) */}
-                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden bg-white">
+                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900">
                   {view === 'month' && (
                     <MonthView
                       currentDate={currentDate}
@@ -299,7 +299,7 @@ function CalendarApp() {
                 </div>
 
                 {/* Right Pane (Next) */}
-                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden bg-white">
+                <div className="w-1/3 flex-shrink-0 h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900">
                   {view === 'month' && (
                     <MonthView
                       currentDate={nextDate}

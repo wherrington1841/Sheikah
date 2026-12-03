@@ -378,12 +378,12 @@ function CategoryDetailPane({
 
   if (!category) {
     return (
-      <div className="card shadow-xs border border-gray-200 rounded-xl bg-white p-8 text-center h-full flex flex-col items-center justify-center min-h-[350px]">
-        <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mb-3">
+      <div className="card shadow-xs border border-gray-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 p-8 text-center h-full flex flex-col items-center justify-center min-h-[350px]">
+        <div className="w-12 h-12 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center mb-3">
           <CategoryIcon categoryName="" color="#9ca3af" iconId={0} size="w-6 h-6" />
         </div>
-        <h3 className="text-base font-semibold text-gray-800 mb-1">No Category Selected</h3>
-        <p className="text-xs text-gray-500 max-w-xs">
+        <h3 className="text-base font-semibold text-gray-800 dark:text-slate-100 mb-1">No Category Selected</h3>
+        <p className="text-xs text-gray-500 dark:text-slate-400 max-w-xs">
           Select a category from the list to view its budget breakdown and transaction history.
         </p>
       </div>
@@ -393,15 +393,15 @@ function CategoryDetailPane({
   const currentBudget = Number(category?.budget || 0)
 
   return (
-    <div className="card shadow-xs border border-gray-200 rounded-xl bg-white flex flex-col h-full overflow-hidden">
+    <div className="card shadow-xs border border-gray-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 flex flex-col h-full overflow-hidden">
       {/* Category Header */}
-      <div className="p-4 border-b border-gray-100 flex items-center justify-between bg-white relative">
+      <div className="p-4 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900 relative">
         <div className="flex items-center space-x-3 min-w-0 pr-2">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="lg:hidden p-1.5 -ml-1 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer shrink-0"
+              className="lg:hidden p-1.5 -ml-1 text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
               title="Back to Categories"
             >
               <ArrowLeft className="w-5 h-5" />
@@ -414,10 +414,10 @@ function CategoryDetailPane({
             size="w-8 h-8"
           />
           <div className="min-w-0">
-            <h3 className="text-base font-bold text-gray-900 truncate">
+            <h3 className="text-base font-bold text-gray-900 dark:text-slate-100 truncate">
               {category.name}
             </h3>
-            <p className="text-xs text-gray-500 font-medium">
+            <p className="text-xs text-gray-500 dark:text-slate-400 font-medium">
               {category.categoryType === 'income' ? 'Income Target' : category.categoryType === 'goal' ? 'Savings Goal' : 'Monthly Expense Category'}
             </p>
           </div>
@@ -426,31 +426,31 @@ function CategoryDetailPane({
         <button
           type="button"
           onClick={() => onOpenEditModal(category)}
-          className="p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-semibold rounded-lg text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 z-10"
+          className="p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-semibold rounded-lg text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 border border-blue-200 dark:border-blue-500/30 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 z-10"
           title="Edit Category"
         >
-          <Edit2 className="w-4 h-4 text-blue-600" />
+          <Edit2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           <span className="hidden sm:inline">Edit</span>
         </button>
       </div>
 
       {/* Monthly / Savings Goal Summary Card */}
-      <div className="p-4 bg-gray-50/80 border-b border-gray-100">
+      <div className="p-4 bg-gray-50/80 dark:bg-slate-800/40 border-b border-gray-100 dark:border-slate-800">
         {category.categoryType === 'income' ? (
           <div className="space-y-3">
             <div className="flex items-start justify-between">
               <div>
-                <h4 className="text-xs font-bold text-emerald-700 uppercase tracking-wide">
+                <h4 className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">
                   Expected Income Target ({selectedMonthName})
                 </h4>
-                <div className="text-2xl font-bold text-gray-900 mt-1">
+                <div className="text-2xl font-bold text-gray-900 dark:text-slate-100 mt-1">
                   {formatCurrency(currentBudget)}
                 </div>
               </div>
 
               <div className="text-right">
-                <span className="text-xs text-gray-500 block font-medium">Received Income</span>
-                <span className="text-lg font-bold text-emerald-600 block mt-1">
+                <span className="text-xs text-gray-500 dark:text-slate-400 block font-medium">Received Income</span>
+                <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400 block mt-1">
                   {formatCurrency(Math.abs(monthlySpending))}
                 </span>
               </div>
@@ -459,15 +459,15 @@ function CategoryDetailPane({
             {/* Income Progress Bar */}
             {currentBudget > 0 && (
               <div>
-                <div className="w-full bg-emerald-100 rounded-full h-2 overflow-hidden">
+                <div className="w-full bg-emerald-100 dark:bg-emerald-950/60 rounded-full h-2 overflow-hidden">
                   <div
                     className="h-2 rounded-full bg-emerald-500 transition-all duration-300"
                     style={{ width: `${Math.min((Math.abs(monthlySpending) / currentBudget) * 100, 100)}%` }}
                   />
                 </div>
-                <div className="flex justify-between text-[11px] text-gray-500 mt-1 font-medium">
+                <div className="flex justify-between text-[11px] text-gray-500 dark:text-slate-400 mt-1 font-medium">
                   <span>Progress to Target</span>
-                  <span className="font-bold text-emerald-700">
+                  <span className="font-bold text-emerald-700 dark:text-emerald-400">
                     {Math.round((Math.abs(monthlySpending) / currentBudget) * 100)}% Received
                   </span>
                 </div>
@@ -478,22 +478,22 @@ function CategoryDetailPane({
           <div className="space-y-3">
             <div className="flex items-start justify-between">
               <div>
-                <h4 className="text-xs font-bold text-purple-700 uppercase tracking-wide">
+                <h4 className="text-xs font-bold text-purple-700 dark:text-purple-400 uppercase tracking-wide">
                   Savings Goal Target
                 </h4>
-                <div className="text-2xl font-bold text-gray-900 mt-1">
+                <div className="text-2xl font-bold text-gray-900 dark:text-slate-100 mt-1">
                   {formatCurrency(Number(category.targetGoalAmount || 0))}
                 </div>
                 {currentBudget > 0 && (
-                  <p className="text-xs font-medium text-gray-500 mt-0.5">
+                  <p className="text-xs font-medium text-gray-500 dark:text-slate-400 mt-0.5">
                     {formatCurrency(currentBudget)} / month target
                   </p>
                 )}
               </div>
 
               <div className="text-right">
-                <span className="text-xs text-gray-500 block font-medium">Total Saved</span>
-                <span className="text-lg font-bold text-purple-700 block mt-1">
+                <span className="text-xs text-gray-500 dark:text-slate-400 block font-medium">Total Saved</span>
+                <span className="text-lg font-bold text-purple-700 dark:text-purple-400 block mt-1">
                   {formatCurrency(totalGoalSaved)}
                 </span>
               </div>
@@ -502,19 +502,19 @@ function CategoryDetailPane({
             {/* Goal Progress Bar */}
             {Number(category.targetGoalAmount || 0) > 0 && (
               <div>
-                <div className="w-full bg-purple-100 rounded-full h-2 overflow-hidden">
+                <div className="w-full bg-purple-100 dark:bg-purple-950/60 rounded-full h-2 overflow-hidden">
                   <div
-                    className="h-2 rounded-full bg-purple-600 transition-all duration-300"
+                    className="h-2 rounded-full bg-purple-600 dark:bg-purple-500 transition-all duration-300"
                     style={{ width: `${Math.min((Math.max(0, totalGoalSaved) / Number(category.targetGoalAmount)) * 100, 100)}%` }}
                   />
                 </div>
-                <div className="flex justify-between text-[11px] text-gray-500 mt-1 font-medium">
+                <div className="flex justify-between text-[11px] text-gray-500 dark:text-slate-400 mt-1 font-medium">
                   <span>
                     {category.targetGoalDate
                       ? `Target: ${format(parseLocalDate(category.targetGoalDate), 'MMM d, yyyy')}`
                       : 'Savings Goal'}
                   </span>
-                  <span className="font-bold text-purple-700">
+                  <span className="font-bold text-purple-700 dark:text-purple-400">
                     {Math.round((Math.max(0, totalGoalSaved) / Number(category.targetGoalAmount)) * 100)}% Saved
                   </span>
                 </div>
@@ -525,13 +525,13 @@ function CategoryDetailPane({
           <div>
             <div className="flex items-center justify-between mb-2">
               <div>
-                <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wide">
+                <h4 className="text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wide">
                   {selectedMonthName}
                 </h4>
-                <div className="text-2xl font-bold text-gray-900 mt-0.5">
+                <div className="text-2xl font-bold text-gray-900 dark:text-slate-100 mt-0.5">
                   {formatCurrency(-monthlySpending)}
                   {currentBudget > 0 && (
-                    <span className="text-xs font-normal text-gray-500 ml-1.5">
+                    <span className="text-xs font-normal text-gray-500 dark:text-slate-400 ml-1.5">
                       of {formatCurrency(currentBudget)}
                     </span>
                   )}
@@ -540,8 +540,8 @@ function CategoryDetailPane({
 
               {currentBudget > 0 && (
                 <div className="text-right">
-                  <span className="text-xs text-gray-500 block">Remaining</span>
-                  <span className={`text-base font-bold ${-monthlySpending > currentBudget ? 'text-red-600' : 'text-emerald-600'}`}>
+                  <span className="text-xs text-gray-500 dark:text-slate-400 block">Remaining</span>
+                  <span className={`text-base font-bold ${-monthlySpending > currentBudget ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                     {formatCurrency(currentBudget + monthlySpending)}
                   </span>
                 </div>
@@ -553,9 +553,9 @@ function CategoryDetailPane({
               const isGold = Math.abs(Math.abs(monthlySpending) - currentBudget) < 0.01
               return (
                 <div className="mt-3">
-                  <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden relative">
+                  <div className="w-full bg-gray-200 dark:bg-slate-800 rounded-full h-2 overflow-hidden relative">
                     <div
-                      className="absolute top-0 bottom-0 w-0.5 bg-gray-900 opacity-70 z-10"
+                      className="absolute top-0 bottom-0 w-0.5 bg-gray-900 dark:bg-slate-100 opacity-70 z-10"
                       style={{
                         left: `${Math.min((getTargetSpending(currentBudget) / currentBudget) * 100, 100)}%`,
                       }}
@@ -568,7 +568,7 @@ function CategoryDetailPane({
                       }}
                     />
                   </div>
-                  <div className="flex justify-between text-[11px] text-gray-400 mt-1">
+                  <div className="flex justify-between text-[11px] text-gray-400 dark:text-slate-500 mt-1">
                     <span>Target pacing</span>
                     <span>{Math.round((Math.abs(monthlySpending) / currentBudget) * 100)}% spent</span>
                   </div>
@@ -588,12 +588,12 @@ function CategoryDetailPane({
         >
           {loadingTransactions ? (
             <div className="flex flex-col items-center justify-center py-8 space-y-2">
-              <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
-              <p className="text-xs text-gray-400 font-medium">Loading transactions...</p>
+              <Loader2 className="w-5 h-5 text-blue-600 dark:text-blue-400 animate-spin" />
+              <p className="text-xs text-gray-400 dark:text-slate-500 font-medium">Loading transactions...</p>
             </div>
           ) : sortedAndGroupedTransactions.length === 0 ? (
-            <div className="mx-3 text-center py-8 bg-gray-50 rounded-lg border border-dashed border-gray-200 my-2">
-              <p className="text-xs text-gray-500">No transactions in this category</p>
+            <div className="mx-3 text-center py-8 bg-gray-50 dark:bg-slate-800/40 rounded-lg border border-dashed border-gray-200 dark:border-slate-700 my-2">
+              <p className="text-xs text-gray-500 dark:text-slate-400">No transactions in this category</p>
             </div>
           ) : (
             sortedAndGroupedTransactions.map(({ monthName, monthKey, transactions }) => {
@@ -605,18 +605,18 @@ function CategoryDetailPane({
                 <div
                   key={monthKey}
                   data-month={monthKey}
-                  className={isFutureMonth ? 'bg-blue-50/70 border-b border-blue-100/80 px-3 sm:px-4 pt-1 pb-2.5 space-y-1' : 'px-3 sm:px-4 pt-2 space-y-1'}
+                  className={isFutureMonth ? 'bg-blue-50/70 dark:bg-blue-500/10 border-b border-blue-100/80 dark:border-blue-500/20 px-3 sm:px-4 pt-1 pb-2.5 space-y-1' : 'px-3 sm:px-4 pt-2 space-y-1'}
                 >
                   <div className={`sticky top-0 backdrop-blur-xs py-1 px-0.5 text-[11px] font-semibold uppercase tracking-wider transition-colors ${
                     isFutureMonth
-                      ? 'bg-transparent text-blue-800'
-                      : 'bg-white/95 text-gray-400 border-b border-gray-100'
+                      ? 'bg-transparent text-blue-800 dark:text-blue-300'
+                      : 'bg-white/95 dark:bg-slate-900/95 text-gray-400 dark:text-slate-500 border-b border-gray-100 dark:border-slate-800'
                   }`}>
                     {monthName}
                   </div>
 
                   {transactions.length === 0 ? (
-                    <p className="text-xs text-gray-400 italic px-1 py-1">No transactions</p>
+                    <p className="text-xs text-gray-400 dark:text-slate-500 italic px-1 py-1">No transactions</p>
                   ) : (
                     transactions.map((tx, idx) => {
                       const isInvestmentSale = tx.category === 'Investment Income' ||
@@ -641,26 +641,26 @@ function CategoryDetailPane({
                           onClick={() => onEditTransaction(tx)}
                           className={`flex items-center justify-between px-1.5 py-2 rounded-lg cursor-pointer transition-colors group ${
                             isFutureMonth
-                              ? 'hover:bg-blue-100/50'
-                              : 'hover:bg-gray-50'
+                              ? 'hover:bg-blue-100/50 dark:hover:bg-blue-500/15'
+                              : 'hover:bg-gray-50 dark:hover:bg-slate-800/60'
                           }`}
                         >
                           <div className="flex items-center space-x-2 min-w-0 pr-2">
-                            <span className="text-xs font-medium text-gray-400 w-[38px] shrink-0">
+                            <span className="text-xs font-medium text-gray-400 dark:text-slate-500 w-[38px] shrink-0">
                               {formatCompactDate(tx.date)}
                             </span>
-                            <span className="text-xs font-medium text-gray-900 truncate group-hover:text-primary transition-colors">
+                            <span className="text-xs font-medium text-gray-900 dark:text-slate-100 truncate group-hover:text-primary dark:group-hover:text-blue-400 transition-colors">
                               {tx.description}
                             </span>
                           </div>
                           <span className={`text-xs font-bold shrink-0 ${
                             category.categoryType === 'goal'
                               ? (tx.type === 'savings outflow' || tx.type === 'savings_outflow'
-                                ? 'text-rose-600'
-                                : 'text-emerald-600')
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-emerald-600 dark:text-emerald-400')
                               : isInvestmentSale
-                                ? (displayAmt < 0 ? 'text-rose-600' : 'text-gray-900')
-                                : (tx.amount >= 0 ? 'text-emerald-600' : 'text-gray-900')
+                                ? (displayAmt < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-gray-900 dark:text-slate-100')
+                                : (tx.amount >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-slate-100')
                           }`}>
                             {category.categoryType === 'goal'
                               ? (tx.type === 'savings outflow' || tx.type === 'savings_outflow'

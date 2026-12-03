@@ -470,7 +470,7 @@ function TodoApp() {
 
 
   return (
-    <div className={`bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans large-ui ${isTableActive ? 'h-screen overflow-hidden' : ''}`}>
+    <div className={`bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col font-sans large-ui ${isTableActive ? 'h-screen overflow-hidden' : ''}`}>
 
       <TodoHeader
         loading={loading}
@@ -502,12 +502,12 @@ function TodoApp() {
 
         {/* Error Notification */}
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-center justify-between text-red-700">
+          <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl p-4 flex items-center justify-between text-red-700 dark:text-red-400">
             <div className="flex items-center space-x-2">
-              <AlertCircle className="h-5 w-5 text-red-500" />
+              <AlertCircle className="h-5 w-5 text-red-500 dark:text-red-400" />
               <span>{error}</span>
             </div>
-            <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700">
+            <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300">
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -515,15 +515,15 @@ function TodoApp() {
 
 
         {/* Filter and Content Card (Desktop Only) */}
-        <div className={`md:bg-white md:border md:border-slate-200 md:rounded-xl md:p-5 md:shadow-sm ${(viewFilter === 'future' || viewFilter === 'past') ? 'flex-1 flex flex-col min-h-0' : 'space-y-6'}`}>
+        <div className={`md:bg-white md:dark:bg-slate-900 md:border md:border-slate-200 md:dark:border-slate-800 md:rounded-xl md:p-5 md:shadow-sm ${(viewFilter === 'future' || viewFilter === 'past') ? 'flex-1 flex flex-col min-h-0' : 'space-y-6'}`}>
           {/* Task List */}
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-12 space-y-3 bg-white md:bg-transparent border border-slate-200 md:border-0 rounded-xl md:rounded-none p-5 md:p-0 shadow-sm md:shadow-none">
-              <RefreshCw className="h-8 w-8 text-blue-600 animate-spin" />
-              <p className="text-xs text-slate-400">Loading tasks...</p>
+            <div className="flex flex-col items-center justify-center py-12 space-y-3 bg-white dark:bg-slate-900 md:bg-transparent md:dark:bg-transparent border border-slate-200 dark:border-slate-800 md:border-0 rounded-xl md:rounded-none p-5 md:p-0 shadow-sm md:shadow-none">
+              <RefreshCw className="h-8 w-8 text-blue-600 dark:text-blue-400 animate-spin" />
+              <p className="text-xs text-slate-400 dark:text-slate-500">Loading tasks...</p>
             </div>
           ) : filteredTodos.length === 0 ? (
-            <div className="text-center py-12 text-slate-400 text-sm border border-dashed border-slate-200 rounded-xl bg-white md:bg-transparent p-5 md:p-0 shadow-sm md:shadow-none">
+            <div className="text-center py-12 text-slate-400 dark:text-slate-500 text-sm border border-dashed border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 md:bg-transparent md:dark:bg-transparent p-5 md:p-0 shadow-sm md:shadow-none">
               No tasks found matching criteria.
             </div>
           ) : dependencyFilter === 'grouped' ? (
@@ -532,7 +532,7 @@ function TodoApp() {
                 const { roots, childrenMap } = buildDependencyTrees(tagFilteredTodos)
                 if (roots.length === 0) {
                   return (
-                    <div className="text-center py-12 text-slate-400 text-sm border border-dashed border-slate-200 rounded-xl bg-white p-5 shadow-sm">
+                    <div className="text-center py-12 text-slate-400 dark:text-slate-500 text-sm border border-dashed border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 p-5 shadow-sm">
                       No dependent tasks found.
                     </div>
                   )
@@ -652,8 +652,8 @@ function TodoApp() {
 
       {/* Floating Notification Toast */}
       {notification && (
-        <div className="fixed bottom-6 right-6 z-50 bg-white border border-blue-200 text-blue-600 px-4 py-3 rounded-xl shadow-lg flex items-center space-x-2 animate-notification-toast pointer-events-auto">
-          <CheckCircle2 className="h-5 w-5 text-blue-500 flex-shrink-0" />
+        <div className="fixed bottom-6 right-6 z-50 bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-500/30 text-blue-600 dark:text-blue-400 px-4 py-3 rounded-xl shadow-lg flex items-center space-x-2 animate-notification-toast pointer-events-auto">
+          <CheckCircle2 className="h-5 w-5 text-blue-500 dark:text-blue-400 flex-shrink-0" />
           <span className="font-semibold text-sm">{notification}</span>
         </div>
       )}

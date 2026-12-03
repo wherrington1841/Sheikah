@@ -150,15 +150,15 @@ function BudgetLayout() {
       onClick={() => triggerPlaidSync(false, true)}
       disabled={isSyncing}
       title="Sync Plaid Connections"
-      className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50 rounded-lg shadow-sm text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+      className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg shadow-sm text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
     >
-      <RefreshCw className={`w-3.5 h-3.5 text-blue-600 ${isSyncing ? 'animate-spin' : ''}`} />
+      <RefreshCw className={`w-3.5 h-3.5 text-blue-600 dark:text-blue-400 ${isSyncing ? 'animate-spin' : ''}`} />
       <span className="hidden sm:inline">{isSyncing ? 'Syncing...' : 'Sync Plaid'}</span>
     </button>
   )
 
   const navTabs = (
-    <div className="flex items-center bg-white border border-slate-200 p-1 rounded-lg shadow-sm gap-1">
+    <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 rounded-lg shadow-sm gap-1">
       {tabs.map((tab) => {
         const Icon = tab.icon
         const isActive = currentTab === tab.id
@@ -168,8 +168,8 @@ function BudgetLayout() {
             onClick={() => handleTabChange(tab.id)}
             title={tab.name}
             className={`flex items-center justify-center p-2 rounded-md transition-all cursor-pointer ${isActive
-                ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
-                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'
+                ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-500/30 shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent'
               }`}
           >
             <Icon className="w-4 h-4" />
@@ -187,10 +187,10 @@ function BudgetLayout() {
     <div className="relative">
       <button
         onClick={() => setMobileMenuOpen(prev => !prev)}
-        className="flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg shadow-sm text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+        className="flex items-center gap-1 px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-sm text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
         title={activeTabObj.name}
       >
-        <ActiveIcon className="w-4 h-4 text-blue-600" />
+        <ActiveIcon className="w-4 h-4 text-blue-600 dark:text-blue-400" />
         <span className="text-[9px] text-slate-400">▼</span>
       </button>
 
@@ -200,7 +200,7 @@ function BudgetLayout() {
             className="fixed inset-0 z-40"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="absolute right-0 mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden py-1 animate-fade-in">
+          <div className="absolute right-0 mt-1.5 w-44 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 overflow-hidden py-1 animate-fade-in">
             {tabs.map((tab) => {
               const Icon = tab.icon
               const isActive = currentTab === tab.id
@@ -213,11 +213,11 @@ function BudgetLayout() {
                   }}
                   className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium transition-colors text-left ${
                     isActive
-                      ? 'bg-blue-50 text-blue-700 font-semibold'
-                      : 'text-slate-700 hover:bg-slate-50'
+                      ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 font-semibold'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
+                  <Icon className={`w-4 h-4 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'}`} />
                   <span>{tab.name}</span>
                 </button>
               )
@@ -231,7 +231,7 @@ function BudgetLayout() {
   const [headerExtra, setHeaderExtra] = useState(null)
 
   return (
-    <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans large-ui">
+    <div className="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col font-sans large-ui">
       <Header
         title="Budget"
         loading={loading || isSyncing}

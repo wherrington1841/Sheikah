@@ -76,43 +76,43 @@ export default function GoogleOAuthSection() {
     <div className="space-y-4">
       {/* Error Banner */}
       {googleError && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-center justify-between text-red-700">
+        <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl p-4 flex items-center justify-between text-red-700 dark:text-red-400">
           <div className="flex items-center space-x-2">
-            <AlertCircle className="h-5 w-5 text-red-500 flex-shrink-0" />
+            <AlertCircle className="h-5 w-5 text-red-500 dark:text-red-400 flex-shrink-0" />
             <span className="text-sm font-medium">{googleError}</span>
           </div>
-          <button onClick={() => setGoogleError(null)} className="text-red-500 hover:text-red-700">
+          <button onClick={() => setGoogleError(null)} className="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300">
             <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
       {/* Google OAuth Section */}
-      <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-6 space-y-4">
         <div className="flex items-start justify-between">
           <div className="flex items-center space-x-3">
-            <div className="bg-blue-50 text-blue-600 p-2.5 rounded-xl">
+            <div className="bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 p-2.5 rounded-xl">
               <Chrome className="h-6 w-6" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-800">Google Connection</h2>
-              <p className="text-xs text-slate-500">Authorize services for Calendar, Drive, and YouTube</p>
+              <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Google Connection</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Authorize services for Calendar, Drive, and YouTube</p>
             </div>
           </div>
           <div className="flex items-center space-x-2">
-            <span className={`w-2.5 h-2.5 rounded-full ${googleConnected ? 'bg-green-500 animate-pulse' : 'bg-slate-300'}`} />
-            <span className="text-xs font-semibold text-slate-600">
+            <span className={`w-2.5 h-2.5 rounded-full ${googleConnected ? 'bg-green-500 animate-pulse' : 'bg-slate-300 dark:bg-slate-600'}`} />
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
               {googleConnected ? 'Connected' : 'Disconnected'}
             </span>
           </div>
         </div>
 
-        <div className="border-t border-slate-100 pt-4 text-sm text-slate-600 space-y-3">
+        <div className="border-t border-slate-100 dark:border-slate-800 pt-4 text-sm text-slate-600 dark:text-slate-300 space-y-3">
           <p>
             Connecting your Google Account enables authorization for reading & writing calendar events, managing database backup files on Google Drive, and fetching liked YouTube videos.
           </p>
           {googleConnected && googleConnectedAt && (
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400 dark:text-slate-500">
               Connected on: {new Date(googleConnectedAt).toLocaleString()}
             </p>
           )}
@@ -123,7 +123,7 @@ export default function GoogleOAuthSection() {
             <button
               onClick={handleDisconnectGoogle}
               disabled={googleLoading}
-              className="w-full sm:w-auto px-4 py-2.5 border border-red-200 text-red-600 rounded-xl hover:bg-red-50 disabled:opacity-50 transition-colors font-semibold text-sm flex items-center justify-center space-x-2"
+              className="w-full sm:w-auto px-4 py-2.5 border border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-400 rounded-xl hover:bg-red-50 dark:hover:bg-red-500/10 disabled:opacity-50 transition-colors font-semibold text-sm flex items-center justify-center space-x-2 cursor-pointer"
             >
               {googleLoading ? (
                 <RefreshCw className="h-4 w-4 animate-spin" />
@@ -136,7 +136,7 @@ export default function GoogleOAuthSection() {
             <button
               onClick={handleConnectGoogle}
               disabled={googleLoading}
-              className="w-full sm:w-auto px-5 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-colors font-semibold text-sm flex items-center justify-center space-x-2 shadow-sm shadow-blue-200"
+              className="w-full sm:w-auto px-5 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-colors font-semibold text-sm flex items-center justify-center space-x-2 shadow-sm shadow-blue-200 dark:shadow-none cursor-pointer"
             >
               <Link2 className="h-4 w-4" />
               <span>Connect Google Account</span>

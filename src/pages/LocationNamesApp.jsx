@@ -122,7 +122,7 @@ function LocationNamesApp() {
   };
 
   return (
-    <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+    <div className="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col font-sans">
       {/* Header */}
       <Header
         title="Location Names"
@@ -132,18 +132,18 @@ function LocationNamesApp() {
 
       <main className="max-w-4xl w-full mx-auto p-4 flex-1 md:px-6 pb-20">
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm mb-5 flex items-start space-x-2">
-            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-red-600" />
+          <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl p-3 text-red-700 dark:text-red-400 text-sm mb-5 flex items-start space-x-2">
+            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
             <span>{error}</span>
           </div>
         )}
 
         {loading ? (
           <div className="p-12 flex items-center justify-center">
-            <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+            <Loader2 className="w-8 h-8 animate-spin text-blue-600 dark:text-blue-400" />
           </div>
         ) : locationNames.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-slate-500 text-sm shadow-sm">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-12 text-center text-slate-500 dark:text-slate-400 text-sm shadow-sm">
             No location names saved yet. They will appear here after generating your timeline history.
           </div>
         ) : (
@@ -160,33 +160,33 @@ function LocationNamesApp() {
                   <div
                     key={entry.id}
                     onClick={() => openEditModal(entry)}
-                    className="bg-white border border-slate-200 rounded-xl p-5 hover:border-blue-400 hover:shadow-md cursor-pointer transition-all duration-200 flex flex-col justify-between space-y-4 group relative"
+                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 hover:border-blue-400 dark:hover:border-blue-500/60 hover:shadow-md cursor-pointer transition-all duration-200 flex flex-col justify-between space-y-4 group relative"
                   >
                     <div className="space-y-2">
                       <div className="flex justify-between items-start">
-                        <h3 className={`text-base font-semibold truncate pr-6 ${entry.display_name ? 'text-slate-800' : 'text-slate-400 italic'}`}>
+                        <h3 className={`text-base font-semibold truncate pr-6 ${entry.display_name ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500 italic'}`}>
                           {entry.display_name || 'Use exact address'}
                         </h3>
-                        <span className="text-xs px-2 py-1 bg-slate-100 text-slate-600 font-medium rounded-full flex items-center space-x-1 flex-shrink-0">
-                          <Compass className="w-3.5 h-3.5 text-blue-500" />
+                        <span className="text-xs px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium rounded-full flex items-center space-x-1 flex-shrink-0">
+                          <Compass className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
                           <span>{entry.radius_meters ?? 150}m</span>
                         </span>
                       </div>
 
-                      <p className="text-xs text-slate-500 line-clamp-2" title={addr}>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2" title={addr}>
                         {addr}
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-400">
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-400 dark:text-slate-500">
                       <div className="flex items-center space-x-2">
-                        <span className="bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200/60 font-mono">
+                        <span className="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-300 px-1.5 py-0.5 rounded border border-slate-200/60 dark:border-slate-700 font-mono">
                           {entry.latitude ? entry.latitude.toFixed(5) : '0'}, {entry.longitude ? entry.longitude.toFixed(5) : '0'}
                         </span>
                       </div>
 
                       <div className="flex items-center space-x-2">
-                        <span className="opacity-0 group-hover:opacity-100 text-blue-600 font-medium transition-opacity duration-200 flex items-center space-x-1">
+                        <span className="opacity-0 group-hover:opacity-100 text-blue-600 dark:text-blue-400 font-medium transition-opacity duration-200 flex items-center space-x-1">
                           <Pencil className="w-3.5 h-3.5" />
                           <span>Edit</span>
                         </span>

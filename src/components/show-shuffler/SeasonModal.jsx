@@ -20,16 +20,16 @@ function SeasonModal({ seasonModal, onClose, onToggle, onSelectAll, onCommit }) 
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm"
+        className="fixed inset-0 z-50 bg-black/50 dark:bg-black/70 backdrop-blur-sm"
         onClick={onClose}
       />
 
       {/* Modal */}
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-        <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm pointer-events-auto flex flex-col overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-sm pointer-events-auto flex flex-col overflow-hidden">
 
           {/* Header */}
-          <div className="flex items-center gap-3 p-4 border-b border-slate-100">
+          <div className="flex items-center gap-3 p-4 border-b border-slate-100 dark:border-slate-800">
             <img
               src={poster || '/stremio-roll-poster.png'}
               alt={showName}
@@ -37,14 +37,14 @@ function SeasonModal({ seasonModal, onClose, onToggle, onSelectAll, onCommit }) 
               onError={(e) => { e.target.src = '/stremio-roll-poster.png'; }}
             />
             <div className="flex-1 min-w-0">
-              <div className="font-bold text-slate-800 text-sm line-clamp-2 leading-tight">{showName}</div>
-              <div className="text-[10px] text-slate-400 mt-0.5">
+              <div className="font-bold text-slate-800 dark:text-slate-100 text-sm line-clamp-2 leading-tight">{showName}</div>
+              <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
                 {year || 'N/A'} · {allSeasons.length} season{allSeasons.length !== 1 ? 's' : ''}
               </div>
             </div>
             <button
               onClick={onClose}
-              className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1.5 rounded-lg transition-colors flex-shrink-0"
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 p-1.5 rounded-lg transition-colors flex-shrink-0"
             >
               ✕
             </button>
@@ -52,7 +52,7 @@ function SeasonModal({ seasonModal, onClose, onToggle, onSelectAll, onCommit }) 
 
           {/* Season toggles */}
           <div className="p-4">
-            <p className="text-[10px] text-slate-400 font-medium mb-3">
+            <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mb-3">
               Click seasons to exclude them from this show's pool.
             </p>
             <div className="flex flex-wrap gap-2">
@@ -65,7 +65,7 @@ function SeasonModal({ seasonModal, onClose, onToggle, onSelectAll, onCommit }) 
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
                       isOn
                         ? 'bg-blue-600 text-white border-blue-600 shadow-sm hover:bg-blue-700'
-                        : 'bg-slate-100 text-slate-400 border-slate-200 hover:border-slate-300 line-through'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 line-through'
                     }`}
                   >
                     Season {season}
@@ -79,7 +79,7 @@ function SeasonModal({ seasonModal, onClose, onToggle, onSelectAll, onCommit }) 
           <div className="flex items-center justify-between gap-2 px-4 pb-4 pt-1">
             <button
               onClick={onSelectAll}
-              className="text-xs text-slate-500 hover:text-slate-700 font-semibold underline underline-offset-2 transition-colors"
+              className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 font-semibold underline underline-offset-2 transition-colors"
             >
               Select all
             </button>

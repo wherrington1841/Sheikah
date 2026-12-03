@@ -56,11 +56,11 @@ export default function ShowCard({
   return (
     <div
       onClick={handleCardClick}
-      className={`flex items-center gap-3 bg-slate-50 p-2.5 border border-slate-200/60 rounded-xl transition-colors ${disabled
+      className={`flex items-center gap-3 bg-slate-50 dark:bg-slate-800/60 p-2.5 border border-slate-200/60 dark:border-slate-700/60 rounded-xl transition-colors ${disabled
         ? 'opacity-60 cursor-default'
         : (onClick || (onSelect && hasSeasons))
-          ? 'cursor-pointer hover:bg-blue-50/40 hover:border-blue-100'
-          : 'hover:bg-slate-100/50'
+          ? 'cursor-pointer hover:bg-blue-50/40 dark:hover:bg-blue-500/15 hover:border-blue-100 dark:hover:border-blue-500/30'
+          : 'hover:bg-slate-100/50 dark:hover:bg-slate-800'
         } ${className}`}
     >
       <img
@@ -70,8 +70,8 @@ export default function ShowCard({
         onError={(e) => { e.target.src = '/stremio-roll-poster.png'; }}
       />
       <div className="flex-1 min-w-0">
-        <div className="font-semibold text-slate-800 text-xs line-clamp-1">{show.name}</div>
-        <div className="text-[10px] text-slate-400 mt-0.5 font-mono truncate">
+        <div className="font-semibold text-slate-800 dark:text-slate-100 text-xs line-clamp-1">{show.name}</div>
+        <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 font-mono truncate">
           {subtitle !== undefined ? subtitle : defaultSubtitle}
         </div>
       </div>
@@ -86,7 +86,7 @@ export default function ShowCard({
             e.stopPropagation();
             if (!disabled && onRemove) onRemove(show.id);
           }}
-          className="text-red-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition-all text-xs font-semibold flex-shrink-0"
+          className="text-red-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/15 p-1.5 rounded-lg transition-all text-xs font-semibold flex-shrink-0"
           title="Remove show"
         >
           ✕

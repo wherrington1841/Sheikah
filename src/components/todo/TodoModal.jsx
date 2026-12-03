@@ -238,18 +238,14 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
       style={{ zIndex: 1000 }}
     >
       <div
-        className="modal-content max-w-lg bg-white rounded-xl border border-slate-200 p-6 w-full relative animate-in slide-in-from-bottom-4 zoom-in-95 duration-300 text-slate-800"
+        className="modal-content max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 w-full relative animate-in slide-in-from-bottom-4 zoom-in-95 duration-300 text-slate-800 dark:text-slate-100"
         onClick={(e) => e.stopPropagation()}
         style={{
-          backgroundColor: '#ffffff',
-          color: '#1e293b',
-          borderColor: '#e2e8f0',
-          boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
           zIndex: 1001,
           overflow: 'visible'
         }}
       >
-        <div className="relative flex items-center justify-center border-b border-slate-100 pb-3 mb-4">
+        <div className="relative flex items-center justify-center border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
           {!todo && (
             <button
               type="button"
@@ -259,8 +255,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 isRecording 
                   ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse' 
                   : isProcessingAudio 
-                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed' 
-                    : 'text-blue-600 hover:bg-blue-50 hover:text-blue-700'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed' 
+                    : 'text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/15 hover:text-blue-700 dark:hover:text-blue-300'
               }`}
               title={isRecording ? 'Stop Recording' : isProcessingAudio ? 'Processing Audio...' : 'Record Voice Task'}
             >
@@ -273,19 +269,19 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
               )}
             </button>
           )}
-          <h3 className="text-lg font-bold text-slate-950 text-center">
+          <h3 className="text-lg font-bold text-slate-950 dark:text-slate-100 text-center">
             {todo ? 'Edit Task' : 'Create New Task'}
           </h3>
           <button
             onClick={onClose}
-            className="absolute right-0 top-0 p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+            className="absolute right-0 top-0 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {recordingError && (
-          <div className="text-xs text-red-500 text-center mb-3 bg-red-50 border border-red-100 rounded p-1.5 animate-in fade-in">
+          <div className="text-xs text-red-500 dark:text-red-400 text-center mb-3 bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/30 rounded p-1.5 animate-in fade-in">
             {recordingError}
           </div>
         )}
@@ -293,26 +289,26 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Task Title</label>
+            <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Task Title</label>
             <input
               type="text"
               required
               placeholder="Enter task details..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             />
           </div>
 
           <div className="grid grid-cols-1 gap-4">
             {/* Assignee */}
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Assignee</label>
-              <div className="flex rounded-lg overflow-hidden border border-slate-200">
+              <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Assignee</label>
+              <div className="flex rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700">
                 <button
                   type="button"
                   onClick={() => setAssignedTo('')}
-                  className={`flex-1 py-2 text-xs font-medium transition-colors ${!assignedTo ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                  className={`flex-1 py-2 text-xs font-medium transition-colors ${!assignedTo ? 'text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/80'}`}
                   style={!assignedTo ? { backgroundColor: getAssigneeColor('', users) } : {}}
                 >
                   None
@@ -324,7 +320,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                       key={u.id}
                       type="button"
                       onClick={() => setAssignedTo(u.id)}
-                      className={`flex-1 py-2 text-xs font-medium transition-colors ${isSelected ? 'text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                      className={`flex-1 py-2 text-xs font-medium transition-colors ${isSelected ? 'text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/80'}`}
                       style={isSelected ? { backgroundColor: getAssigneeColor(u.id, users) } : {}}
                     >
                       {u.name}
@@ -337,7 +333,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
             {/* Due Date & Time */}
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Due Date</label>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Due Date</label>
                 <DatePicker
                   value={dueDate || ''}
                   popoverPlacement="top"
@@ -345,18 +341,18 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                     setDueDate(v)
                     if (!v) setDueTime('')
                   }}
-                  inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  inputCls="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Due Time</label>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Due Time</label>
                 <TimePicker
                   value={dueTime || ''}
                   position="top"
                   onChange={(v) => setDueTime(v)}
                   disabled={!dueDate}
                   align="right"
-                  inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-400"
+                  inputCls="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-50 dark:disabled:bg-slate-800/50 disabled:text-slate-400 dark:disabled:text-slate-500"
                 />
               </div>
             </div>
@@ -374,8 +370,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 }}
                 className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-semibold border transition-all ${
                   isRecurring
-                    ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm'
-                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-400 shadow-sm'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/80'
                 }`}
               >
                 <Repeat className="h-3.5 w-3.5" />
@@ -386,8 +382,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 onClick={() => setIsCompleted(!isCompleted)}
                 className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-semibold border transition-all ${
                   isCompleted
-                    ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm'
-                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-400 shadow-sm'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/80'
                 }`}
               >
                 <CheckCircle className="h-3.5 w-3.5" />
@@ -398,8 +394,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                 onClick={() => setShowTags(!showTags)}
                 className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-semibold border transition-all ${
                   showTags
-                    ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm'
-                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-400 shadow-sm'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/80'
                 }`}
               >
                 <Tag className="h-3.5 w-3.5" />
@@ -409,12 +405,12 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
 
             {/* Recurring Settings Section */}
             {isRecurring && (
-              <div className="space-y-4 border-t border-slate-100 pt-4 animate-in fade-in duration-200">
+              <div className="space-y-4 border-t border-slate-100 dark:border-slate-800 pt-4 animate-in fade-in duration-200">
                 {/* Last Completed Date & Time (for recurring tasks) */}
                 {todo && todo.last_completed_at && (
-                  <div className="bg-slate-50 border border-slate-200/80 rounded-lg p-2.5 flex items-center justify-between text-xs text-slate-700">
-                    <span className="font-semibold text-slate-500 uppercase tracking-wider text-[10px]">Last Completed</span>
-                    <span className="font-semibold text-slate-800">
+                  <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 rounded-lg p-2.5 flex items-center justify-between text-xs text-slate-700 dark:text-slate-300">
+                    <span className="font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">Last Completed</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-100">
                       {formatCompletedAt(todo.last_completed_at)}
                     </span>
                   </div>
@@ -425,17 +421,17 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                   <div>
                     <Dropdown
                       label="Interval type"
-                      labelCls="block text-xs font-semibold text-slate-500 uppercase tracking-wider"
+                      labelCls="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider"
                       value={repeatType === 'one-time' ? 'days' : repeatType}
                       onChange={(val) => setRepeatType(val)}
                       options={repeatTypeOptions.filter(o => o.value !== 'one-time')}
-                      triggerCls="w-full flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 hover:bg-slate-50 transition-all text-left shadow-sm"
+                      triggerCls="w-full flex items-center gap-2 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700/80 transition-all text-left shadow-sm"
                     />
                   </div>
 
                   {/* Repeat Interval */}
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Repeat Interval</label>
+                    <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Repeat Interval</label>
                     <input
                       type="number"
                       min="1"
@@ -445,7 +441,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                         const val = e.target.value;
                         setRepeatValue(val === '' ? '' : parseInt(val, 10));
                       }}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                      className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                     />
                   </div>
                 </div>
@@ -454,9 +450,9 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
 
             {/* Completion Date & Time */}
             {isCompleted && (
-              <div className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 animate-in fade-in duration-200">
+              <div className="grid grid-cols-2 gap-4 border-t border-slate-100 dark:border-slate-800 pt-4 animate-in fade-in duration-200">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Completion Date</label>
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Completion Date</label>
                   <DatePicker
                     value={completedDate || ''}
                     popoverPlacement="top"
@@ -468,18 +464,18 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                         setCompletedTime('12:00')
                       }
                     }}
-                    inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    inputCls="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Completion Time</label>
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Completion Time</label>
                   <TimePicker
                     value={completedTime || ''}
                     position="top"
                     onChange={(v) => setCompletedTime(v)}
                     disabled={!completedDate}
                     align="right"
-                    inputCls="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-550 disabled:bg-slate-50 disabled:text-slate-400"
+                    inputCls="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-50 dark:disabled:bg-slate-800/50 disabled:text-slate-400 dark:disabled:text-slate-500"
                   />
                 </div>
               </div>
@@ -487,14 +483,14 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
 
             {/* Tags Settings Section */}
             {showTags && (
-              <div className="space-y-3 border-t border-slate-100 pt-4 animate-in fade-in duration-200">
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">Tags</label>
+              <div className="space-y-3 border-t border-slate-100 dark:border-slate-800 pt-4 animate-in fade-in duration-200">
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Tags</label>
                 <div className="flex flex-wrap gap-1">
                   {[
-                    { name: 'Errand', color: 'bg-blue-50 text-blue-700 border-blue-300' },
-                    { name: 'High Priority', color: 'bg-rose-50 text-rose-700 border-rose-300' },
-                    { name: 'Low Priority', color: 'bg-slate-100 text-slate-700 border-slate-300' },
-                    { name: 'Flexible', color: 'bg-purple-50 text-purple-700 border-purple-300' }
+                    { name: 'Errand', color: 'bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-500/20 dark:text-blue-400 dark:border-blue-500/40' },
+                    { name: 'High Priority', color: 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-500/20 dark:text-rose-400 dark:border-rose-500/40' },
+                    { name: 'Low Priority', color: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-700 dark:text-slate-200 dark:border-slate-500' },
+                    { name: 'Flexible', color: 'bg-purple-50 text-purple-700 border-purple-300 dark:bg-purple-500/20 dark:text-purple-400 dark:border-purple-500/40' }
                   ].map(predefined => {
                     const isSelected = tags.includes(predefined.name)
                     return (
@@ -510,8 +506,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                         }}
                         className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-all ${
                           isSelected 
-                            ? `${predefined.color} border-slate-400 shadow-sm scale-95` 
-                            : 'bg-slate-55 text-slate-500 border-slate-200 hover:bg-slate-100 hover:text-slate-700'
+                            ? `${predefined.color} shadow-sm scale-95` 
+                            : 'bg-slate-55 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200'
                         }`}
                       >
                         {predefined.name}
@@ -524,17 +520,17 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
 
             {/* Depends On (Display Only if Populated) */}
             {dependsOnId && !isNaN(parseInt(dependsOnId, 10)) && (
-              <div className="bg-slate-50 border border-slate-200/80 rounded-lg p-2.5 flex items-center justify-between text-xs text-slate-700 mt-2">
+              <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 rounded-lg p-2.5 flex items-center justify-between text-xs text-slate-700 dark:text-slate-300 mt-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Lock className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
                   <span className="truncate">
-                    Depends on: <strong className="font-semibold text-slate-800">{todos.find(t => t.id === parseInt(dependsOnId, 10))?.title || 'Unknown Task'}</strong>
+                    Depends on: <strong className="font-semibold text-slate-800 dark:text-slate-100">{todos.find(t => t.id === parseInt(dependsOnId, 10))?.title || 'Unknown Task'}</strong>
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setDependsOnId('')}
-                  className="text-slate-400 hover:text-red-500 font-semibold px-1.5 py-0.5 rounded hover:bg-slate-200/50 transition-all text-[10px] uppercase tracking-wider"
+                  className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 font-semibold px-1.5 py-0.5 rounded hover:bg-slate-200/50 dark:hover:bg-slate-700 transition-all text-[10px] uppercase tracking-wider"
                   title="Remove dependency"
                 >
                   Clear
@@ -544,8 +540,8 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
 
             {/* Depends On Selector (Display if BookUp was clicked and not already populated) */}
             {showDependencySelector && !dependsOnId && (
-              <div className="bg-slate-50 border border-slate-200/80 rounded-lg p-2.5 space-y-2 mt-2">
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">Depends On</label>
+              <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 rounded-lg p-2.5 space-y-2 mt-2">
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Depends On</label>
                 <Autocomplete
                   options={todos
                     .filter(t => !t.completed_at && (!todo || t.id !== todo.id))
@@ -565,14 +561,14 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
             )}
           </div>
 
-          <div className="pt-4 border-t border-slate-100 flex justify-between items-center">
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center">
             <div className="flex items-center space-x-2">
               {todo && (
                 <>
                   <button
                     type="button"
                     onClick={handleDelete}
-                    className="p-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors"
+                    className="p-2 bg-red-50 dark:bg-red-500/15 hover:bg-red-100 dark:hover:bg-red-500/25 text-red-600 dark:text-red-400 rounded-lg transition-colors"
                     title="Delete Task"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -582,7 +578,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                       <button
                         type="button"
                         onClick={() => onAddFollowUp(todo.id)}
-                        className="p-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg transition-colors flex items-center justify-center"
+                        className="p-2 bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-600 dark:text-blue-400 rounded-lg transition-colors flex items-center justify-center"
                         title="Add follow-up task"
                       >
                         <BookDown className="h-4 w-4" />
@@ -593,7 +589,7 @@ function TodoModal({ isOpen, onClose, todo, onSubmit, onDelete, defaultAssignee 
                           onClick={() => setShowDependencySelector(prev => !prev)}
                           className={`p-2 rounded-lg transition-colors flex items-center justify-center ${showDependencySelector
                             ? 'bg-blue-600 text-white hover:bg-blue-700'
-                            : 'bg-blue-50 hover:bg-blue-100 text-blue-600'
+                            : 'bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-600 dark:text-blue-400'
                             }`}
                           title="Set parent dependency"
                         >

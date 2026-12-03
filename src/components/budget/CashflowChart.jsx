@@ -3,6 +3,7 @@ import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveCo
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useUser } from '../../context/UserContext'
+import { useTheme } from '../../context/ThemeContext'
 
 function CashflowChart({
   transactions: propTransactions = [],
@@ -12,6 +13,7 @@ function CashflowChart({
   onNavigateToTransactions
 }) {
   const { currentUser } = useUser()
+  const { isDark } = useTheme()
   const userId = currentUser?.id
 
   const [internalSelectedMonth, setInternalSelectedMonth] = useState(() => {
@@ -250,7 +252,7 @@ function CashflowChart({
           y={0}
           dy={12}
           textAnchor="middle"
-          className={`text-[10px] sm:text-[11px] cursor-pointer font-medium select-none ${isSelected ? 'fill-emerald-600 font-bold' : 'fill-gray-500'}`}
+          className={`text-[10px] sm:text-[11px] cursor-pointer font-medium select-none ${isSelected ? 'fill-emerald-600 dark:fill-emerald-400 font-bold' : 'fill-gray-500 dark:fill-slate-400'}`}
           onClick={() => setSelectedMonthLabel(datum?.key || payload.value)}
         >
           {payload.value}
@@ -260,13 +262,13 @@ function CashflowChart({
   }
 
   return (
-    <div className="card shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden flex flex-col h-full">
+    <div className="card shadow-sm border border-gray-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 overflow-hidden flex flex-col h-full">
       {/* Card Header with Clickable Title Dropdown and Chevron Navigation */}
-      <div className="card-header bg-gray-50 border-b border-gray-200 px-3.5 sm:px-4 py-2 flex items-center justify-between">
+      <div className="card-header bg-gray-50 dark:bg-slate-900/80 border-b border-gray-200 dark:border-slate-800 px-3.5 sm:px-4 py-2 flex items-center justify-between">
         <button
           type="button"
           onClick={goToPrevious}
-          className="p-1 rounded-md hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer"
+          className="p-1 rounded-md hover:bg-gray-100 dark:hover:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 transition-colors cursor-pointer"
           title="Previous Period"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -277,24 +279,24 @@ function CashflowChart({
           <button
             type="button"
             onClick={() => setIsDropdownOpen(prev => !prev)}
-            className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg hover:bg-gray-200/70 transition-colors cursor-pointer border border-transparent hover:border-gray-200"
+            className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg hover:bg-gray-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer border border-transparent hover:border-gray-200 dark:hover:border-slate-700"
             title="Click to change period range"
           >
-            <span className="text-sm font-bold text-gray-900 truncate">
+            <span className="text-sm font-bold text-gray-900 dark:text-slate-100 truncate">
               {headerTitle}
             </span>
           </button>
 
           {/* Custom Range Selection Menu */}
           {isDropdownOpen && (
-            <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 w-40 bg-white rounded-xl shadow-xl border border-gray-200 py-1 z-30 animate-in fade-in zoom-in-95 duration-150 overflow-hidden">
+            <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 w-40 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-gray-200 dark:border-slate-700 py-1 z-30 animate-in fade-in zoom-in-95 duration-150 overflow-hidden">
               <button
                 type="button"
                 onClick={() => {
                   setTimeframe('3M')
                   setIsDropdownOpen(false)
                 }}
-                className={`w-full text-left px-3 py-1.5 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${timeframe === '3M' ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-gray-700 hover:bg-gray-50'
+                className={`w-full text-left px-3 py-1.5 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${timeframe === '3M' ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold' : 'text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800'
                   }`}
               >
                 <span>3 Months</span>
@@ -306,7 +308,7 @@ function CashflowChart({
                   setTimeframe('12M')
                   setIsDropdownOpen(false)
                 }}
-                className={`w-full text-left px-3 py-1.5 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${timeframe === '12M' ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-gray-700 hover:bg-gray-50'
+                className={`w-full text-left px-3 py-1.5 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${timeframe === '12M' ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold' : 'text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800'
                   }`}
               >
                 <span>12 Months</span>
@@ -318,7 +320,7 @@ function CashflowChart({
                   setTimeframe('CY')
                   setIsDropdownOpen(false)
                 }}
-                className={`w-full text-left px-3 py-1.5 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${timeframe === 'CY' ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-gray-700 hover:bg-gray-50'
+                className={`w-full text-left px-3 py-1.5 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${timeframe === 'CY' ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold' : 'text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800'
                   }`}
               >
                 <span>Calendar Year</span>
@@ -331,7 +333,7 @@ function CashflowChart({
         <button
           type="button"
           onClick={goToNext}
-          className="p-1 rounded-md hover:bg-gray-100 border border-gray-200 text-gray-600 transition-colors cursor-pointer"
+          className="p-1 rounded-md hover:bg-gray-100 dark:hover:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 transition-colors cursor-pointer"
           title="Next Period"
         >
           <ChevronRight className="w-4 h-4" />
@@ -340,15 +342,14 @@ function CashflowChart({
 
       <div className="p-4 flex-1 flex flex-col justify-between relative min-h-[240px]">
         {loading && (
-          <div className="absolute inset-0 bg-white/75 backdrop-blur-[1px] flex flex-col items-center justify-center z-10 rounded-b-lg">
+          <div className="absolute inset-0 bg-white/75 dark:bg-slate-900/75 backdrop-blur-[1px] flex flex-col items-center justify-center z-10 rounded-b-2xl">
             <Loader2 className="w-6 h-6 animate-spin text-emerald-500 mb-2" />
-            <p className="text-xs font-medium text-gray-600">Loading cashflow data...</p>
+            <p className="text-xs font-medium text-gray-600 dark:text-slate-300">Loading cashflow data...</p>
           </div>
         )}
 
         <div className="relative h-44 w-full select-none">
 
-          {/* Column Click Zones */}
           {/* Column Click Zones */}
           <div className="absolute top-1 bottom-6 left-[52px] right-4 flex space-x-1 z-0">
             {chartData.map((entry) => (
@@ -370,7 +371,7 @@ function CashflowChart({
                 data={chartData}
                 margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDark ? '#1e293b' : '#f3f4f6'} />
                 <XAxis
                   dataKey="label"
                   tick={renderCustomTick}
@@ -378,7 +379,7 @@ function CashflowChart({
                   axisLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 10, fill: '#6b7280' }}
+                  tick={{ fontSize: 10, fill: isDark ? '#94a3b8' : '#6b7280' }}
                   tickLine={false}
                   axisLine={false}
                   tickFormatter={(val) => `$${val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val}`}
@@ -428,8 +429,8 @@ function CashflowChart({
 
         {/* Selected Month Detail Breakdown below chart */}
         {activeMonthData && (
-          <div className="mt-3 pt-2.5 border-t border-gray-100 bg-gray-50/80 p-2.5 rounded-lg border border-gray-100">
-            <div className="text-[11px] font-semibold text-gray-700 text-center mb-1.5">
+          <div className="mt-3 pt-2.5 bg-gray-50/80 dark:bg-slate-800/60 p-2.5 rounded-lg border border-gray-100 dark:border-slate-700/80">
+            <div className="text-[11px] font-semibold text-gray-700 dark:text-slate-200 text-center mb-1.5">
               {activeMonthData.fullLabel || activeMonthData.label}
             </div>
             <div className="grid grid-cols-3 gap-2 text-center">
@@ -439,11 +440,11 @@ function CashflowChart({
                     onNavigateToTransactions({ type: 'income', monthStr: activeMonthData.key })
                   }
                 }}
-                className="cursor-pointer hover:bg-emerald-100/50 p-1 rounded transition-colors group"
+                className="cursor-pointer hover:bg-emerald-100/50 dark:hover:bg-emerald-500/15 p-1 rounded transition-colors group"
                 title="Click to view income transactions for this month"
               >
-                <span className="text-[10px] text-gray-500 font-medium block group-hover:text-emerald-700">Income</span>
-                <span className="text-xs font-semibold text-emerald-600 group-hover:underline">
+                <span className="text-[10px] text-gray-500 dark:text-slate-400 font-medium block group-hover:text-emerald-700 dark:group-hover:text-emerald-400">Income</span>
+                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 group-hover:underline">
                   {formatCurrency(activeMonthData.income)}
                 </span>
               </div>
@@ -453,17 +454,17 @@ function CashflowChart({
                     onNavigateToTransactions({ type: 'regular', monthStr: activeMonthData.key })
                   }
                 }}
-                className="cursor-pointer hover:bg-rose-100/50 p-1 rounded transition-colors group"
+                className="cursor-pointer hover:bg-rose-100/50 dark:hover:bg-rose-500/15 p-1 rounded transition-colors group"
                 title="Click to view regular transactions for this month"
               >
-                <span className="text-[10px] text-gray-500 font-medium block group-hover:text-rose-700">Expenses</span>
-                <span className="text-xs font-semibold text-rose-500 group-hover:underline">
+                <span className="text-[10px] text-gray-500 dark:text-slate-400 font-medium block group-hover:text-rose-700 dark:group-hover:text-rose-400">Expenses</span>
+                <span className="text-xs font-semibold text-rose-500 dark:text-rose-400 group-hover:underline">
                   {formatCurrency(activeMonthData.expense)}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] text-gray-500 font-medium block">Net Savings</span>
-                <span className={`text-xs font-bold ${activeMonthData.net >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                <span className="text-[10px] text-gray-500 dark:text-slate-400 font-medium block">Net Savings</span>
+                <span className={`text-xs font-bold ${activeMonthData.net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                   {activeMonthData.net >= 0 ? '+' : ''}{formatCurrency(activeMonthData.net)}
                 </span>
               </div>
@@ -473,20 +474,20 @@ function CashflowChart({
 
         {/* Overall Period Summary (Total Shown Portion) */}
         {periodTotals && (
-          <div className="mt-2.5 pt-2.5 border-t border-gray-100 bg-emerald-50/50 p-2.5 rounded-lg border border-emerald-100/80">
-            <div className="text-[11px] font-bold text-emerald-900 text-center mb-1.5">
+          <div className="mt-2.5 pt-2.5 bg-emerald-50/50 dark:bg-emerald-500/10 p-2.5 rounded-lg border border-emerald-100/80 dark:border-emerald-500/20">
+            <div className="text-[11px] font-bold text-emerald-900 dark:text-emerald-300 text-center mb-1.5">
               {timeframe === 'CY' ? `${selectedMonth.year} Total` : timeframe === '12M' ? '12 Month Total' : '3 Month Total'}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
               <div>
-                <span className="text-[10px] text-gray-600 font-medium block">Total Income</span>
-                <span className="text-xs font-bold text-emerald-700">
+                <span className="text-[10px] text-gray-600 dark:text-slate-400 font-medium block">Total Income</span>
+                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
                   {formatCurrency(periodTotals.income)}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] text-gray-600 font-medium block">Total Expenses</span>
-                <span className="text-xs font-bold text-rose-600">
+                <span className="text-[10px] text-gray-600 dark:text-slate-400 font-medium block">Total Expenses</span>
+                <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
                   {formatCurrency(periodTotals.expense)}
                 </span>
               </div>
@@ -496,17 +497,17 @@ function CashflowChart({
                     onNavigateToTransactions({ type: 'savings outflow' })
                   }
                 }}
-                className="cursor-pointer hover:bg-purple-100/50 rounded transition-colors group"
+                className="cursor-pointer hover:bg-purple-100/50 dark:hover:bg-purple-500/15 rounded transition-colors group"
                 title="Click to view savings outflow transactions"
               >
-                <span className="text-[10px] text-gray-600 font-medium block group-hover:text-purple-800">Savings Outflows</span>
-                <span className="text-xs font-bold text-purple-700 group-hover:underline">
+                <span className="text-[10px] text-gray-600 dark:text-slate-400 font-medium block group-hover:text-purple-800 dark:group-hover:text-purple-300">Savings Outflows</span>
+                <span className="text-xs font-bold text-purple-700 dark:text-purple-400 group-hover:underline">
                   {formatCurrency(periodTotals.savingsOutflow)}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] text-gray-600 font-medium block">Net Savings</span>
-                <span className={`text-xs font-extrabold ${periodTotals.net >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                <span className="text-[10px] text-gray-600 dark:text-slate-400 font-medium block">Net Savings</span>
+                <span className={`text-xs font-extrabold ${periodTotals.net >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
                   {periodTotals.net >= 0 ? '+' : ''}{formatCurrency(periodTotals.net)}
                 </span>
               </div>
