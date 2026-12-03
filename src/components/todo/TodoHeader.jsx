@@ -114,8 +114,8 @@ function TodoHeader({
       onClick={onOpenFilterModal}
       className={`flex items-center justify-center p-2 border rounded-lg transition-all shadow-sm ${
         assigneeFilter !== 'all' || viewFilter !== 'current' || filterDate || (dependencyFilter && dependencyFilter !== 'all')
-          ? 'border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 hover:border-blue-300'
-          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:border-slate-300'
+          ? 'border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/25 hover:border-blue-300'
+          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600'
       }`}
       title="Filter Tasks"
     >
@@ -127,7 +127,7 @@ function TodoHeader({
     <>
       <button
         onClick={() => setIsSearchModalOpen(true)}
-        className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+        className="flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm"
         title="Search Tasks"
       >
         <Search className="w-4 h-4" />
@@ -141,7 +141,7 @@ function TodoHeader({
       </button>
       <Link
         to="/todo/settings"
-        className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+        className="flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm"
         title="Settings"
       >
         <Settings className="w-4 h-4" />
@@ -152,15 +152,15 @@ function TodoHeader({
   const desktopLeft = (
     <div className="flex items-center gap-3">
       {/* Assignee Filter */}
-      <div className="flex items-center bg-white border border-slate-200 p-1 rounded-lg shadow-sm gap-1">
+      <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 rounded-lg shadow-sm gap-1">
         {[{ id: 'all', label: 'All' }, ...users.map(u => ({ id: u.id, label: u.name }))].map((filter) => (
           <button
             key={filter.id}
             onClick={() => setAssigneeFilter(filter.id)}
             className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
               assigneeFilter === filter.id
-                ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
-                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'
+                ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-500/30 shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent'
             }`}
           >
             {filter.label}
@@ -170,7 +170,7 @@ function TodoHeader({
 
       {/* Dependencies Filter (Only visible when viewFilter is current) */}
       {viewFilter === 'current' && (
-        <div className="flex items-center bg-white border border-slate-200 p-1 rounded-lg shadow-sm gap-1">
+        <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 rounded-lg shadow-sm gap-1">
           {[
             { value: 'all', label: 'Flat View' },
             { value: 'grouped', label: 'Grouped View' }
@@ -180,8 +180,8 @@ function TodoHeader({
               onClick={() => setDependencyFilter(filter.value)}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
                 dependencyFilter === filter.value
-                  ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'
+                  ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-500/30 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent'
               }`}
             >
               {filter.label}
@@ -193,14 +193,14 @@ function TodoHeader({
   )
 
   const desktopCenter = filterDate ? (
-    <span className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 text-blue-700 border border-blue-200/60 rounded-full text-[10px] font-bold shadow-sm">
+    <span className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-200/60 dark:border-blue-500/30 rounded-full text-[10px] font-bold shadow-sm">
       <span>📅 {new Date(filterDate + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
       <button
         onClick={onClearDateFilter}
-        className="hover:bg-blue-100 rounded p-0.5 transition-colors"
+        className="hover:bg-blue-100 dark:hover:bg-blue-500/25 rounded p-0.5 transition-colors"
         title="Clear date filter"
       >
-        <X className="w-3 h-3 text-blue-600" />
+        <X className="w-3 h-3 text-blue-600 dark:text-blue-400" />
       </button>
     </span>
   ) : null
@@ -218,7 +218,7 @@ function TodoHeader({
             }
           }}
           placeholder="Search all tasks..."
-          inputCls="w-full px-3 py-[9px] bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
+          inputCls="w-full px-3 py-[9px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
         />
       </div>
 
@@ -226,7 +226,7 @@ function TodoHeader({
       <div className="relative">
         <button
           onClick={() => setIsViewDropdownOpen(!isViewDropdownOpen)}
-          className="flex items-center justify-between gap-2 px-3 py-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+          className="flex items-center justify-between gap-2 px-3 py-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm"
         >
           <span>
             {viewFilter === 'current' ? 'Current' : viewFilter === 'future' ? 'Future' : 'Past'}
@@ -236,7 +236,7 @@ function TodoHeader({
         {isViewDropdownOpen && (
           <>
             <div className="fixed inset-0 z-40" onClick={() => setIsViewDropdownOpen(false)} />
-            <div className="absolute right-0 mt-1.5 w-36 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50 animate-in fade-in slide-in-from-top-1 duration-100">
+            <div className="absolute right-0 mt-1.5 w-36 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1 z-50 animate-in fade-in slide-in-from-top-1 duration-100">
               {[
                 { id: 'current', label: 'Current', count: currentTodosCount },
                 { id: 'future', label: 'Future' },
@@ -250,8 +250,8 @@ function TodoHeader({
                   }}
                   className={`w-full text-left px-3 py-2 text-xs font-semibold transition-colors flex items-center justify-between ${
                     viewFilter === option.id
-                      ? 'bg-blue-50 text-blue-700'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-800'
+                      ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100'
                   }`}
                 >
                   <span>{option.label}</span>
@@ -264,7 +264,7 @@ function TodoHeader({
 
       <Link
         to="/todo/settings"
-        className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+        className="flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm"
       >
         <Settings className="w-4 h-4" />
       </Link>

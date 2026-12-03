@@ -26,18 +26,18 @@ function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJust
       onClick={() => onEdit(todo)}
       className={`cursor-pointer border border-l-4 rounded-xl p-3 transition-all duration-200 flex flex-row items-stretch gap-3 ${
         isCompleting
-          ? 'animate-todo-completing bg-slate-50 border-slate-200/60 z-10'
+          ? 'animate-todo-completing bg-slate-50 dark:bg-slate-900/50 border-slate-200/60 dark:border-slate-800 z-10'
           : isJustCompleted
-            ? 'animate-todo-arrival bg-slate-50 border-slate-200/60 opacity-60'
+            ? 'animate-todo-arrival bg-slate-50 dark:bg-slate-900/50 border-slate-200/60 dark:border-slate-800 opacity-60'
             : todo.completed_at
-              ? 'bg-slate-50 border-slate-200/60 opacity-60'
+              ? 'bg-slate-50 dark:bg-slate-900/50 border-slate-200/60 dark:border-slate-800 opacity-60'
               : todo.isBlocked
-                ? 'bg-slate-100/60 border-slate-350 opacity-70 hover:bg-slate-100/80'
+                ? 'bg-slate-100/60 dark:bg-slate-800/50 border-slate-350 dark:border-slate-700 opacity-70 hover:bg-slate-100/80 dark:hover:bg-slate-800/70'
                 : isOverdue
-                  ? 'bg-red-50/50 border-red-200 hover:bg-red-50/80'
-                  : 'bg-white border-slate-200 hover:bg-slate-55/30'
+                  ? 'bg-red-50/50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 hover:bg-red-50/80 dark:hover:bg-red-500/15'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-55/30 dark:hover:bg-slate-800/60'
       }`}
-      style={{ borderLeftColor: todo.isBlocked ? '#cbd5e1' : assigneeColor }}
+      style={todo.isBlocked ? { borderLeftColor: '#64748b' } : { borderLeftColor: assigneeColor }}
     >
       {/* Checkbox button - centered rounded square */}
       <button
@@ -50,16 +50,18 @@ function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJust
           onToggleComplete(todo)
         }}
         className={`flex-shrink-0 w-9 h-9 self-center rounded-lg flex items-center justify-center border transition-all ${
-          todo.isBlocked ? 'cursor-not-allowed' : 'hover:scale-95 active:scale-90 duration-150'
+          todo.isBlocked
+            ? 'cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-500'
+            : 'hover:scale-95 active:scale-90 duration-150'
         }`}
-        style={{
-          borderColor: isCompleted ? 'transparent' : todo.isBlocked ? '#cbd5e1' : `${assigneeColor}30`,
-          backgroundColor: isCompleted ? assigneeColor : todo.isBlocked ? '#f1f5f9' : `${assigneeColor}08`,
-          color: isCompleted ? '#ffffff' : todo.isBlocked ? '#94a3b8' : 'transparent'
+        style={todo.isBlocked ? undefined : {
+          borderColor: isCompleted ? 'transparent' : `${assigneeColor}40`,
+          backgroundColor: isCompleted ? assigneeColor : `${assigneeColor}12`,
+          color: isCompleted ? '#ffffff' : 'transparent'
         }}
       >
         {todo.isBlocked ? (
-          <Lock className="h-3.5 w-3.5 text-slate-400" />
+          <Lock className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
         ) : (
           <Check className={`h-4 w-4 stroke-[3px] ${isCompleting ? 'animate-check-pop' : ''}`} />
         )}
@@ -68,18 +70,20 @@ function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJust
       {/* Content Column */}
       <div className="flex-1 min-w-0 flex flex-col justify-center gap-1.5">
         <div className="flex items-center justify-between gap-3 w-full">
-          <p className={`text-sm font-semibold break-words ${isCompleted ? 'line-through text-slate-400 font-medium' : todo.isBlocked ? 'text-slate-500 font-medium' : 'text-slate-800'}`}>
+          <p className={`text-sm font-semibold break-words ${isCompleted ? 'line-through text-slate-400 dark:text-slate-500 font-medium' : todo.isBlocked ? 'text-slate-500 dark:text-slate-400 font-medium' : 'text-slate-800 dark:text-slate-100'}`}>
             {todo.title}
           </p>
 
           {/* Assignee Avatar */}
           {todo.assigned_to && (
             <span
-              className="flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-bold uppercase shadow-sm border flex-shrink-0"
-              style={{
-                backgroundColor: todo.isBlocked ? '#f1f5f9' : `${assigneeColor}15`,
-                color: todo.isBlocked ? '#94a3b8' : assigneeColor,
-                borderColor: todo.isBlocked ? '#e2e8f0' : `${assigneeColor}30`
+              className={`flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-bold uppercase shadow-sm border flex-shrink-0 ${
+                todo.isBlocked ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700' : ''
+              }`}
+              style={todo.isBlocked ? undefined : {
+                backgroundColor: `${assigneeColor}20`,
+                color: assigneeColor,
+                borderColor: `${assigneeColor}40`
               }}
               title={assignedUser ? assignedUser.name : todo.assigned_to}
             >
@@ -100,7 +104,7 @@ function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJust
 
             {/* Repeat Interval Badge */}
             {todo.repeat_type !== 'one-time' && (
-              <span className="flex items-center space-x-1 bg-slate-50 px-2 py-0.5 rounded text-[10px] text-slate-500 border border-slate-200 font-mono">
+              <span className="flex items-center space-x-1 bg-slate-50 dark:bg-slate-800 px-2 py-0.5 rounded text-[10px] text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 font-mono">
                 <RefreshCw className="h-2.5 w-2.5" />
                 <span>{getRepeatLabel(todo.repeat_type, todo.repeat_value)}</span>
               </span>
@@ -108,15 +112,15 @@ function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJust
 
             {/* Blocked by Badge */}
             {todo.isBlocked && todo.parentTodo && (
-              <span className="flex items-center space-x-1 bg-amber-50 border border-amber-200 text-amber-700 px-2 py-0.5 rounded text-[10px] font-medium font-mono">
-                <Lock className="h-2.5 w-2.5 text-amber-500" />
+              <span className="flex items-center space-x-1 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded text-[10px] font-medium font-mono">
+                <Lock className="h-2.5 w-2.5 text-amber-500 dark:text-amber-400" />
                 <span>Blocked by: {todo.parentTodo.title}</span>
               </span>
             )}
 
             {/* Completed Dependency Badge */}
             {todo.depends_on_id && todo.parentTodo && !todo.isBlocked && (
-              <span className="flex items-center space-x-1 bg-slate-100 border border-slate-200 text-slate-500 px-2 py-0.5 rounded text-[10px] font-mono">
+              <span className="flex items-center space-x-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded text-[10px] font-mono">
                 <span>Depends on: {todo.parentTodo.title} (Done)</span>
               </span>
             )}
@@ -126,7 +130,7 @@ function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJust
               isFlexible && daysLate > 0 && !todo.completed_at ? (
                 <span
                   title={`Due: ${formatDueDate(todo.due_date)}${todo.due_time ? ` @ ${formatTimeStr(todo.due_time)}` : ''}`}
-                  className="flex items-center space-x-1 bg-slate-100 border border-slate-200/60 text-slate-600 px-2 py-0.5 rounded text-[10px] font-mono"
+                  className="flex items-center space-x-1 bg-slate-100 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded text-[10px] font-mono"
                 >
                   <Calendar className="h-2.5 w-2.5" />
                   <span>{daysLate} {daysLate === 1 ? 'day' : 'days'} late</span>
@@ -134,10 +138,10 @@ function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJust
               ) : (
                 <span
                   className={`flex items-center space-x-1 px-2 py-0.5 rounded border text-[10px] font-mono ${isOverdue
-                      ? 'bg-red-50 border-red-100 text-red-600 font-semibold'
+                      ? 'bg-red-50 dark:bg-red-500/15 border-red-100 dark:border-red-500/30 text-red-600 dark:text-red-400 font-semibold'
                       : todo.completed_at
-                        ? 'bg-slate-100 border-slate-200 text-slate-400'
-                        : 'bg-slate-100 border-slate-200/50 text-slate-600'
+                        ? 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500'
+                        : 'bg-slate-100 dark:bg-slate-800 border-slate-200/50 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                 >
                   <Calendar className="h-2.5 w-2.5" />
@@ -148,7 +152,7 @@ function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJust
 
             {/* Overdue Days Late Badge */}
             {isOverdue && (
-              <span className="flex items-center space-x-1 bg-red-50 border border-red-100 text-red-600 font-semibold px-2 py-0.5 rounded text-[10px] font-mono animate-pulse">
+              <span className="flex items-center space-x-1 bg-red-50 dark:bg-red-500/15 border border-red-100 dark:border-red-500/30 text-red-600 dark:text-red-400 font-semibold px-2 py-0.5 rounded text-[10px] font-mono animate-pulse">
                 <span>{daysLate} {daysLate === 1 ? 'day' : 'days'} late</span>
               </span>
             )}
@@ -163,7 +167,7 @@ function TodoItem({ todo, onToggleComplete, onEdit, isCompleting = false, isJust
 
             {/* Completed At Badge */}
             {todo.completed_at && (
-              <span className="bg-green-50 border border-green-100/60 text-green-600 px-2 py-0.5 rounded text-[10px] font-medium font-mono flex items-center gap-1">
+              <span className="bg-green-50 dark:bg-emerald-500/15 border border-green-100/60 dark:border-emerald-500/30 text-green-600 dark:text-emerald-400 px-2 py-0.5 rounded text-[10px] font-medium font-mono flex items-center gap-1">
                 <Check className="h-2.5 w-2.5 stroke-[3px]" />
                 <span>Completed: {formatCompletedAt(todo.completed_at)}</span>
               </span>
