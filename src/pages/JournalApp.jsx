@@ -10,6 +10,7 @@ import StepTranscription from '../components/journal/StepTranscription';
 import SaveSuccessDialog from '../components/journal/SaveSuccessDialog';
 
 import { useAudioRecorder } from '../hooks/useAudioRecorder';
+import { useLiveTranscription } from '../hooks/useLiveTranscription';
 import { useJournalTimeline } from '../hooks/useJournalTimeline';
 import { useGoogleDocs } from '../hooks/useGoogleDocs';
 import {
@@ -73,6 +74,22 @@ function JournalApp() {
 
   // Transcription & Saving states
   const [transcription, setTranscription] = useState(() => journalAppStateCache?.transcription ?? '');
+
+  // Live Streaming Transcription Hook
+  const {
+    liveStatus,
+    interimText,
+    liveError,
+    startLiveTranscription,
+    pauseLiveTranscription,
+    resumeLiveTranscription,
+    stopLiveTranscription,
+    resetLiveTranscription
+  } = useLiveTranscription({
+    onTranscriptUpdate: (text) => {
+      setTranscription(text);
+    }
+  });
   const [existingTimelineSection, setExistingTimelineSection] = useState(() => journalAppStateCache?.existingTimelineSection ?? null);
   const [existingTimelineHtml, setExistingTimelineHtml] = useState(() => journalAppStateCache?.existingTimelineHtml ?? null);
   const [isLoadingDoc, setIsLoadingDoc] = useState(false);
@@ -187,6 +204,7 @@ function JournalApp() {
     setIsEdited(false);
     setExistingTimelineSection(null);
     setExistingTimelineHtml(null);
+    resetLiveTranscription();
     try {
       await clearAudioChunks();
       await clearJournalDraft();
@@ -458,7 +476,43 @@ function JournalApp() {
     }
   };
 
+  const handleStartRecordingWithLive = async () => {
+    setError(null);
+    const stream = await startRecording(setError);
+    if (stream) {
+      startLiveTranscription(stream, { initialText: '' });
+    }
+  };
+
+  const handleAppendRecordingWithLive = async () => {
+    setError(null);
+    const stream = await appendRecording(setError);
+    if (stream) {
+      startLiveTranscription(stream, { initialText: transcription });
+    }
+  };
+
+  const handlePauseRecordingWithLive = () => {
+    pauseRecording();
+    pauseLiveTranscription();
+  };
+
+  const handleResumeRecordingWithLive = () => {
+    resumeRecording();
+    resumeLiveTranscription();
+  };
+
+  const handleStopRecordingWithLive = async () => {
+    stopRecording();
+    const finalText = await stopLiveTranscription();
+    if (finalText && finalText.trim()) {
+      setTranscription(finalText);
+      setMaxVisitedStep(prev => Math.max(prev, 5));
+    }
+  };
+
   const onRetake = async () => {
+    resetLiveTranscription();
     await handleRetake();
     setTranscription('');
     setSavedDoc(null);
@@ -502,6 +556,7 @@ function JournalApp() {
     setError(null);
     setCurrentStep(1);
     setMaxVisitedStep(1);
+    resetLiveTranscription();
     await handleRetake();
     setTranscription('');
     setIsEdited(false);
@@ -688,17 +743,21 @@ function JournalApp() {
                 isPlaying={isPlaying}
                 canvasRef={canvasRef}
                 audioPlaybackRef={audioPlaybackRef}
-                startRecording={() => startRecording(setError)}
-                appendRecording={() => appendRecording(setError)}
-                pauseRecording={pauseRecording}
-                resumeRecording={resumeRecording}
-                stopRecording={stopRecording}
+                startRecording={handleStartRecordingWithLive}
+                appendRecording={handleAppendRecordingWithLive}
+                pauseRecording={handlePauseRecordingWithLive}
+                resumeRecording={handleResumeRecordingWithLive}
+                stopRecording={handleStopRecordingWithLive}
                 togglePlayAudio={togglePlayAudio}
                 handleRetake={onRetake}
                 handleAudioEnded={handleAudioEnded}
                 formatTime={formatTime}
                 timelineData={timelineData}
                 selectedDate={selectedDate}
+                liveStatus={liveStatus}
+                transcription={transcription}
+                interimText={interimText}
+                liveError={liveError}
               />
             )}
 

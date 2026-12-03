@@ -47,6 +47,70 @@ export const transcribeAudio = async (audioBlob) => {
   return data.text;
 };
 
+// Request an ephemeral token + dictionary config for Gemini Live transcription
+export const createLiveTranscriptionToken = async ({ mode = 'VERBATIM', languageCodes = ['en-US'] } = {}) => {
+  const res = await fetch('/api/journal-api', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'createLiveToken',
+      mode,
+      languageCodes
+    })
+  });
+
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.message || data.error || `Failed to start live transcription (${res.status}).`);
+  }
+
+  return await res.json();
+};
+
+// Clean up a raw verbatim transcript using Gemini Flash Lite
+export const cleanupTranscript = async (text) => {
+  if (!text || !text.trim()) return '';
+  const res = await fetch('/api/journal-api', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'cleanupTranscript',
+      text
+    })
+  });
+
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.message || data.error || `Failed to polish transcript (${res.status}).`);
+  }
+
+  const data = await res.json();
+  return data.text;
+};
+
+// Apply journal_dictionary replacement rules to transcript text
+export function applyDictionaryReplacements(text, replacements) {
+  if (!text || !Array.isArray(replacements) || replacements.length === 0) {
+    return text;
+  }
+
+  const sorted = [...replacements]
+    .filter(r => r.word && r.word.trim() && r.replacement && r.replacement.trim())
+    .sort((a, b) => b.word.trim().length - a.word.trim().length);
+
+  let result = text;
+  for (const entry of sorted) {
+    const source = entry.word.trim();
+    const target = entry.replacement.trim();
+    const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const prefix = /^\w/.test(source) ? '\\b' : '';
+    const suffix = /\w$/.test(source) ? '\\b' : '';
+    const regex = new RegExp(`${prefix}${escaped}${suffix}`, 'gi');
+    result = result.replace(regex, () => target);
+  }
+  return result;
+}
+
 // Save voice note transcript (and optional audio) to Google Docs
 export const saveToGoogleDocs = async ({ transcription, docName, selectedDate, audioBlob, preCompiledTimeline, existingTimelineSection, existingTimelineHtml }) => {
   let base64Data = null;

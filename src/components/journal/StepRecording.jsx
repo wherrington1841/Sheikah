@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Square, Play, Pause, Trash2, Mic, Plus, Download, Loader2 } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Square, Play, Pause, Trash2, Mic, Plus, Download, Loader2, AlertTriangle, ChevronUp, ChevronDown } from 'lucide-react';
 import TimelinePreview from './TimelinePreview';
 
 function getAudioFileExtension(mimeType = '') {
@@ -9,6 +9,58 @@ function getAudioFileExtension(mimeType = '') {
   if (lower.includes('wav')) return 'wav';
   if (lower.includes('ogg')) return 'ogg';
   return 'webm';
+}
+
+function LiveStatusBadge({ liveStatus }) {
+  if (liveStatus === 'connecting') {
+    return (
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-blue-600 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded-full">
+        <Loader2 className="w-2.5 h-2.5 animate-spin" />
+        <span>Connecting...</span>
+      </span>
+    );
+  }
+  if (liveStatus === 'connected') {
+    return (
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+        <span>Live</span>
+      </span>
+    );
+  }
+  if (liveStatus === 'reconnecting') {
+    return (
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+        <Loader2 className="w-2.5 h-2.5 animate-spin" />
+        <span>Reconnecting...</span>
+      </span>
+    );
+  }
+  if (liveStatus === 'paused') {
+    return (
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+        <span>Paused</span>
+      </span>
+    );
+  }
+  if (liveStatus === 'polishing') {
+    return (
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-blue-600 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded-full">
+        <Loader2 className="w-2.5 h-2.5 animate-spin" />
+        <span>Polishing...</span>
+      </span>
+    );
+  }
+  if (liveStatus === 'error') {
+    return (
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+        <AlertTriangle className="w-2.5 h-2.5" />
+        <span>Live offline</span>
+      </span>
+    );
+  }
+  return null;
 }
 
 function StepRecording({
@@ -31,10 +83,25 @@ function StepRecording({
   handleAudioEnded,
   formatTime,
   timelineData,
-  selectedDate
+  selectedDate,
+  liveStatus = 'idle',
+  transcription = '',
+  interimText = '',
+  liveError = null
 }) {
   const [currentPlaybackSec, setCurrentPlaybackSec] = useState(0);
+  const [isTranscriptExpanded, setIsTranscriptExpanded] = useState(false);
+  const transcriptScrollRef = useRef(null);
   const hasTimeline = Boolean(timelineData && timelineData.timeline);
+  const showTranscriptPreview = isRecording || Boolean(transcription) || Boolean(interimText) || Boolean(liveError);
+
+  // Auto-scroll live transcript preview to bottom as new text streams in
+  useEffect(() => {
+    const el = transcriptScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [transcription, interimText, isTranscriptExpanded]);
 
   const onAudioTimeUpdate = (e) => {
     setCurrentPlaybackSec(Math.floor(e.target.currentTime || 0));
@@ -67,139 +134,206 @@ function StepRecording({
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className={`w-full flex flex-col flex-1 min-h-0 gap-4 ${hasTimeline ? 'md:flex-row md:items-stretch' : ''}`}>
+      <div className={`w-full flex flex-col flex-1 min-h-0 gap-2.5 md:gap-4 ${hasTimeline ? 'md:flex-row md:items-stretch' : ''}`}>
 
-        {/* Timeline Preview */}
+        {/* Timeline Preview — primary scrolling area on mobile and left column on desktop */}
         {hasTimeline && (
           <div className="flex-1 flex flex-col min-h-0 min-w-0">
             <TimelinePreview timelineData={timelineData} />
           </div>
         )}
 
-        {/* Recording Area */}
-        <div className={`flex flex-col items-center justify-center py-6 border border-dashed border-slate-200 rounded-xl bg-slate-50 flex-shrink-0 ${hasTimeline ? 'md:w-1/3' : 'w-full'}`}>
-          {isRecording ? (
-            <div className="w-full flex flex-col items-center space-y-4">
-              <canvas
-                ref={canvasRef}
-                width={320}
-                height={40}
-                className="w-full bg-white rounded border border-slate-200 max-w-xs shadow-inner"
-              />
-              <div className={`text-3xl font-mono font-bold ${isPaused ? 'text-amber-600' : 'text-blue-600 animate-pulse'}`}>
-                {formatTime(recordingTime)}
-              </div>
+        {/* Recording Controls + Live Transcript Column
+            Mobile: flex-col-reverse puts compact controls at the bottom under the thumb,
+                    with the fixed 3-line expandable ticker right above it.
+            Desktop: flex-col puts compact controls at top, full-height transcript below. */}
+        <div className={`flex flex-col-reverse md:flex-col min-h-0 gap-2 md:gap-3 ${hasTimeline ? 'flex-shrink-0 md:w-5/12' : 'w-full flex-1'}`}>
 
-              {/* Action Buttons: Pause/Resume + Stop */}
-              <div className="flex items-center space-x-4">
-                {isPaused ? (
-                  <button
-                    onClick={resumeRecording}
-                    className="w-12 h-12 bg-amber-500 hover:bg-amber-600 rounded-full flex items-center justify-center text-white transition-all shadow-md transform hover:scale-105 active:scale-95 duration-200"
-                    title="Resume recording"
-                  >
-                    <Play className="w-5 h-5 fill-current ml-0.5" />
-                  </button>
-                ) : (
-                  <button
-                    onClick={pauseRecording}
-                    className="w-12 h-12 bg-amber-500 hover:bg-amber-600 rounded-full flex items-center justify-center text-white transition-all shadow-md transform hover:scale-105 active:scale-95 duration-200"
-                    title="Pause recording"
-                  >
-                    <Pause className="w-5 h-5" />
-                  </button>
-                )}
-
-                <button
-                  onClick={stopRecording}
-                  className="w-12 h-12 bg-red-600 hover:bg-red-500 rounded-full flex items-center justify-center text-white transition-all shadow-md transform hover:scale-105 active:scale-95 duration-200"
-                  title="Finish & Save recording"
-                >
-                  <Square className="w-4 h-4 fill-current" />
-                </button>
-              </div>
-
-              <span className={`text-xs font-medium tracking-wide ${isPaused ? 'text-amber-600 font-semibold' : 'text-red-500'}`}>
-                {isPaused ? 'Recording paused' : 'Recording in progress...'}
-              </span>
-            </div>
-          ) : isProcessingAudio ? (
-            <div className="flex flex-col items-center space-y-3 py-4">
-              <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-              <span className="text-xs text-blue-600 font-medium tracking-wide">Encoding MP3 audio...</span>
-            </div>
-          ) : audioUrl ? (
-            <div className="w-full flex flex-col items-center space-y-4 px-4">
-              <div className="bg-white border border-slate-200 p-4 rounded-xl w-full max-w-sm flex items-center space-x-4 shadow-sm">
-                <button
-                  onClick={togglePlayAudio}
-                  className="w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center hover:bg-blue-500 transition-colors shadow-inner"
-                >
-                  {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
-                </button>
-                <div className="flex-1">
-                  <span className="text-xs font-semibold block text-blue-600">Audio Recorded</span>
-                  <span className="text-[10px] text-slate-500 font-mono">
-                    {isPlaying
-                      ? `${formatTime(currentPlaybackSec)} / ${formatTime(recordingTime)}`
-                      : `Duration: ${formatTime(recordingTime)}`}
-                  </span>
+          {/* Compact Single-Row Recording Bar */}
+          <div className="flex items-center justify-center px-3 py-2.5 border border-slate-200 rounded-xl bg-slate-50 flex-shrink-0">
+            {isRecording ? (
+              <div className="w-full flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                  <div className={`text-lg font-mono font-bold tabular-nums flex-shrink-0 ${isPaused ? 'text-amber-600' : 'text-blue-600'}`}>
+                    {formatTime(recordingTime)}
+                  </div>
+                  <canvas
+                    ref={canvasRef}
+                    width={160}
+                    height={28}
+                    className="flex-1 min-w-0 max-w-[160px] h-7 bg-white rounded border border-slate-200 shadow-inner"
+                  />
                 </div>
-                <div className="flex flex-col items-end space-y-1.5 flex-shrink-0">
+
+                {/* Action Buttons: Pause/Resume + Stop */}
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {isPaused ? (
+                    <button
+                      onClick={resumeRecording}
+                      className="w-9 h-9 bg-amber-500 hover:bg-amber-600 rounded-full flex items-center justify-center text-white transition-all shadow-sm active:scale-95"
+                      title="Resume recording"
+                      aria-label="Resume recording"
+                    >
+                      <Play className="w-4 h-4 fill-current ml-0.5" />
+                    </button>
+                  ) : (
+                    <button
+                      onClick={pauseRecording}
+                      className="w-9 h-9 bg-amber-500 hover:bg-amber-600 rounded-full flex items-center justify-center text-white transition-all shadow-sm active:scale-95"
+                      title="Pause recording"
+                      aria-label="Pause recording"
+                    >
+                      <Pause className="w-4 h-4" />
+                    </button>
+                  )}
+
                   <button
-                    onClick={handleDownloadAudio}
-                    className="w-24 py-1 text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 hover:border-emerald-300 rounded-lg transition-colors flex items-center justify-center space-x-1 shadow-sm"
-                    title="Download audio recording to device"
+                    onClick={stopRecording}
+                    className="w-9 h-9 bg-red-600 hover:bg-red-500 rounded-full flex items-center justify-center text-white transition-all shadow-sm active:scale-95"
+                    title="Finish & Save recording"
+                    aria-label="Finish and save recording"
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    <span className="text-xs font-semibold">Download</span>
+                    <Square className="w-3.5 h-3.5 fill-current" />
                   </button>
+                </div>
+              </div>
+            ) : isProcessingAudio ? (
+              <div className="w-full flex items-center justify-center gap-2 py-1">
+                <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                <span className="text-xs text-blue-600 font-medium">Encoding MP3 audio...</span>
+              </div>
+            ) : audioUrl ? (
+              <div className="w-full flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    onClick={togglePlayAudio}
+                    className="w-9 h-9 bg-blue-600 text-white rounded-full flex items-center justify-center hover:bg-blue-500 transition-colors shadow-sm flex-shrink-0"
+                    title={isPlaying ? 'Pause playback' : 'Play recording'}
+                    aria-label={isPlaying ? 'Pause playback' : 'Play recording'}
+                  >
+                    {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
+                  </button>
+                  <div className="min-w-0">
+                    <span className="text-xs font-semibold block text-blue-600 leading-tight">Audio Recorded</span>
+                    <span className="text-[11px] text-slate-500 font-mono">
+                      {isPlaying
+                        ? `${formatTime(currentPlaybackSec)} / ${formatTime(recordingTime)}`
+                        : formatTime(recordingTime)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                   <button
                     onClick={appendRecording}
-                    className="w-24 py-1 text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-100 hover:border-blue-200 rounded-lg transition-colors flex items-center justify-center space-x-1 shadow-sm"
+                    className="px-2.5 py-1.5 text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors flex items-center gap-1 shadow-sm"
                     title="Append more audio to this voice note"
+                    aria-label="Append audio"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span className="text-xs font-semibold">Append</span>
                   </button>
                   <button
-                    onClick={onDeleteClick}
-                    className="w-24 py-1 text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-100 hover:border-red-200 rounded-lg transition-colors flex items-center justify-center space-x-1 shadow-sm"
-                    title="Delete and record again"
+                    onClick={handleDownloadAudio}
+                    className="p-1.5 text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors shadow-sm"
+                    title="Download audio recording"
+                    aria-label="Download audio"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span className="text-xs font-semibold">Delete</span>
+                    <Download className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={onDeleteClick}
+                    className="p-1.5 text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors shadow-sm"
+                    title="Delete and record again"
+                    aria-label="Delete recording"
+                  >
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
-              </div>
 
-              <audio
-                ref={audioPlaybackRef}
-                src={audioUrl}
-                onLoadedMetadata={(e) => {
-                  if (e.target.duration && !isNaN(e.target.duration) && isFinite(e.target.duration) && e.target.duration > 0) {
-                    const dur = Math.round(e.target.duration);
-                    if (dur > recordingTime) {
-                      // Recording time synced with loaded audio metadata
+                <audio
+                  ref={audioPlaybackRef}
+                  src={audioUrl}
+                  onLoadedMetadata={(e) => {
+                    if (e.target.duration && !isNaN(e.target.duration) && isFinite(e.target.duration) && e.target.duration > 0) {
+                      const dur = Math.round(e.target.duration);
+                      if (dur > recordingTime) {
+                        // Recording time synced with loaded audio metadata
+                      }
                     }
-                  }
-                }}
-                onTimeUpdate={onAudioTimeUpdate}
-                onEnded={onEnded}
-                className="hidden"
-              />
-            </div>
-          ) : (
-            <div className="flex flex-col items-center space-y-3">
+                  }}
+                  onTimeUpdate={onAudioTimeUpdate}
+                  onEnded={onEnded}
+                  className="hidden"
+                />
+              </div>
+            ) : (
               <button
                 onClick={startRecording}
-                className="w-16 h-16 bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-600 rounded-full flex items-center justify-center transition-all duration-300 shadow-sm transform hover:scale-105 active:scale-95"
+                className="w-full flex items-center justify-center gap-2.5 py-1 text-blue-600 hover:text-blue-700 transition-colors group"
               >
-                <Mic className="w-8 h-8" />
+                <span className="w-10 h-10 bg-blue-100 group-hover:bg-blue-200 border border-blue-200 text-blue-600 rounded-full flex items-center justify-center transition-all shadow-sm group-active:scale-95">
+                  <Mic className="w-5 h-5" />
+                </span>
+                <span className="text-sm font-semibold">Tap to record</span>
               </button>
-              <span className="text-xs text-blue-600 font-medium tracking-wide">Tap icon to record voice entry</span>
+            )}
+          </div>
+
+          {/* Live Transcript Ticker (fixed ~3 lines on mobile, expandable; full height on desktop) */}
+          {showTranscriptPreview && (
+            <div className="flex flex-col bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden md:flex-1 md:min-h-[160px]">
+              <button
+                type="button"
+                onClick={() => setIsTranscriptExpanded(prev => !prev)}
+                className="flex items-center justify-between px-3 py-1.5 bg-slate-50 border-b border-slate-100 flex-shrink-0 w-full text-left md:cursor-default"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Live Transcript
+                  </span>
+                  <LiveStatusBadge liveStatus={liveStatus} />
+                </div>
+                <span className="text-slate-400 md:hidden" aria-label={isTranscriptExpanded ? 'Collapse transcript' : 'Expand transcript'}>
+                  {isTranscriptExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+                </span>
+              </button>
+
+              {liveError && (
+                <div className="px-3 py-1.5 bg-amber-50 border-b border-amber-100 text-[11px] text-amber-800 flex items-start gap-1.5 flex-shrink-0">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-amber-600" />
+                  <span>{liveError}</span>
+                </div>
+              )}
+
+              <div
+                ref={transcriptScrollRef}
+                className={`px-3 py-2 overflow-y-auto text-xs md:text-sm leading-relaxed text-slate-800 whitespace-pre-wrap transition-all duration-200 ${
+                  hasTimeline
+                    ? (isTranscriptExpanded ? 'h-[200px] md:h-auto md:flex-1' : 'h-[66px] md:h-auto md:flex-1')
+                    : 'flex-1 min-h-[160px]'
+                }`}
+              >
+                {transcription || interimText ? (
+                  <>
+                    {transcription && <span>{transcription}</span>}
+                    {interimText && (
+                      <span className="text-slate-400 italic">
+                        {transcription ? ' ' : ''}{interimText}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-slate-400 italic text-xs">
+                    {isRecording
+                      ? 'Listening... start speaking and your transcript will appear here.'
+                      : 'Transcript preview will appear here.'}
+                  </span>
+                )}
+              </div>
             </div>
           )}
+
         </div>
 
       </div>
