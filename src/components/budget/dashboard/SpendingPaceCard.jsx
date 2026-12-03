@@ -11,6 +11,7 @@ import {
   ReferenceDot
 } from 'recharts'
 import { TrendingDown, TrendingUp, CheckCircle2 } from 'lucide-react'
+import { useTheme } from '../../../context/ThemeContext'
 
 const formatCurrency = (val, decimals = 0) =>
   new Intl.NumberFormat('en-US', {
@@ -21,6 +22,7 @@ const formatCurrency = (val, decimals = 0) =>
   }).format(val || 0)
 
 function SpendingPaceCard({ analytics, loading }) {
+  const { isDark } = useTheme()
   const {
     chartData,
     totalSpent,
@@ -145,11 +147,11 @@ function SpendingPaceCard({ analytics, loading }) {
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
       {/* Compact Hero Header */}
       <div className="px-4 pt-3.5 pb-1.5 space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 whitespace-nowrap">
             Spending Pace
           </p>
 
@@ -158,8 +160,8 @@ function SpendingPaceCard({ analytics, loading }) {
             <div
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
                 isUnderPace
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
-                  : 'bg-rose-50 text-rose-700 border border-rose-200/80'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-500/30'
+                  : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-200/80 dark:border-rose-500/30'
               }`}
             >
               {isUnderPace ? (
@@ -175,11 +177,11 @@ function SpendingPaceCard({ analytics, loading }) {
         </div>
 
         <div className="flex items-baseline gap-1.5 flex-wrap">
-          <span className="text-2xl font-extrabold tracking-tight text-slate-900 leading-none">
+          <span className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-none">
             {formatCurrency(totalSpent)}
           </span>
           {totalBudget > 0 && (
-            <span className="text-[11px] font-medium text-slate-400">
+            <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
               of {formatCurrency(totalBudget)} ({pctBudget}%)
             </span>
           )}
@@ -189,7 +191,7 @@ function SpendingPaceCard({ analytics, loading }) {
       {/* Cumulative Area Chart */}
       <div className="px-2 pb-1 relative">
         {loading && (
-          <div className="absolute inset-0 bg-white/70 backdrop-blur-[1px] z-10 flex items-center justify-center">
+          <div className="absolute inset-0 bg-white/70 dark:bg-slate-900/75 backdrop-blur-[1px] z-10 flex items-center justify-center">
             <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
           </div>
         )}
@@ -202,7 +204,7 @@ function SpendingPaceCard({ analytics, loading }) {
                   <stop offset="95%" stopColor={statusColor} stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDark ? '#1e293b' : '#f1f5f9'} />
               <XAxis
                 dataKey="label"
                 tick={{ fontSize: 10, fill: '#94a3b8' }}
@@ -252,7 +254,7 @@ function SpendingPaceCard({ analytics, loading }) {
                 strokeWidth={2.5}
                 fill="url(#paceFillGradient)"
                 dot={false}
-                activeDot={{ r: 4, strokeWidth: 2, stroke: '#fff', fill: statusColor }}
+                activeDot={{ r: 4, strokeWidth: 2, stroke: isDark ? '#0f172a' : '#fff', fill: statusColor }}
                 isAnimationActive={false}
               />
 
@@ -263,7 +265,7 @@ function SpendingPaceCard({ analytics, loading }) {
                   y={totalSpent}
                   r={4.5}
                   fill={statusColor}
-                  stroke="#ffffff"
+                  stroke={isDark ? '#0f172a' : '#ffffff'}
                   strokeWidth={2}
                 />
               )}
@@ -273,21 +275,21 @@ function SpendingPaceCard({ analytics, loading }) {
       </div>
 
       {/* Compact 3-Metric Strip */}
-      <div className="grid grid-cols-3 divide-x divide-slate-100 border-t border-slate-100 bg-slate-50/70">
+      <div className="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
         <div className="px-3 py-2.5 text-center">
-          <span className="text-[10px] font-medium text-slate-500 block">
+          <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 block">
             {remainingBudget >= 0 ? 'Left in Budget' : 'Over Budget'}
           </span>
-          <span className={`text-xs sm:text-sm font-bold ${remainingBudget >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
+          <span className={`text-xs sm:text-sm font-bold ${remainingBudget >= 0 ? 'text-slate-900 dark:text-slate-100' : 'text-rose-600 dark:text-rose-400'}`}>
             {totalBudget > 0 ? formatCurrency(Math.abs(remainingBudget)) : '—'}
           </span>
         </div>
 
         <div className="px-3 py-2.5 text-center">
-          <span className="text-[10px] font-medium text-slate-500 block">
+          <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 block">
             {isCurrentMonth ? 'Safe / Day' : 'Daily Avg'}
           </span>
-          <span className="text-xs sm:text-sm font-bold text-slate-900">
+          <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
             {isCurrentMonth
               ? (totalBudget > 0 ? formatCurrency(dailyAllowance) : '—')
               : formatCurrency(daysInMonth > 0 ? totalSpent / daysInMonth : 0)}
@@ -295,19 +297,19 @@ function SpendingPaceCard({ analytics, loading }) {
         </div>
 
         <div className="px-3 py-2.5 text-center">
-          <span className="text-[10px] font-medium text-slate-500 block">vs 3M Avg</span>
+          <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 block">vs 3M Avg</span>
           {vsAvg3MSameDay !== null ? (
             <span
               className={`text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-0.5 ${
-                vsAvg3MSameDay <= 0 ? 'text-emerald-600' : 'text-rose-600'
+                vsAvg3MSameDay <= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
               }`}
             >
               {vsAvg3MSameDay <= 0 ? '' : '+'}
               {formatCurrency(vsAvg3MSameDay)}
             </span>
           ) : (
-            <span className="text-xs sm:text-sm font-bold text-slate-400 inline-flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5 text-slate-300" /> —
+            <span className="text-xs sm:text-sm font-bold text-slate-400 dark:text-slate-500 inline-flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600" /> —
             </span>
           )}
         </div>

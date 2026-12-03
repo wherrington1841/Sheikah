@@ -97,22 +97,22 @@ function DailySpendHeatmapCard({ analytics, onDayTransactionClick }) {
   }, [analytics, meta])
 
   const levelClasses = {
-    0: 'bg-emerald-50/70 text-emerald-700 border-emerald-200/60',
-    1: 'bg-sky-100/80 text-sky-900 border-sky-200/80',
-    2: 'bg-amber-100 text-amber-900 border-amber-200',
-    3: 'bg-orange-200/90 text-orange-950 border-orange-300',
-    4: 'bg-rose-400 text-white border-rose-500'
+    0: 'bg-emerald-50/70 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200/60 dark:border-emerald-500/30',
+    1: 'bg-sky-100/80 dark:bg-sky-500/20 text-sky-900 dark:text-sky-300 border-sky-200/80 dark:border-sky-500/30',
+    2: 'bg-amber-100 dark:bg-amber-500/25 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-500/40',
+    3: 'bg-orange-200/90 dark:bg-orange-500/35 text-orange-950 dark:text-orange-200 border-orange-300 dark:border-orange-500/50',
+    4: 'bg-rose-400 dark:bg-rose-500/80 text-white border-rose-500 dark:border-rose-400'
   }
 
   const selectedDayTxs = selectedDate ? (dailyTransactions[selectedDate] || []) : []
   const selectedDayTotal = selectedDayTxs.reduce((s, t) => s + (Number(t.amount) || 0), 0)
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-slate-900">Daily Spend Heatmap</h3>
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Daily Spend Heatmap</h3>
 
-        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-[11px] font-bold whitespace-nowrap shrink-0">
+        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/70 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold whitespace-nowrap shrink-0">
           <Flame className="w-3.5 h-3.5 shrink-0" />
           <span>{noSpendDays} no-spend</span>
         </div>
@@ -122,7 +122,7 @@ function DailySpendHeatmapCard({ analytics, onDayTransactionClick }) {
         {/* Weekday Header */}
         <div className="grid grid-cols-7 gap-1.5 mb-1.5 text-center">
           {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
-            <div key={i} className="text-[10px] font-bold text-slate-400">
+            <div key={i} className="text-[10px] font-bold text-slate-400 dark:text-slate-500">
               {d}
             </div>
           ))}
@@ -136,7 +136,7 @@ function DailySpendHeatmapCard({ analytics, onDayTransactionClick }) {
             }
             const isSelected = selectedDate === cell.date
             const styleClass = cell.isFutureDay
-              ? 'bg-slate-50 text-slate-300 border-slate-100'
+              ? 'bg-slate-50 dark:bg-slate-800/40 text-slate-300 dark:text-slate-600 border-slate-100 dark:border-slate-800'
               : levelClasses[cell.level]
 
             return (
@@ -146,7 +146,7 @@ function DailySpendHeatmapCard({ analytics, onDayTransactionClick }) {
                 disabled={cell.isFutureDay}
                 onClick={() => setSelectedDate(prev => (prev === cell.date ? null : cell.date))}
                 className={`aspect-square rounded-xl border flex flex-col items-center justify-center p-0.5 transition-all cursor-pointer disabled:cursor-default ${styleClass} ${
-                  isSelected ? 'ring-2 ring-slate-900 ring-offset-1 scale-[1.03]' : ''
+                  isSelected ? 'ring-2 ring-slate-900 dark:ring-slate-100 ring-offset-1 dark:ring-offset-slate-900 scale-[1.03]' : ''
                 } ${cell.isToday && !isSelected ? 'ring-1 ring-blue-500' : ''}`}
                 title={cell.isFutureDay ? '' : `${cell.date}: ${formatCurrency(cell.amount)}`}
               >
@@ -162,34 +162,34 @@ function DailySpendHeatmapCard({ analytics, onDayTransactionClick }) {
         </div>
 
         {/* Legend */}
-        <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100 text-[10px] text-slate-400">
+        <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400 dark:text-slate-500">
           <span>Peak day: {maxSpend > 0 ? formatCurrency(maxSpend) : '—'}</span>
           <div className="flex items-center gap-1">
             <span>$0</span>
-            <span className="w-3 h-3 rounded bg-emerald-50 border border-emerald-200/70" />
-            <span className="w-3 h-3 rounded bg-sky-100 border border-sky-200" />
-            <span className="w-3 h-3 rounded bg-amber-100 border border-amber-200" />
-            <span className="w-3 h-3 rounded bg-orange-200 border border-orange-300" />
-            <span className="w-3 h-3 rounded bg-rose-400 border border-rose-500" />
+            <span className="w-3 h-3 rounded bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-200/70 dark:border-emerald-500/30" />
+            <span className="w-3 h-3 rounded bg-sky-100 dark:bg-sky-500/25 border border-sky-200 dark:border-sky-500/30" />
+            <span className="w-3 h-3 rounded bg-amber-100 dark:bg-amber-500/30 border border-amber-200 dark:border-amber-500/40" />
+            <span className="w-3 h-3 rounded bg-orange-200 dark:bg-orange-500/40 border border-orange-300 dark:border-orange-500/50" />
+            <span className="w-3 h-3 rounded bg-rose-400 dark:bg-rose-500/80 border border-rose-500 dark:border-rose-400" />
             <span>High</span>
           </div>
         </div>
 
         {/* Selected Day Drilldown Drawer */}
         {selectedDate && (
-          <div className="mt-3 pt-3 border-t border-slate-200/80 animate-fade-in">
+          <div className="mt-3 pt-3 border-t border-slate-200/80 dark:border-slate-800 animate-fade-in">
             <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                <CalendarDays className="w-3.5 h-3.5 text-slate-500" />
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+                <CalendarDays className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span>{format(parseLocalDate(selectedDate), 'EEE, MMM d')}</span>
               </div>
-              <span className="text-xs font-extrabold text-slate-900">
+              <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
                 {formatCurrency(selectedDayTotal)}
               </span>
             </div>
 
             {selectedDayTxs.length === 0 ? (
-              <p className="text-xs text-emerald-600 font-medium py-2 text-center bg-emerald-50/60 rounded-lg">
+              <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium py-2 text-center bg-emerald-50/60 dark:bg-emerald-500/10 rounded-lg">
                 No-spend day!
               </p>
             ) : (
@@ -198,7 +198,7 @@ function DailySpendHeatmapCard({ analytics, onDayTransactionClick }) {
                   <div
                     key={tx.id}
                     onClick={() => onDayTransactionClick && onDayTransactionClick(tx)}
-                    className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer"
+                    className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <CategoryIcon
@@ -208,11 +208,11 @@ function DailySpendHeatmapCard({ analytics, onDayTransactionClick }) {
                         size="w-6 h-6"
                       />
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-slate-800 truncate">{tx.description}</p>
-                        <p className="text-[10px] text-slate-400 truncate">{tx.category}</p>
+                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">{tx.description}</p>
+                        <p className="text-[10px] text-slate-400 dark:text-slate-500 truncate">{tx.category}</p>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-slate-900 shrink-0">
+                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100 shrink-0">
                       {formatCurrency(tx.amount)}
                     </span>
                   </div>

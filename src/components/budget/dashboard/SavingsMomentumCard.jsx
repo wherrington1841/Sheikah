@@ -13,6 +13,7 @@ import {
   ReferenceLine
 } from 'recharts'
 import { format, parseISO } from 'date-fns'
+import { useTheme } from '../../../context/ThemeContext'
 
 const formatCurrency = (val) =>
   new Intl.NumberFormat('en-US', {
@@ -33,6 +34,7 @@ const formatAxisCurrency = (val) => {
 }
 
 function SavingsMomentumCard({ analytics, onMonthClick }) {
+  const { isDark } = useTheme()
   const [mode, setMode] = useState('cumulative') // 'cumulative' | 'savingsRate'
   const [range, setRange] = useState('6M') // '6M' | '12M'
 
@@ -119,21 +121,21 @@ function SavingsMomentumCard({ analytics, onMonthClick }) {
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-      <div className="px-4 pt-3.5 pb-2.5 border-b border-slate-100">
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="px-4 pt-3.5 pb-2.5 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 truncate">
             {headlineLabel}
           </p>
 
-          <div className="inline-flex bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold shrink-0">
+          <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[10px] font-semibold shrink-0">
             {['6M', '12M'].map(r => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setRange(r)}
                 className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
-                  range === r ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                  range === r ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 {r}
@@ -143,16 +145,16 @@ function SavingsMomentumCard({ analytics, onMonthClick }) {
         </div>
 
         <div className="mt-0.5">
-          <div className={`text-xl font-extrabold leading-tight ${isPositive ? 'text-emerald-600' : 'text-rose-600'}`}>
+          <div className={`text-xl font-extrabold leading-tight ${isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
             {headlineValue}
           </div>
-          <div className="text-[11px] text-slate-400 truncate mt-0.5">
+          <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate mt-0.5">
             {subLabel}
           </div>
         </div>
 
         {/* Compact Single-Line Mode Switcher */}
-        <div className="grid grid-cols-2 bg-slate-100 p-0.5 rounded-xl mt-2.5 text-[11px] font-semibold">
+        <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl mt-2.5 text-[11px] font-semibold">
           {[
             { id: 'cumulative', label: 'Cumulative Net' },
             { id: 'savingsRate', label: 'Savings Rate %' }
@@ -163,8 +165,8 @@ function SavingsMomentumCard({ analytics, onMonthClick }) {
               onClick={() => setMode(tab.id)}
               className={`py-1 px-2 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                 mode === tab.id
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
               }`}
             >
               {tab.label}
@@ -184,7 +186,7 @@ function SavingsMomentumCard({ analytics, onMonthClick }) {
                     <stop offset="95%" stopColor={isPositive ? '#10b981' : '#f43f5e'} stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDark ? '#1e293b' : '#f1f5f9'} />
                 <XAxis
                   dataKey="month"
                   tick={{ fontSize: 10, fill: '#94a3b8' }}
@@ -201,7 +203,7 @@ function SavingsMomentumCard({ analytics, onMonthClick }) {
                   axisLine={false}
                   tickFormatter={formatAxisCurrency}
                 />
-                <ReferenceLine y={0} stroke="#cbd5e1" strokeDasharray="3 3" />
+                <ReferenceLine y={0} stroke={isDark ? '#334155' : '#cbd5e1'} strokeDasharray="3 3" />
                 <Tooltip content={<CustomTooltip />} />
                 <Area
                   type="monotone"
@@ -221,7 +223,7 @@ function SavingsMomentumCard({ analytics, onMonthClick }) {
                   if (key && onMonthClick) onMonthClick(key)
                 }}
               >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDark ? '#1e293b' : '#f1f5f9'} />
                 <XAxis
                   dataKey="month"
                   tick={{ fontSize: 10, fill: '#94a3b8' }}
@@ -238,7 +240,7 @@ function SavingsMomentumCard({ analytics, onMonthClick }) {
                   axisLine={false}
                   tickFormatter={(v) => `${v}%`}
                 />
-                <ReferenceLine y={0} stroke="#cbd5e1" />
+                <ReferenceLine y={0} stroke={isDark ? '#334155' : '#cbd5e1'} />
                 <ReferenceLine y={20} stroke="#10b981" strokeDasharray="4 4" strokeOpacity={0.5} />
                 <Tooltip content={<CustomTooltip />} />
                 <Bar
