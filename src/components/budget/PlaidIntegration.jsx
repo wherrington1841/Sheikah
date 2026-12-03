@@ -425,18 +425,18 @@ const PlaidIntegration = ({
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
       {/* Header Bar */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
+      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-100 dark:border-slate-800 p-6 space-y-4">
         <div>
-          <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-            <Landmark className="h-6 w-6 text-blue-600" />
+          <h2 className="text-xl font-bold text-gray-900 dark:text-slate-100 flex items-center gap-2">
+            <Landmark className="h-6 w-6 text-blue-600 dark:text-blue-400" />
             Bank Connections & Accounts
           </h2>
-          <p className="text-sm text-gray-500 mt-1">
+          <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
             Transactions are automatically fetched in the background when you visit the budget dashboard.
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 pt-3 border-t border-gray-100">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 pt-3 border-t border-gray-100 dark:border-slate-800">
           <div className="relative flex-1 sm:flex-initial" ref={syncDropdownRef}>
             <button
               onClick={() => setShowSyncDropdown((prev) => !prev)}
@@ -450,7 +450,7 @@ const PlaidIntegration = ({
             </button>
 
             {showSyncDropdown && !isSyncing && (
-              <div className="absolute left-0 right-0 sm:right-auto mt-2 w-full min-w-[140px] bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-30 overflow-hidden">
+              <div className="absolute left-0 right-0 sm:right-auto mt-2 w-full min-w-[140px] bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-gray-100 dark:border-slate-700 py-1.5 z-30 overflow-hidden">
                 {[
                   { label: '7 Days', days: 7 },
                   { label: '14 Days', days: 14 },
@@ -466,7 +466,7 @@ const PlaidIntegration = ({
                       setShowSyncDropdown(false);
                       handleSyncAll(option.days);
                     }}
-                    className="w-full text-center px-4 py-2.5 text-xs sm:text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors font-medium"
+                    className="w-full text-center px-4 py-2.5 text-xs sm:text-sm text-gray-700 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors font-medium"
                   >
                     {option.label}
                   </button>
@@ -487,26 +487,26 @@ const PlaidIntegration = ({
 
       {/* Notifications */}
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-center gap-3 text-red-700">
-          <AlertCircle className="h-5 w-5 text-red-500 flex-shrink-0" />
+        <div className="p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl flex items-center gap-3 text-red-700 dark:text-red-400">
+          <AlertCircle className="h-5 w-5 text-red-500 dark:text-red-400 flex-shrink-0" />
           <span className="text-sm">{error}</span>
         </div>
       )}
 
       {success && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-3 text-emerald-700">
-          <CheckCircle className="h-5 w-5 text-emerald-500 flex-shrink-0" />
+        <div className="p-4 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-xl flex items-center gap-3 text-emerald-700 dark:text-emerald-400">
+          <CheckCircle className="h-5 w-5 text-emerald-500 dark:text-emerald-400 flex-shrink-0" />
           <span className="text-sm">{success}</span>
         </div>
       )}
 
       {/* New Connection Modal/Box */}
       {showNewConnection && (
-        <div className="bg-blue-50/60 border-2 border-dashed border-blue-300 rounded-xl p-8 text-center space-y-4">
-          <Building2 className="h-10 w-10 text-blue-600 mx-auto" />
+        <div className="bg-blue-50/60 dark:bg-blue-500/10 border-2 border-dashed border-blue-300 dark:border-blue-500/40 rounded-xl p-8 text-center space-y-4">
+          <Building2 className="h-10 w-10 text-blue-600 dark:text-blue-400 mx-auto" />
           <div>
-            <h3 className="text-base font-semibold text-gray-900">Connect a New Financial Institution</h3>
-            <p className="text-sm text-gray-600 mt-1">
+            <h3 className="text-base font-semibold text-gray-900 dark:text-slate-100">Connect a New Financial Institution</h3>
+            <p className="text-sm text-gray-600 dark:text-slate-400 mt-1">
               Securely connect through Plaid to automatically sync balances and transactions.
             </p>
           </div>
@@ -521,7 +521,7 @@ const PlaidIntegration = ({
             </button>
             <button
               onClick={() => setShowNewConnection(false)}
-              className="px-4 py-2.5 bg-white border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50 text-sm"
+              className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 text-gray-700 dark:text-slate-300 font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 text-sm"
             >
               Cancel
             </button>
@@ -539,30 +539,30 @@ const PlaidIntegration = ({
             return (
               <div
                 key={connection.id}
-                className={`bg-white rounded-xl shadow-sm border transition-all overflow-hidden ${isAttentionNeeded ? 'border-amber-300 bg-amber-50/20' : 'border-gray-200'
+                className={`bg-white dark:bg-slate-900 rounded-xl shadow-sm border transition-all overflow-hidden ${isAttentionNeeded ? 'border-amber-300 dark:border-amber-500/40 bg-amber-50/20 dark:bg-amber-500/5' : 'border-gray-200 dark:border-slate-800'
                   }`}
               >
                 {/* Bank Institution Header */}
-                <div className="p-4 sm:p-5 border-b border-gray-100 bg-gray-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="p-4 sm:p-5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-white border border-gray-200 rounded-lg shadow-xs">
-                      <Landmark className="h-5 w-5 text-gray-700" />
+                    <div className="p-2.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg shadow-xs">
+                      <Landmark className="h-5 w-5 text-gray-700 dark:text-slate-300" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-gray-900">{connection.institutionName}</h3>
+                        <h3 className="font-bold text-gray-900 dark:text-slate-100">{connection.institutionName}</h3>
                         {isAttentionNeeded ? (
-                          <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium">
+                          <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 font-medium">
                             <ShieldAlert className="h-3 w-3" />
                             {connection.status === 'needs_reauth' ? 'Re-authentication Needed' : 'Expired'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium">
+                          <span className="inline-flex items-center text-xs px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-medium">
                             Active
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-gray-500 mt-0.5">
+                      <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
                         Last Synced: {new Date(connection.lastSync).toLocaleString()}
                       </p>
                     </div>
@@ -572,7 +572,7 @@ const PlaidIntegration = ({
                     <button
                       onClick={() => refreshConnection(connection)}
                       disabled={isAttentionNeeded || isLoading}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 hover:text-blue-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-40 transition-colors"
                       title="Refresh connection status & accounts"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -580,7 +580,7 @@ const PlaidIntegration = ({
                     </button>
                     <button
                       onClick={() => disconnectConnection(connection)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 hover:text-red-700 bg-white border border-gray-200 rounded-lg hover:bg-red-50 transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/15 transition-colors"
                       title="Remove connection"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -602,7 +602,7 @@ const PlaidIntegration = ({
                         return (
                           <div
                             key={acc.account_id}
-                            className="p-4 rounded-xl border border-gray-200 bg-white hover:border-blue-200 hover:shadow-xs transition-all flex flex-col justify-between"
+                            className="p-4 rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-800/40 hover:border-blue-200 dark:hover:border-blue-500/40 hover:shadow-xs transition-all flex flex-col justify-between"
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -632,24 +632,24 @@ const PlaidIntegration = ({
                                             }
                                           }}
                                           autoFocus
-                                          className="text-sm font-semibold text-gray-900 border border-blue-400 rounded px-2 py-0.5 w-full focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                          className="text-sm font-semibold text-gray-900 dark:text-slate-100 bg-white dark:bg-slate-900 border border-blue-400 rounded px-2 py-0.5 w-full focus:outline-none focus:ring-1 focus:ring-blue-500"
                                         />
                                         <button
                                           onClick={() => handleSaveAccountDetails(connection, acc.account_id, rawName)}
-                                          className="p-1 text-emerald-600 hover:bg-emerald-50 rounded"
+                                          className="p-1 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 rounded"
                                           title="Save details"
                                         >
                                           <Check className="h-4 w-4" />
                                         </button>
                                       </div>
                                       <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                                        <span className="text-[10px] text-gray-400 font-medium">Color:</span>
+                                        <span className="text-[10px] text-gray-400 dark:text-slate-500 font-medium">Color:</span>
                                         {ACCOUNT_COLORS.map(color => (
                                           <button
                                             key={color}
                                             type="button"
                                             onClick={() => setEditingAccountColor(color)}
-                                            className={`w-4 h-4 rounded-full transition-transform ${editingAccountColor === color ? 'scale-125 ring-2 ring-offset-1 ring-gray-400' : 'hover:scale-110'}`}
+                                            className={`w-4 h-4 rounded-full transition-transform ${editingAccountColor === color ? 'scale-125 ring-2 ring-offset-1 dark:ring-offset-slate-900 ring-gray-400 dark:ring-slate-300' : 'hover:scale-110'}`}
                                             style={{ backgroundColor: color }}
                                             title={color}
                                           />
@@ -659,7 +659,7 @@ const PlaidIntegration = ({
                                   ) : (
                                     <div className="flex items-center gap-1.5 group">
                                       <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: currentColor }}></span>
-                                      <h4 className="font-semibold text-gray-900 text-sm truncate" title={displayName}>
+                                      <h4 className="font-semibold text-gray-900 dark:text-slate-100 text-sm truncate" title={displayName}>
                                         {displayName}
                                       </h4>
                                       <button
@@ -668,14 +668,14 @@ const PlaidIntegration = ({
                                           setEditingAccountName(displayName);
                                           setEditingAccountColor(currentColor);
                                         }}
-                                        className="opacity-0 group-hover:opacity-100 p-0.5 text-gray-400 hover:text-blue-600 transition-opacity"
+                                        className="opacity-0 group-hover:opacity-100 p-0.5 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-opacity"
                                         title="Edit account name & color"
                                       >
                                         <Edit2 className="h-3.5 w-3.5" />
                                       </button>
                                     </div>
                                   )}
-                                  <p className="text-xs text-gray-500 capitalize truncate mt-0.5">
+                                  <p className="text-xs text-gray-500 dark:text-slate-400 capitalize truncate mt-0.5">
                                     {[acc.type, acc.subtype, acc.mask].filter(Boolean).join(' • ')}
                                   </p>
                                 </div>
@@ -686,7 +686,7 @@ const PlaidIntegration = ({
                       })}
                     </div>
                   ) : (
-                    <div className="text-center py-4 text-sm text-gray-500">
+                    <div className="text-center py-4 text-sm text-gray-500 dark:text-slate-400">
                       {isAttentionNeeded
                         ? 'Reconnect this bank to view account details.'
                         : 'No accounts retrieved for this connection yet.'}
@@ -700,10 +700,10 @@ const PlaidIntegration = ({
       ) : (
         /* Empty State */
         !showNewConnection && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
-            <Building2 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-lg font-bold text-gray-900 mb-1">No Connected Bank Accounts</h3>
-            <p className="text-sm text-gray-500 max-w-md mx-auto mb-6">
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-200 dark:border-slate-800 p-12 text-center">
+            <Building2 className="h-12 w-12 text-gray-400 dark:text-slate-600 mx-auto mb-4" />
+            <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100 mb-1">No Connected Bank Accounts</h3>
+            <p className="text-sm text-gray-500 dark:text-slate-400 max-w-md mx-auto mb-6">
               Connect your bank or financial institution to automatically sync your accounts and transactions.
             </p>
             <button

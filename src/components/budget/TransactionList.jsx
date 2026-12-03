@@ -352,7 +352,7 @@ function TransactionList({
         onClick={() => onEditTransaction(transaction)}
         className={`group relative flex justify-between items-center py-2 px-3 cursor-pointer transition-colors ${isDarkSection
           ? 'hover:bg-slate-800/80 ' + (isUnreviewed ? 'bg-blue-900/30' : '')
-          : 'hover:bg-gray-50 ' + (isUnreviewed ? 'bg-blue-50/30' : '')
+          : 'hover:bg-gray-50 dark:hover:bg-slate-800/60 ' + (isUnreviewed ? 'bg-blue-50/30 dark:bg-blue-500/10' : '')
           }`}
       >
         {/* Left vertical sidebar line for unreviewed transactions */}
@@ -364,15 +364,15 @@ function TransactionList({
           {/* Category Icon or Transaction Type Indicator */}
           <div className={`flex-shrink-0 ${isGreyedOut ? 'opacity-50' : ''}`}>
             {transaction.type === 'internal transfer' ? (
-              <div className="w-6 h-6 flex items-center justify-center bg-gray-200 text-gray-700 rounded-md">
+              <div className="w-6 h-6 flex items-center justify-center bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-md">
                 <span className="text-[10px] font-bold">T</span>
               </div>
             ) : transaction.type === 'income' ? (
-              <div className="w-6 h-6 flex items-center justify-center bg-emerald-100 text-emerald-700 rounded-md">
+              <div className="w-6 h-6 flex items-center justify-center bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 rounded-md">
                 <span className="text-[10px] font-bold">I</span>
               </div>
             ) : transaction.type === 'investment_trade' ? (
-              <div className="w-6 h-6 flex items-center justify-center bg-purple-100 text-purple-700 rounded-md">
+              <div className="w-6 h-6 flex items-center justify-center bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-400 rounded-md">
                 <span className="text-[10px] font-bold">V</span>
               </div>
             ) : (
@@ -390,7 +390,7 @@ function TransactionList({
             <div className="flex items-center space-x-1">
               <p className={`text-xs mb-0 truncate ${isDarkSection
                 ? (isUnreviewed ? 'font-semibold text-blue-200 italic' : 'font-medium text-slate-100')
-                : (isUnreviewed ? 'font-semibold text-blue-950 italic' : 'font-medium text-gray-900')
+                : (isUnreviewed ? 'font-semibold text-blue-950 dark:text-blue-200 italic' : 'font-medium text-gray-900 dark:text-slate-100')
                 }`}>
                 {transaction.description}
               </p>
@@ -399,12 +399,12 @@ function TransactionList({
             {((transaction.excluded && transaction.type !== 'internal transfer') || transaction.tags) && (
               <div className="flex items-center space-x-1 mt-0.5 flex-wrap">
                 {transaction.excluded && transaction.type !== 'internal transfer' && (
-                  <span className="badge bg-warning text-dark text-[10px] px-1 py-0.2 rounded">
+                  <span className="badge bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] px-1 py-0.2 rounded">
                     Excluded
                   </span>
                 )}
                 {transaction.tags && (
-                  <span className={`text-[10px] truncate ${isDarkSection ? 'text-slate-400' : 'text-gray-500'}`}>
+                  <span className={`text-[10px] truncate ${isDarkSection ? 'text-slate-400' : 'text-gray-500 dark:text-slate-400'}`}>
                     {transaction.tags.split(',').map(tag => `#${tag.trim()}`).join(' ')}
                   </span>
                 )}
@@ -469,15 +469,15 @@ function TransactionList({
             return (
               <span
                 className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium border ${!accountColor
-                  ? (isDarkSection ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-gray-100 text-gray-600 border-gray-200')
+                  ? (isDarkSection ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-700')
                   : ''
                   }`}
                 style={
                   accountColor
                     ? {
-                      backgroundColor: `${accountColor}15`,
+                      backgroundColor: `${accountColor}20`,
                       color: accountColor,
-                      borderColor: `${accountColor}40`
+                      borderColor: `${accountColor}45`
                     }
                     : undefined
                 }
@@ -490,13 +490,13 @@ function TransactionList({
           {/* Fixed-position Status badge column (Pending / Savings Outflow) */}
           <div className="w-5 sm:w-auto flex items-center justify-end flex-shrink-0 gap-1">
             {(transaction.type === 'savings outflow' || transaction.type === 'savings_outflow') && (
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-purple-100 text-purple-800 border border-purple-200" title="Savings Outflow">
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30" title="Savings Outflow">
                 <span className="sm:hidden">S</span>
                 <span className="hidden sm:inline">Savings Outflow</span>
               </span>
             )}
             {transaction.status === 'pending' && (
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                 <span className="sm:hidden">P</span>
                 <span className="hidden sm:inline">Pending</span>
               </span>
@@ -513,14 +513,14 @@ function TransactionList({
               if (hasBasis && effectiveNet !== null) {
                 const isPositive = effectiveNet >= 0
                 return (
-                  <p className={`text-xs font-bold mb-0 text-right ${isGreyedOut ? 'text-gray-400' : (isPositive ? (isDarkSection ? 'text-slate-100' : 'text-gray-900') : (isDarkSection ? 'text-red-400' : 'text-red-600'))}`}>
+                  <p className={`text-xs font-bold mb-0 text-right ${isGreyedOut ? 'text-gray-400 dark:text-slate-500' : (isPositive ? (isDarkSection ? 'text-slate-100' : 'text-gray-900 dark:text-slate-100') : (isDarkSection ? 'text-red-400' : 'text-red-600 dark:text-red-400'))}`}>
                     {isPositive ? '+' : ''}{formatCurrency(effectiveNet)}
                   </p>
                 )
               } else if (transaction.category === 'Investment Income' || (transaction.note && transaction.note.includes('subtype: sell'))) {
                 return (
                   <>
-                    <p className={`text-xs font-semibold mb-0 min-w-[70px] text-right ${isGreyedOut ? 'text-gray-400' : (isDarkSection ? 'text-slate-100' : 'text-gray-900')}`}>
+                    <p className={`text-xs font-semibold mb-0 min-w-[70px] text-right ${isGreyedOut ? 'text-gray-400 dark:text-slate-500' : (isDarkSection ? 'text-slate-100' : 'text-gray-900 dark:text-slate-100')}`}>
                       +{formatCurrency(Math.abs(transaction.amount || 0))}
                     </p>
                     <span className="text-[10px] leading-tight font-medium text-blue-600 dark:text-blue-400 hover:underline">
@@ -531,10 +531,10 @@ function TransactionList({
               } else {
                 return (
                   <p className={`text-xs font-semibold mb-0 min-w-[70px] text-right ${isGreyedOut
-                    ? 'text-gray-400'
+                    ? 'text-gray-400 dark:text-slate-500'
                     : transaction.amount >= 0
-                      ? (isDarkSection ? 'text-emerald-400' : 'text-success')
-                      : (isDarkSection ? 'text-slate-100' : 'text-gray-900')
+                      ? (isDarkSection ? 'text-emerald-400' : 'text-emerald-600 dark:text-emerald-400')
+                      : (isDarkSection ? 'text-slate-100' : 'text-gray-900 dark:text-slate-100')
                     }`}>
                     {transaction.amount >= 0 ? '+' : ''}{formatCurrency(Math.abs(transaction.amount || 0))}
                   </p>
@@ -553,30 +553,30 @@ function TransactionList({
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
           <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
-            <Search className="h-4 w-4 text-gray-400" />
+            <Search className="h-4 w-4 text-gray-400 dark:text-slate-500" />
           </div>
           <input
             type="text"
             placeholder="Search"
             value={searchTerm}
             onChange={(e) => handleSearchChange(e.target.value)}
-            className="form-control w-full pl-9 pr-24 py-2 border border-gray-300 rounded-md text-sm text-gray-900 focus:ring-2 focus:ring-primary/20 focus:border-primary"
+            className="form-control w-full pl-9 pr-24 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-md text-sm text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-primary/20 focus:border-primary"
           />
           <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
-            <span className="text-[10px] font-medium text-gray-400 select-none pointer-events-none">
+            <span className="text-[10px] font-medium text-gray-400 dark:text-slate-500 select-none pointer-events-none">
               {filteredAndSortedTransactions.length}/{totalCount ?? transactions.length}
             </span>
             <button
               onClick={() => setShowFilterModal(true)}
               className={`p-1 rounded-md transition-colors relative flex items-center justify-center ${(selectedCategory || selectedType || selectedAccount || selectedMonthStr)
-                ? 'bg-primary/10 text-primary'
-                : 'text-gray-500 hover:bg-gray-100'
+                ? 'bg-primary/10 dark:bg-blue-500/20 text-primary dark:text-blue-400'
+                : 'text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800'
                 }`}
               title="Open filters"
             >
               <Filter className="h-4 w-4" />
               {(selectedCategory || selectedType || selectedAccount || selectedMonthStr) && (
-                <div className="absolute -top-1 -right-1 w-2 h-2 bg-primary rounded-full"></div>
+                <div className="absolute -top-1 -right-1 w-2 h-2 bg-primary dark:bg-blue-400 rounded-full"></div>
               )}
             </button>
           </div>
@@ -596,7 +596,7 @@ function TransactionList({
       {(selectedCategory || selectedType || selectedAccount || selectedMonthStr) && (
         <div className="flex items-center gap-2 flex-wrap">
           {selectedMonthStr && (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-xs">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 shadow-xs">
               {(() => {
                 try {
                   const d = parseLocalDate(`${selectedMonthStr}-01`)
@@ -614,7 +614,7 @@ function TransactionList({
             </span>
           )}
           {selectedCategory && (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-blue-100 text-blue-700 border border-blue-200 shadow-xs">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30 shadow-xs">
               {String(selectedCategory)
                 .split(',')
                 .map(id => categories.find(c => String(c.id) === String(id).trim())?.name || id)
@@ -628,7 +628,7 @@ function TransactionList({
             </span>
           )}
           {selectedType && (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-blue-100 text-blue-700 border border-blue-200 shadow-xs">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30 shadow-xs">
               {selectedType.replace(/_/g, ' ').split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
               <button
                 onClick={() => handleTypeChange('')}
@@ -639,7 +639,7 @@ function TransactionList({
             </span>
           )}
           {selectedAccount && (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-blue-100 text-blue-700 border border-blue-200 shadow-xs">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium rounded-md bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30 shadow-xs">
               {getAccountDisplayName(selectedAccount)}
               <button
                 onClick={() => handleAccountChange('')}
@@ -659,18 +659,18 @@ function TransactionList({
           height: `${contentHeight}px`,
           maxHeight: `${contentHeight}px`
         }}
-        className="card shadow-xs border border-gray-200 rounded-xl bg-white py-0 px-0 flex flex-col overflow-hidden"
+        className="card shadow-xs border border-gray-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 py-0 px-0 flex flex-col overflow-hidden"
       >
         {/* Scrollable Transactions List Container */}
         <div ref={listContainerRef} className="flex-1 min-h-0 overflow-y-auto space-y-1 relative py-2">
           {loading ? (
             <div className="flex flex-col items-center justify-start pt-12 pb-12 text-slate-400">
-              <Loader2 className="w-8 h-8 animate-spin text-blue-600 mb-2" />
-              <span className="text-xs font-medium text-slate-500">Loading transactions...</span>
+              <Loader2 className="w-8 h-8 animate-spin text-blue-600 dark:text-blue-400 mb-2" />
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Loading transactions...</span>
             </div>
           ) : dates.length === 0 ? (
-            <div className="mx-3 border border-gray-200 rounded-lg p-6 text-center bg-gray-50/50">
-              <p className="text-gray-500 text-xs mb-0">
+            <div className="mx-3 border border-gray-200 dark:border-slate-800 rounded-lg p-6 text-center bg-gray-50/50 dark:bg-slate-800/40">
+              <p className="text-gray-500 dark:text-slate-400 text-xs mb-0">
                 {transactions.length === 0 ? 'No transactions recorded yet' : 'No transactions match your filters'}
               </p>
             </div>
@@ -678,7 +678,7 @@ function TransactionList({
             <>
               {/* Future Transactions Section */}
               {futureDates.length > 0 && (
-                <div className="bg-blue-50/70 border-b border-blue-100 -mt-2 pt-2 pb-1">
+                <div className="bg-blue-50/70 dark:bg-blue-950/30 border-b border-blue-100 dark:border-blue-900/40 -mt-2 pt-2 pb-1">
                   <div className="space-y-0.5">
                     {futureDates.map((date, dateIndex) => {
                       const isLastOverall = pastDates.length === 0 && dateIndex === futureDates.length - 1
@@ -689,11 +689,11 @@ function TransactionList({
                           ref={isLastOverall ? lastDateElementCallback : null}
                         >
                           <div className="pt-1 pb-0.5 px-3">
-                            <h4 className="text-[11px] font-semibold text-blue-800 uppercase tracking-wider mb-0">
+                            <h4 className="text-[11px] font-semibold text-blue-800 dark:text-blue-400 uppercase tracking-wider mb-0">
                               {formatDateHeader(date)}
                             </h4>
                           </div>
-                          <div className="divide-y divide-blue-100/70">
+                          <div className="divide-y divide-blue-100/70 dark:divide-blue-900/30">
                             {groupedTransactions[date].map((transaction, index) => renderTransactionRow(transaction, date, index, false))}
                           </div>
                         </div>
@@ -717,11 +717,11 @@ function TransactionList({
                     }}
                   >
                     <div className="pt-1 pb-0.5 px-3">
-                      <h3 className="text-[10px] font-semibold text-blue-800 uppercase tracking-wider mb-0">
+                      <h3 className="text-[10px] font-semibold text-blue-800 dark:text-blue-400 uppercase tracking-wider mb-0">
                         {formatDateHeader(date)}
                       </h3>
                     </div>
-                    <div className="divide-y divide-gray-100">
+                    <div className="divide-y divide-gray-100 dark:divide-slate-800/80">
                       {groupedTransactions[date].map((transaction, index) => renderTransactionRow(transaction, date, index))}
                     </div>
                   </div>
@@ -734,14 +734,14 @@ function TransactionList({
           {loadingMoreServer && (
             <div className="flex items-center justify-center py-6">
               <Loader2 className="w-5 h-5 animate-spin text-primary mr-2" />
-              <span className="text-sm text-gray-500">Loading more transactions...</span>
+              <span className="text-sm text-gray-500 dark:text-slate-400">Loading more transactions...</span>
             </div>
           )}
 
           {/* End of Results */}
           {!hasMoreServer && dates.length > 0 && (
             <div className="text-center py-6">
-              <p className="text-gray-400 text-xs">
+              <p className="text-gray-400 dark:text-slate-500 text-xs">
                 You've reached the end! All {filteredAndSortedTransactions.length} transactions are now loaded.
               </p>
             </div>

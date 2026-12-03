@@ -158,22 +158,22 @@ function CSVImport({
       typeof importResult.categoriesCreated === 'number') {
     return (
       <div className="max-w-4xl mx-auto">
-        <div className="bg-white rounded-lg shadow">
-          <div className="p-6 border-b border-gray-200">
+        <div className="bg-white dark:bg-slate-900 border border-transparent dark:border-slate-800 rounded-lg shadow">
+          <div className="p-6 border-b border-gray-200 dark:border-slate-800">
             <div className="flex items-center">
-              <CheckCircle className="w-5 h-5 text-green-600 mr-2" />
-              <h2 className="text-xl font-semibold text-gray-900">Import Complete</h2>
+              <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400 mr-2" />
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-slate-100">Import Complete</h2>
             </div>
           </div>
           <div className="p-6">
-            <div className="bg-green-50 border border-green-200 rounded-md p-4">
+            <div className="bg-green-50 dark:bg-green-500/10 border border-green-200 dark:border-green-500/30 rounded-md p-4">
               <div className="flex">
                 <CheckCircle className="w-5 h-5 text-green-400 mt-0.5 mr-3" />
                 <div>
-                  <h3 className="text-sm font-medium text-green-800">
+                  <h3 className="text-sm font-medium text-green-800 dark:text-green-300">
                     Successfully imported {importResult.imported} transactions
                   </h3>
-                  <p className="mt-1 text-sm text-green-700">
+                  <p className="mt-1 text-sm text-green-700 dark:text-green-400">
                     All transactions have been added to your budget tracker.
                     {importResult.categoriesCreated > 0 && (
                       <span className="block mt-1">
@@ -201,19 +201,19 @@ function CSVImport({
   return (
     <div className="space-y-6">
       <div className="max-w-4xl mx-auto">
-        <div className="bg-white rounded-lg shadow">
-          <div className="p-6 border-b border-gray-200">
+        <div className="bg-white dark:bg-slate-900 border border-transparent dark:border-slate-800 rounded-lg shadow">
+          <div className="p-6 border-b border-gray-200 dark:border-slate-800">
             <div className="flex items-center">
-              <Upload className="w-5 h-5 text-gray-600 mr-2" />
-              <h2 className="text-xl font-semibold text-gray-900">Import CSV Data</h2>
+              <Upload className="w-5 h-5 text-gray-600 dark:text-slate-400 mr-2" />
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-slate-100">Import CSV Data</h2>
             </div>
-            <p className="text-gray-600 mt-1">
+            <p className="text-gray-600 dark:text-slate-400 mt-1">
               Upload your transaction CSV file to import all data at once
             </p>
           </div>
 
         {/* Danger Zone */}
-        <div className="border-t border-gray-200 bg-red-50">
+        <div className="border-t border-gray-200 dark:border-slate-800 bg-red-50 dark:bg-red-500/10">
           <div className="p-6">
             <div className="flex items-start">
               <button
@@ -231,8 +231,8 @@ function CSVImport({
           {importing ? (
             <div className="text-center py-12">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto mb-4"></div>
-              <h3 className="text-lg font-medium text-gray-900 mb-2">Importing CSV Data</h3>
-              <p className="text-gray-500">
+              <h3 className="text-lg font-medium text-gray-900 dark:text-slate-100 mb-2">Importing CSV Data</h3>
+              <p className="text-gray-500 dark:text-slate-400">
                 Processing transactions and creating categories...
               </p>
             </div>
@@ -240,22 +240,22 @@ function CSVImport({
             <div
               className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
                 dragActive
-                  ? 'border-primary-500 bg-primary-50'
-                  : 'border-gray-300 hover:border-gray-400'
+                  ? 'border-primary-500 bg-primary-50 dark:bg-blue-500/10'
+                  : 'border-gray-300 dark:border-slate-700 hover:border-gray-400 dark:hover:border-slate-600'
               }`}
               onDragEnter={handleDrag}
               onDragLeave={handleDrag}
               onDragOver={handleDrag}
               onDrop={handleDrop}
             >
-              <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-              <div className="text-lg font-medium text-gray-900 mb-2">
+              <FileText className="w-12 h-12 text-gray-400 dark:text-slate-500 mx-auto mb-4" />
+              <div className="text-lg font-medium text-gray-900 dark:text-slate-100 mb-2">
                 Drop your CSV file here, or click to browse
               </div>
-              <p className="text-gray-500 mb-4">
+              <p className="text-gray-500 dark:text-slate-400 mb-4">
                 Expected columns: date, name, amount, status, category, excluded, tags, type, account, account mask, note, recurring
               </p>
-              <p className="text-sm text-gray-400 mb-4">
+              <p className="text-sm text-gray-400 dark:text-slate-500 mb-4">
                 Import will begin automatically after file selection
               </p>
               <input
@@ -270,7 +270,7 @@ function CSVImport({
                 htmlFor="csv-upload"
                 className={`inline-flex items-center px-4 py-2 rounded-md cursor-pointer transition-colors ${
                   loading || importing
-                    ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                    ? 'bg-gray-300 dark:bg-slate-700 text-gray-500 dark:text-slate-400 cursor-not-allowed'
                     : 'bg-primary-600 text-white hover:bg-primary-700'
                 }`}
               >

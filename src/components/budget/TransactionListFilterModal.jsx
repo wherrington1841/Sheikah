@@ -184,27 +184,21 @@ function TransactionListFilterModal({
   return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <div
-        className="modal-content max-w-md bg-white border border-slate-200 rounded-xl shadow-xl w-full text-slate-800 flex flex-col overflow-visible relative"
+        className="modal-content max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl w-full text-slate-800 dark:text-slate-100 flex flex-col overflow-visible relative"
         onClick={(e) => e.stopPropagation()}
-        style={{
-          backgroundColor: '#ffffff',
-          color: '#1e293b',
-          borderColor: '#e2e8f0',
-          boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
-        }}
       >
         {/* Header */}
-        <div className="relative flex items-center justify-between p-5 border-b border-slate-200 rounded-t-xl bg-white">
+        <div className="relative flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800 rounded-t-xl bg-white dark:bg-slate-900">
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors p-1.5 rounded-md"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors p-1.5 rounded-md"
             title="Close"
           >
             <X className="h-5 w-5" />
           </button>
 
-          <h2 className="text-lg font-semibold text-slate-800 text-center flex-1 mx-2">
+          <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100 text-center flex-1 mx-2">
             Filter Transactions
           </h2>
 
@@ -213,7 +207,7 @@ function TransactionListFilterModal({
               <button
                 type="button"
                 onClick={handleClearAll}
-                className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs font-semibold rounded-md transition-colors shadow-xs"
+                className="px-2.5 py-1.5 bg-red-50 dark:bg-red-500/15 hover:bg-red-100 dark:hover:bg-red-500/25 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/30 text-xs font-semibold rounded-md transition-colors shadow-xs"
                 title="Clear all filters"
               >
                 Clear
@@ -226,7 +220,7 @@ function TransactionListFilterModal({
         <div className="p-6 space-y-4 flex-1 overflow-visible">
           {/* Month Filter Wheel Picker */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
               Month
             </label>
             <WheelDatePicker
@@ -238,16 +232,16 @@ function TransactionListFilterModal({
           </div>
           {/* Category Selection Trigger */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
               Category
             </label>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowCategorySelector(true)}
-                className="flex-1 flex items-center justify-between px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 hover:border-blue-500 hover:bg-slate-100 transition-all text-left font-medium text-sm pr-4 min-w-0"
+                className="flex-1 flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 hover:border-blue-500 hover:bg-slate-100 dark:hover:bg-slate-700/80 transition-all text-left font-medium text-sm pr-4 min-w-0"
               >
-                <span className="text-slate-700 truncate font-medium">
+                <span className="text-slate-700 dark:text-slate-200 truncate font-medium">
                   {getSelectedCategoryNames()}
                 </span>
                 <ChevronDown className="w-4 h-4 text-slate-400 flex-shrink-0 ml-2" />
@@ -256,7 +250,7 @@ function TransactionListFilterModal({
                 <button
                   type="button"
                   onClick={handleClearCategory}
-                  className="p-3 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg transition-colors shadow-xs flex items-center justify-center flex-shrink-0"
+                  className="p-3 bg-red-50 dark:bg-red-500/15 hover:bg-red-100 dark:hover:bg-red-500/25 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/30 rounded-lg transition-colors shadow-xs flex items-center justify-center flex-shrink-0"
                   title="Clear category filter"
                 >
                   <X className="w-4 h-4" />
@@ -267,7 +261,7 @@ function TransactionListFilterModal({
 
           {/* Type Dropdown */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
               Transaction Type
             </label>
             <div className="flex items-center gap-2">
@@ -287,10 +281,10 @@ function TransactionListFilterModal({
                       return { value: val, label }
                     })
                   ]}
-                  triggerCls={`w-full flex items-center justify-between px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 hover:border-blue-500 hover:bg-slate-100 transition-all font-medium text-sm text-left pr-4 ${
-                    localType ? 'text-blue-600 font-semibold' : 'text-slate-700'
+                  triggerCls={`w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:border-blue-500 hover:bg-slate-100 dark:hover:bg-slate-700/80 transition-all font-medium text-sm text-left pr-4 ${
+                    localType ? 'text-blue-600 dark:text-blue-400 font-semibold' : 'text-slate-700 dark:text-slate-200'
                   }`}
-                  listCls="absolute left-0 z-[100] mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden animate-fade-in"
+                  listCls="absolute left-0 z-[100] mt-1 w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden animate-fade-in"
                   itemCls="w-full flex items-center justify-between px-4 py-2.5 text-sm text-left transition-colors"
                 />
               </div>
@@ -298,7 +292,7 @@ function TransactionListFilterModal({
                 <button
                   type="button"
                   onClick={handleClearType}
-                  className="p-3 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg transition-colors shadow-xs flex items-center justify-center flex-shrink-0"
+                  className="p-3 bg-red-50 dark:bg-red-500/15 hover:bg-red-100 dark:hover:bg-red-500/25 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/30 rounded-lg transition-colors shadow-xs flex items-center justify-center flex-shrink-0"
                   title="Clear type filter"
                 >
                   <X className="w-4 h-4" />
@@ -309,7 +303,7 @@ function TransactionListFilterModal({
 
           {/* Account Dropdown */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
               Account
             </label>
             <div className="flex items-center gap-2">
@@ -318,10 +312,10 @@ function TransactionListFilterModal({
                   value={localAccount}
                   onChange={(val) => setLocalAccount(val)}
                   options={accountOptions}
-                  triggerCls={`w-full flex items-center justify-between px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 hover:border-blue-500 hover:bg-slate-100 transition-all font-medium text-sm text-left pr-4 ${
-                    localAccount ? 'text-blue-600 font-semibold' : 'text-slate-700'
+                  triggerCls={`w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:border-blue-500 hover:bg-slate-100 dark:hover:bg-slate-700/80 transition-all font-medium text-sm text-left pr-4 ${
+                    localAccount ? 'text-blue-600 dark:text-blue-400 font-semibold' : 'text-slate-700 dark:text-slate-200'
                   }`}
-                  listCls="absolute left-0 z-[100] mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden animate-fade-in max-h-60 overflow-y-auto"
+                  listCls="absolute left-0 z-[100] mt-1 w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden animate-fade-in max-h-60 overflow-y-auto"
                   itemCls="w-full flex items-center justify-between px-4 py-2.5 text-sm text-left transition-colors"
                 />
               </div>
@@ -329,7 +323,7 @@ function TransactionListFilterModal({
                 <button
                   type="button"
                   onClick={handleClearAccount}
-                  className="p-3 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg transition-colors shadow-xs flex items-center justify-center flex-shrink-0"
+                  className="p-3 bg-red-50 dark:bg-red-500/15 hover:bg-red-100 dark:hover:bg-red-500/25 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/30 rounded-lg transition-colors shadow-xs flex items-center justify-center flex-shrink-0"
                   title="Clear account filter"
                 >
                   <X className="w-4 h-4" />
@@ -340,11 +334,11 @@ function TransactionListFilterModal({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-slate-200 bg-slate-50/50 rounded-b-xl flex items-center justify-end gap-2">
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/80 rounded-b-xl flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+            className="px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             Cancel
           </button>
