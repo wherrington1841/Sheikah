@@ -1,4 +1,5 @@
 import getTranscribeJournalPrompt from './prompts/transcribe-journal.js';
+import getCleanupJournalTranscriptPrompt from './prompts/cleanup-journal-transcript.js';
 import getSuggestBatchLocationsPrompt from './prompts/suggest-batch-locations.js';
 import getChatRefinePrompt from './prompts/chat-refine.js';
 import generateCurriculumPrompt from './prompts/generate-curriculum.js';
@@ -27,6 +28,7 @@ export function getGeminiApiKey(env) {
 
 const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 const TRANSCRIPTION_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const LIVE_TRANSCRIPTION_MODEL = 'models/gemini-3.5-transcribe-live';
 const DEFAULT_LITE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 
 function sleep(ms) {
@@ -194,6 +196,134 @@ export async function transcribeAudio(env, audioData, mimeType, dictionaryText) 
   }
 
   return candidate?.content?.parts?.[0]?.text || '';
+}
+
+/**
+ * Cleans up a raw verbatim live transcript using Gemini Flash Lite (stripping fillers,
+ * resolving self-corrections, adding paragraph breaks, and applying dictionary context).
+ *
+ * @param {object} env - Environment config containing GEMINI_API_KEY.
+ * @param {string} rawText - Raw verbatim transcript text.
+ * @param {string} dictionaryText - Formatted dictionary terms & definitions.
+ * @returns {Promise<string>} The cleaned transcript text.
+ */
+export async function cleanupJournalTranscript(env, rawText, dictionaryText) {
+  const apiKey = getGeminiApiKey(env);
+  const systemInstruction = getCleanupJournalTranscriptPrompt(dictionaryText);
+
+  const { result } = await fetchGeminiWithFallback(
+    apiKey,
+    {
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: rawText }]
+        }
+      ],
+      systemInstruction: {
+        parts: [{ text: systemInstruction }]
+      },
+      generationConfig: {
+        maxOutputTokens: 65536
+      }
+    },
+    {
+      models: DEFAULT_LITE_MODELS,
+      label: 'cleanupJournalTranscript'
+    }
+  );
+
+  return (result.candidates?.[0]?.content?.parts?.[0]?.text || rawText).trim();
+}
+
+/**
+ * Provisions a short-lived ephemeral auth token for direct browser WebSocket
+ * connections to Gemini Live transcription (`gemini-3.5-transcribe-live`).
+ *
+ * @param {object} env - Environment config containing GEMINI_API_KEY.
+ * @param {object} [options]
+ * @param {string} [options.mode='SMART'] - 'SMART' or 'VERBATIM'.
+ * @param {string[]} [options.customVocabulary=[]] - Custom vocabulary terms (max 1000).
+ * @param {string[]} [options.languageCodes=['en-US']] - BCP-47 language codes.
+ * @returns {Promise<{ token: string, apiVersion: string, model: string, wsUrl: string, expireTime: string }>}
+ */
+export async function createLiveTranscriptionToken(env, options = {}) {
+  const apiKey = getGeminiApiKey(env);
+  const {
+    mode = 'SMART',
+    customVocabulary = [],
+    languageCodes = ['en-US']
+  } = options;
+
+  const normalizedMode = mode === 'VERBATIM' ? 'VERBATIM' : 'SMART';
+  const cleanedVocabulary = Array.isArray(customVocabulary)
+    ? [...new Set(customVocabulary.map(w => String(w || '').trim()).filter(Boolean))].slice(0, 1000)
+    : [];
+
+  const now = Date.now();
+  const expireTime = new Date(now + 15 * 60 * 1000).toISOString();
+  const newSessionExpireTime = new Date(now + 2 * 60 * 1000).toISOString();
+
+  const payload = {
+    uses: 1,
+    expireTime,
+    newSessionExpireTime
+  };
+
+  // Try v1alpha first (primary ephemeral token endpoint), fall back to v1beta
+  const apiVersions = ['v1alpha', 'v1beta'];
+  let lastError = null;
+
+  for (const apiVersion of apiVersions) {
+    const url = `https://generativelanguage.googleapis.com/${apiVersion}/auth_tokens`;
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const token = data.name;
+        if (!token) {
+          throw new Error('Gemini auth_tokens response missing token name');
+        }
+        const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${apiVersion}.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`;
+        console.log(`[Gemini] Provisioned live transcription token via ${apiVersion} (mode=${normalizedMode}, vocab=${cleanedVocabulary.length})`);
+        return {
+          token,
+          apiVersion,
+          model: LIVE_TRANSCRIPTION_MODEL,
+          wsUrl,
+          expireTime,
+          setupConfig: {
+            model: LIVE_TRANSCRIPTION_MODEL,
+            generationConfig: {
+              responseModalities: ['TEXT']
+            },
+            inputAudioTranscription: {
+              mode: normalizedMode,
+              ...(languageCodes && languageCodes.length > 0 ? { languageCodes } : {}),
+              ...(cleanedVocabulary.length > 0 ? { customVocabulary: cleanedVocabulary } : {})
+            }
+          }
+        };
+      }
+
+      const errText = await response.text();
+      console.warn(`[Gemini] auth_tokens (${apiVersion}) failed (${response.status}): ${errText}`);
+      lastError = new Error(`Failed to provision live transcription token (${response.status}): ${errText}`);
+    } catch (err) {
+      lastError = err;
+      console.warn(`[Gemini] auth_tokens (${apiVersion}) request error:`, err.message);
+    }
+  }
+
+  throw lastError || new Error('Failed to provision Gemini Live transcription token');
 }
 
 /**

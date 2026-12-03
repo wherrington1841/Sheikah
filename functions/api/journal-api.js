@@ -8,7 +8,7 @@ import { getFortniteHistoryForDay } from '../fortnite-utils.js';
 import { getYouTubeLikedVideosForDay } from '../youtube-api.js';
 import { getCalendarEventsForDay } from '../calendar-api.js';
 import { saveJournalDoc, saveJournalAudio, listJournalDates, getJournalDocContent } from '../google-drive-utils.js';
-import { transcribeAudio } from '../gemini-utils.js';
+import { transcribeAudio, createLiveTranscriptionToken, cleanupJournalTranscript } from '../gemini-utils.js';
 import { ensureJournalDictionarySchema } from './journal-dictionary-api.js';
 import { getStremioHistoryForDay } from '../stremio-api.js';
 import { getSteamHistoryForDay } from '../steam-api.js';
@@ -361,14 +361,11 @@ export function applyDictionaryReplacements(text, replacements) {
   return result;
 }
 
-async function handleTranscribe(body, env, pool, headers) {
-  const { audioData, mimeType } = body;
-  if (!audioData) {
-    return new Response(JSON.stringify({ error: 'Missing audioData parameter' }), { status: 400, headers });
-  }
-
+async function loadJournalDictionary(env, pool) {
   let dictionaryText = '';
+  let vocabularyWords = [];
   let replacementEntries = [];
+
   if (env.DATABASE_URL && pool) {
     const client = await pool.connect();
     try {
@@ -377,7 +374,13 @@ async function handleTranscribe(body, env, pool, headers) {
         'SELECT word, definition, entry_type, replacement FROM journal_dictionary ORDER BY word ASC'
       );
       const vocabularyEntries = res.rows.filter(row => row.entry_type !== 'replacement');
-      replacementEntries = res.rows.filter(row => row.entry_type === 'replacement');
+      replacementEntries = res.rows
+        .filter(row => row.entry_type === 'replacement' && row.word && row.replacement)
+        .map(row => ({ word: row.word, replacement: row.replacement }));
+
+      vocabularyWords = vocabularyEntries
+        .map(row => (row.word || '').trim())
+        .filter(Boolean);
 
       dictionaryText = vocabularyEntries.map(row => {
         if (row.definition && row.definition.trim()) {
@@ -392,8 +395,47 @@ async function handleTranscribe(body, env, pool, headers) {
     }
   }
 
+  return { dictionaryText, vocabularyWords, replacementEntries };
+}
+
+async function handleTranscribe(body, env, pool, headers) {
+  const { audioData, mimeType } = body;
+  if (!audioData) {
+    return new Response(JSON.stringify({ error: 'Missing audioData parameter' }), { status: 400, headers });
+  }
+
+  const { dictionaryText, replacementEntries } = await loadJournalDictionary(env, pool);
+
   const rawText = await transcribeAudio(env, audioData, mimeType, dictionaryText);
   const text = applyDictionaryReplacements(rawText, replacementEntries);
+  return new Response(JSON.stringify({ text }), { status: 200, headers });
+}
+
+async function handleCreateLiveToken(body, env, pool, headers) {
+  const { mode = 'VERBATIM', languageCodes = ['en-US'] } = body || {};
+  const { vocabularyWords, replacementEntries } = await loadJournalDictionary(env, pool);
+
+  const tokenResult = await createLiveTranscriptionToken(env, {
+    mode,
+    customVocabulary: vocabularyWords,
+    languageCodes
+  });
+
+  return new Response(JSON.stringify({
+    ...tokenResult,
+    replacementEntries
+  }), { status: 200, headers });
+}
+
+async function handleCleanupTranscript(body, env, pool, headers) {
+  const { text: rawText } = body || {};
+  if (!rawText || !rawText.trim()) {
+    return new Response(JSON.stringify({ text: '' }), { status: 200, headers });
+  }
+
+  const { dictionaryText, replacementEntries } = await loadJournalDictionary(env, pool);
+  const cleaned = await cleanupJournalTranscript(env, rawText, dictionaryText);
+  const text = applyDictionaryReplacements(cleaned, replacementEntries);
   return new Response(JSON.stringify({ text }), { status: 200, headers });
 }
 
@@ -531,6 +573,8 @@ export async function onRequest(context) {
     },
     postActions: {
       transcribe: handleTranscribe,
+      createLiveToken: handleCreateLiveToken,
+      cleanupTranscript: handleCleanupTranscript,
       saveDoc: handleSaveDoc,
       compileTimeline: (body, env, pool, headers) => handleCompileTimeline(body, env, pool, headers),
     },

@@ -345,11 +345,13 @@ export function useAudioRecorder() {
         }
       }, 1000);
 
+      return stream;
     } catch (err) {
       console.error('Error starting audio recording:', err);
       if (onErrorCallback) {
         onErrorCallback('Could not access microphone. Please check permissions.');
       }
+      return null;
     }
   };
 
