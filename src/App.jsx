@@ -12,7 +12,6 @@ import CalendarApp from './pages/CalendarApp'
 import ManageCalendars from './pages/ManageCalendars'
 import JournalApp from './pages/JournalApp'
 import LocationNamesApp from './pages/LocationNamesApp'
-import FortniteFriendsApp from './pages/FortniteFriendsApp'
 import JournalDictionaryApp from './pages/JournalDictionaryApp'
 import TodoApp from './pages/TodoApp'
 import TodoSettings from './pages/TodoSettings'
@@ -50,7 +49,6 @@ const ROUTE_TITLES = {
   '/calendar/manage': 'Manage Calendars',
   '/journal': 'Voice Journal',
   '/journal/locations': 'Location Names',
-  '/journal/friends': 'Fortnite Friends',
   '/journal/dictionary': 'Journal Dictionary',
   '/todo': 'Todo Manager',
   '/todo/settings': 'Todo Settings',
@@ -91,7 +89,6 @@ function App() {
           <Route path="/calendar/manage" element={<ManageCalendars />} />
           <Route path="/journal" element={<JournalApp />} />
           <Route path="/journal/locations" element={<LocationNamesApp />} />
-          <Route path="/journal/friends" element={<FortniteFriendsApp />} />
           <Route path="/journal/dictionary" element={<JournalDictionaryApp />} />
           <Route path="/todo" element={<TodoApp />} />
           <Route path="/todo/settings" element={<TodoSettings />} />

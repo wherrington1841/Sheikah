@@ -2,12 +2,14 @@ import React, { useState } from 'react'
 import {
   Chrome,
   Music,
-  Bell
+  Bell,
+  Gamepad2
 } from 'lucide-react'
 import Header from '../components/common/Header'
 import GoogleOAuthSection from '../components/control/GoogleOAuthSection'
 import SpotifySyncSection from '../components/control/SpotifySyncSection'
 import NotificationSettingsSection from '../components/control/NotificationSettingsSection'
+import FortniteFriendsSection from '../components/control/FortniteFriendsSection'
 
 const SECTIONS = [
   {
@@ -30,6 +32,13 @@ const SECTIONS = [
     icon: Bell,
     color: 'text-indigo-600 bg-indigo-50 border-indigo-200',
     component: NotificationSettingsSection
+  },
+  {
+    id: 'fortnite',
+    title: 'Fortnite Friends',
+    icon: Gamepad2,
+    color: 'text-purple-600 bg-purple-50 border-purple-200',
+    component: FortniteFriendsSection
   }
 ]
 
@@ -67,7 +76,7 @@ function ControlApp() {
           <div className="space-y-4">
 
             {/* Compact Same-Row Buttons Grid matching PortalPage */}
-            <div className="grid grid-cols-3 gap-3 sm:gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
               {SECTIONS.map((section) => {
                 const IconComp = section.icon
                 return (
