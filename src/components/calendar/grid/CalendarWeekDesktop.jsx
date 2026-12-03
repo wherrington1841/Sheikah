@@ -173,7 +173,7 @@ export default function CalendarWeekDesktop({
                         onViewEvent(event)
                       }}
                       style={mergedStyle}
-                      className={`h-full ${textClass} rounded border transition-all font-medium flex pointer-events-auto cursor-pointer hover:brightness-95`}
+                      className={`calendar-event-chip h-full ${textClass} rounded border transition-all font-medium flex pointer-events-auto cursor-pointer hover:brightness-95 dark:hover:brightness-110`}
                       title={`${event.summary || '(No Title)'} (${event.calendarName || ''})`}
                     >
                       {startsBeforeWeek && <span className="mr-1 text-[9px] opacity-75 shrink-0">←</span>}

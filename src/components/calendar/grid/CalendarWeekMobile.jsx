@@ -49,19 +49,19 @@ export default function CalendarWeekMobile({
               <div
                 key={colIdx}
                 onClick={() => onDrillDown(cell.date)}
-                className={`flex items-center justify-end pr-1 pt-0.5 border-r border-slate-200 ${
-                  cell.isCurrentMonth ? 'bg-white' : 'bg-slate-50/40'
-                } ${isToday && !isSelected ? 'bg-blue-50/20' : ''}`}
+                className={`flex items-center justify-end pr-1 pt-0.5 border-r border-slate-200 dark:border-slate-800 ${
+                  cell.isCurrentMonth ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/40 dark:bg-slate-950/60'
+                } ${isToday && !isSelected ? 'bg-blue-50/20 dark:bg-blue-500/10' : ''}`}
               >
                 <span
                   className={`text-[9px] font-bold px-1 py-0.5 rounded-full ${
                     isToday
                       ? 'bg-blue-600 text-white'
                       : isSelected
-                        ? 'ring-2 ring-blue-400 text-blue-700'
+                        ? 'ring-2 ring-blue-400 text-blue-700 dark:text-blue-300'
                         : cell.isCurrentMonth
-                          ? 'text-slate-600'
-                          : 'text-slate-400'
+                          ? 'text-slate-600 dark:text-slate-300'
+                          : 'text-slate-400 dark:text-slate-600'
                   }`}
                 >
                   {cell.date.getDate()}
@@ -101,7 +101,7 @@ export default function CalendarWeekMobile({
                         onViewEvent(event)
                       }}
                       style={mergedStyle}
-                      className="text-[9px] truncate px-1 leading-[18px] hover:brightness-95 transition-all font-medium flex items-center pointer-events-auto cursor-pointer"
+                      className="calendar-event-chip text-[9px] truncate px-1 leading-[18px] hover:brightness-95 dark:hover:brightness-110 transition-all font-medium flex items-center pointer-events-auto cursor-pointer"
                       title={`${event.summary || '(No Title)'} (${event.calendarName || ''})`}
                     >
                       {startsBeforeWeek && <span className="mr-0.5 text-[7px] opacity-75">←</span>}
@@ -126,7 +126,7 @@ export default function CalendarWeekMobile({
                       e.stopPropagation()
                       onDrillDown(week[colIdx].date)
                     }}
-                    className="text-[7px] text-center text-blue-600 font-bold bg-blue-50 border border-blue-100 hover:bg-blue-100 transition-colors py-0.5 rounded pointer-events-auto cursor-pointer"
+                    className="text-[7px] text-center text-blue-600 dark:text-blue-400 font-bold bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 hover:bg-blue-100 dark:hover:bg-blue-500/25 transition-colors py-0.5 rounded pointer-events-auto cursor-pointer"
                   >
                     +{count}
                   </div>
@@ -153,9 +153,9 @@ export default function CalendarWeekMobile({
           <div
             key={colIdx}
             onClick={() => onSelectDate(cell.date)}
-            className={`flex flex-col items-center justify-start pt-0.5 pb-0.5 border-r border-slate-200 cursor-pointer transition-colors ${
-              isSelected ? 'bg-blue-50/60' : cell.isCurrentMonth ? 'bg-white' : 'bg-slate-50/40'
-            } ${isToday && !isSelected ? 'bg-blue-50/20' : ''}`}
+            className={`flex flex-col items-center justify-start pt-0.5 pb-0.5 border-r border-slate-200 dark:border-slate-800 cursor-pointer transition-colors ${
+              isSelected ? 'bg-blue-50/60 dark:bg-blue-500/15' : cell.isCurrentMonth ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/40 dark:bg-slate-950/60'
+            } ${isToday && !isSelected ? 'bg-blue-50/20 dark:bg-blue-500/10' : ''}`}
           >
             {/* Day number */}
             <span
@@ -163,10 +163,10 @@ export default function CalendarWeekMobile({
                 isToday
                   ? 'bg-blue-600 text-white'
                   : isSelected
-                    ? 'ring-2 ring-blue-400 text-blue-700'
+                    ? 'ring-2 ring-blue-400 text-blue-700 dark:text-blue-300'
                     : cell.isCurrentMonth
-                      ? 'text-slate-700'
-                      : 'text-slate-400'
+                      ? 'text-slate-700 dark:text-slate-200'
+                      : 'text-slate-400 dark:text-slate-600'
               }`}
             >
               {cell.date.getDate()}

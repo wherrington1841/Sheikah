@@ -56,6 +56,13 @@
   html.dark.theme-research #root {
     background: #020617;
   }
+
+  /* Calendar event chip dark mode contrast boost */
+  html.dark .calendar-event-chip {
+    background-color: color-mix(in srgb, var(--event-color, #3b82f6) 22%, transparent) !important;
+    color: color-mix(in srgb, var(--event-color, #3b82f6) 68%, white) !important;
+    border-color: color-mix(in srgb, var(--event-color, #3b82f6) 38%, transparent) !important;
+  }
 }
 
 

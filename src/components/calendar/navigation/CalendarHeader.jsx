@@ -75,8 +75,8 @@ export default function CalendarHeader({
       onClick={() => onViewChange(id)}
       className={`flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
         view === id
-          ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm'
-          : 'bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 border border-transparent'
+          ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-500/30 shadow-sm'
+          : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 border border-transparent'
       }`}
     >
       <Icon className="w-3.5 h-3.5" />
@@ -92,7 +92,7 @@ export default function CalendarHeader({
       return (
         <button
           disabled
-          className="flex items-center justify-center p-2 border border-slate-200 rounded-lg bg-slate-100 text-slate-400 cursor-not-allowed shadow-sm"
+          className="flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed shadow-sm"
           title="Screen Wake Lock is not supported by your browser."
         >
           <Moon className="w-4 h-4" />
@@ -104,7 +104,7 @@ export default function CalendarHeader({
       return (
         <button
           onClick={toggleWakeLock}
-          className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-400 hover:text-slate-600 transition-all shadow-sm"
+          className="flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-all shadow-sm"
           title="Keep screen awake is disabled. Click to enable."
         >
           <Moon className="w-4 h-4" />
@@ -117,11 +117,11 @@ export default function CalendarHeader({
       return (
         <button
           onClick={toggleWakeLock}
-          className="flex items-center justify-center p-2 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 hover:text-emerald-800 transition-all shadow-sm rounded-lg animate-pulse"
+          className="flex items-center justify-center p-2 border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-all shadow-sm rounded-lg animate-pulse"
           style={{ animationDuration: '3s' }}
           title="Screen Wake Lock is active. Screen will not sleep. Click to disable."
         >
-          <Sun className="w-4 h-4 text-emerald-600" />
+          <Sun className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
         </button>
       );
     }
@@ -130,10 +130,10 @@ export default function CalendarHeader({
     return (
       <button
         onClick={toggleWakeLock}
-        className="flex items-center justify-center p-2 border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 hover:text-amber-800 transition-all shadow-sm rounded-lg"
+        className="flex items-center justify-center p-2 border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 transition-all shadow-sm rounded-lg"
         title={errorMessage ? `Wake lock error: ${errorMessage}. Click to disable.` : "Acquiring wake lock... Click to disable."}
       >
-        <AlertCircle className="w-4 h-4 text-amber-600" />
+        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
       </button>
     );
   };
@@ -141,13 +141,13 @@ export default function CalendarHeader({
   return (
     <>
       {/* ── Mobile sticky header ─────────────────────────────────────────────── */}
-      <header className="md:hidden sticky top-0 bg-slate-50/95 backdrop-blur-md z-20 flex flex-col safe-top -mt-3 border-b border-slate-200 flex-shrink-0 relative">
+      <header className="md:hidden sticky top-0 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md z-20 flex flex-col safe-top -mt-3 border-b border-slate-200 dark:border-slate-800 flex-shrink-0 relative">
         <div className="flex flex-row items-center justify-between px-3 py-2">
           {/* Left: Back to Portal */}
           <div className="flex items-center">
             <Link
               to="/"
-              className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
+              className="text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-colors text-sm font-semibold border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 shadow-sm flex items-center justify-center"
             >
               &larr;
             </Link>
@@ -157,12 +157,12 @@ export default function CalendarHeader({
           <div className="flex items-center space-x-2 absolute left-1/2 transform -translate-x-1/2">
             <div className="relative flex items-center justify-center w-5 h-5">
               {loading ? (
-                <RefreshCw className="w-5 h-5 text-blue-600 animate-spin absolute" />
+                <RefreshCw className="w-5 h-5 text-blue-600 dark:text-blue-400 animate-spin absolute" />
               ) : (
-                <CalendarIcon className="w-5 h-5 text-blue-600 flex-shrink-0" />
+                <CalendarIcon className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
               )}
             </div>
-            <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap flex items-center gap-1.5">
+            <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100 tracking-tight whitespace-nowrap flex items-center gap-1.5">
               Calendar
               {loading && (
                 <span className="inline-block w-1.5 h-1.5 bg-blue-500 rounded-full animate-ping" />
@@ -173,14 +173,14 @@ export default function CalendarHeader({
           {/* Right: Settings icon */}
           <div className="flex items-center space-x-2 z-10">
             {error && (
-              <div className="flex items-center gap-1 text-xs text-red-600" title="Sync Error">
+              <div className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400" title="Sync Error">
                 <AlertCircle className="w-4 h-4" />
               </div>
             )}
             {renderWakeLockButton()}
             <Link
               to="/calendar/manage"
-              className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+              className="flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm"
             >
               <Settings className="w-4 h-4" />
             </Link>
@@ -190,12 +190,12 @@ export default function CalendarHeader({
 
 
       {/* ── Desktop header (md+) ─────────────────────────────────────────────── */}
-      <header className="hidden md:flex w-full flex-row justify-between items-center px-4 pt-4 pb-3 border-b border-slate-200 bg-slate-50 gap-4 flex-none relative">
+      <header className="hidden md:flex w-full flex-row justify-between items-center px-4 pt-4 pb-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 gap-4 flex-none relative">
         {/* Left Section: Back, Calendars Filter, Today, View Switcher */}
         <div className="flex items-center gap-2 z-10">
           <Link
             to="/"
-            className="text-slate-500 hover:text-slate-800 transition-colors text-sm font-semibold border border-slate-200 px-3 py-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center"
+            className="text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-colors text-sm font-semibold border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 shadow-sm flex items-center justify-center"
           >
             &larr;
           </Link>
@@ -203,7 +203,7 @@ export default function CalendarHeader({
           {onOpenCalendarModal && (
             <button
               onClick={onOpenCalendarModal}
-              className="inline-flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+              className="inline-flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm"
               title="Quick Toggle Calendars"
             >
               <ListFilter className="w-4 h-4" />
@@ -213,14 +213,14 @@ export default function CalendarHeader({
           {currentDate && (
             <button
               onClick={onToday}
-              className="px-3 py-1.5 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm text-xs font-semibold animate-none"
+              className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm text-xs font-semibold animate-none"
             >
               Today
             </button>
           )}
 
           {view && onViewChange && (
-            <div className="flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm gap-1 ml-1">
+            <div className="flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 shadow-sm gap-1 ml-1">
               {desktopViewBtn('month', 'Month', CalendarDays)}
               {desktopViewBtn('two-weeks', 'Fortnight', CalendarRange)}
             </div>
@@ -243,13 +243,13 @@ export default function CalendarHeader({
                 }}
               >
                 <div className="flex-shrink-0 flex items-center justify-center" style={{ width: '33.33333%' }}>
-                  <h2 className="text-base font-bold text-slate-800 text-center truncate px-1">{prevTitle}</h2>
+                  <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 text-center truncate px-1">{prevTitle}</h2>
                 </div>
                 <div className="flex-shrink-0 flex items-center justify-center" style={{ width: '33.33333%' }}>
-                  <h2 className="text-base font-bold text-slate-800 text-center truncate px-1">{currentTitle}</h2>
+                  <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 text-center truncate px-1">{currentTitle}</h2>
                 </div>
                 <div className="flex-shrink-0 flex items-center justify-center" style={{ width: '33.33333%' }}>
-                  <h2 className="text-base font-bold text-slate-800 text-center truncate px-1">{nextTitle}</h2>
+                  <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 text-center truncate px-1">{nextTitle}</h2>
                 </div>
               </div>
             </div>
@@ -259,8 +259,8 @@ export default function CalendarHeader({
         {/* Right Section: Actions, Filters, Views */}
         <div className="flex items-center gap-2 z-10">
           {error && (
-            <div className="flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
-              <AlertCircle className="w-4 h-4 text-red-500" />
+            <div className="flex items-center gap-1.5 text-xs text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 rounded-lg px-3 py-1.5">
+              <AlertCircle className="w-4 h-4 text-red-500 dark:text-red-400" />
               <span>Sync Error</span>
             </div>
           )}
@@ -269,7 +269,7 @@ export default function CalendarHeader({
 
           <Link
             to="/calendar/manage"
-            className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm"
+            className="flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm"
           >
             <Settings className="w-4 h-4" />
           </Link>
@@ -278,7 +278,7 @@ export default function CalendarHeader({
             onClick={onSync}
             disabled={loading || calendars.length === 0}
             title="Sync"
-            className="flex items-center justify-center p-2 border border-slate-200 hover:border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-all shadow-sm disabled:opacity-50"
+            className="flex items-center justify-center p-2 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 transition-all shadow-sm disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>

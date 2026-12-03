@@ -112,13 +112,13 @@ export default function CalendarDayCell({
   return (
     <div
       onClick={() => onSelectDate(cell.date)}
-      className={`h-full border-r border-slate-200 flex flex-col min-w-0 transition-colors cursor-pointer hover:bg-slate-50/50 ${
+      className={`h-full border-r border-slate-200 dark:border-slate-800 flex flex-col min-w-0 transition-colors cursor-pointer hover:bg-slate-50/50 dark:hover:bg-slate-800/40 ${
         isSelected
-          ? 'bg-blue-50/40 ring-1 ring-inset ring-blue-200/50'
+          ? 'bg-blue-50/40 dark:bg-blue-500/15 ring-1 ring-inset ring-blue-200/50 dark:ring-blue-500/40'
           : cell.isCurrentMonth
-            ? 'bg-white'
-            : 'bg-slate-50/30'
-      } ${isToday ? 'bg-blue-50/20' : ''}`}
+            ? 'bg-white dark:bg-slate-900'
+            : 'bg-slate-50/30 dark:bg-slate-950/60'
+      } ${isToday ? 'bg-blue-50/20 dark:bg-blue-500/10' : ''}`}
     >
       {/* ── Day Header (fixed 28px height) ─────────────────────────────────── */}
       <div className="flex items-center justify-between pl-2 pr-2 h-7 select-none shrink-0 w-full">
@@ -170,10 +170,10 @@ export default function CalendarDayCell({
               isToday
                 ? 'bg-blue-600 text-white font-bold'
                 : isSelected
-                  ? 'bg-blue-100 text-blue-800'
+                  ? 'bg-blue-100 dark:bg-blue-500/25 text-blue-800 dark:text-blue-200'
                   : cell.isCurrentMonth
-                    ? 'text-slate-600 font-semibold'
-                    : 'text-slate-400 font-medium'
+                    ? 'text-slate-600 dark:text-slate-300 font-semibold'
+                    : 'text-slate-400 dark:text-slate-600 font-medium'
             }`}
           >
             {cell.date.getDate()}
@@ -203,7 +203,7 @@ export default function CalendarDayCell({
                 onViewEvent(event)
               }}
               style={baseStyles}
-              className={`w-full ${heightClass} ${marginClass} ${textClass} rounded border transition-all font-medium flex cursor-pointer hover:brightness-95 select-none shrink-0`}
+              className={`calendar-event-chip w-full ${heightClass} ${marginClass} ${textClass} rounded border transition-all font-medium flex cursor-pointer hover:brightness-95 dark:hover:brightness-110 select-none shrink-0`}
               title={`${event.summary || '(No Title)'} (${event.calendarName || ''})`}
             >
               <span className={`w-full ${isFortnight ? 'flex flex-col items-start' : 'truncate'}`}>
@@ -220,7 +220,7 @@ export default function CalendarDayCell({
               e.stopPropagation()
               onSelectDate(cell.date)
             }}
-            className="text-[9px] font-semibold text-slate-500 hover:text-slate-700 py-0.5 px-1 rounded bg-slate-100 hover:bg-slate-200 text-center transition-colors cursor-pointer shrink-0 mb-1"
+            className="text-[9px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 py-0.5 px-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-center transition-colors cursor-pointer shrink-0 mb-1"
           >
             +{extraMonthEventsCount} more
           </div>
@@ -247,8 +247,8 @@ export default function CalendarDayCell({
                   }}
                   className={`text-[10px] px-1.5 py-0.5 rounded border flex items-center gap-1.5 transition-all cursor-pointer shadow-sm shrink-0 ${
                     isCompleted
-                      ? 'bg-slate-50 border-slate-200 text-slate-400 line-through'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 font-medium hover:bg-slate-100'
+                      ? 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 line-through'
+                      : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                   title={todo.title}
                 >

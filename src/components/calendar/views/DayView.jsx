@@ -10,9 +10,9 @@ export default function DayView({ currentDate, events, onViewEvent, todos = [] }
   const dayEvents = getEventsForDate(currentDate, events)
 
   return (
-    <div className="max-w-3xl w-full mx-auto bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col h-full min-h-0">
+    <div className="max-w-3xl w-full mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden flex flex-col h-full min-h-0">
       {/* Day header */}
-      <div className="p-3 bg-slate-50/50 border-b border-slate-200 flex justify-between items-center">
+      <div className="p-3 bg-slate-50/50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
         <div className="flex items-center gap-2.5">
           {/* Progress circle if any todos */}
           {(() => {
@@ -65,10 +65,10 @@ export default function DayView({ currentDate, events, onViewEvent, todos = [] }
             )
           })()}
           <div className="flex flex-col">
-            <span className="text-xs uppercase font-bold text-blue-600">
+            <span className="text-xs uppercase font-bold text-blue-600 dark:text-blue-400">
               {dayNames[currentDate.getDay()]}
             </span>
-            <span className="text-lg font-bold text-slate-800">
+            <span className="text-lg font-bold text-slate-800 dark:text-slate-100">
               {currentDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
             </span>
           </div>
@@ -82,7 +82,7 @@ export default function DayView({ currentDate, events, onViewEvent, todos = [] }
             return (
               <Link
                 to={todoUrl}
-                className="text-[11px] font-semibold text-blue-500 hover:text-blue-700 transition-colors flex items-center gap-0.5"
+                className="text-[11px] font-semibold text-blue-500 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors flex items-center gap-0.5"
               >
                 Tasks <ChevronRight className="w-3.5 h-3.5" />
               </Link>
@@ -92,7 +92,7 @@ export default function DayView({ currentDate, events, onViewEvent, todos = [] }
       </div>
 
       {/* Event list */}
-      <div className="p-3 space-y-3 overflow-y-auto flex-grow bg-white min-h-0">
+      <div className="p-3 space-y-3 overflow-y-auto flex-grow bg-white dark:bg-slate-900 min-h-0">
         {dayEvents.map((event, eIdx) => {
           const start = event.start?.dateTime ? new Date(event.start.dateTime) : null
           const end = event.end?.dateTime ? new Date(event.end.dateTime) : null
@@ -105,31 +105,31 @@ export default function DayView({ currentDate, events, onViewEvent, todos = [] }
             <div
               key={eIdx}
               onClick={() => onViewEvent(event)}
-              className="p-3.5 rounded-lg bg-white border border-slate-100 hover:bg-slate-50 transition-all cursor-pointer shadow-sm flex flex-col gap-1.5"
+              className="p-3.5 rounded-lg bg-white dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer shadow-sm flex flex-col gap-1.5"
               style={{ borderLeft: `4px solid ${event.color || '#0d6efd'}` }}
             >
               <div className="flex justify-between items-start">
                 <div>
-                  <h4 className="font-bold text-base text-slate-800">{event.summary || '(No Title)'}</h4>
+                  <h4 className="font-bold text-base text-slate-800 dark:text-slate-100">{event.summary || '(No Title)'}</h4>
                   <div className="text-[10px] opacity-75 font-semibold uppercase tracking-wider mt-0.5" style={{ color: event.color }}>
                     {event.calendarName || 'Google Calendar'}
                   </div>
                 </div>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full flex items-center gap-1" style={style}>
+                <span className="calendar-event-chip text-xs font-semibold px-2 py-0.5 rounded-full flex items-center gap-1" style={style}>
                   <Clock className="w-3.5 h-3.5" />
                   {timeStr}
                 </span>
               </div>
 
               {event.location && (
-                <p className="text-xs text-slate-600 flex items-center gap-1">
+                <p className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1">
                   <MapPin className="w-4 h-4" style={{ color: event.color }} />
                   <span>{event.location}</span>
                 </p>
               )}
 
               {event.description && (
-                <p className="text-xs text-slate-500 mt-1 border-t border-slate-100 pt-2 flex items-start gap-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 border-t border-slate-100 dark:border-slate-700 pt-2 flex items-start gap-1">
                   <AlignLeft className="w-4 h-4 mt-0.5" style={{ color: event.color }} />
                   <span className="whitespace-pre-line">{event.description}</span>
                 </p>
@@ -139,8 +139,8 @@ export default function DayView({ currentDate, events, onViewEvent, todos = [] }
         })}
 
         {dayEvents.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-2">
-            <CalendarIcon className="w-12 h-12 stroke-[1.5] text-slate-300" />
+          <div className="flex flex-col items-center justify-center py-20 text-slate-400 dark:text-slate-500 gap-2">
+            <CalendarIcon className="w-12 h-12 stroke-[1.5] text-slate-300 dark:text-slate-600" />
             <p className="text-sm italic font-medium">No events scheduled for this day</p>
           </div>
         )}

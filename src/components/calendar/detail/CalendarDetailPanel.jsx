@@ -48,21 +48,21 @@ function CalendarDetailPanel({
   const sortedTodos = [...selectedDayTodos].sort(todoComparator)
 
   return (
-    <div className="hidden md:flex flex-col w-[300px] bg-white border-l border-slate-200 overflow-hidden flex-shrink-0 min-h-0">
+    <div className="hidden md:flex flex-col w-[300px] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 overflow-hidden flex-shrink-0 min-h-0">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 flex-shrink-0 border-b border-slate-100">
+      <div className="flex items-center justify-between px-4 py-3 flex-shrink-0 border-b border-slate-100 dark:border-slate-800">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-blue-500">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-blue-500 dark:text-blue-400">
             {detailPanelDayLabel}
           </p>
-          <p className="text-base font-bold text-slate-800 leading-tight">
+          <p className="text-base font-bold text-slate-800 dark:text-slate-100 leading-tight">
             {detailPanelDateLabel}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
           <button
             onClick={onClose}
-            className="p-1.5 hover:bg-slate-100 rounded-full text-slate-500 hover:text-slate-700 transition-colors cursor-pointer"
+            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
             title="Close panel"
           >
             <X className="w-4 h-4" />

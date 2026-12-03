@@ -137,6 +137,7 @@ export const getEventsForDate = (date, events) => {
 export const getEventStyles = (color) => {
   const hex = color || '#0d6efd'
   return {
+    '--event-color': hex,
     backgroundColor: `${hex}15`,
     borderLeft: `3px solid ${hex}`,
     color: hex,

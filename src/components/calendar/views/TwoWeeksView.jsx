@@ -46,13 +46,13 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
   return (
     <>
       {/* ── DESKTOP View (Horizontal 2x7 grid) ──────────────────────────────── */}
-      <div className="hidden md:flex flex-col h-full border-t border-l border-slate-200 min-h-0 flex-grow">
+      <div className="hidden md:flex flex-col h-full border-t border-l border-slate-200 dark:border-slate-800 min-h-0 flex-grow">
         {/* Day name header row */}
         <div className="grid grid-cols-7">
           {dayNames.map((name, i) => (
             <div
               key={i}
-              className="text-center py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 border-r border-b border-slate-200"
+              className="text-center py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-900/90 border-r border-b border-slate-200 dark:border-slate-800"
             >
               {name}
             </div>
@@ -85,22 +85,22 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
       </div>
 
       {/* ── MOBILE View (Flipped axes: 7 rows x 2 columns) ───────────────────── */}
-      <div className="md:hidden flex flex-col h-full border-t border-l border-slate-200 min-h-0 flex-grow select-none">
+      <div className="md:hidden flex flex-col h-full border-t border-l border-slate-200 dark:border-slate-800 min-h-0 flex-grow select-none">
         {/* Columns Header (Week 1 & Week 2) */}
         <div 
           className="grid flex-shrink-0"
           style={{ gridTemplateColumns: '50px 1fr 1fr' }}
         >
           {/* Top-left empty corner */}
-          <div className="bg-slate-100 border-r border-b border-slate-200" />
+          <div className="bg-slate-100 dark:bg-slate-900/90 border-r border-b border-slate-200 dark:border-slate-800" />
           
           {/* Week 1 Header */}
-          <div className="text-center py-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 border-r border-b border-slate-200 truncate px-1">
+          <div className="text-center py-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-900/90 border-r border-b border-slate-200 dark:border-slate-800 truncate px-1">
             {getWeekHeader(weeks[0])}
           </div>
           
           {/* Week 2 Header */}
-          <div className="text-center py-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 border-r border-b border-slate-200 truncate px-1">
+          <div className="text-center py-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-900/90 border-r border-b border-slate-200 dark:border-slate-800 truncate px-1">
             {getWeekHeader(weeks[1])}
           </div>
         </div>
@@ -113,17 +113,17 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
             return (
               <div
                 key={dayIdx}
-                className="grid flex-1 min-h-0 border-b border-slate-200"
+                className="grid flex-1 min-h-0 border-b border-slate-200 dark:border-slate-800"
                 style={{ gridTemplateColumns: '50px 1fr 1fr' }}
               >
                 {/* Row Label (Day Name) */}
-                <div className="flex items-center justify-center bg-slate-100 border-r border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                <div className="flex items-center justify-center bg-slate-100 dark:bg-slate-900/90 border-r border-slate-200 dark:border-slate-800 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   {dayName}
                 </div>
 
                 {/* Week 1 & Week 2 Cells */}
                 {dayCells.map((cell, cellIdx) => {
-                  if (!cell) return <div key={cellIdx} className="border-r border-slate-200 bg-slate-50/40" />
+                  if (!cell) return <div key={cellIdx} className="border-r border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/60" />
 
                   const isToday = new Date().toDateString() === cell.date.toDateString()
                   const allDayEvents = getEventsForDate(cell.date, events)
@@ -134,9 +134,9 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
                     <div
                       key={cellIdx}
                       onClick={() => onDrillDown(cell.date)}
-                      className={`flex flex-col items-start justify-start p-1 border-r border-slate-200 cursor-pointer overflow-hidden transition-colors ${
-                        cell.isCurrentMonth ? 'bg-white' : 'bg-slate-50/40'
-                      } ${isToday ? 'bg-blue-50/20' : ''}`}
+                      className={`flex flex-col items-start justify-start p-1 border-r border-slate-200 dark:border-slate-800 cursor-pointer overflow-hidden transition-colors ${
+                        cell.isCurrentMonth ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/40 dark:bg-slate-950/60'
+                      } ${isToday ? 'bg-blue-50/20 dark:bg-blue-500/10' : ''}`}
                     >
                       {/* Day Number + Birthday tag on same row */}
                       <div className="flex items-center justify-between w-full min-w-0">
@@ -194,16 +194,16 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
                             isToday
                               ? 'bg-blue-600 text-white'
                               : cell.isCurrentMonth
-                                ? 'text-slate-700'
-                                : 'text-slate-400'
+                                ? 'text-slate-700 dark:text-slate-200'
+                                : 'text-slate-400 dark:text-slate-600'
                           }`}>
                             {cell.date.getDate()}
                           </span>
                         </div>
 
                         {dayBirthdays.length > 0 && (
-                          <div className="flex items-end gap-[1px] text-[8px] leading-none text-pink-600 font-normal truncate ml-0 min-w-0">
-                            <Cake className="w-3.5 h-3.5 text-pink-500 flex-shrink-0" />
+                          <div className="flex items-end gap-[1px] text-[8px] leading-none text-pink-600 dark:text-pink-400 font-normal truncate ml-0 min-w-0">
+                            <Cake className="w-3.5 h-3.5 text-pink-500 dark:text-pink-400 flex-shrink-0" />
                             <div className="truncate max-w-[35px] leading-none">
                               {getBirthdayDisplayName(dayBirthdays[0].summary)}
                             </div>
@@ -253,7 +253,7 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
                                       key={event.id}
                                       style={baseStyles}
                                       onClick={(e) => { e.stopPropagation(); onViewEvent(event) }}
-                                      className="text-[9px] truncate px-1 py-0.5 rounded border border-slate-100 font-medium max-w-full leading-none flex items-center cursor-pointer hover:brightness-95 transition-all"
+                                      className="calendar-event-chip text-[9px] truncate px-1 py-0.5 rounded border border-slate-100 dark:border-slate-800 font-medium max-w-full leading-none flex items-center cursor-pointer hover:brightness-95 dark:hover:brightness-110 transition-all"
                                       title={event.summary || '(No Title)'}
                                     >
                                       {timeStr && <span className="font-bold mr-1 flex-shrink-0">{timeStr}</span>}
@@ -265,7 +265,7 @@ export default function TwoWeeksView({ currentDate, events, selectedDate, onSele
                                   <div
                                     onClick={(e) => { e.stopPropagation(); onDrillDown(cell.date) }}
                                     style={{ background: gradientBg }}
-                                    className="h-[14px] w-full flex items-center border border-slate-200 hover:brightness-95 transition-all rounded overflow-hidden cursor-pointer mt-0.5"
+                                    className="h-[14px] w-full flex items-center border border-slate-200 dark:border-slate-700 hover:brightness-95 transition-all rounded overflow-hidden cursor-pointer mt-0.5"
                                   >
                                     {visibleDots.map((color, i) => (
                                       <span key={i} className="flex-1 h-full flex items-center justify-center">
