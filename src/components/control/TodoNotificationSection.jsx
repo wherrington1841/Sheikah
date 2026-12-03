@@ -32,30 +32,30 @@ export default function TodoNotificationSection({
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false)
 
   return (
-    <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
+    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-6 space-y-4">
       <div>
-        <h2 className="text-lg font-bold text-slate-800">Todo Notifications</h2>
+        <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Todo Notifications</h2>
       </div>
 
       <div className="space-y-4">
         {/* Daily Digest Reminders Option */}
-        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3.5">
+        <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-xl space-y-3.5">
           <div className="flex items-center justify-between">
-            <label className="text-sm font-semibold text-slate-800 cursor-pointer flex items-center space-x-2 select-none">
+            <label className="text-sm font-semibold text-slate-800 dark:text-slate-100 cursor-pointer flex items-center space-x-2 select-none">
               <input
                 type="checkbox"
                 checked={digestEnabled}
                 onChange={(e) => onDigestEnabledChange(e.target.checked)}
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+                className="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-blue-600 focus:ring-blue-500 h-4 w-4"
               />
               <span>Daily Digest Reminders</span>
             </label>
           </div>
 
           {digestEnabled && (
-            <div className="space-y-3 border-t border-slate-200/60 pt-3">
+            <div className="space-y-3 border-t border-slate-200/60 dark:border-slate-700/60 pt-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-medium text-slate-600">Include tasks for:</span>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Include tasks for:</span>
                 <div className="shrink-0">
                   <Dropdown
                     value={digestAssignee}
@@ -71,29 +71,29 @@ export default function TodoNotificationSection({
               {/* Digest Schedule Section */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-1.5 text-xs font-medium text-slate-600">
+                  <div className="flex items-center space-x-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
                     <span>Schedule:</span>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setIsScheduleModalOpen(true)}
-                    className="px-3 py-1.5 bg-white text-slate-700 hover:text-slate-900 rounded-lg text-xs font-bold transition-colors border border-slate-200 cursor-pointer"
+                    className="px-3 py-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-bold transition-colors border border-slate-200 dark:border-slate-700 cursor-pointer"
                   >
                     Manage
                   </button>
                 </div>
 
-                {/* White block of scheduled times */}
-                <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-xs">
+                {/* Block of scheduled times */}
+                <div className="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xs">
                   {digestTimes.length === 0 ? (
-                    <p className="text-[11px] text-amber-600 italic">No times configured</p>
+                    <p className="text-[11px] text-amber-600 dark:text-amber-400 italic">No times configured</p>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {digestTimes.map((timeStr) => (
                         <span
                           key={timeStr}
-                          className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80"
+                          className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-200/80 dark:border-blue-500/30"
                         >
                           {formatTime12h(timeStr)}
                         </span>
@@ -107,23 +107,23 @@ export default function TodoNotificationSection({
         </div>
 
         {/* Due Time Alerts Option */}
-        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3.5">
+        <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-xl space-y-3.5">
           <div className="flex items-center justify-between">
-            <label className="text-sm font-semibold text-slate-800 cursor-pointer flex items-center space-x-2 select-none">
+            <label className="text-sm font-semibold text-slate-800 dark:text-slate-100 cursor-pointer flex items-center space-x-2 select-none">
               <input
                 type="checkbox"
                 checked={dueTimeEnabled}
                 onChange={(e) => onDueTimeEnabledChange(e.target.checked)}
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+                className="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-blue-600 focus:ring-blue-500 h-4 w-4"
               />
               <span>Due Time Alerts</span>
             </label>
           </div>
 
           {dueTimeEnabled && (
-            <div className="space-y-3 border-t border-slate-200/60 pt-3">
+            <div className="space-y-3 border-t border-slate-200/60 dark:border-slate-700/60 pt-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-medium text-slate-600">Include tasks for:</span>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Include tasks for:</span>
                 <div className="shrink-0">
                   <Dropdown
                     value={dueTimeAssignee}
@@ -137,7 +137,7 @@ export default function TodoNotificationSection({
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-medium text-slate-600">Alert time:</span>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Alert time:</span>
                 <div className="shrink-0">
                   <Dropdown
                     value={dueTimeOffsetMinutes}
@@ -158,23 +158,23 @@ export default function TodoNotificationSection({
         </div>
 
         {/* Flexible Tasks Weekly Check-in Option */}
-        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3.5">
+        <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-xl space-y-3.5">
           <div className="flex items-center justify-between">
-            <label className="text-sm font-semibold text-slate-800 cursor-pointer flex items-center space-x-2 select-none">
+            <label className="text-sm font-semibold text-slate-800 dark:text-slate-100 cursor-pointer flex items-center space-x-2 select-none">
               <input
                 type="checkbox"
                 checked={flexibleReminderEnabled}
                 onChange={(e) => onFlexibleReminderEnabledChange(e.target.checked)}
-                className="rounded border-slate-300 text-purple-600 focus:ring-purple-500 h-4 w-4"
+                className="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-purple-600 focus:ring-purple-500 h-4 w-4"
               />
               <span>Flexible Tasks Weekly Check-in</span>
             </label>
           </div>
 
           {flexibleReminderEnabled && (
-            <div className="space-y-3 border-t border-slate-200/60 pt-3">
+            <div className="space-y-3 border-t border-slate-200/60 dark:border-slate-700/60 pt-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-medium text-slate-600">Include tasks for:</span>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Include tasks for:</span>
                 <div className="shrink-0">
                   <Dropdown
                     value={flexibleReminderAssignee}
@@ -188,7 +188,7 @@ export default function TodoNotificationSection({
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-medium text-slate-600">Day of week:</span>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Day of week:</span>
                 <div className="shrink-0">
                   <Dropdown
                     value={flexibleReminderDay}
@@ -207,7 +207,7 @@ export default function TodoNotificationSection({
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-medium text-slate-600">Check-in time:</span>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Check-in time:</span>
                 <div className="shrink-0 w-[140px]">
                   <TimePicker
                     value={flexibleReminderTime}
@@ -218,7 +218,7 @@ export default function TodoNotificationSection({
                     }}
                     required={true}
                     align="right"
-                    inputCls="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-all text-left shadow-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    inputCls="w-full px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/80 transition-all text-left shadow-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                   />
                 </div>
               </div>

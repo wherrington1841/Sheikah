@@ -274,11 +274,11 @@ export default function NotificationSettingsSection() {
   return (
     <div className="space-y-6">
       {/* Master Push Notifications Section */}
-      <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-6 space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-800">Push Notifications</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Push Notifications</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {isSubscribed ? 'Disable' : 'Enable'} push notifications on this device
             </p>
           </div>
@@ -289,13 +289,13 @@ export default function NotificationSettingsSection() {
               disabled={pushLoading}
               onClick={isSubscribed ? handleUnsubscribe : handleSubscribe}
               title={isSubscribed ? 'Disable push notifications' : 'Enable push notifications'}
-              className={`p-2.5 rounded-xl transition-all border shadow-sm disabled:opacity-50 shrink-0 ${isSubscribed
-                ? 'bg-blue-50 hover:bg-blue-100 text-blue-600 border-blue-200'
-                : 'bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-600 border-slate-200'
+              className={`p-2.5 rounded-xl transition-all border shadow-sm disabled:opacity-50 shrink-0 cursor-pointer ${isSubscribed
+                ? 'bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-500/30'
+                : 'bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 border-slate-200 dark:border-slate-700'
                 }`}
             >
               {pushLoading ? (
-                <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+                <Loader2 className="h-5 w-5 animate-spin text-blue-600 dark:text-blue-400" />
               ) : isSubscribed ? (
                 <Bell className="h-5 w-5" />
               ) : (
@@ -306,13 +306,13 @@ export default function NotificationSettingsSection() {
         </div>
 
         {pushStatusMessage && (
-          <div className={`px-4 py-3 rounded-lg text-sm font-medium ${pushStatusMessage.startsWith('Error') ? 'bg-red-50 border border-red-200 text-red-700' : 'bg-green-50 border border-green-200 text-green-700'}`}>
+          <div className={`px-4 py-3 rounded-lg text-sm font-medium ${pushStatusMessage.startsWith('Error') ? 'bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-400' : 'bg-green-50 dark:bg-green-500/10 border border-green-200 dark:border-green-500/30 text-green-700 dark:text-green-400'}`}>
             {pushStatusMessage}
           </div>
         )}
 
         {!pushSupported && (
-          <p className="text-sm text-amber-600 font-medium">
+          <p className="text-sm text-amber-600 dark:text-amber-400 font-medium">
             Push notifications are not supported on this browser or device.
           </p>
         )}
@@ -373,13 +373,13 @@ export default function NotificationSettingsSection() {
           />
 
           {/* Budget Notifications Section */}
-          <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-6 space-y-4">
             <div>
-              <h2 className="text-lg font-bold text-slate-800">Budget Notifications</h2>
+              <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Budget Notifications</h2>
             </div>
 
             <div className="space-y-4">
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-xl">
                 <div className="flex items-start justify-between">
                   <label className="cursor-pointer flex items-start space-x-3 select-none">
                     <input
@@ -390,10 +390,10 @@ export default function NotificationSettingsSection() {
                         setBudgetEnabled(val)
                         savePushSettings({ budget_enabled: val })
                       }}
-                      className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+                      className="mt-0.5 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-blue-600 focus:ring-blue-500 h-4 w-4"
                     />
                     <div>
-                      <span className="text-sm font-semibold text-slate-800 block">New Transaction Alerts</span>
+                      <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 block">New Transaction Alerts</span>
                     </div>
                   </label>
                 </div>
@@ -447,11 +447,11 @@ export default function NotificationSettingsSection() {
           />
 
           {/* Test Push Notification Section */}
-          <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-3">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-6 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-slate-800">Test Notification</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Test Notification</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Send an immediate test push alert to verify notifications are delivered to this device.
                 </p>
               </div>
@@ -460,7 +460,7 @@ export default function NotificationSettingsSection() {
                 type="button"
                 disabled={testPushLoading}
                 onClick={handleSendTestNotification}
-                className="inline-flex items-center justify-center space-x-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                className="inline-flex items-center justify-center space-x-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0 cursor-pointer"
               >
                 {testPushLoading ? (
                   <>
@@ -477,7 +477,7 @@ export default function NotificationSettingsSection() {
             </div>
 
             {testPushStatus && testPushStatus.type === 'error' && (
-              <div className="px-4 py-2.5 rounded-xl text-xs font-medium bg-red-50 border border-red-200 text-red-700 animate-fadeIn">
+              <div className="px-4 py-2.5 rounded-xl text-xs font-medium bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-400 animate-fadeIn">
                 {testPushStatus.message}
               </div>
             )}
