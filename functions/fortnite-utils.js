@@ -151,11 +151,11 @@ export async function syncFortniteStats(env, client) {
       account_id: mainData.account?.id,
       username: mainData.account?.name || username,
       stats: {
-        solo: { kills: stats.solo?.kills || 0, matches: stats.solo?.matches || 0, wins: stats.solo?.wins || 0 },
-        duo: { kills: stats.duo?.kills || 0, matches: stats.duo?.matches || 0, wins: stats.duo?.wins || 0 },
-        squad: { kills: stats.squad?.kills || 0, matches: stats.squad?.matches || 0, wins: stats.squad?.wins || 0 },
-        trio: { kills: stats.ltm?.kills || 0, matches: stats.ltm?.matches || 0, wins: stats.ltm?.wins || 0 },
-        overall: { kills: stats.overall?.kills || 0, matches: stats.overall?.matches || 0, wins: stats.overall?.wins || 0 }
+        solo: { kills: stats.solo?.kills || 0, matches: stats.solo?.matches || 0, wins: stats.solo?.wins || 0, lastModified: stats.solo?.lastModified || null },
+        duo: { kills: stats.duo?.kills || 0, matches: stats.duo?.matches || 0, wins: stats.duo?.wins || 0, lastModified: stats.duo?.lastModified || null },
+        squad: { kills: stats.squad?.kills || 0, matches: stats.squad?.matches || 0, wins: stats.squad?.wins || 0, lastModified: stats.squad?.lastModified || null },
+        trio: { kills: stats.ltm?.kills || 0, matches: stats.ltm?.matches || 0, wins: stats.ltm?.wins || 0, lastModified: stats.ltm?.lastModified || null },
+        overall: { kills: stats.overall?.kills || 0, matches: stats.overall?.matches || 0, wins: stats.overall?.wins || 0, lastModified: stats.overall?.lastModified || null }
       }
     };
 
@@ -210,11 +210,11 @@ export async function syncFortniteStats(env, client) {
           username: data.account?.name,
           originalName: p.originalName,
           stats: {
-            solo: { kills: fStats.solo?.kills || 0, matches: fStats.solo?.matches || 0, wins: fStats.solo?.wins || 0 },
-            duo: { kills: fStats.duo?.kills || 0, matches: fStats.duo?.matches || 0, wins: fStats.duo?.wins || 0 },
-            squad: { kills: fStats.squad?.kills || 0, matches: fStats.squad?.matches || 0, wins: fStats.squad?.wins || 0 },
-            trio: { kills: fStats.ltm?.kills || 0, matches: fStats.ltm?.matches || 0, wins: fStats.ltm?.wins || 0 },
-            overall: { kills: fStats.overall?.kills || 0, matches: fStats.overall?.matches || 0, wins: fStats.overall?.wins || 0 }
+            solo: { kills: fStats.solo?.kills || 0, matches: fStats.solo?.matches || 0, wins: fStats.solo?.wins || 0, lastModified: fStats.solo?.lastModified || null },
+            duo: { kills: fStats.duo?.kills || 0, matches: fStats.duo?.matches || 0, wins: fStats.duo?.wins || 0, lastModified: fStats.duo?.lastModified || null },
+            squad: { kills: fStats.squad?.kills || 0, matches: fStats.squad?.matches || 0, wins: fStats.squad?.wins || 0, lastModified: fStats.squad?.lastModified || null },
+            trio: { kills: fStats.ltm?.kills || 0, matches: fStats.ltm?.matches || 0, wins: fStats.ltm?.wins || 0, lastModified: fStats.ltm?.lastModified || null },
+            overall: { kills: fStats.overall?.kills || 0, matches: fStats.overall?.matches || 0, wins: fStats.overall?.wins || 0, lastModified: fStats.overall?.lastModified || null }
           }
         };
       });
@@ -243,8 +243,13 @@ export async function syncFortniteStats(env, client) {
       }
 
       // Helper to identify friends whose match count went up in the same mode
+      // and whose mode lastModified timestamp is within 20 minutes of the main player's
+      const FRIEND_CORRELATION_WINDOW_MS = 20 * 60 * 1000;
       const getCorrelatedFriends = (mode) => {
         const list = [];
+        const mainLastModRaw = mainPlayer.stats[mode]?.lastModified;
+        const mainLastModMs = mainLastModRaw ? new Date(mainLastModRaw).getTime() : NaN;
+
         for (const fd of friendsDeltas) {
           let friendDelta = 0;
           if (mode === 'solo') friendDelta = fd.deltaSoloMatches;
@@ -253,7 +258,25 @@ export async function syncFortniteStats(env, client) {
           else if (mode === 'trio') friendDelta = fd.deltaTrioMatches;
 
           if (friendDelta > 0) {
-            const displayName = friendNicknames[fd.player.username] || fd.player.username;
+            const displayName =
+              friendNicknames[fd.player.username] ||
+              friendNicknames[fd.player.originalName] ||
+              fd.player.username;
+
+            const friendLastModRaw = fd.player.stats[mode]?.lastModified;
+            const friendLastModMs = friendLastModRaw ? new Date(friendLastModRaw).getTime() : NaN;
+
+            if (!Number.isNaN(mainLastModMs) && !Number.isNaN(friendLastModMs)) {
+              const diffMs = Math.abs(mainLastModMs - friendLastModMs);
+              if (diffMs > FRIEND_CORRELATION_WINDOW_MS) {
+                const diffMins = Math.round(diffMs / 60000);
+                console.log(
+                  `Skipping friend ${displayName} for ${mode}: lastModified differs by ${diffMins}m (outside 20m window).`
+                );
+                continue;
+              }
+            }
+
             list.push(displayName);
           }
         }
@@ -290,12 +313,11 @@ export async function syncFortniteStats(env, client) {
       const newMatchDescriptions = [];
 
       if (deltaSoloMatches > 0) {
-        const correlated = getCorrelatedFriends('solo');
-        const desc = makeDesc('Solo Match', deltaSoloKills, deltaSoloWins, correlated);
+        const desc = makeDesc('Solo Match', deltaSoloKills, deltaSoloWins, []);
         await client.query(`
           INSERT INTO match_history (timestamp, game_mode, kills, description, friends)
           VALUES (NOW(), $1, $2, $3, $4)
-        `, ['Solo Match', deltaSoloKills, desc, correlated.length > 0 ? correlated : null]);
+        `, ['Solo Match', deltaSoloKills, desc, null]);
         loggedMatchesCount += deltaSoloMatches;
         newMatchDescriptions.push(desc);
       }
@@ -345,7 +367,7 @@ export async function syncFortniteStats(env, client) {
         const unaccountedWins = deltaOverallWins - (
           (deltaSoloMatches > 0 ? deltaSoloWins : 0) +
           (deltaDuoMatches > 0 ? deltaDuoWins : 0) +
-          (deltaSquadMatches > 0 ? deltaSquadKills : 0) +
+          (deltaSquadMatches > 0 ? deltaSquadWins : 0) +
           (deltaTrioMatches > 0 ? deltaTrioWins : 0)
         );
         const actualUnaccountedWins = Math.max(0, unaccountedWins);

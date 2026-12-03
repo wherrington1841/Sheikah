@@ -191,7 +191,8 @@ async function runMigration() {
     await targetClient.query(`
       CREATE TABLE IF NOT EXISTS fortnite_friends (
         username VARCHAR(255) PRIMARY KEY,
-        nickname VARCHAR(255)
+        nickname VARCHAR(255),
+        avatar_url TEXT
       );
     `);
 
@@ -520,11 +521,12 @@ async function runMigration() {
       console.log('Note: Adding friends column to match_history failed/skipped:', err.message);
     });
 
-    // 7. Add nickname column to fortnite_friends table
+    // 7. Add nickname and avatar_url columns to fortnite_friends table
     await targetClient.query(`
       ALTER TABLE fortnite_friends ADD COLUMN IF NOT EXISTS nickname VARCHAR(255);
+      ALTER TABLE fortnite_friends ADD COLUMN IF NOT EXISTS avatar_url TEXT;
     `).catch(err => {
-      console.log('Note: Adding nickname column to fortnite_friends failed/skipped:', err.message);
+      console.log('Note: Adding columns to fortnite_friends failed/skipped:', err.message);
     });
 
     // 8. Add notification settings columns to push_subscriptions table
