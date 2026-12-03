@@ -156,10 +156,10 @@ function QuizTaker({ project, subtopic, onBack, onUpdateProject, isReviewOnly })
   // ================= VIEW A: LOADING SCREEN =================
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[400px] bg-white border border-slate-200 rounded-xl p-8">
-        <Loader2 className="w-10 h-10 text-blue-500 animate-spin" />
-        <h3 className="font-bold text-slate-800 mt-4">Generating Quiz Questions</h3>
-        <p className="text-slate-500 text-xs text-center mt-1 max-w-xs">
+      <div className="flex flex-col items-center justify-center min-h-[400px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8">
+        <Loader2 className="w-10 h-10 text-blue-500 dark:text-blue-400 animate-spin" />
+        <h3 className="font-bold text-slate-800 dark:text-slate-100 mt-4">Generating Quiz Questions</h3>
+        <p className="text-slate-500 dark:text-slate-400 text-xs text-center mt-1 max-w-xs">
           Gemini is writing {quizSize} short-answer questions customized to test concepts in this chapter.
         </p>
       </div>
@@ -169,10 +169,10 @@ function QuizTaker({ project, subtopic, onBack, onUpdateProject, isReviewOnly })
   // ================= VIEW B: GRADING SCREEN =================
   if (isGrading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[400px] bg-white border border-slate-200 rounded-xl p-8">
-        <Loader2 className="w-10 h-10 text-green-500 animate-spin" />
-        <h3 className="font-bold text-slate-800 mt-4">Evaluating Answers</h3>
-        <p className="text-slate-500 text-xs text-center mt-1 max-w-xs">
+      <div className="flex flex-col items-center justify-center min-h-[400px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8">
+        <Loader2 className="w-10 h-10 text-green-500 dark:text-green-400 animate-spin" />
+        <h3 className="font-bold text-slate-800 dark:text-slate-100 mt-4">Evaluating Answers</h3>
+        <p className="text-slate-500 dark:text-slate-400 text-xs text-center mt-1 max-w-xs">
           The grading engine is checking your responses against the outline concepts.
         </p>
       </div>
@@ -185,31 +185,31 @@ function QuizTaker({ project, subtopic, onBack, onUpdateProject, isReviewOnly })
     return (
       <div className="space-y-6">
         {/* Results Banner Header */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="flex items-start space-x-3 w-full md:w-auto">
             <button
               onClick={onBack}
-              className="text-slate-400 hover:text-slate-600 transition-colors p-1.5 rounded-lg hover:bg-slate-50 border border-slate-100 flex-shrink-0 mt-0.5"
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-100 dark:border-slate-800 flex-shrink-0 mt-0.5"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div>
-              <h2 className="text-lg font-bold text-slate-800">Quiz Report: {subtopic.title}</h2>
-              <p className="text-slate-500 text-xs mt-0.5">Evaluation complete</p>
+              <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Quiz Report: {subtopic.title}</h2>
+              <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">Evaluation complete</p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto md:justify-end">
             <div className={`flex items-center space-x-1.5 px-3 py-1 rounded-full text-sm font-semibold border ${passed
-              ? 'bg-green-50 text-green-700 border-green-200'
-              : 'bg-red-50 text-red-700 border-red-200'
+              ? 'bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-400 border-green-200 dark:border-green-500/30'
+              : 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400 border-red-200 dark:border-red-500/30'
               }`}>
               {passed ? <CheckCircle className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
               <span>{passed ? 'Quiz Passed' : 'Quiz Failed'}</span>
             </div>
 
-            <div className="flex items-center space-x-1 font-bold text-slate-800 bg-slate-50 border border-slate-200 px-3 py-1 rounded-lg">
-              <Award className="w-4 h-4 text-yellow-500" />
+            <div className="flex items-center space-x-1 font-bold text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1 rounded-lg">
+              <Award className="w-4 h-4 text-yellow-500 dark:text-yellow-400" />
               <span>Score: {gradeReport.score} / {questions.length}</span>
             </div>
           </div>
@@ -217,48 +217,48 @@ function QuizTaker({ project, subtopic, onBack, onUpdateProject, isReviewOnly })
 
         {/* General Feedback Box */}
         {gradeReport.generalComments && (
-          <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-5 space-y-1.5">
-            <h4 className="text-xs font-bold text-blue-600 uppercase tracking-wider">Tutor Evaluation Summary</h4>
-            <p className="text-slate-700 text-sm leading-relaxed">{formatMessageText(gradeReport.generalComments)}</p>
+          <div className="bg-blue-50/50 dark:bg-blue-500/10 border border-blue-100 dark:border-blue-500/30 rounded-xl p-5 space-y-1.5">
+            <h4 className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Tutor Evaluation Summary</h4>
+            <p className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed">{formatMessageText(gradeReport.generalComments)}</p>
           </div>
         )}
 
         {/* Individual Questions Breakdown */}
         <div className="space-y-4">
-          <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Question Feedback Details</h3>
+          <h3 className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Question Feedback Details</h3>
           {gradeReport.feedback?.map((item, idx) => (
-            <div key={idx} className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-              <div className="flex items-start justify-between p-5 border-b border-slate-100 bg-slate-50/30">
+            <div key={idx} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+              <div className="flex items-start justify-between p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-800/40">
                 <div className="space-y-1 pr-4">
-                  <span className="text-xs font-bold text-slate-400">Question {idx + 1}</span>
-                  <p className="font-semibold text-slate-800 text-sm">{item.question}</p>
+                  <span className="text-xs font-bold text-slate-400 dark:text-slate-500">Question {idx + 1}</span>
+                  <p className="font-semibold text-slate-800 dark:text-slate-100 text-sm">{item.question}</p>
                 </div>
                 {item.correct ? (
-                  <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0" />
+                  <CheckCircle className="w-6 h-6 text-green-500 dark:text-green-400 flex-shrink-0" />
                 ) : (
-                  <XCircle className="w-6 h-6 text-red-500 flex-shrink-0" />
+                  <XCircle className="w-6 h-6 text-red-500 dark:text-red-400 flex-shrink-0" />
                 )}
               </div>
 
               <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs md:text-sm">
                 <div className="space-y-2">
                   <div>
-                    <span className="text-xs font-bold text-slate-400 block uppercase">Your Response</span>
-                    <p className="text-slate-700 mt-0.5 bg-slate-50 p-2.5 rounded border border-slate-100 italic leading-relaxed">
+                    <span className="text-xs font-bold text-slate-400 dark:text-slate-500 block uppercase">Your Response</span>
+                    <p className="text-slate-700 dark:text-slate-300 mt-0.5 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded border border-slate-100 dark:border-slate-700 italic leading-relaxed">
                       {item.userAnswer || '(No response)'}
                     </p>
                   </div>
                   <div>
-                    <span className="text-xs font-bold text-slate-400 block uppercase">Expected Core Concept</span>
-                    <p className="text-slate-600 mt-0.5 font-medium">
+                    <span className="text-xs font-bold text-slate-400 dark:text-slate-500 block uppercase">Expected Core Concept</span>
+                    <p className="text-slate-600 dark:text-slate-300 mt-0.5 font-medium">
                       {item.idealConcept}
                     </p>
                   </div>
                 </div>
 
-                <div className="border-t md:border-t-0 md:border-l border-slate-100 pt-3 md:pt-0 md:pl-4">
-                  <span className="text-xs font-bold text-slate-400 block uppercase">Grader Feedback</span>
-                  <p className="text-slate-600 mt-1 leading-relaxed">
+                <div className="border-t md:border-t-0 md:border-l border-slate-100 dark:border-slate-800 pt-3 md:pt-0 md:pl-4">
+                  <span className="text-xs font-bold text-slate-400 dark:text-slate-500 block uppercase">Grader Feedback</span>
+                  <p className="text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
                     {formatMessageText(item.gradeComments)}
                   </p>
                 </div>
@@ -280,7 +280,7 @@ function QuizTaker({ project, subtopic, onBack, onUpdateProject, isReviewOnly })
           )}
           <button
             onClick={onBack}
-            className="px-5 py-2 border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold rounded-lg transition-colors"
+            className="px-5 py-2 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm font-semibold rounded-lg transition-colors"
           >
             Back to Project Roadmap
           </button>
@@ -293,24 +293,24 @@ function QuizTaker({ project, subtopic, onBack, onUpdateProject, isReviewOnly })
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {/* Quiz Header */}
-      <div className="flex items-start justify-between bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+      <div className="flex items-start justify-between bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="flex items-start space-x-3 w-full">
           <button
             type="button"
             onClick={onBack}
-            className="text-slate-400 hover:text-slate-600 transition-colors p-1.5 rounded-lg hover:bg-slate-50 border border-slate-100 flex-shrink-0 mt-0.5"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-100 dark:border-slate-800 flex-shrink-0 mt-0.5"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h2 className="text-lg font-bold text-slate-800">Chapter validation: {subtopic.title}</h2>
-            <p className="text-slate-500 text-xs mt-0.5">Provide {questions.length} short-answers below</p>
+            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Chapter validation: {subtopic.title}</h2>
+            <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">Provide {questions.length} short-answers below</p>
           </div>
         </div>
       </div>
 
       {error && (
-        <div className="flex items-center space-x-2 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg p-3">
+        <div className="flex items-center space-x-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/30 rounded-lg p-3">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>
@@ -319,12 +319,12 @@ function QuizTaker({ project, subtopic, onBack, onUpdateProject, isReviewOnly })
       {/* Questions mapping */}
       <div className="space-y-6">
         {questions.map((question, index) => (
-          <div key={index} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <div key={index} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
             <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center font-bold text-xs flex-shrink-0 mt-0.5">
+              <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center font-bold text-xs flex-shrink-0 mt-0.5">
                 {index + 1}
               </span>
-              <p className="font-semibold text-slate-800 text-sm md:text-base leading-relaxed">
+              <p className="font-semibold text-slate-800 dark:text-slate-100 text-sm md:text-base leading-relaxed">
                 {question}
               </p>
             </div>
@@ -333,7 +333,7 @@ function QuizTaker({ project, subtopic, onBack, onUpdateProject, isReviewOnly })
               onChange={(e) => handleAnswerChange(index, e.target.value)}
               placeholder="Explain the concept clearly in 1-3 sentences..."
               rows="3"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-base md:text-sm"
+              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-base md:text-sm"
               required
             ></textarea>
           </div>
@@ -345,14 +345,14 @@ function QuizTaker({ project, subtopic, onBack, onUpdateProject, isReviewOnly })
         <button
           type="button"
           onClick={onBack}
-          className="px-5 py-2 border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold rounded-lg transition-colors"
+          className="px-5 py-2 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm font-semibold rounded-lg transition-colors"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={answers.some(ans => !ans.trim())}
-          className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors"
+          className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 dark:disabled:bg-blue-600/40 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors"
         >
           Submit Answers
         </button>

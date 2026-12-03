@@ -128,21 +128,21 @@ function DefineChat({ project, onBack, onCurriculumGenerated, onUpdateProject })
   };
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 lg:h-[650px] bg-white border-y lg:border border-slate-200 rounded-none lg:rounded-xl overflow-hidden shadow-none lg:shadow-sm">
+    <div className="flex flex-col flex-1 min-h-0 lg:h-[650px] bg-white dark:bg-slate-900 border-y lg:border border-slate-200 dark:border-slate-800 rounded-none lg:rounded-xl overflow-hidden shadow-none lg:shadow-sm">
       {/* Top Header */}
-      <div className="flex items-center justify-between px-4 md:px-6 py-3.5 md:py-4 border-b border-slate-100 bg-white flex-shrink-0 gap-3">
+      <div className="flex items-center justify-between px-4 md:px-6 py-3.5 md:py-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0 gap-3">
         <div className="flex items-center space-x-3 min-w-0 flex-1">
           <button
             onClick={onBack}
-            className="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded-lg hover:bg-slate-50 flex-shrink-0"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 flex-shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="min-w-0">
-            <h3 className="font-bold text-slate-800 text-sm md:text-base leading-tight truncate">
+            <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm md:text-base leading-tight truncate">
               Scoping: {project.topic}
             </h3>
-            <p className="text-slate-500 text-xs mt-0.5 truncate">Scoping Roadmap with Gemini Guide</p>
+            <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5 truncate">Scoping Roadmap with Gemini Guide</p>
           </div>
         </div>
 
@@ -153,16 +153,16 @@ function DefineChat({ project, onBack, onCurriculumGenerated, onUpdateProject })
           title={isGenerating ? 'Forging Roadmap...' : 'Generate Roadmap'}
           aria-label="Generate Roadmap"
           className={`flex items-center justify-center p-2.5 rounded-lg transition-all flex-shrink-0 ${isReadyToGenerate
-              ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-100 animate-pulse'
-              : 'bg-white border border-slate-200 text-slate-700 hover:border-slate-300'
+              ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-100 dark:shadow-blue-900/40 animate-pulse'
+              : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600'
             } disabled:opacity-50`}
         >
-          <Sparkles className={`w-5 h-5 ${isReadyToGenerate ? 'text-white' : 'text-blue-500'} ${isGenerating ? 'animate-spin' : ''}`} />
+          <Sparkles className={`w-5 h-5 ${isReadyToGenerate ? 'text-white' : 'text-blue-500 dark:text-blue-400'} ${isGenerating ? 'animate-spin' : ''}`} />
         </button>
       </div>
 
       {/* Messages Log */}
-      <div ref={chatContainerRef} className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4 bg-slate-50/50">
+      <div ref={chatContainerRef} className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4 bg-slate-50/50 dark:bg-slate-950/60">
         {messages.map((msg, index) => {
           const isUser = msg.sender === 'user';
           return (
@@ -173,13 +173,13 @@ function DefineChat({ project, onBack, onCurriculumGenerated, onUpdateProject })
               <div
                 className={`max-w-[85%] md:max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${isUser
                   ? 'bg-blue-600 text-white rounded-tr-none'
-                  : 'bg-white text-slate-800 border border-slate-200 rounded-tl-none shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-tl-none shadow-sm'
                   }`}
               >
                 <p className="whitespace-pre-wrap leading-relaxed">
                   {formatMessageText(msg.text)}
                 </p>
-                <span className={`text-[10px] block mt-1 text-right ${isUser ? 'text-blue-200' : 'text-slate-400'}`}>
+                <span className={`text-[10px] block mt-1 text-right ${isUser ? 'text-blue-200' : 'text-slate-400 dark:text-slate-500'}`}>
                   {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
@@ -189,16 +189,16 @@ function DefineChat({ project, onBack, onCurriculumGenerated, onUpdateProject })
 
         {isSending && (
           <div className="flex justify-start">
-            <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-none px-4 py-3 shadow-sm flex space-x-1 items-center">
-              <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
-              <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
-              <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl rounded-tl-none px-4 py-3 shadow-sm flex space-x-1 items-center">
+              <div className="w-2 h-2 bg-slate-400 dark:bg-slate-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
+              <div className="w-2 h-2 bg-slate-400 dark:bg-slate-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
+              <div className="w-2 h-2 bg-slate-400 dark:bg-slate-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
             </div>
           </div>
         )}
 
         {error && (
-          <div className="flex items-center space-x-2 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg p-3">
+          <div className="flex items-center space-x-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/30 rounded-lg p-3">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{error}</span>
           </div>
@@ -206,19 +206,19 @@ function DefineChat({ project, onBack, onCurriculumGenerated, onUpdateProject })
       </div>
 
       {/* Scoping Chat Input Form */}
-      <form onSubmit={handleSend} className="p-3 md:p-4 border-t border-slate-100 bg-white flex items-center space-x-3 flex-shrink-0">
+      <form onSubmit={handleSend} className="p-3 md:p-4 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center space-x-3 flex-shrink-0">
         <input
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Describe your learning level, baseline knowledge, or ask a question..."
-          className="flex-1 px-4 py-2.5 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-base md:text-sm"
+          className="flex-1 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-base md:text-sm"
           disabled={isSending || isGenerating}
         />
         <button
           type="submit"
           disabled={isSending || isGenerating || !input.trim()}
-          className="p-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-lg transition-colors flex items-center justify-center"
+          className="p-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 dark:disabled:bg-blue-600/40 text-white rounded-lg transition-colors flex items-center justify-center"
         >
           <Send className="w-4 h-4" />
         </button>

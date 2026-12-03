@@ -29,7 +29,7 @@ export const formatMessageText = (text) => {
       if (part.startsWith('**') && part.endsWith('**')) {
         const boldText = part.slice(2, -2);
         inlineResult.push(
-          <strong key={`b-${boldIdx}`} className="font-bold text-slate-900 bg-blue-50/45 px-0.5 rounded">
+          <strong key={`b-${boldIdx}`} className="font-bold text-slate-900 dark:text-slate-100 bg-blue-50/45 dark:bg-blue-500/20 px-0.5 rounded">
             {boldText}
           </strong>
         );
@@ -39,7 +39,7 @@ export const formatMessageText = (text) => {
           if (subPart.startsWith('*') && subPart.endsWith('*')) {
             const italicText = subPart.slice(1, -1);
             inlineResult.push(
-              <em key={`i-${boldIdx}-${italicIdx}`} className="italic text-slate-700 font-medium">
+              <em key={`i-${boldIdx}-${italicIdx}`} className="italic text-slate-700 dark:text-slate-300 font-medium">
                 {italicText}
               </em>
             );
@@ -54,13 +54,13 @@ export const formatMessageText = (text) => {
       // Determine size and spacing classes based on header level
       let headerClass = '';
       if (headerLevel === 1) {
-        headerClass = 'block font-black text-slate-950 text-lg md:text-xl mt-5 mb-2';
+        headerClass = 'block font-black text-slate-950 dark:text-white text-lg md:text-xl mt-5 mb-2';
       } else if (headerLevel === 2) {
-        headerClass = 'block font-bold text-slate-900 text-base md:text-lg mt-4 mb-1.5';
+        headerClass = 'block font-bold text-slate-900 dark:text-slate-100 text-base md:text-lg mt-4 mb-1.5';
       } else if (headerLevel === 3) {
-        headerClass = 'block font-bold text-slate-900 text-sm md:text-base mt-3 mb-1';
+        headerClass = 'block font-bold text-slate-900 dark:text-slate-100 text-sm md:text-base mt-3 mb-1';
       } else {
-        headerClass = 'block font-semibold text-slate-800 text-xs md:text-sm mt-2 mb-0.5';
+        headerClass = 'block font-semibold text-slate-800 dark:text-slate-200 text-xs md:text-sm mt-2 mb-0.5';
       }
 
       renderedLines.push(
