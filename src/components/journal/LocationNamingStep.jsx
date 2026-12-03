@@ -74,14 +74,14 @@ function LocationNamingStep({
       {/* Timeline flow container */}
       <div className="relative flex-1 min-h-0 overflow-y-auto pr-1 py-2 min-w-0 space-y-1 select-none [webkit-tap-highlight-color:transparent]">
         {locationStatus === 'loading' ? (
-          <div className="flex flex-col items-center justify-center py-10 space-y-2 text-slate-500">
-            <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
+          <div className="flex flex-col items-center justify-center py-10 space-y-2 text-slate-500 dark:text-slate-400">
+            <Loader2 className="w-6 h-6 animate-spin text-blue-500 dark:text-blue-400" />
             <span className="text-xs font-medium">Fetching location timeline...</span>
           </div>
         ) : sortedLocations.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-10 space-y-3 text-slate-400 text-center">
-            <MapPin className="w-8 h-8 text-slate-300 mb-1" />
-            <span className="text-xs font-medium text-slate-600">No location records for this date.</span>
+          <div className="flex flex-col items-center justify-center py-10 space-y-3 text-slate-400 dark:text-slate-500 text-center">
+            <MapPin className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-1" />
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-400">No location records for this date.</span>
             {handleAddLocationItem && (
               <button
                 type="button"
@@ -96,7 +96,7 @@ function LocationNamingStep({
         ) : (
           <div className="relative space-y-0">
             {/* Continuous vertical timeline line background */}
-            <div className="absolute left-[13px] sm:left-[15px] top-4 bottom-4 w-0.5 bg-slate-200 pointer-events-none" />
+            <div className="absolute left-[13px] sm:left-[15px] top-4 bottom-4 w-0.5 bg-slate-200 dark:bg-slate-700 pointer-events-none" />
 
             {sortedLocations.map(({ item, originalIndex }, idx) => {
               const loc = item.locEntry || (item.latitude != null ? item : null);
@@ -132,8 +132,8 @@ function LocationNamingStep({
                     <div className="flex items-start space-x-3.5 sm:space-x-4 min-w-0 flex-1">
                       {/* Timeline point node */}
                       <div
-                        className={`relative mt-1 flex-shrink-0 w-7 h-7 rounded-full bg-white border-2 flex items-center justify-center shadow-sm z-10 ${isTravel
-                            ? 'border-amber-400 bg-amber-50'
+                        className={`relative mt-1 flex-shrink-0 w-7 h-7 rounded-full bg-white dark:bg-slate-900 border-2 flex items-center justify-center shadow-sm z-10 ${isTravel
+                            ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/20'
                             : 'border-blue-500'
                           }`}
                       >
@@ -147,11 +147,11 @@ function LocationNamingStep({
                       <div className="min-w-0 flex-1 pt-0.5">
                         {timeLabel && (
                           <div
-                            className={`flex items-center space-x-1 text-xs font-semibold mb-0.5 ${isTravel ? 'text-amber-600' : 'text-blue-600'
+                            className={`flex items-center space-x-1 text-xs font-semibold mb-0.5 ${isTravel ? 'text-amber-600 dark:text-amber-400' : 'text-blue-600 dark:text-blue-400'
                               }`}
                           >
                             <Clock
-                              className={`w-3.5 h-3.5 flex-shrink-0 ${isTravel ? 'text-amber-500' : 'text-blue-500'
+                              className={`w-3.5 h-3.5 flex-shrink-0 ${isTravel ? 'text-amber-500 dark:text-amber-400' : 'text-blue-500 dark:text-blue-400'
                                 }`}
                             />
                             <span>{timeLabel}</span>
@@ -159,8 +159,8 @@ function LocationNamingStep({
                         )}
                         <p
                           className={`text-sm leading-snug break-words ${isTravel
-                              ? 'font-medium italic text-slate-500'
-                              : 'font-medium text-slate-700'
+                              ? 'font-medium italic text-slate-500 dark:text-slate-400'
+                              : 'font-medium text-slate-700 dark:text-slate-200'
                             }`}
                         >
                           {label}
@@ -177,7 +177,7 @@ function LocationNamingStep({
                           handleRemoveLocationItem(originalIndex);
                         }}
                         title={isTravel ? "Delete this transit block" : "Turn this location block into In Transit"}
-                        className="opacity-80 sm:opacity-0 hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-600 rounded-lg flex-shrink-0 mt-0.5"
+                        className="opacity-80 sm:opacity-0 hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg flex-shrink-0 mt-0.5"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

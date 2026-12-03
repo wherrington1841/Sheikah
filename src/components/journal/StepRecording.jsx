@@ -14,7 +14,7 @@ function getAudioFileExtension(mimeType = '') {
 function LiveStatusBadge({ liveStatus }) {
   if (liveStatus === 'connecting') {
     return (
-      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-blue-600 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded-full">
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 px-1.5 py-0.5 rounded-full">
         <Loader2 className="w-2.5 h-2.5 animate-spin" />
         <span>Connecting...</span>
       </span>
@@ -22,7 +22,7 @@ function LiveStatusBadge({ liveStatus }) {
   }
   if (liveStatus === 'connected') {
     return (
-      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-1.5 py-0.5 rounded-full">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
         <span>Live</span>
       </span>
@@ -30,7 +30,7 @@ function LiveStatusBadge({ liveStatus }) {
   }
   if (liveStatus === 'reconnecting') {
     return (
-      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full">
         <Loader2 className="w-2.5 h-2.5 animate-spin" />
         <span>Reconnecting...</span>
       </span>
@@ -38,7 +38,7 @@ function LiveStatusBadge({ liveStatus }) {
   }
   if (liveStatus === 'paused') {
     return (
-      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full">
         <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
         <span>Paused</span>
       </span>
@@ -46,7 +46,7 @@ function LiveStatusBadge({ liveStatus }) {
   }
   if (liveStatus === 'polishing') {
     return (
-      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-blue-600 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded-full">
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 px-1.5 py-0.5 rounded-full">
         <Loader2 className="w-2.5 h-2.5 animate-spin" />
         <span>Polishing...</span>
       </span>
@@ -54,7 +54,7 @@ function LiveStatusBadge({ liveStatus }) {
   }
   if (liveStatus === 'error') {
     return (
-      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+      <span className="inline-flex items-center space-x-1 text-[10px] font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 px-1.5 py-0.5 rounded-full">
         <AlertTriangle className="w-2.5 h-2.5" />
         <span>Live offline</span>
       </span>
@@ -150,18 +150,18 @@ function StepRecording({
         <div className={`flex flex-col-reverse md:flex-col min-h-0 gap-2 md:gap-3 ${hasTimeline ? 'flex-shrink-0 md:w-5/12' : 'w-full flex-1'}`}>
 
           {/* Compact Single-Row Recording Bar */}
-          <div className="flex items-center justify-center px-3 py-2.5 border border-slate-200 rounded-xl bg-slate-50 flex-shrink-0">
+          <div className="flex items-center justify-center px-3 py-2.5 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex-shrink-0">
             {isRecording ? (
               <div className="w-full flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                  <div className={`text-lg font-mono font-bold tabular-nums flex-shrink-0 ${isPaused ? 'text-amber-600' : 'text-blue-600'}`}>
+                  <div className={`text-lg font-mono font-bold tabular-nums flex-shrink-0 ${isPaused ? 'text-amber-600 dark:text-amber-400' : 'text-blue-600 dark:text-blue-400'}`}>
                     {formatTime(recordingTime)}
                   </div>
                   <canvas
                     ref={canvasRef}
                     width={160}
                     height={28}
-                    className="flex-1 min-w-0 max-w-[160px] h-7 bg-white rounded border border-slate-200 shadow-inner"
+                    className="flex-1 min-w-0 max-w-[160px] h-7 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 shadow-inner"
                   />
                 </div>
 
@@ -199,8 +199,8 @@ function StepRecording({
               </div>
             ) : isProcessingAudio ? (
               <div className="w-full flex items-center justify-center gap-2 py-1">
-                <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-                <span className="text-xs text-blue-600 font-medium">Encoding MP3 audio...</span>
+                <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400" />
+                <span className="text-xs text-blue-600 dark:text-blue-400 font-medium">Encoding MP3 audio...</span>
               </div>
             ) : audioUrl ? (
               <div className="w-full flex items-center justify-between gap-2">
@@ -214,8 +214,8 @@ function StepRecording({
                     {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
                   </button>
                   <div className="min-w-0">
-                    <span className="text-xs font-semibold block text-blue-600 leading-tight">Audio Recorded</span>
-                    <span className="text-[11px] text-slate-500 font-mono">
+                    <span className="text-xs font-semibold block text-blue-600 dark:text-blue-400 leading-tight">Audio Recorded</span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                       {isPlaying
                         ? `${formatTime(currentPlaybackSec)} / ${formatTime(recordingTime)}`
                         : formatTime(recordingTime)}
@@ -226,7 +226,7 @@ function StepRecording({
                 <div className="flex items-center gap-1.5 flex-shrink-0">
                   <button
                     onClick={appendRecording}
-                    className="px-2.5 py-1.5 text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors flex items-center gap-1 shadow-sm"
+                    className="px-2.5 py-1.5 text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 border border-blue-200 dark:border-blue-500/30 rounded-lg transition-colors flex items-center gap-1 shadow-sm"
                     title="Append more audio to this voice note"
                     aria-label="Append audio"
                   >
@@ -235,7 +235,7 @@ function StepRecording({
                   </button>
                   <button
                     onClick={handleDownloadAudio}
-                    className="p-1.5 text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors shadow-sm"
+                    className="p-1.5 text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-200 dark:border-emerald-500/30 rounded-lg transition-colors shadow-sm"
                     title="Download audio recording"
                     aria-label="Download audio"
                   >
@@ -243,7 +243,7 @@ function StepRecording({
                   </button>
                   <button
                     onClick={onDeleteClick}
-                    className="p-1.5 text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors shadow-sm"
+                    className="p-1.5 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 bg-red-50 dark:bg-red-500/15 hover:bg-red-100 dark:hover:bg-red-500/25 border border-red-200 dark:border-red-500/30 rounded-lg transition-colors shadow-sm"
                     title="Delete and record again"
                     aria-label="Delete recording"
                   >
@@ -270,9 +270,9 @@ function StepRecording({
             ) : (
               <button
                 onClick={startRecording}
-                className="w-full flex items-center justify-center gap-2.5 py-1 text-blue-600 hover:text-blue-700 transition-colors group"
+                className="w-full flex items-center justify-center gap-2.5 py-1 text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors group"
               >
-                <span className="w-10 h-10 bg-blue-100 group-hover:bg-blue-200 border border-blue-200 text-blue-600 rounded-full flex items-center justify-center transition-all shadow-sm group-active:scale-95">
+                <span className="w-10 h-10 bg-blue-100 dark:bg-blue-500/20 group-hover:bg-blue-200 dark:group-hover:bg-blue-500/30 border border-blue-200 dark:border-blue-500/40 text-blue-600 dark:text-blue-400 rounded-full flex items-center justify-center transition-all shadow-sm group-active:scale-95">
                   <Mic className="w-5 h-5" />
                 </span>
                 <span className="text-sm font-semibold">Tap to record</span>
@@ -282,14 +282,14 @@ function StepRecording({
 
           {/* Live Transcript Ticker (fixed ~3 lines on mobile, expandable; full height on desktop) */}
           {showTranscriptPreview && (
-            <div className="flex flex-col bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden md:flex-1 md:min-h-[160px]">
+            <div className="flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden md:flex-1 md:min-h-[160px]">
               <button
                 type="button"
                 onClick={() => setIsTranscriptExpanded(prev => !prev)}
-                className="flex items-center justify-between px-3 py-1.5 bg-slate-50 border-b border-slate-100 flex-shrink-0 w-full text-left md:cursor-default"
+                className="flex items-center justify-between px-3 py-1.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 flex-shrink-0 w-full text-left md:cursor-default"
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Live Transcript
                   </span>
                   <LiveStatusBadge liveStatus={liveStatus} />
@@ -300,15 +300,15 @@ function StepRecording({
               </button>
 
               {liveError && (
-                <div className="px-3 py-1.5 bg-amber-50 border-b border-amber-100 text-[11px] text-amber-800 flex items-start gap-1.5 flex-shrink-0">
-                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-amber-600" />
+                <div className="px-3 py-1.5 bg-amber-50 dark:bg-amber-500/10 border-b border-amber-100 dark:border-amber-500/30 text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-1.5 flex-shrink-0">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
                   <span>{liveError}</span>
                 </div>
               )}
 
               <div
                 ref={transcriptScrollRef}
-                className={`px-3 py-2 overflow-y-auto text-xs md:text-sm leading-relaxed text-slate-800 whitespace-pre-wrap transition-all duration-200 ${
+                className={`px-3 py-2 overflow-y-auto text-xs md:text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap transition-all duration-200 ${
                   hasTimeline
                     ? (isTranscriptExpanded ? 'h-[200px] md:h-auto md:flex-1' : 'h-[66px] md:h-auto md:flex-1')
                     : 'flex-1 min-h-[160px]'
@@ -318,13 +318,13 @@ function StepRecording({
                   <>
                     {transcription && <span>{transcription}</span>}
                     {interimText && (
-                      <span className="text-slate-400 italic">
+                      <span className="text-slate-400 dark:text-slate-500 italic">
                         {transcription ? ' ' : ''}{interimText}
                       </span>
                     )}
                   </>
                 ) : (
-                  <span className="text-slate-400 italic text-xs">
+                  <span className="text-slate-400 dark:text-slate-500 italic text-xs">
                     {isRecording
                       ? 'Listening... start speaking and your transcript will appear here.'
                       : 'Transcript preview will appear here.'}
