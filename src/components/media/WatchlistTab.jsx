@@ -11,6 +11,19 @@ import {
 import MovieAutocomplete from './MovieAutocomplete';
 import MediaSelect from './MediaSelect';
 
+function getPredictedRating(item) {
+  if (!item?.rec_reason || typeof item.rec_reason !== 'string') return null;
+  const trimmed = item.rec_reason.trim();
+  if (!trimmed.startsWith('{')) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    const num = parseInt(parsed?.predictedRating, 10);
+    return !Number.isNaN(num) ? num : null;
+  } catch {
+    return null;
+  }
+}
+
 function WatchlistPoster({ url, title }) {
   const [broken, setBroken] = useState(false);
 
@@ -72,7 +85,14 @@ function WatchlistTab({
         )
       : [...watchlist];
 
-    if (sortBy === 'rating') {
+    if (sortBy === 'predicted') {
+      list.sort((a, b) => {
+        const pa = getPredictedRating(a) ?? -1;
+        const pb = getPredictedRating(b) ?? -1;
+        if (pb !== pa) return pb - pa;
+        return (parseFloat(b.imdb_rating) || 0) - (parseFloat(a.imdb_rating) || 0);
+      });
+    } else if (sortBy === 'rating') {
       list.sort((a, b) => (parseFloat(b.imdb_rating) || 0) - (parseFloat(a.imdb_rating) || 0));
     } else if (sortBy === 'title') {
       list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
@@ -146,6 +166,7 @@ function WatchlistTab({
               onChange={setSortBy}
               options={[
                 { value: 'recent', label: 'Sort: Recently Added' },
+                { value: 'predicted', label: 'Sort: Predicted Rating' },
                 { value: 'rating', label: 'Sort: IMDb Rating' },
                 { value: 'title', label: 'Sort: Title (A–Z)' },
               ]}
@@ -171,7 +192,9 @@ function WatchlistTab({
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
-          {filteredList.map((item) => (
+          {filteredList.map((item) => {
+            const predicted = getPredictedRating(item);
+            return (
             <button
               key={item.watchlist_id}
               type="button"
@@ -181,8 +204,16 @@ function WatchlistTab({
               <div className="relative w-full aspect-[2/3] rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-800 shadow-sm group-hover:shadow-md group-hover:border-indigo-400 dark:group-hover:border-indigo-500/60 transition-all">
                 <WatchlistPoster url={item.poster_url} title={item.title} />
 
-                {/* Subtle AI Rec badge */}
-                {item.rec_reason && (
+                {/* Subtle AI Rec / Predicted Rating badge */}
+                {predicted !== null ? (
+                  <div
+                    className="absolute top-2 left-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-600/95 text-white text-[10px] font-extrabold shadow-sm backdrop-blur-sm"
+                    title={`AI Predicted Rating: ${predicted}/10`}
+                  >
+                    <Sparkles className="w-2.5 h-2.5" />
+                    {predicted}/10
+                  </div>
+                ) : item.rec_reason ? (
                   <div
                     className="absolute top-2 left-2 p-1 rounded-full bg-indigo-600/90 text-white shadow-sm backdrop-blur-sm"
                     title={
@@ -193,7 +224,7 @@ function WatchlistTab({
                   >
                     <Sparkles className="w-3 h-3" />
                   </div>
-                )}
+                ) : null}
 
                 {/* Subtle IMDb rating pill */}
                 {item.imdb_rating && (
@@ -215,7 +246,8 @@ function WatchlistTab({
                 )}
               </div>
             </button>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

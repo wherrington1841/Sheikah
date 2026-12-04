@@ -996,4 +996,67 @@ Return ONLY valid JSON: { "tag": "string" }`;
   return typeof res?.tag === 'string' ? res.tag.trim() : String(rawText).trim();
 }
 
+/**
+ * Evaluates a specific unwatched movie against the user's taste profile,
+ * predicting what they will likely enjoy and what might rub them the wrong way.
+ */
+export async function evaluateMovieForUser(env, movie, reviews, favoritePeople = []) {
+  const apiKey = getGeminiApiKey(env);
+  const systemInstruction = `You are a perceptive film curator helping a user decide whether to watch a specific movie based on their personal review history, 1-10 ratings, loved/disliked aspect chips, and favorite directors/actors.
+
+User's Personal 1-10 Rating Scale:
+- 10: All-time favorite, rewatched 3+ times
+- 9: One of their favorites; defines their taste
+- 8: Fantastic, probably will rewatch
+- 7: Good, would watch again
+- 6: Good, probably won't rewatch
+- 5: Fine / passing score (not bad)
+- 4: Bad (didn't actively hate)
+- 3: Actively disliked watching
+- 2: Hated so much didn't finish
+- 1: Zero interest
+
+Be honest, concrete, and grounded in their actual tastes (no spoilers, no generic hype).
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "predictedRating": 8,
+  "summary": "2-3 crisp sentences on how well this fits their taste overall.",
+  "likelyLikes": ["2 to 4 concise points on what they will probably enjoy, tied to their tastes"],
+  "likelyDislikes": ["1 to 3 concise points on potential watch-outs or things that might clash with their dislikes"]
+}`;
+
+  const payload = {
+    targetMovie: {
+      title: movie.title,
+      year: movie.year || undefined,
+      director: movie.director || undefined,
+      genres: Array.isArray(movie.genres) && movie.genres.length > 0 ? movie.genres : undefined,
+      runtime: movie.runtime || undefined,
+      imdbRating: movie.imdb_rating || undefined,
+    },
+    favoritePeople: favoritePeople.length > 0 ? favoritePeople : undefined,
+    userReviews: reviews,
+  };
+
+  const res = await callGemini(
+    apiKey,
+    systemInstruction,
+    [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
+    true,
+    {
+      models: DEFAULT_LITE_MODELS,
+      generationConfig: { temperature: 0.6 }
+    }
+  );
+
+  const predicted = parseInt(res?.predictedRating, 10);
+  return {
+    predictedRating: !Number.isNaN(predicted) ? Math.max(1, Math.min(10, predicted)) : null,
+    summary: typeof res?.summary === 'string' ? res.summary.trim() : '',
+    likelyLikes: Array.isArray(res?.likelyLikes) ? res.likelyLikes.map(String) : [],
+    likelyDislikes: Array.isArray(res?.likelyDislikes) ? res.likelyDislikes.map(String) : [],
+  };
+}
+
 

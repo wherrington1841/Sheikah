@@ -4,6 +4,7 @@ import {
   generateMediaRecommendations,
   generateMediaTasteProfile,
   condenseMediaAspect,
+  evaluateMovieForUser,
 } from '../gemini-utils.js';
 
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
@@ -1003,6 +1004,145 @@ export async function onRequest(context) {
         }
         const tag = await condenseMediaAspect(env, String(text).trim(), String(movieTitle || '').trim());
         return jsonResponse({ tag }, headers);
+      },
+
+      'enrich-movie': async (body, env, pool, headers) => {
+        const { externalId, mediaItemId } = body;
+        if (!externalId || !String(externalId).startsWith('tt')) {
+          return jsonResponse({ error: 'Valid IMDb externalId is required' }, headers, 400);
+        }
+
+        const detail = await fetchCinemetaDetail(externalId);
+        if (!detail) {
+          return jsonResponse({ enriched: false }, headers);
+        }
+
+        const normalized = normalizeCinemetaMeta(detail);
+        const updatedRes = await pool.query(
+          `UPDATE media_items
+          SET description = COALESCE(NULLIF($1, ''), media_items.description),
+              cast_members = COALESCE(($2::text)::jsonb, media_items.cast_members),
+              director = COALESCE(NULLIF($3, ''), media_items.director),
+              runtime = COALESCE(NULLIF($4, ''), media_items.runtime),
+              imdb_rating = COALESCE(NULLIF($5, ''), media_items.imdb_rating),
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = $6 OR (media_type = 'movie' AND external_id = $7)
+          RETURNING *`,
+          [
+            normalized.description,
+            normalized.cast_members.length > 0 ? JSON.stringify(normalized.cast_members) : null,
+            normalized.director,
+            normalized.runtime,
+            normalized.imdb_rating,
+            mediaItemId || -1,
+            externalId,
+          ]
+        );
+
+        return jsonResponse(
+          {
+            enriched: true,
+            mediaItem: updatedRes.rows[0] ? normalizeMediaItemRow(updatedRes.rows[0]) : normalized,
+          },
+          headers
+        );
+      },
+
+      'evaluate-watchlist-movie': async (body, env, pool, headers) => {
+        const { userId, watchlistId, movie } = body;
+        if (!userId || !movie?.title) {
+          return jsonResponse({ error: 'userId and movie are required' }, headers, 400);
+        }
+
+        const [reviewsRes, favPeopleRes] = await Promise.all([
+          pool.query(
+            `SELECT
+              r.rating,
+              r.loved_aspects,
+              r.disliked_aspects,
+              r.loved_people,
+              r.disliked_people,
+              r.is_comfort_watch,
+              r.notes,
+              m.title,
+              m.year,
+              m.director,
+              m.genres
+            FROM media_reviews r
+            JOIN media_items m ON m.id = r.media_item_id
+            WHERE r.user_id = $1 AND m.media_type = 'movie'
+            ORDER BY
+              (CASE
+                WHEN (jsonb_typeof(r.loved_aspects) = 'array' AND jsonb_array_length(r.loved_aspects) > 0)
+                  OR (jsonb_typeof(r.disliked_aspects) = 'array' AND jsonb_array_length(r.disliked_aspects) > 0)
+                THEN 0 ELSE 1
+              END),
+              r.rating DESC NULLS LAST,
+              r.updated_at DESC
+            LIMIT 35`,
+            [userId]
+          ),
+          pool.query(
+            `SELECT name, role FROM media_favorite_people WHERE user_id = $1`,
+            [userId]
+          ),
+        ]);
+
+        const reviews = reviewsRes.rows.map(normalizeReviewRow);
+        if (reviews.length === 0) {
+          return jsonResponse(
+            { error: 'Review at least one movie first so AI knows your taste.' },
+            headers,
+            400
+          );
+        }
+
+        const formatted = reviews.map((r) => ({
+          title: r.title,
+          year: r.year || undefined,
+          director: r.director || undefined,
+          genres: r.genres.length > 0 ? r.genres : undefined,
+          rating: r.rating ? `${r.rating}/10` : undefined,
+          comfortWatch: r.is_comfort_watch ? true : undefined,
+          lovedAspects: r.loved_aspects.length > 0 ? r.loved_aspects : undefined,
+          dislikedAspects: r.disliked_aspects.length > 0 ? r.disliked_aspects : undefined,
+          lovedPeople: r.loved_people.length > 0 ? r.loved_people.map((p) => `${p.name} (${p.role})`) : undefined,
+          dislikedPeople: r.disliked_people.length > 0 ? r.disliked_people.map((p) => `${p.name} (${p.role})`) : undefined,
+          notes: r.notes || undefined,
+        }));
+
+        const favPeopleSet = new Set(favPeopleRes.rows.map((fp) => `${fp.name} (${fp.role})`));
+        for (const r of reviews) {
+          for (const p of r.loved_people || []) favPeopleSet.add(`${p.name} (${p.role})`);
+        }
+
+        const evaluation = await evaluateMovieForUser(
+          env,
+          movie,
+          formatted,
+          Array.from(favPeopleSet).slice(0, 25)
+        );
+
+        const serialized = JSON.stringify(evaluation);
+        if (watchlistId) {
+          await pool.query(
+            `UPDATE media_watchlist
+            SET rec_reason = $1,
+                rec_source_title = 'AI Taste Check',
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = $2 AND user_id = $3`,
+            [serialized, watchlistId, userId]
+          );
+        }
+
+        return jsonResponse(
+          {
+            evaluation,
+            rec_reason: serialized,
+            rec_source_title: 'AI Taste Check',
+          },
+          headers
+        );
       },
 
       'import-imdb': async (body, env, pool, headers) => {

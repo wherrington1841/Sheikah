@@ -420,6 +420,64 @@ function MediaApp() {
     }
   };
 
+  const handleEnrichWatchlistMovie = async (item) => {
+    if (!item?.external_id?.startsWith('tt')) return;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'enrich-movie',
+        externalId: item.external_id,
+        mediaItemId: item.media_item_id,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.enriched || !data.mediaItem) return;
+
+    const enriched = data.mediaItem;
+    const mergeEnriched = (target) => ({
+      ...target,
+      description: enriched.description || target.description,
+      cast_members: enriched.cast_members?.length ? enriched.cast_members : target.cast_members,
+      director: enriched.director || target.director,
+      runtime: enriched.runtime || target.runtime,
+      imdb_rating: enriched.imdb_rating || target.imdb_rating,
+    });
+
+    setWatchlist((prev) =>
+      prev.map((w) => (w.watchlist_id === item.watchlist_id ? mergeEnriched(w) : w))
+    );
+    setDetailMovie((prev) =>
+      prev?.watchlist_id === item.watchlist_id ? mergeEnriched(prev) : prev
+    );
+  };
+
+  const handleEvaluateWatchlistMovie = async (item) => {
+    if (!currentUser?.id || !item) return;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'evaluate-watchlist-movie',
+        userId: currentUser.id,
+        watchlistId: item.watchlist_id,
+        movie: item,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || data.message || 'Failed to evaluate movie');
+
+    const updatedItem = {
+      ...item,
+      rec_reason: data.rec_reason,
+      rec_source_title: data.rec_source_title,
+    };
+    setWatchlist((prev) =>
+      prev.map((w) => (w.watchlist_id === item.watchlist_id ? updatedItem : w))
+    );
+    setDetailMovie((prev) => (prev?.watchlist_id === item.watchlist_id ? updatedItem : prev));
+  };
+
   const handleImportImdb = async (file) => {
     if (!currentUser?.id || !file) return;
     setImportingImdb(true);
@@ -671,6 +729,8 @@ function MediaApp() {
         onClose={() => setDetailMovie(null)}
         onMarkWatched={(item) => handleUpsertWatchlist(item, { status: 'watched' })}
         onRemove={handleRemoveWatchlist}
+        onEvaluateMovie={handleEvaluateWatchlistMovie}
+        onEnrichMovie={handleEnrichWatchlistMovie}
         onWatchedAndReview={(item) => {
           setDetailMovie(null);
           openReviewModal(item, null);
