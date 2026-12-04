@@ -1096,7 +1096,7 @@ export async function onRequest(context) {
 
             for (const m of chunk) {
               const mediaItemId = idByExternal.get(m.external_id);
-              if (!mediaItemId) continue;
+              if (!mediaItemId || m.rating === null) continue;
               mediaIdsForChunk.push(mediaItemId);
               const base = reviewValues.length;
               const reviewedAt = m.date_rated && !Number.isNaN(Date.parse(m.date_rated))

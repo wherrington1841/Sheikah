@@ -63,6 +63,7 @@ export function parseImdbCsv(csvText) {
   const headers = rows[0].map((h) => h.trim().toLowerCase());
   const idx = (name) => headers.indexOf(name);
 
+  const positionIdx = idx('position');
   const constIdx = idx('const');
   const titleIdx = idx('title');
   const yourRatingIdx = idx('your rating');
@@ -80,9 +81,9 @@ export function parseImdbCsv(csvText) {
     );
   }
 
-  const importType = yourRatingIdx !== -1 ? 'ratings' : 'watchlist';
   const items = [];
   let skippedNonMovies = 0;
+  let ratedRowCount = 0;
 
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
@@ -111,6 +112,7 @@ export function parseImdbCsv(csvText) {
 
     const rawRating = yourRatingIdx !== -1 ? parseInt((r[yourRatingIdx] || '').trim(), 10) : NaN;
     const rating = !Number.isNaN(rawRating) ? Math.max(1, Math.min(10, rawRating)) : null;
+    if (rating !== null) ratedRowCount++;
 
     const dateRated = dateRatedIdx !== -1 ? (r[dateRatedIdx] || '').trim() || null : null;
 
@@ -129,6 +131,13 @@ export function parseImdbCsv(csvText) {
       date_rated: dateRated,
     });
   }
+
+  // IMDb Watchlist exports include a "Position" column (and empty "Your Rating" values),
+  // whereas Ratings exports have no "Position" column and populated "Your Rating" values.
+  const importType =
+    positionIdx !== -1 || yourRatingIdx === -1 || ratedRowCount === 0
+      ? 'watchlist'
+      : 'ratings';
 
   return {
     importType,
