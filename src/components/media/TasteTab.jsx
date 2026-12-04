@@ -1,0 +1,658 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Sparkles,
+  ThumbsUp,
+  ThumbsDown,
+  RefreshCw,
+  Loader2,
+  Compass,
+  Plus,
+  Users,
+  Coffee,
+  Clock,
+  Calendar,
+  X,
+  Clapperboard,
+} from 'lucide-react';
+import MediaSelect from './MediaSelect';
+
+function aggregateChips(reviews, field) {
+  const counts = new Map();
+  const displayNames = new Map();
+
+  for (const r of reviews) {
+    const list = Array.isArray(r[field]) ? r[field] : [];
+    for (const raw of list) {
+      const trimmed = String(raw || '').trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      counts.set(key, (counts.get(key) || 0) + 1);
+      if (!displayNames.has(key)) displayNames.set(key, trimmed);
+    }
+  }
+
+  return Array.from(counts.entries())
+    .map(([key, count]) => ({ label: displayNames.get(key), count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
+function parseRuntimeMinutes(runtime) {
+  if (!runtime) return null;
+  const match = String(runtime).match(/(\d+)/);
+  if (!match) return null;
+  const mins = parseInt(match[1], 10);
+  return mins > 20 && mins < 400 ? mins : null;
+}
+
+/**
+ * TasteTab — Summarizes the user's movie taste:
+ *  - Live stats + auto-derived taste signals (favorite decades, runtime sweet spot, top directors, comfort watches)
+ *  - Favorite Directors & Actors (from reviews + manual add/remove)
+ *  - Top Loved & Disliked aspect chips (clickable to filter Reviews)
+ *  - On-demand AI Taste Profile breakdown
+ */
+function TasteTab({
+  reviews,
+  favoritePeople = [],
+  tasteProfile,
+  loadingProfile,
+  profileError,
+  onGenerateProfile,
+  onAddFavoritePerson,
+  onRemoveFavoritePerson,
+  onClickChip,
+  onClickComfortWatches,
+  onNewReview,
+}) {
+  const [newPersonName, setNewPersonName] = useState('');
+  const [newPersonRole, setNewPersonRole] = useState('actor');
+  const [addingPerson, setAddingPerson] = useState(false);
+
+  const stats = useMemo(() => {
+    const rated = reviews.filter((r) => typeof r.rating === 'number');
+    const avgRating =
+      rated.length > 0
+        ? (rated.reduce((sum, r) => sum + r.rating, 0) / rated.length).toFixed(1)
+        : null;
+
+    const highRated = rated.filter((r) => r.rating >= 8);
+    const comfortCount = reviews.filter((r) => r.is_comfort_watch).length;
+
+    // Runtime sweet spot (average of 8+ rated movies vs all)
+    const highRuntimes = highRated.map((r) => parseRuntimeMinutes(r.runtime)).filter(Boolean);
+    const allRuntimes = reviews.map((r) => parseRuntimeMinutes(r.runtime)).filter(Boolean);
+    const avgHighRuntime =
+      highRuntimes.length > 0
+        ? Math.round(highRuntimes.reduce((a, b) => a + b, 0) / highRuntimes.length)
+        : null;
+    const avgAllRuntime =
+      allRuntimes.length > 0
+        ? Math.round(allRuntimes.reduce((a, b) => a + b, 0) / allRuntimes.length)
+        : null;
+
+    // Favorite decades (from 8+ rated, falling back to all reviews if few 8+ exist)
+    const decadeSource = highRated.length >= 3 ? highRated : reviews;
+    const decadeCounts = new Map();
+    for (const r of decadeSource) {
+      const y = parseInt(r.year, 10);
+      if (!Number.isNaN(y) && y >= 1920 && y <= 2030) {
+        const decade = `${Math.floor(y / 10) * 10}s`;
+        decadeCounts.set(decade, (decadeCounts.get(decade) || 0) + 1);
+      }
+    }
+    const topDecades = Array.from(decadeCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([decade, count]) => ({ decade, count }));
+
+    // Top genres weighted by rating
+    const genreCounts = new Map();
+    for (const r of reviews) {
+      const weight = r.rating && r.rating >= 8 ? 2 : 1;
+      for (const g of Array.isArray(r.genres) ? r.genres : []) {
+        genreCounts.set(g, (genreCounts.get(g) || 0) + weight);
+      }
+    }
+    const topGenres = Array.from(genreCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([g]) => g);
+
+    // Auto-derived highest-rated directors (2+ reviewed movies)
+    const directorMap = new Map();
+    for (const r of rated) {
+      const dirs = String(r.director || '')
+        .split(',')
+        .map((d) => d.trim())
+        .filter(Boolean);
+      for (const dir of dirs) {
+        const entry = directorMap.get(dir) || { name: dir, sum: 0, count: 0 };
+        entry.sum += r.rating;
+        entry.count += 1;
+        directorMap.set(dir, entry);
+      }
+    }
+    const topAutoDirectors = Array.from(directorMap.values())
+      .filter((d) => d.count >= 2)
+      .map((d) => ({ name: d.name, avg: d.sum / d.count, count: d.count }))
+      .sort((a, b) => b.avg - a.avg || b.count - a.count)
+      .slice(0, 6);
+
+    // Merge starred people from reviews + manually added favoritePeople
+    const peopleMap = new Map();
+    for (const fp of favoritePeople) {
+      const key = `${fp.role}:${fp.name.toLowerCase()}`;
+      peopleMap.set(key, {
+        name: fp.name,
+        role: fp.role,
+        count: 0,
+        manualId: fp.id,
+      });
+    }
+    for (const r of reviews) {
+      for (const p of Array.isArray(r.loved_people) ? r.loved_people : []) {
+        const key = `${p.role}:${p.name.toLowerCase()}`;
+        const existing = peopleMap.get(key) || {
+          name: p.name,
+          role: p.role,
+          count: 0,
+          manualId: null,
+        };
+        existing.count += 1;
+        peopleMap.set(key, existing);
+      }
+    }
+
+    const allFavPeople = Array.from(peopleMap.values()).sort(
+      (a, b) => b.count - a.count || a.name.localeCompare(b.name)
+    );
+
+    return {
+      total: reviews.length,
+      avgRating,
+      comfortCount,
+      avgHighRuntime,
+      avgAllRuntime,
+      topDecades,
+      topGenres,
+      topAutoDirectors,
+      favDirectors: allFavPeople.filter((p) => p.role === 'director'),
+      favActors: allFavPeople.filter((p) => p.role === 'actor'),
+      topLoved: aggregateChips(reviews, 'loved_aspects'),
+      topDisliked: aggregateChips(reviews, 'disliked_aspects'),
+    };
+  }, [reviews, favoritePeople]);
+
+  const handleAddPersonSubmit = async (e) => {
+    e.preventDefault();
+    const trimmed = newPersonName.trim();
+    if (!trimmed || !onAddFavoritePerson) return;
+    setAddingPerson(true);
+    try {
+      await onAddFavoritePerson(trimmed, newPersonRole);
+      setNewPersonName('');
+    } finally {
+      setAddingPerson(false);
+    }
+  };
+
+  if (reviews.length === 0 && favoritePeople.length === 0) {
+    return (
+      <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-3">
+        <Compass className="w-8 h-8 text-indigo-400 mx-auto" />
+        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+          Your taste profile will grow as you review movies
+        </h3>
+        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+          Once you review a few movies, you&apos;ll see your favorite directors &amp; actors, auto-derived taste signals, top chips, and an AI breakdown here.
+        </p>
+        <button
+          type="button"
+          onClick={onNewReview}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
+        >
+          <Plus className="w-4 h-4" />
+          Review a Movie
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Quick Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            Movies Reviewed
+          </div>
+          <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+            {stats.total}
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            Average Rating
+          </div>
+          <div className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">
+            {stats.avgRating ? `${stats.avgRating} / 10` : '—'}
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
+            <Clock className="w-3 h-3" />
+            Runtime Sweet Spot
+          </div>
+          <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+            {stats.avgHighRuntime ? `${stats.avgHighRuntime} min` : stats.avgAllRuntime ? `${stats.avgAllRuntime} min` : '—'}
+          </div>
+          {stats.avgHighRuntime && stats.avgAllRuntime && (
+            <div className="text-[10px] text-slate-400 mt-0.5">
+              8+ rated avg (all: {stats.avgAllRuntime} min)
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => stats.comfortCount > 0 && onClickComfortWatches && onClickComfortWatches()}
+          disabled={stats.comfortCount === 0}
+          className="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:border-amber-400 dark:hover:border-amber-500/60 transition-colors disabled:opacity-80 disabled:cursor-default"
+        >
+          <div className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
+            <Coffee className="w-3 h-3" />
+            Comfort Watches
+          </div>
+          <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+            {stats.comfortCount}
+          </div>
+          {stats.comfortCount > 0 && (
+            <div className="text-[10px] text-slate-400 mt-0.5">Click to view</div>
+          )}
+        </button>
+      </div>
+
+      {/* Auto-Derived Taste Signals */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Top Genres */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              Top Genres
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {stats.topGenres.length > 0 ? (
+                stats.topGenres.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => onClickChip(g)}
+                    className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors"
+                  >
+                    {g}
+                  </button>
+                ))
+              ) : (
+                <span className="text-xs text-slate-400">—</span>
+              )}
+            </div>
+          </div>
+
+          {/* Favorite Decades */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
+              <Calendar className="w-3 h-3" />
+              Favorite Decades (8+ Rated)
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {stats.topDecades.length > 0 ? (
+                stats.topDecades.map(({ decade, count }) => (
+                  <span
+                    key={decade}
+                    className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg bg-indigo-50/80 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                  >
+                    {decade}
+                    <span className="text-[10px] opacity-70">({count})</span>
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-slate-400">—</span>
+              )}
+            </div>
+          </div>
+
+          {/* Auto-derived Highest-Rated Directors */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
+              <Clapperboard className="w-3 h-3" />
+              Highest-Rated Directors (2+ Films)
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {stats.topAutoDirectors.length > 0 ? (
+                stats.topAutoDirectors.map((d) => (
+                  <button
+                    key={d.name}
+                    type="button"
+                    onClick={() => onClickChip(d.name)}
+                    title={`Average ${d.avg.toFixed(1)}/10 across ${d.count} movies — click to view`}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors"
+                  >
+                    <span>{d.name}</span>
+                    <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                      {d.avg.toFixed(1)}
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <span className="text-xs text-slate-400">Review 2+ films by a director</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Favorite Directors & Actors */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <Users className="w-3.5 h-3.5 text-indigo-500" />
+            Favorite Directors &amp; Actors
+          </h3>
+
+          <form onSubmit={handleAddPersonSubmit} className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={newPersonName}
+              onChange={(e) => setNewPersonName(e.target.value)}
+              placeholder="Add favorite actor or director..."
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 w-44 sm:w-52"
+            />
+            <MediaSelect
+              value={newPersonRole}
+              onChange={setNewPersonRole}
+              options={[
+                { value: 'actor', label: 'Actor' },
+                { value: 'director', label: 'Director' },
+              ]}
+            />
+            <button
+              type="submit"
+              disabled={!newPersonName.trim() || addingPerson}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-40"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add
+            </button>
+          </form>
+        </div>
+
+        {stats.favDirectors.length === 0 && stats.favActors.length === 0 ? (
+          <p className="text-xs text-slate-400 italic">
+            Tap directors &amp; actors while reviewing movies (or add them above) to factor them into your recommendations.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Directors
+              </div>
+              {stats.favDirectors.length === 0 ? (
+                <p className="text-xs text-slate-400 italic">None yet.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {stats.favDirectors.map((p) => (
+                    <span
+                      key={`dir-${p.name}`}
+                      className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-full text-xs font-medium bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onClickChip(p.name)}
+                        className="hover:underline"
+                      >
+                        {p.name}
+                      </button>
+                      {p.count > 1 && (
+                        <span className="text-[10px] font-bold px-1 rounded-full bg-indigo-200/70 dark:bg-indigo-500/30">
+                          ×{p.count}
+                        </span>
+                      )}
+                      {p.manualId && onRemoveFavoritePerson && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveFavoritePerson(p.manualId)}
+                          className="p-0.5 opacity-60 hover:opacity-100"
+                          title="Remove"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Actors
+              </div>
+              {stats.favActors.length === 0 ? (
+                <p className="text-xs text-slate-400 italic">None yet.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {stats.favActors.map((p) => (
+                    <span
+                      key={`act-${p.name}`}
+                      className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-full text-xs font-medium bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-500/30"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onClickChip(p.name)}
+                        className="hover:underline"
+                      >
+                        {p.name}
+                      </button>
+                      {p.count > 1 && (
+                        <span className="text-[10px] font-bold px-1 rounded-full bg-purple-200/70 dark:bg-purple-500/30">
+                          ×{p.count}
+                        </span>
+                      )}
+                      {p.manualId && onRemoveFavoritePerson && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveFavoritePerson(p.manualId)}
+                          className="p-0.5 opacity-60 hover:opacity-100"
+                          title="Remove"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* AI Taste Breakdown Card */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-indigo-500" />
+            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+              AI Taste Breakdown
+            </h3>
+          </div>
+          <button
+            type="button"
+            disabled={loadingProfile || reviews.length === 0}
+            onClick={onGenerateProfile}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-50"
+          >
+            {loadingProfile ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Analyzing...
+              </>
+            ) : tasteProfile ? (
+              <>
+                <RefreshCw className="w-3.5 h-3.5" />
+                Refresh
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5" />
+                Analyze My Taste
+              </>
+            )}
+          </button>
+        </div>
+
+        {profileError && (
+          <div className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-xl px-3 py-2">
+            {profileError}
+          </div>
+        )}
+
+        {!tasteProfile && !loadingProfile ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            Click <strong>Analyze My Taste</strong> to have Gemini synthesize your ratings, aspect chips, favorite people, and notes into a summary of what makes a movie click for you.
+          </p>
+        ) : loadingProfile ? (
+          <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <Loader2 className="w-4 h-4 text-indigo-500 animate-spin" />
+            <span>Reading across your {reviews.length} reviews...</span>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-500/10 dark:to-purple-500/10 border border-indigo-100 dark:border-indigo-500/20 rounded-xl p-4 space-y-1.5">
+              <div className="text-base font-extrabold text-indigo-700 dark:text-indigo-300">
+                {tasteProfile.headline}
+              </div>
+              <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                {tasteProfile.summary}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {tasteProfile.whatYouLove?.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    What Pulls You In
+                  </div>
+                  <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                    {tasteProfile.whatYouLove.map((item) => (
+                      <li key={item} className="flex items-start gap-2">
+                        <span className="text-emerald-500 font-bold mt-0.5">•</span>
+                        <span className="leading-relaxed">{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {tasteProfile.dealbreakers?.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                    Common Dealbreakers
+                  </div>
+                  <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                    {tasteProfile.dealbreakers.map((item) => (
+                      <li key={item} className="flex items-start gap-2">
+                        <span className="text-rose-500 font-bold mt-0.5">•</span>
+                        <span className="leading-relaxed">{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            {tasteProfile.blindSpotsOrWildcards && (
+              <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-3.5 py-2.5 leading-relaxed">
+                <strong className="text-slate-800 dark:text-slate-100 mr-1">Wildcard note:</strong>
+                {tasteProfile.blindSpotsOrWildcards}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Top Loved & Disliked Chips */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+              <ThumbsUp className="w-3.5 h-3.5" />
+              Top Loved Aspects
+            </h3>
+            <span className="text-[11px] text-slate-400">{stats.topLoved.length}</span>
+          </div>
+
+          {stats.topLoved.length === 0 ? (
+            <p className="text-xs text-slate-400 italic">No loved chips tagged yet.</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {stats.topLoved.map(({ label, count }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => onClickChip(label)}
+                  title="Filter reviews by this aspect"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-colors"
+                >
+                  <span>{label}</span>
+                  {count > 1 && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-200/80 dark:bg-emerald-500/30">
+                      ×{count}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+              <ThumbsDown className="w-3.5 h-3.5" />
+              Top Disliked Aspects
+            </h3>
+            <span className="text-[11px] text-slate-400">{stats.topDisliked.length}</span>
+          </div>
+
+          {stats.topDisliked.length === 0 ? (
+            <p className="text-xs text-slate-400 italic">No disliked chips tagged yet.</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {stats.topDisliked.map(({ label, count }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => onClickChip(label)}
+                  title="Filter reviews by this aspect"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition-colors"
+                >
+                  <span>{label}</span>
+                  {count > 1 && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-200/80 dark:bg-rose-500/30">
+                      ×{count}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default TasteTab;

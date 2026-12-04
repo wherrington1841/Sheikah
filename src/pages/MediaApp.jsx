@@ -1,0 +1,704 @@
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2 } from 'lucide-react';
+import { useUser } from '../context/UserContext';
+import Header from '../components/common/Header';
+import DiscoverTab from '../components/media/DiscoverTab';
+import WatchlistTab from '../components/media/WatchlistTab';
+import ReviewsTab from '../components/media/ReviewsTab';
+import TasteTab from '../components/media/TasteTab';
+import ReviewModal from '../components/media/ReviewModal';
+import MovieDetailModal from '../components/media/MovieDetailModal';
+import ReviewDetailModal from '../components/media/ReviewDetailModal';
+import { parseImdbCsv, isUntaggedReview } from '../utils/imdbCsvParser';
+
+function MediaApp() {
+  const { currentUser } = useUser();
+
+  const [activeTab, setActiveTab] = useState('watchlist');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const [reviews, setReviews] = useState([]);
+  const [watchlist, setWatchlist] = useState([]);
+  const [watchedExternalIds, setWatchedExternalIds] = useState([]);
+  const [dismissedExternalIds, setDismissedExternalIds] = useState([]);
+  const [recentSessions, setRecentSessions] = useState([]);
+  const [favoritePeople, setFavoritePeople] = useState([]);
+  const [activeSessionId, setActiveSessionId] = useState(null);
+
+  // Discover controls state
+  const [recMode, setRecMode] = useState('single');
+  const [selectedMovieItemId, setSelectedMovieItemId] = useState(null);
+  const [discoveryMode, setDiscoveryMode] = useState('balanced');
+  const [moodPrompt, setMoodPrompt] = useState('');
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState('');
+
+  // Review & detail modal state
+  const [detailMovie, setDetailMovie] = useState(null);
+  const [detailReview, setDetailReview] = useState(null);
+  const [reviewFilterChip, setReviewFilterChip] = useState('');
+  const [reviewTagFilter, setReviewTagFilter] = useState('');
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [reviewModalMovie, setReviewModalMovie] = useState(null);
+  const [reviewModalExisting, setReviewModalExisting] = useState(null);
+
+  // Taste profile state
+  const [tasteProfile, setTasteProfile] = useState(null);
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const [profileError, setProfileError] = useState('');
+
+  // IMDb CSV import state
+  const [importingImdb, setImportingImdb] = useState(false);
+  const [importNotice, setImportNotice] = useState(null); // { type: 'success' | 'error', text: string }
+
+  const loadDashboard = useCallback(async () => {
+    if (!currentUser?.id) return;
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'get-dashboard-data',
+          userId: currentUser.id,
+          mediaType: 'movie',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.message || 'Failed to load data');
+
+      const loadedReviews = Array.isArray(data.reviews) ? data.reviews : [];
+      const loadedWatchlist = Array.isArray(data.watchlist) ? data.watchlist : [];
+      const loadedSessions = Array.isArray(data.recentSessions) ? data.recentSessions : [];
+
+      setReviews(loadedReviews);
+      setWatchlist(loadedWatchlist);
+      setWatchedExternalIds(Array.isArray(data.watchedExternalIds) ? data.watchedExternalIds : []);
+      setDismissedExternalIds(Array.isArray(data.dismissedExternalIds) ? data.dismissedExternalIds : []);
+      setRecentSessions(loadedSessions);
+      setFavoritePeople(Array.isArray(data.favoritePeople) ? data.favoritePeople : []);
+
+      if (loadedSessions.length > 0) {
+        setActiveSessionId((prev) => prev || loadedSessions[0].id);
+      }
+      if (loadedReviews.length > 0) {
+        setSelectedMovieItemId((prev) => prev || loadedReviews[0].media_item_id);
+      }
+    } catch (err) {
+      console.error('[MediaApp] Failed to load dashboard:', err);
+      setError(err.message || 'Failed to load Watchlist data.');
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const watchlistExternalIdSet = useMemo(
+    () => new Set(watchlist.map((w) => w.external_id)),
+    [watchlist]
+  );
+  const watchedExternalIdSet = useMemo(
+    () => new Set(watchedExternalIds),
+    [watchedExternalIds]
+  );
+  const dismissedExternalIdSet = useMemo(
+    () => new Set(dismissedExternalIds),
+    [dismissedExternalIds]
+  );
+
+  const openReviewModal = (movie = null, existing = null) => {
+    // If opening a movie that the user already reviewed, load that existing review
+    if (movie && !existing) {
+      const match = reviews.find((r) => r.external_id === movie.external_id);
+      if (match) {
+        setReviewModalMovie(null);
+        setReviewModalExisting(match);
+        setReviewModalOpen(true);
+        return;
+      }
+    }
+    setReviewModalMovie(movie);
+    setReviewModalExisting(existing);
+    setReviewModalOpen(true);
+  };
+
+  const triggerGenerateRecommendations = useCallback(
+    async (overrides = {}) => {
+      if (!currentUser?.id) return;
+      const modeToUse = overrides.mode ?? recMode;
+      const sourceIdToUse = overrides.sourceMediaItemId ?? selectedMovieItemId;
+      const discoveryToUse = overrides.discoveryMode ?? discoveryMode;
+      const moodToUse = overrides.moodPrompt ?? moodPrompt;
+
+      setGenerating(true);
+      setGenerateError('');
+      try {
+        const res = await fetch('/api/media-api', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'generate-recommendations',
+            userId: currentUser.id,
+            mode: modeToUse,
+            sourceMediaItemId: modeToUse === 'single' ? sourceIdToUse : null,
+            discoveryMode: discoveryToUse,
+            moodPrompt: moodToUse,
+            mediaType: 'movie',
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || data.message || 'Failed to generate recommendations');
+        if (data.session) {
+          setRecentSessions((prev) => [data.session, ...prev].slice(0, 8));
+          setActiveSessionId(data.session.id);
+        }
+      } catch (err) {
+        console.error('[MediaApp] Generate recommendations failed:', err);
+        setGenerateError(err.message || 'Failed to generate recommendations.');
+      } finally {
+        setGenerating(false);
+      }
+    },
+    [currentUser?.id, recMode, selectedMovieItemId, discoveryMode, moodPrompt]
+  );
+
+  const handleReviewSaved = (savedReview, nextAction = 'close') => {
+    let updatedReviews = [];
+    setReviews((prev) => {
+      const idx = prev.findIndex((r) => r.review_id === savedReview.review_id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = savedReview;
+        updatedReviews = next;
+        return next;
+      }
+      updatedReviews = [savedReview, ...prev];
+      return updatedReviews;
+    });
+
+    // Remove from active watchlist if it was there & mark watched
+    setWatchlist((prev) => prev.filter((w) => w.external_id !== savedReview.external_id));
+    setWatchedExternalIds((prev) =>
+      prev.includes(savedReview.external_id) ? prev : [...prev, savedReview.external_id]
+    );
+    setSelectedMovieItemId(savedReview.media_item_id);
+
+    if (nextAction === 'recommend' || nextAction === true) {
+      setRecMode('single');
+      setActiveTab('discover');
+      triggerGenerateRecommendations({
+        mode: 'single',
+        sourceMediaItemId: savedReview.media_item_id,
+      });
+    } else if (nextAction === 'next') {
+      // Pick the highest-rated remaining untagged movie
+      const nextUntagged = updatedReviews
+        .filter((r) => r.review_id !== savedReview.review_id && isUntaggedReview(r))
+        .sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
+
+      if (nextUntagged) {
+        setReviewModalMovie(null);
+        setReviewModalExisting(nextUntagged);
+      } else {
+        setReviewModalOpen(false);
+      }
+    }
+  };
+
+  const handleDeleteReview = async (reviewId) => {
+    if (!currentUser?.id) return;
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete-review',
+          userId: currentUser.id,
+          reviewId,
+        }),
+      });
+      if (res.ok) {
+        setReviews((prev) => {
+          const next = prev.filter((r) => r.review_id !== reviewId);
+          if (selectedMovieItemId && !next.some((r) => r.media_item_id === selectedMovieItemId)) {
+            setSelectedMovieItemId(next[0]?.media_item_id || null);
+          }
+          return next;
+        });
+      }
+    } catch (err) {
+      console.error('[MediaApp] Delete review failed:', err);
+    }
+  };
+
+  const handleUpsertWatchlist = async (movie, options = {}) => {
+    if (!currentUser?.id) return;
+    const {
+      status = 'want_to_watch',
+      source = 'manual',
+      recReason = null,
+      recSourceTitle = null,
+    } = options;
+
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'upsert-watchlist',
+        userId: currentUser.id,
+        movie,
+        status,
+        source,
+        recReason,
+        recSourceTitle,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || data.message || 'Failed to update watchlist');
+
+    const item = data.item;
+    if (status === 'want_to_watch') {
+      setWatchlist((prev) => {
+        const filtered = prev.filter((w) => w.external_id !== item.external_id);
+        return [item, ...filtered];
+      });
+      setDismissedExternalIds((prev) => prev.filter((id) => id !== item.external_id));
+    } else if (status === 'watched') {
+      setWatchlist((prev) => prev.filter((w) => w.external_id !== item.external_id));
+      setWatchedExternalIds((prev) =>
+        prev.includes(item.external_id) ? prev : [...prev, item.external_id]
+      );
+    } else if (status === 'dismissed') {
+      setWatchlist((prev) => prev.filter((w) => w.external_id !== item.external_id));
+      setDismissedExternalIds((prev) =>
+        prev.includes(item.external_id) ? prev : [...prev, item.external_id]
+      );
+    }
+  };
+
+  const handleRemoveWatchlist = async (watchlistId) => {
+    if (!currentUser?.id) return;
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'remove-watchlist',
+          userId: currentUser.id,
+          watchlistId,
+        }),
+      });
+      if (res.ok) {
+        setWatchlist((prev) => prev.filter((w) => w.watchlist_id !== watchlistId));
+      }
+    } catch (err) {
+      console.error('[MediaApp] Remove watchlist failed:', err);
+    }
+  };
+
+  const handleDeleteSession = async (sessionId) => {
+    if (!currentUser?.id) return;
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete-session',
+          userId: currentUser.id,
+          sessionId,
+        }),
+      });
+      if (res.ok) {
+        setRecentSessions((prev) => {
+          const next = prev.filter((s) => s.id !== sessionId);
+          if (activeSessionId === sessionId) {
+            setActiveSessionId(next[0]?.id || null);
+          }
+          return next;
+        });
+      }
+    } catch (err) {
+      console.error('[MediaApp] Delete session failed:', err);
+    }
+  };
+
+  const handleGetRecsForMovie = (review) => {
+    setRecMode('single');
+    setSelectedMovieItemId(review.media_item_id);
+    setActiveTab('discover');
+    triggerGenerateRecommendations({
+      mode: 'single',
+      sourceMediaItemId: review.media_item_id,
+    });
+  };
+
+  const handleMoreLikeThis = (rec) => {
+    const existing = reviews.find((r) => r.external_id === rec.external_id);
+    if (existing) {
+      handleGetRecsForMovie(existing);
+    } else {
+      openReviewModal(rec, null);
+    }
+  };
+
+  const handleGenerateTasteProfile = async () => {
+    if (!currentUser?.id) return;
+    setLoadingProfile(true);
+    setProfileError('');
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'generate-taste-profile',
+          userId: currentUser.id,
+          mediaType: 'movie',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.message || 'Failed to generate taste profile');
+      setTasteProfile(data.profile);
+    } catch (err) {
+      console.error('[MediaApp] Generate taste profile failed:', err);
+      setProfileError(err.message || 'Failed to analyze your taste profile.');
+    } finally {
+      setLoadingProfile(false);
+    }
+  };
+
+  const handleClickTasteChip = (chipLabel) => {
+    setReviewTagFilter('');
+    setReviewFilterChip(chipLabel);
+    setActiveTab('reviews');
+  };
+
+  const handleClickComfortWatches = () => {
+    setReviewFilterChip('');
+    setReviewTagFilter('comfort');
+    setActiveTab('reviews');
+  };
+
+  const handleAddFavoritePerson = async (name, role) => {
+    if (!currentUser?.id) return;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'add-favorite-person',
+        userId: currentUser.id,
+        name,
+        role,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.person) {
+      setFavoritePeople((prev) => {
+        const filtered = prev.filter((p) => p.id !== data.person.id);
+        return [data.person, ...filtered];
+      });
+    }
+  };
+
+  const handleRemoveFavoritePerson = async (id) => {
+    if (!currentUser?.id) return;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'remove-favorite-person',
+        userId: currentUser.id,
+        id,
+      }),
+    });
+    if (res.ok) {
+      setFavoritePeople((prev) => prev.filter((p) => p.id !== id));
+    }
+  };
+
+  const handleImportImdb = async (file) => {
+    if (!currentUser?.id || !file) return;
+    setImportingImdb(true);
+    setImportNotice(null);
+    try {
+      const text = await file.text();
+      const { importType, items, skippedNonMovies } = parseImdbCsv(text);
+      if (items.length === 0) {
+        throw new Error(
+          skippedNonMovies > 0
+            ? `No movies found in this CSV (skipped ${skippedNonMovies} TV series/episodes).`
+            : 'No movies found in this CSV.'
+        );
+      }
+
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'import-imdb',
+          userId: currentUser.id,
+          importType,
+          items,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.message || 'IMDb import failed');
+
+      await loadDashboard();
+
+      const label = importType === 'ratings' ? 'IMDb ratings' : 'IMDb watchlist';
+      const skippedText =
+        skippedNonMovies > 0 ? ` (skipped ${skippedNonMovies} non-movie titles)` : '';
+      setImportNotice({
+        type: 'success',
+        text: `Imported ${data.importedCount} ${data.importedCount === 1 ? 'movie' : 'movies'} from ${label}${skippedText}.`,
+      });
+      setActiveTab(importType === 'ratings' ? 'reviews' : 'watchlist');
+    } catch (err) {
+      console.error('[MediaApp] IMDb import error:', err);
+      setImportNotice({
+        type: 'error',
+        text: err.message || 'Failed to import IMDb CSV.',
+      });
+    } finally {
+      setImportingImdb(false);
+    }
+  };
+
+  // Show "Save & Next" when tagging an untagged review and at least one other untagged review remains
+  const hasNextUntagged = useMemo(() => {
+    if (!reviewModalOpen || !reviewModalExisting) return false;
+    if (!isUntaggedReview(reviewModalExisting)) return false;
+    return reviews.some(
+      (r) => r.review_id !== reviewModalExisting.review_id && isUntaggedReview(r)
+    );
+  }, [reviewModalOpen, reviewModalExisting, reviews]);
+
+  const tabs = [
+    { id: 'watchlist', label: 'Watchlist', icon: Bookmark, count: watchlist.length },
+    { id: 'discover', label: 'Discover', icon: Sparkles, count: null },
+    { id: 'reviews', label: 'Reviews', icon: Star, count: reviews.length },
+    { id: 'taste', label: 'Taste', icon: Compass, count: null },
+  ];
+
+  const headerReviewButton = (
+    <button
+      type="button"
+      onClick={() => openReviewModal(null, null)}
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors"
+    >
+      <Plus className="w-3.5 h-3.5" />
+      <span>Review</span>
+    </button>
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+      <Header
+        title="Watchlist"
+        loading={loading || generating}
+        mobileRight={headerReviewButton}
+        desktopRight={headerReviewButton}
+      >
+        {/* Tab Bar */}
+        <div className="max-w-5xl mx-auto flex items-center gap-1.5 pt-1">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                  isActive
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+                {tab.count !== null && tab.count > 0 && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                      isActive
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </Header>
+
+      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-4 py-5 pb-16">
+        {importNotice && (
+          <div
+            className={`mb-4 rounded-2xl px-4 py-3 text-xs font-medium flex items-center justify-between gap-3 border ${
+              importNotice.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                : 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {importNotice.type === 'success' && <CheckCircle2 className="w-4 h-4 flex-shrink-0" />}
+              <span>{importNotice.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setImportNotice(null)}
+              className="p-1 opacity-70 hover:opacity-100"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {!currentUser ? (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            Please select a user on the Portal to view your Watchlist and reviews.
+          </div>
+        ) : error ? (
+          <div className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-2xl p-4 text-sm text-rose-600 dark:text-rose-400">
+            {error}
+          </div>
+        ) : (
+          <>
+            {activeTab === 'watchlist' && (
+              <WatchlistTab
+                watchlist={watchlist}
+                watchlistExternalIds={watchlistExternalIdSet}
+                onAddManual={(movie) =>
+                  handleUpsertWatchlist(movie, { status: 'want_to_watch', source: 'manual' })
+                }
+                onSelectMovie={(item) => setDetailMovie(item)}
+                onImportImdb={handleImportImdb}
+                importingImdb={importingImdb}
+              />
+            )}
+
+            {activeTab === 'discover' && (
+              <DiscoverTab
+                reviews={reviews}
+                recMode={recMode}
+                setRecMode={setRecMode}
+                selectedMovieItemId={selectedMovieItemId}
+                setSelectedMovieItemId={setSelectedMovieItemId}
+                discoveryMode={discoveryMode}
+                setDiscoveryMode={setDiscoveryMode}
+                moodPrompt={moodPrompt}
+                setMoodPrompt={setMoodPrompt}
+                generating={generating}
+                generateError={generateError}
+                onGenerate={() => triggerGenerateRecommendations()}
+                recentSessions={recentSessions}
+                activeSessionId={activeSessionId}
+                setActiveSessionId={setActiveSessionId}
+                onDeleteSession={handleDeleteSession}
+                watchlistExternalIds={watchlistExternalIdSet}
+                watchedExternalIds={watchedExternalIdSet}
+                dismissedExternalIds={dismissedExternalIdSet}
+                onAddWatchlist={(rec, sourceTitle) =>
+                  handleUpsertWatchlist(rec, {
+                    status: 'want_to_watch',
+                    source: 'recommendation',
+                    recReason: rec.pitch || null,
+                    recSourceTitle: sourceTitle || null,
+                  })
+                }
+                onMarkSeen={(rec) =>
+                  handleUpsertWatchlist(rec, { status: 'watched', source: 'recommendation' })
+                }
+                onDismiss={(rec) =>
+                  handleUpsertWatchlist(rec, { status: 'dismissed', source: 'recommendation' })
+                }
+                onOpenReviewModal={openReviewModal}
+                onMoreLikeThis={handleMoreLikeThis}
+              />
+            )}
+
+            {activeTab === 'reviews' && (
+              <ReviewsTab
+                reviews={reviews}
+                initialFilter={reviewFilterChip}
+                initialTagFilter={reviewTagFilter}
+                onClearInitialFilter={() => {
+                  setReviewFilterChip('');
+                  setReviewTagFilter('');
+                }}
+                onNewReview={() => openReviewModal(null, null)}
+                onSelectReview={(review, isUntagged) => {
+                  if (isUntagged) {
+                    openReviewModal(null, review);
+                  } else {
+                    setDetailReview(review);
+                  }
+                }}
+                onImportImdb={handleImportImdb}
+                importingImdb={importingImdb}
+              />
+            )}
+
+            {activeTab === 'taste' && (
+              <TasteTab
+                reviews={reviews}
+                favoritePeople={favoritePeople}
+                tasteProfile={tasteProfile}
+                loadingProfile={loadingProfile}
+                profileError={profileError}
+                onGenerateProfile={handleGenerateTasteProfile}
+                onAddFavoritePerson={handleAddFavoritePerson}
+                onRemoveFavoritePerson={handleRemoveFavoritePerson}
+                onClickChip={handleClickTasteChip}
+                onClickComfortWatches={handleClickComfortWatches}
+                onNewReview={() => openReviewModal(null, null)}
+              />
+            )}
+          </>
+        )}
+      </main>
+
+      <MovieDetailModal
+        item={detailMovie}
+        onClose={() => setDetailMovie(null)}
+        onMarkWatched={(item) => handleUpsertWatchlist(item, { status: 'watched' })}
+        onRemove={handleRemoveWatchlist}
+        onWatchedAndReview={(item) => {
+          setDetailMovie(null);
+          openReviewModal(item, null);
+        }}
+      />
+
+      <ReviewDetailModal
+        review={detailReview}
+        onClose={() => setDetailReview(null)}
+        onEdit={(review) => {
+          setDetailReview(null);
+          openReviewModal(null, review);
+        }}
+        onDelete={handleDeleteReview}
+        onGetRecsForMovie={handleGetRecsForMovie}
+      />
+
+      <ReviewModal
+        isOpen={reviewModalOpen}
+        onClose={() => setReviewModalOpen(false)}
+        userId={currentUser?.id}
+        initialMovie={reviewModalMovie}
+        existingReview={reviewModalExisting}
+        hasNextUntagged={hasNextUntagged}
+        onSaved={handleReviewSaved}
+      />
+    </div>
+  );
+}
+
+export default MediaApp;

@@ -9,6 +9,9 @@ import getGenerateQuizPrompt from './prompts/generate-quiz.js';
 import getGradeQuizPrompt from './prompts/grade-quiz.js';
 import getClassifyItemPrompt from './prompts/classify-item.js';
 import getTranscribeTodoPrompt from './prompts/transcribe-todo.js';
+import getMediaGenerateAspectsPrompt from './prompts/media-generate-aspects.js';
+import getMediaRecommendPrompt from './prompts/media-recommend.js';
+import getMediaTasteProfilePrompt from './prompts/media-taste-profile.js';
 
 
 /**
@@ -801,6 +804,196 @@ export async function summarizeChromeHistoryGroupsBatch(env, groups) {
     console.error('Failed to batch summarize Chrome history groups:', err);
     return [];
   }
+}
+
+/**
+ * Generates positive and negative aspect chips for a given movie/media item.
+ *
+ * @param {object} env - Environment variables containing GEMINI_API_KEY.
+ * @param {object} movie - Movie metadata ({ title, year, director, genres, description, media_type }).
+ * @returns {Promise<{ positive: string[], negative: string[] }>}
+ */
+export async function generateMediaAspects(env, movie) {
+  const apiKey = getGeminiApiKey(env);
+  const mediaType = movie.media_type || 'movie';
+  const systemInstruction = getMediaGenerateAspectsPrompt(mediaType);
+
+  const movieSummary = [
+    `Title: ${movie.title}`,
+    movie.year ? `Year: ${movie.year}` : null,
+    movie.director ? `Director: ${movie.director}` : null,
+    Array.isArray(movie.genres) && movie.genres.length > 0 ? `Genres: ${movie.genres.join(', ')}` : null,
+    movie.description ? `Synopsis: ${movie.description}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const contents = [
+    {
+      role: 'user',
+      parts: [{ text: `Generate specific positive and negative aspect chips for:\n\n${movieSummary}` }]
+    }
+  ];
+
+  const res = await callGemini(apiKey, systemInstruction, contents, true, {
+    models: DEFAULT_LITE_MODELS,
+    generationConfig: { temperature: 0.4 }
+  });
+
+  const positive = Array.isArray(res?.positive)
+    ? res.positive.map(s => String(s).trim()).filter(Boolean).slice(0, 10)
+    : [];
+  const negative = Array.isArray(res?.negative)
+    ? res.negative.map(s => String(s).trim()).filter(Boolean).slice(0, 8)
+    : [];
+
+  return { positive, negative };
+}
+
+/**
+ * Generates tailored media recommendations in either single-item or full taste-profile mode.
+ *
+ * @param {object} env - Environment variables containing GEMINI_API_KEY.
+ * @param {object} payload
+ * @returns {Promise<{ tasteSummary: string, recommendations: Array<object> }>}
+ */
+export async function generateMediaRecommendations(env, payload) {
+  const apiKey = getGeminiApiKey(env);
+  const {
+    mode = 'single',
+    mediaType = 'movie',
+    discoveryMode = 'balanced',
+    moodPrompt = '',
+    focalReview = null,
+    profileReviews = [],
+    favoritePeople = [],
+    excludeTitles = [],
+  } = payload;
+
+  const systemInstruction = getMediaRecommendPrompt({ mode, discoveryMode, mediaType });
+
+  const userPayload = {
+    mode,
+    discoveryMode,
+    moodPrompt: moodPrompt?.trim() || undefined,
+    focalReview: focalReview || undefined,
+    profileReviews: profileReviews.length > 0 ? profileReviews : undefined,
+    favoritePeople: favoritePeople.length > 0 ? favoritePeople : undefined,
+  };
+
+  const excludeBlock =
+    excludeTitles.length > 0
+      ? `\n\nEXCLUDED / ALREADY-SEEN TITLES (DO NOT RECOMMEND ANY OF THESE):\n${excludeTitles.join(', ')}`
+      : '';
+
+  const contents = [
+    {
+      role: 'user',
+      parts: [
+        {
+          text: `Here is the user's review context and constraints:\n${JSON.stringify(userPayload)}${excludeBlock}`
+        }
+      ]
+    }
+  ];
+
+  const res = await callGemini(apiKey, systemInstruction, contents, true, {
+    models: DEFAULT_LITE_MODELS,
+    generationConfig: { temperature: 0.8 }
+  });
+
+  const recommendations = Array.isArray(res?.recommendations)
+    ? res.recommendations
+        .filter(r => r && r.title)
+        .map(r => ({
+          title: String(r.title).trim(),
+          year: r.year ? String(r.year).trim() : '',
+          pitch: String(r.pitch || '').trim(),
+          matchedAspects: Array.isArray(r.matchedAspects)
+            ? r.matchedAspects.map(a => String(a).trim()).filter(Boolean)
+            : [],
+          caveat: r.caveat ? String(r.caveat).trim() : '',
+        }))
+    : [];
+
+  return {
+    tasteSummary: typeof res?.tasteSummary === 'string' ? res.tasteSummary.trim() : '',
+    recommendations,
+  };
+}
+
+/**
+ * Generates an AI-written synthesis of the user's overall movie taste profile.
+ *
+ * @param {object} env - Environment variables containing GEMINI_API_KEY.
+ * @param {Array<object>} reviews - Formatted user review objects.
+ * @param {string} [mediaType='movie']
+ * @returns {Promise<object>}
+ */
+export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie', favoritePeople = []) {
+  const apiKey = getGeminiApiKey(env);
+  const systemInstruction = getMediaTasteProfilePrompt(mediaType);
+
+  const payload = favoritePeople.length > 0 ? { favoritePeople, reviews } : reviews;
+  const contents = [
+    {
+      role: 'user',
+      parts: [
+        {
+          text: `Here are the user's ${mediaType} reviews:\n${JSON.stringify(payload)}`
+        }
+      ]
+    }
+  ];
+
+  const res = await callGemini(apiKey, systemInstruction, contents, true, {
+    models: DEFAULT_LITE_MODELS,
+    generationConfig: { temperature: 0.7 }
+  });
+
+  return {
+    headline: typeof res?.headline === 'string' ? res.headline.trim() : 'Your Movie Taste',
+    summary: typeof res?.summary === 'string' ? res.summary.trim() : '',
+    whatYouLove: Array.isArray(res?.whatYouLove) ? res.whatYouLove.map(String) : [],
+    dealbreakers: Array.isArray(res?.dealbreakers) ? res.dealbreakers.map(String) : [],
+    blindSpotsOrWildcards:
+      typeof res?.blindSpotsOrWildcards === 'string' ? res.blindSpotsOrWildcards.trim() : '',
+  };
+}
+
+/**
+ * Condenses a free-form user thought about a movie into a short 2-4 word transferable aspect tag.
+ *
+ * @param {object} env - Environment variables containing GEMINI_API_KEY.
+ * @param {string} rawText - User's free-form description.
+ * @param {string} [movieTitle=''] - Optional movie title for context.
+ * @returns {Promise<string>} Condensed tag string.
+ */
+export async function condenseMediaAspect(env, rawText, movieTitle = '') {
+  const apiKey = getGeminiApiKey(env);
+  const systemInstruction = `You condense a user's free-form thought about a movie into ONE short, scannable, transferable aspect tag (2 to 4 words max).
+Rules:
+- Plain, direct phrasing in sentence case (capitalize first word only). No quotes, no trailing punctuation, no filler words like "I don't like" or "The movie has".
+- Strip sentiment prefixes like "I hate" / "I loved" — just capture the underlying movie quality itself (e.g. "I don't like the weird sibling/dating dynamic of the main characters" -> "Awkward step-sibling romance", "the synth music during chase scenes was awesome" -> "Energetic synth soundtrack").
+- Avoid character or actor names so the tag stays transferable across movies.
+Return ONLY valid JSON: { "tag": "string" }`;
+
+  const promptText = movieTitle
+    ? `Movie: ${movieTitle}\nUser thought: ${rawText}`
+    : `User thought: ${rawText}`;
+
+  const res = await callGemini(
+    apiKey,
+    systemInstruction,
+    [{ role: 'user', parts: [{ text: promptText }] }],
+    true,
+    {
+      models: DEFAULT_LITE_MODELS,
+      generationConfig: { temperature: 0.3, maxOutputTokens: 60 }
+    }
+  );
+
+  return typeof res?.tag === 'string' ? res.tag.trim() : String(rawText).trim();
 }
 
 

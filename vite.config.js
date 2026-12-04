@@ -23,6 +23,7 @@ export default defineConfig({
       '/api/timeline': 'http://localhost:8788',
       '/api/notes-api': 'http://localhost:8788',
       '/api/shopping-api': 'http://localhost:8788',
+      '/api/media-api': 'http://localhost:8788',
       '/control-api': 'http://localhost:8788',
       '/users-api': 'http://localhost:8788',
     }

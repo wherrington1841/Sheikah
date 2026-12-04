@@ -1,0 +1,835 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  X,
+  Film,
+  Sparkles,
+  ThumbsUp,
+  ThumbsDown,
+  RefreshCw,
+  Plus,
+  ExternalLink,
+  Loader2,
+  ArrowRight,
+  Coffee,
+  Users,
+} from 'lucide-react';
+import { setModalOpenState } from '../../App';
+import MovieAutocomplete from './MovieAutocomplete';
+
+const RATING_GUIDE = {
+  1: {
+    summary: 'Never watched and zero interest in ever watching',
+  },
+  2: {
+    summary: "Hated it so much I didn't finish it",
+  },
+  3: {
+    summary: 'Actively did not enjoy the time spent watching',
+  },
+  4: {
+    summary: "Didn't actively hate it, but still bad",
+  },
+  5: {
+    summary: 'Fine. Not bad. Passing score',
+  },
+  6: {
+    summary: "Good, but probably won't feel like watching again",
+  },
+  7: {
+    summary: 'Good! Would watch again',
+  },
+  8: {
+    summary: 'Fantastic — probably WILL watch again',
+  },
+  9: {
+    summary: 'One of my favorites',
+    details: [
+      'Defines my taste in movies/TV',
+      'Potential 10 depending on rewatch value',
+    ],
+  },
+  10: {
+    summary: 'Absolute all-time favorite',
+    details: [
+      'Something I come back to over and over',
+      'Purposefully watched multiple times (movies 3x, series 2x)',
+    ],
+  },
+};
+
+function getRatingButtonStyle(num, selected) {
+  if (!selected) {
+    return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700';
+  }
+  if (num >= 9) return 'bg-emerald-600 text-white border-emerald-600 shadow-sm';
+  if (num >= 7) return 'bg-indigo-600 text-white border-indigo-600 shadow-sm';
+  if (num >= 5) return 'bg-amber-500 text-white border-amber-500 shadow-sm';
+  return 'bg-rose-600 text-white border-rose-600 shadow-sm';
+}
+
+/**
+ * ReviewModal — Rate a movie (1-10), pick loved/disliked AI-generated aspect chips,
+ * add custom chips & free-text notes, and optionally jump straight into recommendations.
+ */
+function ReviewModal({
+  isOpen,
+  onClose,
+  userId,
+  initialMovie = null,
+  existingReview = null,
+  hasNextUntagged = false,
+  onSaved,
+}) {
+  const [movie, setMovie] = useState(null);
+  const [rating, setRating] = useState(null);
+  const [hoveredRating, setHoveredRating] = useState(null);
+  const [aspects, setAspects] = useState({ positive: [], negative: [] });
+  const [lovedAspects, setLovedAspects] = useState([]);
+  const [dislikedAspects, setDislikedAspects] = useState([]);
+  const [lovedPeople, setLovedPeople] = useState([]);
+  const [dislikedPeople, setDislikedPeople] = useState([]);
+  const [isComfortWatch, setIsComfortWatch] = useState(false);
+  const [notes, setNotes] = useState('');
+  const [customAspect, setCustomAspect] = useState('');
+  const [condensingAspect, setCondensingAspect] = useState(false);
+  const [loadingAspects, setLoadingAspects] = useState(false);
+  const [aspectsError, setAspectsError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  useEffect(() => {
+    setModalOpenState(isOpen);
+    return () => setModalOpenState(false);
+  }, [isOpen]);
+
+  const fetchAspects = useCallback(async (targetMovie, forceRefresh = false) => {
+    if (!targetMovie) return;
+    setLoadingAspects(true);
+    setAspectsError('');
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'generate-aspects',
+          movie: targetMovie,
+          forceRefresh,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.message || 'Failed to generate aspects');
+      if (data.mediaItem) {
+        setMovie((prev) => ({ ...prev, ...data.mediaItem }));
+      }
+      setAspects({
+        positive: Array.isArray(data.aspects?.positive) ? data.aspects.positive : [],
+        negative: Array.isArray(data.aspects?.negative) ? data.aspects.negative : [],
+      });
+    } catch (err) {
+      console.error('[ReviewModal] Failed to generate aspects:', err);
+      setAspectsError(err.message || 'Could not load AI aspects. You can still add your own below.');
+    } finally {
+      setLoadingAspects(false);
+    }
+  }, []);
+
+  // Initialize state whenever modal opens
+  useEffect(() => {
+    if (!isOpen) return;
+
+    setSaveError('');
+    setAspectsError('');
+    setCustomAspect('');
+
+    if (existingReview) {
+      setMovie(existingReview);
+      setRating(existingReview.rating ?? null);
+      setLovedAspects(Array.isArray(existingReview.loved_aspects) ? existingReview.loved_aspects : []);
+      setDislikedAspects(Array.isArray(existingReview.disliked_aspects) ? existingReview.disliked_aspects : []);
+      setLovedPeople(Array.isArray(existingReview.loved_people) ? existingReview.loved_people : []);
+      setDislikedPeople(Array.isArray(existingReview.disliked_people) ? existingReview.disliked_people : []);
+      setIsComfortWatch(Boolean(existingReview.is_comfort_watch));
+      setNotes(existingReview.notes || '');
+
+      const hasAspects =
+        existingReview.cached_aspects &&
+        Array.isArray(existingReview.cached_aspects.positive) &&
+        existingReview.cached_aspects.positive.length > 0;
+      const hasCast =
+        Array.isArray(existingReview.cast_members) && existingReview.cast_members.length > 0;
+
+      if (hasAspects) {
+        setAspects(existingReview.cached_aspects);
+        if (!hasCast && existingReview.external_id?.startsWith('tt')) {
+          // Silently enrich cast_members from Cinemeta without wiping cached aspects
+          fetchAspects(existingReview, false);
+        }
+      } else {
+        setAspects({ positive: [], negative: [] });
+        fetchAspects(existingReview, false);
+      }
+    } else if (initialMovie) {
+      setMovie(initialMovie);
+      setRating(null);
+      setLovedAspects([]);
+      setDislikedAspects([]);
+      setLovedPeople([]);
+      setDislikedPeople([]);
+      setIsComfortWatch(false);
+      setNotes('');
+      setAspects({ positive: [], negative: [] });
+      fetchAspects(initialMovie, false);
+    } else {
+      setMovie(null);
+      setRating(null);
+      setLovedAspects([]);
+      setDislikedAspects([]);
+      setLovedPeople([]);
+      setDislikedPeople([]);
+      setIsComfortWatch(false);
+      setNotes('');
+      setAspects({ positive: [], negative: [] });
+    }
+  }, [isOpen, initialMovie, existingReview, fetchAspects]);
+
+  if (!isOpen) return null;
+
+  const handleSelectMovie = (selected) => {
+    setMovie(selected);
+    setRating(null);
+    setLovedAspects([]);
+    setDislikedAspects([]);
+    setLovedPeople([]);
+    setDislikedPeople([]);
+    setIsComfortWatch(false);
+    setNotes('');
+    setAspects({ positive: [], negative: [] });
+    fetchAspects(selected, false);
+  };
+
+  const handleTogglePerson = (name, role) => {
+    const matches = (p) => p.name.toLowerCase() === name.toLowerCase() && p.role === role;
+    const isLoved = lovedPeople.some(matches);
+    const isDisliked = dislikedPeople.some(matches);
+
+    if (!isLoved && !isDisliked) {
+      setLovedPeople((prev) => [...prev, { name, role }]);
+    } else if (isLoved) {
+      setLovedPeople((prev) => prev.filter((p) => !matches(p)));
+      setDislikedPeople((prev) => [...prev, { name, role }]);
+    } else {
+      setDislikedPeople((prev) => prev.filter((p) => !matches(p)));
+    }
+  };
+
+  // Cycle chip state:
+  // If defaultSentiment is 'loved': neutral -> loved -> disliked -> neutral
+  // If defaultSentiment is 'disliked': neutral -> disliked -> loved -> neutral
+  const handleToggleAspect = (label, defaultSentiment = 'loved') => {
+    const isLoved = lovedAspects.includes(label);
+    const isDisliked = dislikedAspects.includes(label);
+
+    if (defaultSentiment === 'loved') {
+      if (!isLoved && !isDisliked) {
+        setLovedAspects((prev) => [...prev, label]);
+      } else if (isLoved) {
+        setLovedAspects((prev) => prev.filter((a) => a !== label));
+        setDislikedAspects((prev) => [...prev, label]);
+      } else {
+        setDislikedAspects((prev) => prev.filter((a) => a !== label));
+      }
+    } else {
+      if (!isLoved && !isDisliked) {
+        setDislikedAspects((prev) => [...prev, label]);
+      } else if (isDisliked) {
+        setDislikedAspects((prev) => prev.filter((a) => a !== label));
+        setLovedAspects((prev) => [...prev, label]);
+      } else {
+        setLovedAspects((prev) => prev.filter((a) => a !== label));
+      }
+    }
+  };
+
+  const handleAddCustom = (sentiment) => {
+    const trimmed = customAspect.trim();
+    if (!trimmed) return;
+    if (sentiment === 'loved') {
+      if (!lovedAspects.includes(trimmed)) setLovedAspects((prev) => [...prev, trimmed]);
+      setDislikedAspects((prev) => prev.filter((a) => a !== trimmed));
+    } else {
+      if (!dislikedAspects.includes(trimmed)) setDislikedAspects((prev) => [...prev, trimmed]);
+      setLovedAspects((prev) => prev.filter((a) => a !== trimmed));
+    }
+    setCustomAspect('');
+  };
+
+  const handleCondenseCustom = async () => {
+    const trimmed = customAspect.trim();
+    if (!trimmed || condensingAspect) return;
+    setCondensingAspect(true);
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'condense-aspect',
+          text: trimmed,
+          movieTitle: movie?.title || '',
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.tag) {
+        setCustomAspect(data.tag);
+      }
+    } catch (err) {
+      console.error('[ReviewModal] Condense aspect failed:', err);
+    } finally {
+      setCondensingAspect(false);
+    }
+  };
+
+  const handleSave = async (nextAction = 'close') => {
+    if (!movie || !userId) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save-review',
+          userId,
+          movie,
+          rating,
+          lovedAspects,
+          dislikedAspects,
+          lovedPeople,
+          dislikedPeople,
+          isComfortWatch,
+          notes,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.message || 'Failed to save review');
+      onSaved(data.review, nextAction);
+      if (nextAction !== 'next') {
+        onClose();
+      }
+    } catch (err) {
+      setSaveError(err.message || 'Failed to save review');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemoveCustom = (label) => {
+    setLovedAspects((prev) => prev.filter((a) => a !== label));
+    setDislikedAspects((prev) => prev.filter((a) => a !== label));
+  };
+
+  // Custom aspects not present in the generated lists
+  const generatedSet = new Set([...aspects.positive, ...aspects.negative]);
+  const customLoved = lovedAspects.filter((a) => !generatedSet.has(a));
+  const customDisliked = dislikedAspects.filter((a) => !generatedSet.has(a));
+
+  const renderChip = (label, defaultSentiment) => {
+    const isLoved = lovedAspects.includes(label);
+    const isDisliked = dislikedAspects.includes(label);
+
+    let classes =
+      'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600';
+    if (isLoved) {
+      classes =
+        'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30';
+    } else if (isDisliked) {
+      classes =
+        'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30';
+    }
+
+    return (
+      <button
+        key={label}
+        type="button"
+        onClick={() => handleToggleAspect(label, defaultSentiment)}
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${classes}`}
+      >
+        {isLoved && <ThumbsUp className="w-3 h-3" />}
+        {isDisliked && <ThumbsDown className="w-3 h-3" />}
+        <span>{label}</span>
+      </button>
+    );
+  };
+
+  const imdbUrl = movie?.external_id?.startsWith('tt')
+    ? `https://www.imdb.com/title/${movie.external_id}/`
+    : null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex-shrink-0">
+          <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
+            {existingReview ? 'Edit Review' : 'Review a Movie'}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="overflow-y-auto p-5 space-y-5 flex-1">
+          {!movie ? (
+            <div className="space-y-3 py-4">
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                Search for a movie you&apos;ve watched to rate it and pick your favorite parts.
+              </p>
+              <MovieAutocomplete
+                onSelect={handleSelectMovie}
+                placeholder="Type a movie title (e.g. Arrival, Whiplash, Dune)..."
+                actionLabel="Review"
+                autoFocus
+                inlineResults
+              />
+            </div>
+          ) : (
+            <>
+              {/* Movie Summary Header */}
+              <div className="flex gap-4 items-start bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
+                {movie.poster_url ? (
+                  <img
+                    src={movie.poster_url}
+                    alt={movie.title}
+                    className="w-16 h-24 object-cover rounded-lg shadow-sm flex-shrink-0"
+                  />
+                ) : (
+                  <div className="w-16 h-24 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
+                    <Film className="w-6 h-6" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                      {movie.title}
+                      {movie.year && (
+                        <span className="text-slate-400 dark:text-slate-500 font-normal ml-1.5">
+                          ({movie.year})
+                        </span>
+                      )}
+                    </h3>
+                    {!existingReview && !initialMovie && (
+                      <button
+                        type="button"
+                        onClick={() => setMovie(null)}
+                        className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline flex-shrink-0"
+                      >
+                        Change
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    {movie.director && <span>Dir. {movie.director}</span>}
+                    {movie.runtime && <span>• {movie.runtime}</span>}
+                    {movie.imdb_rating && <span>• IMDb {movie.imdb_rating}</span>}
+                    {imdbUrl && (
+                      <a
+                        href={imdbUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 text-indigo-600 dark:text-indigo-400 hover:underline"
+                      >
+                        IMDb <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                  {Array.isArray(movie.genres) && movie.genres.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-2">
+                      {movie.genres.slice(0, 4).map((g) => (
+                        <span
+                          key={g}
+                          className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300"
+                        >
+                          {g}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Overall 1-10 Rating + Comfort Watch Toggle */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Overall Rating (1–10)
+                    </label>
+                    {rating && (
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                        {rating}/10
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsComfortWatch((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
+                      isComfortWatch
+                        ? 'bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-400 dark:border-amber-500/60 ring-1 ring-amber-400/30'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-700 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <Coffee className="w-3.5 h-3.5" />
+                    Comfort Watch
+                  </button>
+                </div>
+                <div
+                  className="grid grid-cols-10 gap-1.5"
+                  onMouseLeave={() => setHoveredRating(null)}
+                >
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      onMouseEnter={() => setHoveredRating(num)}
+                      onFocus={() => setHoveredRating(num)}
+                      onBlur={() => setHoveredRating(null)}
+                      onClick={() => setRating(rating === num ? null : num)}
+                      className={`py-2 rounded-lg text-sm font-bold border transition-all ${getRatingButtonStyle(
+                        num,
+                        rating === num
+                      )}`}
+                    >
+                      {num}
+                    </button>
+                  ))}
+                </div>
+                {(() => {
+                  const activeNum = hoveredRating ?? rating;
+                  const guide = activeNum ? RATING_GUIDE[activeNum] : null;
+                  if (!guide) {
+                    return (
+                      <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
+                        Hover or tap a number to see your rating guide.
+                      </p>
+                    );
+                  }
+                  return (
+                    <div className="mt-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs text-slate-700 dark:text-slate-200">
+                      <span className="font-bold text-indigo-600 dark:text-indigo-400 mr-1.5">
+                        {activeNum}/10:
+                      </span>
+                      <span className="font-medium">{guide.summary}</span>
+                      {guide.details && (
+                        <ul className="mt-1 space-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 pl-4 list-disc">
+                          {guide.details.map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* AI-Generated Aspect Chips */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+                      What Worked &amp; What Didn&apos;t
+                    </label>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                      Tap chips to mark Loved or Disliked (tap again to flip or clear)
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loadingAspects}
+                    onClick={() => fetchAspects(movie, true)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
+                    title="Regenerate aspect chips with AI"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingAspects ? 'animate-spin' : ''}`} />
+                    Refresh
+                  </button>
+                </div>
+
+                {loadingAspects ? (
+                  <div className="py-6 flex flex-col items-center justify-center gap-2 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
+                    <Loader2 className="w-5 h-5 text-indigo-500 animate-spin" />
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      Asking AI for the standout &amp; polarizing parts of {movie.title}...
+                    </span>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {aspectsError && (
+                      <div className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg px-3 py-2">
+                        {aspectsError}
+                      </div>
+                    )}
+
+                    {aspects.positive.length > 0 && (
+                      <div>
+                        <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mb-1.5">
+                          Story, Vibe &amp; Characters
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {aspects.positive.map((chip) => renderChip(chip, 'loved'))}
+                        </div>
+                      </div>
+                    )}
+
+                    {aspects.negative.length > 0 && (
+                      <div>
+                        <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mb-1.5">
+                          Divisive / Taste Choices
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {aspects.negative.map((chip) => renderChip(chip, 'disliked'))}
+                        </div>
+                      </div>
+                    )}
+
+                    {(customLoved.length > 0 || customDisliked.length > 0) && (
+                      <div>
+                        <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mb-1.5">
+                          Your Custom Aspects
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {customLoved.map((chip) => (
+                            <span
+                              key={`cl-${chip}`}
+                              className="inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full text-xs font-medium border bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleToggleAspect(chip, 'loved')}
+                                className="inline-flex items-center gap-1.5"
+                                title="Click to flip to Disliked"
+                              >
+                                <ThumbsUp className="w-3 h-3" />
+                                <span>{chip}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveCustom(chip)}
+                                className="p-0.5 rounded-full hover:bg-emerald-200/70 dark:hover:bg-emerald-500/30 opacity-70 hover:opacity-100"
+                                title="Remove custom aspect"
+                                aria-label={`Remove ${chip}`}
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))}
+                          {customDisliked.map((chip) => (
+                            <span
+                              key={`cd-${chip}`}
+                              className="inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full text-xs font-medium border bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleToggleAspect(chip, 'disliked')}
+                                className="inline-flex items-center gap-1.5"
+                                title="Click to flip to Loved"
+                              >
+                                <ThumbsDown className="w-3 h-3" />
+                                <span>{chip}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveCustom(chip)}
+                                className="p-0.5 rounded-full hover:bg-rose-200/70 dark:hover:bg-rose-500/30 opacity-70 hover:opacity-100"
+                                title="Remove custom aspect"
+                                aria-label={`Remove ${chip}`}
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Add custom aspect */}
+                <div className="flex gap-1.5 pt-1">
+                  <input
+                    type="text"
+                    value={customAspect}
+                    onChange={(e) => setCustomAspect(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustom('loved');
+                      }
+                    }}
+                    placeholder="Add your own aspect (e.g. 'Synthesizer soundtrack')..."
+                    className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCondenseCustom}
+                    disabled={!customAspect.trim() || condensingAspect}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 disabled:opacity-40"
+                    title="Condense into a short tag with AI"
+                  >
+                    {condensingAspect ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAddCustom('loved')}
+                    disabled={!customAspect.trim() || condensingAspect}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 disabled:opacity-40"
+                    title="Add as Loved"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <ThumbsUp className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAddCustom('disliked')}
+                    disabled={!customAspect.trim() || condensingAspect}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/25 disabled:opacity-40"
+                    title="Add as Disliked"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <ThumbsDown className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Director & Cast Chips */}
+              {(() => {
+                const directors = String(movie.director || '')
+                  .split(',')
+                  .map((d) => d.trim())
+                  .filter(Boolean);
+                const cast = Array.isArray(movie.cast_members) ? movie.cast_members.slice(0, 6) : [];
+                if (directors.length === 0 && cast.length === 0) return null;
+
+                const renderPersonChip = (name, role) => {
+                  const matches = (p) => p.name.toLowerCase() === name.toLowerCase() && p.role === role;
+                  const isLoved = lovedPeople.some(matches);
+                  const isDisliked = dislikedPeople.some(matches);
+                  let classes =
+                    'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600';
+                  if (isLoved) {
+                    classes =
+                      'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30';
+                  } else if (isDisliked) {
+                    classes =
+                      'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30';
+                  }
+                  return (
+                    <button
+                      key={`${role}-${name}`}
+                      type="button"
+                      onClick={() => handleTogglePerson(name, role)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-all ${classes}`}
+                    >
+                      {isLoved && <ThumbsUp className="w-3 h-3" />}
+                      {isDisliked && <ThumbsDown className="w-3 h-3" />}
+                      {role === 'director' && (
+                        <span className="text-[10px] font-bold uppercase opacity-70">Dir</span>
+                      )}
+                      <span>{name}</span>
+                    </button>
+                  );
+                };
+
+                return (
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-indigo-500" />
+                      Director &amp; Cast
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {directors.map((d) => renderPersonChip(d, 'director'))}
+                      {cast.map((a) => renderPersonChip(a, 'actor'))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Free-text Notes */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                  Notes (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Anything specific you loved, disliked, or want more of in future recommendations..."
+                  className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 resize-none"
+                />
+              </div>
+
+              {saveError && (
+                <div className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-lg px-3 py-2">
+                  {saveError}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Footer */}
+        {movie && (
+          <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 flex-shrink-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSave('close')}
+              className="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-800 dark:bg-slate-700 text-white hover:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-50"
+            >
+              {saving ? 'Saving...' : 'Save Review'}
+            </button>
+            {hasNextUntagged ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSave('next')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-50"
+              >
+                <span>{saving ? 'Saving...' : 'Save & Next'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSave('recommend')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-50"
+              >
+                <Sparkles className="w-4 h-4" />
+                {saving ? 'Saving...' : 'Save & Get Recs'}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default ReviewModal;

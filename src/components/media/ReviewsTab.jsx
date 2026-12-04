@@ -1,0 +1,328 @@
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { Film, Plus, Search, X, Tag, Upload, Loader2, Coffee } from 'lucide-react';
+import { isUntaggedReview } from '../../utils/imdbCsvParser';
+import MediaSelect from './MediaSelect';
+
+function getPosterRatingBadgeStyle(rating) {
+  if (rating >= 9) return 'bg-emerald-600/95 text-white';
+  if (rating >= 7) return 'bg-indigo-600/95 text-white';
+  if (rating >= 5) return 'bg-amber-500/95 text-white';
+  return 'bg-rose-600/95 text-white';
+}
+
+function PosterCardImage({ url, title }) {
+  const [broken, setBroken] = useState(false);
+
+  if (!url || broken) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center text-slate-400 gap-2">
+        <Film className="w-8 h-8" />
+        <span className="text-xs font-medium line-clamp-3">{title}</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={url}
+      alt={title}
+      onError={() => setBroken(true)}
+      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+      loading="lazy"
+    />
+  );
+}
+
+/**
+ * ReviewsTab — Clean poster-grid view of reviewed movies with All / Tagged / Untagged
+ * filtering, direct tagging for untagged movies, and one-click IMDb CSV import.
+ */
+function ReviewsTab({
+  reviews,
+  initialFilter = '',
+  initialTagFilter = '',
+  onClearInitialFilter,
+  onNewReview,
+  onSelectReview,
+  onImportImdb,
+  importingImdb = false,
+}) {
+  const [filterText, setFilterText] = useState(initialFilter);
+  const [tagFilter, setTagFilter] = useState(initialTagFilter || 'all'); // 'all' | 'tagged' | 'untagged' | 'comfort'
+  const [sortBy, setSortBy] = useState('recent');
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (initialFilter) {
+      setFilterText(initialFilter);
+      setTagFilter('all');
+    }
+  }, [initialFilter]);
+
+  useEffect(() => {
+    if (initialTagFilter) {
+      setTagFilter(initialTagFilter);
+      setFilterText('');
+    }
+  }, [initialTagFilter]);
+
+  const untaggedCount = useMemo(
+    () => reviews.filter(isUntaggedReview).length,
+    [reviews]
+  );
+  const comfortCount = useMemo(
+    () => reviews.filter((r) => r.is_comfort_watch).length,
+    [reviews]
+  );
+  const taggedCount = reviews.length - untaggedCount;
+
+  const filteredReviews = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    let list = reviews;
+
+    if (tagFilter === 'untagged') {
+      list = list.filter(isUntaggedReview);
+    } else if (tagFilter === 'tagged') {
+      list = list.filter((r) => !isUntaggedReview(r));
+    } else if (tagFilter === 'comfort') {
+      list = list.filter((r) => r.is_comfort_watch);
+    }
+
+    if (q) {
+      list = list.filter(
+        (r) =>
+          r.title?.toLowerCase().includes(q) ||
+          r.notes?.toLowerCase().includes(q) ||
+          r.director?.toLowerCase().includes(q) ||
+          (Array.isArray(r.cast_members) && r.cast_members.some((c) => c.toLowerCase().includes(q))) ||
+          (Array.isArray(r.loved_people) && r.loved_people.some((p) => p.name?.toLowerCase().includes(q))) ||
+          (Array.isArray(r.disliked_people) && r.disliked_people.some((p) => p.name?.toLowerCase().includes(q))) ||
+          (Array.isArray(r.genres) && r.genres.some((g) => g.toLowerCase().includes(q))) ||
+          (Array.isArray(r.loved_aspects) && r.loved_aspects.some((a) => a.toLowerCase().includes(q))) ||
+          (Array.isArray(r.disliked_aspects) && r.disliked_aspects.some((a) => a.toLowerCase().includes(q)))
+      );
+    } else {
+      list = [...list];
+    }
+
+    if (sortBy === 'highest') {
+      list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    } else if (sortBy === 'lowest') {
+      list.sort((a, b) => (a.rating || 99) - (b.rating || 99));
+    } else {
+      list.sort(
+        (a, b) =>
+          new Date(b.review_updated_at || b.reviewed_at || 0) -
+          new Date(a.review_updated_at || a.reviewed_at || 0)
+      );
+    }
+    return list;
+  }, [reviews, filterText, tagFilter, sortBy]);
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file && onImportImdb) {
+      onImportImdb(file);
+    }
+    e.target.value = '';
+  };
+
+  return (
+    <div className="space-y-4">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv,text/csv"
+        onChange={handleFileChange}
+        className="hidden"
+      />
+
+      {/* Toolbar */}
+      <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+        <div className="flex flex-1 gap-2">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={filterText}
+              onChange={(e) => {
+                setFilterText(e.target.value);
+                if (!e.target.value && onClearInitialFilter) onClearInitialFilter();
+              }}
+              placeholder="Search your reviews or aspect tags..."
+              className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl pl-8 pr-8 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+            />
+            {filterText && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterText('');
+                  if (onClearInitialFilter) onClearInitialFilter();
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <MediaSelect
+            value={sortBy}
+            onChange={setSortBy}
+            options={[
+              { value: 'recent', label: 'Recent' },
+              { value: 'highest', label: 'Highest Rated' },
+              { value: 'lowest', label: 'Lowest Rated' },
+            ]}
+          />
+        </div>
+
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <button
+            type="button"
+            disabled={importingImdb}
+            onClick={() => fileInputRef.current?.click()}
+            title="Import an IMDb Ratings or Watchlist CSV export"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+          >
+            {importingImdb ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Upload className="w-3.5 h-3.5" />
+            )}
+            <span>{importingImdb ? 'Importing...' : 'Import IMDb'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onNewReview}
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            Review a Movie
+          </button>
+        </div>
+      </div>
+
+      {/* All / Tagged / Untagged / Comfort filter pills */}
+      {(untaggedCount > 0 || comfortCount > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: 'all', label: `All (${reviews.length})` },
+            ...(untaggedCount > 0
+              ? [
+                  { id: 'tagged', label: `Tagged (${taggedCount})` },
+                  { id: 'untagged', label: `Untagged (${untaggedCount})` },
+                ]
+              : []),
+            ...(comfortCount > 0
+              ? [{ id: 'comfort', label: `Comfort (${comfortCount})` }]
+              : []),
+          ].map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setTagFilter(pill.id)}
+              className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all ${
+                tagFilter === pill.id
+                  ? pill.id === 'untagged' || pill.id === 'comfort'
+                    ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                    : 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+              }`}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Empty State */}
+      {reviews.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-3">
+          <Film className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+          <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+            No movie reviews yet
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+            Rate movies 1–10 and pick the exact parts you loved or disliked — or import your IMDb ratings CSV above.
+          </p>
+          <button
+            type="button"
+            onClick={onNewReview}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            Add Your First Review
+          </button>
+        </div>
+      ) : filteredReviews.length === 0 ? (
+        <div className="text-center py-8 text-xs text-slate-400">
+          {filterText
+            ? `No reviews match "${filterText}".`
+            : tagFilter === 'untagged'
+            ? 'All your reviews are tagged!'
+            : 'No tagged reviews yet.'}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+          {filteredReviews.map((review) => {
+            const untagged = isUntaggedReview(review);
+            return (
+              <button
+                key={review.review_id}
+                type="button"
+                onClick={() => onSelectReview(review, untagged)}
+                className="group text-left flex flex-col focus:outline-none"
+              >
+                <div className="relative w-full aspect-[2/3] rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-800 shadow-sm group-hover:shadow-md group-hover:border-indigo-400 dark:group-hover:border-indigo-500/60 transition-all">
+                  <PosterCardImage url={review.poster_url} title={review.title} />
+
+                  {untagged && (
+                    <div
+                      className="absolute top-2 left-2 p-1 rounded-full bg-amber-500/90 text-white shadow-sm backdrop-blur-sm"
+                      title="Untagged — click to pick liked/disliked aspects"
+                    >
+                      <Tag className="w-3 h-3" />
+                    </div>
+                  )}
+
+                  {!untagged && review.is_comfort_watch && (
+                    <div
+                      className="absolute top-2 left-2 p-1 rounded-full bg-amber-500/90 text-white shadow-sm backdrop-blur-sm"
+                      title="Comfort Watch"
+                    >
+                      <Coffee className="w-3 h-3" />
+                    </div>
+                  )}
+
+                  {review.rating && (
+                    <div
+                      className={`absolute top-2 right-2 px-2 py-0.5 rounded-lg text-xs font-extrabold shadow-sm backdrop-blur-sm ${getPosterRatingBadgeStyle(
+                        review.rating
+                      )}`}
+                    >
+                      {review.rating}/10
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-2 px-0.5">
+                  <div className="text-xs font-bold text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    {review.title}
+                  </div>
+                  {review.year && (
+                    <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                      {review.year}
+                    </div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default ReviewsTab;

@@ -9,6 +9,7 @@ import {
   Mic,
   Sliders,
   Tv,
+  Film,
   Star,
   Settings,
   User,
@@ -144,6 +145,12 @@ function PortalPage() {
       title: 'Show Shuffler',
       icon: Tv,
       color: 'text-violet-600 bg-violet-50 border-violet-200 dark:bg-violet-500/15 dark:text-violet-400 dark:border-violet-500/30'
+    },
+    {
+      to: '/media',
+      title: 'Watchlist',
+      icon: Film,
+      color: 'text-rose-600 bg-rose-50 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30'
     }
   ]
 

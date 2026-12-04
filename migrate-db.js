@@ -399,6 +399,95 @@ async function runMigration() {
       console.log('Note: ALTER TABLE budget_categories ADD COLUMN goal columns failed/skipped:', err.message);
     });
 
+    // Media Recommendations & Watchlist tables
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS media_items (
+        id SERIAL PRIMARY KEY,
+        media_type VARCHAR(30) NOT NULL DEFAULT 'movie',
+        external_id VARCHAR(100) NOT NULL,
+        title TEXT NOT NULL,
+        year VARCHAR(20),
+        poster_url TEXT,
+        genres JSONB DEFAULT '[]',
+        director TEXT,
+        description TEXT,
+        imdb_rating VARCHAR(20),
+        runtime VARCHAR(50),
+        cached_aspects JSONB,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (media_type, external_id)
+      );
+    `);
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS media_reviews (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL,
+        media_item_id INTEGER NOT NULL REFERENCES media_items(id) ON DELETE CASCADE,
+        rating INTEGER CHECK (rating >= 1 AND rating <= 10),
+        loved_aspects JSONB DEFAULT '[]',
+        disliked_aspects JSONB DEFAULT '[]',
+        notes TEXT DEFAULT '',
+        reviewed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (user_id, media_item_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_reviews_user ON media_reviews(user_id);
+    `);
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS media_watchlist (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL,
+        media_item_id INTEGER NOT NULL REFERENCES media_items(id) ON DELETE CASCADE,
+        status VARCHAR(30) NOT NULL DEFAULT 'want_to_watch',
+        source VARCHAR(30) NOT NULL DEFAULT 'manual',
+        rec_reason TEXT,
+        rec_source_title TEXT,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (user_id, media_item_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_watchlist_user_status ON media_watchlist(user_id, status);
+    `);
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS media_rec_sessions (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL,
+        mode VARCHAR(30) NOT NULL DEFAULT 'single',
+        source_media_item_id INTEGER REFERENCES media_items(id) ON DELETE SET NULL,
+        source_title TEXT,
+        modifiers JSONB DEFAULT '{}',
+        recommendations JSONB NOT NULL DEFAULT '[]',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_rec_sessions_user ON media_rec_sessions(user_id, created_at DESC);
+    `);
+
+    // Media enhancements: cast list, loved/disliked people, comfort-watch toggle, manual favorite people
+    await targetClient.query(`
+      ALTER TABLE media_items ADD COLUMN IF NOT EXISTS cast_members JSONB DEFAULT '[]';
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS loved_people JSONB DEFAULT '[]';
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS disliked_people JSONB DEFAULT '[]';
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS is_comfort_watch BOOLEAN DEFAULT FALSE;
+    `).catch(err => {
+      console.log('Note: ALTER TABLE media columns failed/skipped:', err.message);
+    });
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS media_favorite_people (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL,
+        name VARCHAR(255) NOT NULL,
+        role VARCHAR(30) NOT NULL DEFAULT 'actor',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (user_id, name, role)
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_favorite_people_user ON media_favorite_people(user_id);
+    `);
+
     await targetClient.query(`
       ALTER TABLE todos ALTER COLUMN due_date DROP NOT NULL;
     `).catch(err => {
