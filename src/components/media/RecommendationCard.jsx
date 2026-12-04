@@ -95,6 +95,12 @@ function RecommendationCard({
           </div>
 
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1">
+            {rec.predictedRating && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[11px] font-extrabold">
+                <Sparkles className="w-2.5 h-2.5" />
+                Est. {rec.predictedRating}/10
+              </span>
+            )}
             {rec.imdb_rating && (
               <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-semibold">
                 <Star className="w-3.5 h-3.5 fill-current" />

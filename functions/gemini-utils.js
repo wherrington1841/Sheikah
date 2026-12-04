@@ -905,15 +905,21 @@ export async function generateMediaRecommendations(env, payload) {
   const recommendations = Array.isArray(res?.recommendations)
     ? res.recommendations
         .filter(r => r && r.title)
-        .map(r => ({
-          title: String(r.title).trim(),
-          year: r.year ? String(r.year).trim() : '',
-          pitch: String(r.pitch || '').trim(),
-          matchedAspects: Array.isArray(r.matchedAspects)
-            ? r.matchedAspects.map(a => String(a).trim()).filter(Boolean)
-            : [],
-          caveat: r.caveat ? String(r.caveat).trim() : '',
-        }))
+        .map(r => {
+          const parsedPred = parseInt(r.predictedRating, 10);
+          return {
+            title: String(r.title).trim(),
+            year: r.year ? String(r.year).trim() : '',
+            predictedRating: !Number.isNaN(parsedPred)
+              ? Math.max(1, Math.min(10, parsedPred))
+              : null,
+            pitch: String(r.pitch || '').trim(),
+            matchedAspects: Array.isArray(r.matchedAspects)
+              ? r.matchedAspects.map(a => String(a).trim()).filter(Boolean)
+              : [],
+            caveat: r.caveat ? String(r.caveat).trim() : '',
+          };
+        })
     : [];
 
   return {

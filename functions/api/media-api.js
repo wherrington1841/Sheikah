@@ -860,6 +860,7 @@ export async function onRequest(context) {
             const meta = await resolveMovieWithCinemeta(rec.title, rec.year);
             return {
               ...meta,
+              predictedRating: rec.predictedRating ?? null,
               pitch: rec.pitch,
               matchedAspects: rec.matchedAspects,
               caveat: rec.caveat,

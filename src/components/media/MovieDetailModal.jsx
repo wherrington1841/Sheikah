@@ -261,14 +261,34 @@ function MovieDetailModal({
               )}
             </div>
           ) : item.rec_reason ? (
-            <div className="bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 rounded-xl p-3.5 space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                <Sparkles className="w-3.5 h-3.5" />
-                {item.rec_source_title === 'Taste Profile'
-                  ? 'Recommended from your Taste Profile'
-                  : item.rec_source_title
-                  ? `Recommended from ${item.rec_source_title}`
-                  : 'Why it was recommended'}
+            <div className="bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 rounded-xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {item.rec_source_title === 'Taste Profile'
+                    ? 'Recommended from your Taste Profile'
+                    : item.rec_source_title
+                    ? `Recommended from ${item.rec_source_title}`
+                    : 'Why it was recommended'}
+                </div>
+                <button
+                  type="button"
+                  disabled={evaluating}
+                  onClick={handleAskAi}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm flex-shrink-0 disabled:opacity-50"
+                >
+                  {evaluating ? (
+                    <>
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      Rating...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3 h-3" />
+                      Get AI Rating
+                    </>
+                  )}
+                </button>
               </div>
               <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
                 {item.rec_reason}

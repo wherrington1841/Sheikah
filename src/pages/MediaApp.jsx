@@ -664,14 +664,22 @@ function MediaApp() {
                 watchlistExternalIds={watchlistExternalIdSet}
                 watchedExternalIds={watchedExternalIdSet}
                 dismissedExternalIds={dismissedExternalIdSet}
-                onAddWatchlist={(rec, sourceTitle) =>
-                  handleUpsertWatchlist(rec, {
+                onAddWatchlist={(rec, sourceTitle) => {
+                  const recReason = rec.predictedRating
+                    ? JSON.stringify({
+                        predictedRating: rec.predictedRating,
+                        summary: rec.pitch || '',
+                        likelyLikes: Array.isArray(rec.matchedAspects) ? rec.matchedAspects : [],
+                        likelyDislikes: rec.caveat ? [rec.caveat] : [],
+                      })
+                    : rec.pitch || null;
+                  return handleUpsertWatchlist(rec, {
                     status: 'want_to_watch',
                     source: 'recommendation',
-                    recReason: rec.pitch || null,
+                    recReason,
                     recSourceTitle: sourceTitle || null,
-                  })
-                }
+                  });
+                }}
                 onMarkSeen={(rec) =>
                   handleUpsertWatchlist(rec, { status: 'watched', source: 'recommendation' })
                 }

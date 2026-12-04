@@ -51,6 +51,7 @@ Return ONLY valid JSON matching this exact schema:
     {
       "title": "Exact Movie Title",
       "year": "YYYY",
+      "predictedRating": 8,
       "pitch": "2-3 concrete sentences explaining the match.",
       "matchedAspects": ["Aspect 1", "Aspect 2"],
       "caveat": ""
