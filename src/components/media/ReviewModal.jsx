@@ -488,7 +488,7 @@ function ReviewModal({
                   </button>
                 </div>
                 <div
-                  className="grid grid-cols-10 gap-1.5"
+                  className="grid grid-cols-5 sm:grid-cols-10 gap-1.5"
                   onMouseLeave={() => setHoveredRating(null)}
                 >
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (

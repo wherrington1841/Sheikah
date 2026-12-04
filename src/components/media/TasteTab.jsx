@@ -361,13 +361,13 @@ function TasteTab({
             Favorite Directors &amp; Actors
           </h3>
 
-          <form onSubmit={handleAddPersonSubmit} className="flex items-center gap-1.5">
+          <form onSubmit={handleAddPersonSubmit} className="flex items-center gap-1.5 w-full sm:w-auto">
             <input
               type="text"
               value={newPersonName}
               onChange={(e) => setNewPersonName(e.target.value)}
-              placeholder="Add favorite actor or director..."
-              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 w-44 sm:w-52"
+              placeholder="Add actor or director..."
+              className="flex-1 min-w-0 sm:w-48 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
             />
             <MediaSelect
               value={newPersonRole}
@@ -380,7 +380,7 @@ function TasteTab({
             <button
               type="submit"
               disabled={!newPersonName.trim() || addingPerson}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-40"
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-40 flex-shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               Add
