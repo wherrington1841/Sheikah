@@ -21,6 +21,7 @@ import ManageCategories from './pages/ManageCategories'
 import PastItemsApp from './pages/PastItemsApp'
 import ControlApp from './pages/ControlApp'
 import ShowShufflerApp from './pages/ShowShufflerApp'
+import MediaApp from './pages/MediaApp'
 
 
 // TODO: can we do nested paths or something here? This feels messy
@@ -58,6 +59,7 @@ const ROUTE_TITLES = {
   '/shopping/categories': 'Shopping Categories',
   '/control': 'Control Panel',
   '/stremio': 'Show Shuffler',
+  '/media': 'Watchlist',
 }
 
 function TitleUpdater() {
@@ -99,6 +101,7 @@ function App() {
             <Route path="/shopping/categories" element={<ManageCategories />} />
             <Route path="/control" element={<ControlApp />} />
             <Route path="/stremio" element={<ShowShufflerApp />} />
+            <Route path="/media" element={<MediaApp />} />
           </Routes>
         </BrowserRouter>
       </UserProvider>

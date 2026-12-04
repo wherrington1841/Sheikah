@@ -1,0 +1,163 @@
+/**
+ * Parses an IMDb exported CSV file (either Ratings or Watchlist export)
+ * into normalized movie items ready for `/api/media-api` (`import-imdb`).
+ */
+
+function parseCsvRows(text) {
+  const cleaned = text.replace(/^\uFEFF/, ''); // Strip UTF-8 BOM if present
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    const next = cleaned[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\r' && next === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+      i++;
+    } else if (ch === '\n' || ch === '\r') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  return rows.filter((r) => r.some((cell) => cell.trim() !== ''));
+}
+
+const ALLOWED_MOVIE_TYPES = new Set(['movie', 'tv movie']);
+
+export function parseImdbCsv(csvText) {
+  const rows = parseCsvRows(csvText);
+  if (rows.length < 2) {
+    throw new Error('CSV file appears to be empty.');
+  }
+
+  const headers = rows[0].map((h) => h.trim().toLowerCase());
+  const idx = (name) => headers.indexOf(name);
+
+  const positionIdx = idx('position');
+  const constIdx = idx('const');
+  const titleIdx = idx('title');
+  const yourRatingIdx = idx('your rating');
+  const dateRatedIdx = idx('date rated');
+  const titleTypeIdx = idx('title type');
+  const imdbRatingIdx = idx('imdb rating');
+  const runtimeIdx = idx('runtime (mins)');
+  const yearIdx = idx('year');
+  const genresIdx = idx('genres');
+  const directorsIdx = idx('directors');
+
+  if (constIdx === -1 || titleIdx === -1) {
+    throw new Error(
+      'Unrecognized CSV format. Please export directly from IMDb (must contain "Const" and "Title" columns).'
+    );
+  }
+
+  const items = [];
+  let skippedNonMovies = 0;
+  let ratedRowCount = 0;
+
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const externalId = (r[constIdx] || '').trim();
+    const title = (r[titleIdx] || '').trim();
+    if (!externalId || !title) continue;
+
+    if (titleTypeIdx !== -1) {
+      const titleType = (r[titleTypeIdx] || '').trim().toLowerCase();
+      if (titleType && !ALLOWED_MOVIE_TYPES.has(titleType)) {
+        skippedNonMovies++;
+        continue;
+      }
+    }
+
+    const rawRuntime = runtimeIdx !== -1 ? (r[runtimeIdx] || '').trim() : '';
+    const runtime = rawRuntime && /^\d+$/.test(rawRuntime) ? `${rawRuntime} min` : rawRuntime;
+
+    const rawGenres = genresIdx !== -1 ? (r[genresIdx] || '').trim() : '';
+    const genres = rawGenres
+      ? rawGenres
+          .split(',')
+          .map((g) => g.trim())
+          .filter(Boolean)
+      : [];
+
+    const rawRating = yourRatingIdx !== -1 ? parseInt((r[yourRatingIdx] || '').trim(), 10) : NaN;
+    const rating = !Number.isNaN(rawRating) ? Math.max(1, Math.min(10, rawRating)) : null;
+    if (rating !== null) ratedRowCount++;
+
+    const dateRated = dateRatedIdx !== -1 ? (r[dateRatedIdx] || '').trim() || null : null;
+
+    items.push({
+      external_id: externalId,
+      title,
+      year: yearIdx !== -1 ? (r[yearIdx] || '').trim().slice(0, 10) : '',
+      genres,
+      director: directorsIdx !== -1 ? (r[directorsIdx] || '').trim() : '',
+      imdb_rating: imdbRatingIdx !== -1 ? (r[imdbRatingIdx] || '').trim() : '',
+      runtime,
+      poster_url: externalId.startsWith('tt')
+        ? `https://images.metahub.space/poster/medium/${externalId}/img`
+        : '',
+      rating,
+      date_rated: dateRated,
+    });
+  }
+
+  // IMDb Watchlist exports include a "Position" column (and empty "Your Rating" values),
+  // whereas Ratings exports have no "Position" column and populated "Your Rating" values.
+  const importType =
+    positionIdx !== -1 || yourRatingIdx === -1 || ratedRowCount === 0
+      ? 'watchlist'
+      : 'ratings';
+
+  return {
+    importType,
+    items,
+    skippedNonMovies,
+  };
+}
+
+export function isUntaggedReview(review) {
+  const loved = Array.isArray(review?.loved_aspects) ? review.loved_aspects : [];
+  const disliked = Array.isArray(review?.disliked_aspects) ? review.disliked_aspects : [];
+  const lovedPeople = Array.isArray(review?.loved_people) ? review.loved_people : [];
+  const dislikedPeople = Array.isArray(review?.disliked_people) ? review.disliked_people : [];
+  const notes = String(review?.notes || '').trim();
+  return (
+    loved.length === 0 &&
+    disliked.length === 0 &&
+    lovedPeople.length === 0 &&
+    dislikedPeople.length === 0 &&
+    !review?.is_comfort_watch &&
+    !notes
+  );
+}
