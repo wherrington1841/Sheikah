@@ -6,7 +6,8 @@ import MediaSelect from './MediaSelect';
 function getPosterRatingBadgeStyle(rating) {
   if (rating >= 9) return 'bg-emerald-600/95 text-white';
   if (rating >= 7) return 'bg-indigo-600/95 text-white';
-  if (rating >= 5) return 'bg-amber-500/95 text-white';
+  if (rating >= 5) return 'bg-sky-600/95 text-white';
+  if (rating >= 3) return 'bg-amber-500/95 text-white';
   return 'bg-rose-600/95 text-white';
 }
 
@@ -49,6 +50,7 @@ function ReviewsTab({
 }) {
   const [filterText, setFilterText] = useState(initialFilter);
   const [tagFilter, setTagFilter] = useState(initialTagFilter || 'all'); // 'all' | 'tagged' | 'untagged' | 'comfort'
+  const [ratingFilter, setRatingFilter] = useState('all'); // 'all' | '1'..'10'
   const [sortBy, setSortBy] = useState('recent');
   const fileInputRef = useRef(null);
 
@@ -76,6 +78,24 @@ function ReviewsTab({
   );
   const taggedCount = reviews.length - untaggedCount;
 
+  const ratingOptions = useMemo(() => {
+    const counts = new Map();
+    for (const r of reviews) {
+      if (typeof r.rating === 'number') {
+        counts.set(r.rating, (counts.get(r.rating) || 0) + 1);
+      }
+    }
+    const opts = [{ value: 'all', label: 'All Ratings' }];
+    for (let score = 10; score >= 1; score--) {
+      const cnt = counts.get(score) || 0;
+      opts.push({
+        value: String(score),
+        label: cnt > 0 ? `${score}/10 (${cnt})` : `${score}/10`,
+      });
+    }
+    return opts;
+  }, [reviews]);
+
   const filteredReviews = useMemo(() => {
     const q = filterText.trim().toLowerCase();
     let list = reviews;
@@ -86,6 +106,11 @@ function ReviewsTab({
       list = list.filter((r) => !isUntaggedReview(r));
     } else if (tagFilter === 'comfort') {
       list = list.filter((r) => r.is_comfort_watch);
+    }
+
+    if (ratingFilter !== 'all') {
+      const targetScore = Number(ratingFilter);
+      list = list.filter((r) => r.rating === targetScore);
     }
 
     if (q) {
@@ -117,7 +142,7 @@ function ReviewsTab({
       );
     }
     return list;
-  }, [reviews, filterText, tagFilter, sortBy]);
+  }, [reviews, filterText, tagFilter, ratingFilter, sortBy]);
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -164,6 +189,12 @@ function ReviewsTab({
             </button>
           )}
         </div>
+
+        <MediaSelect
+          value={ratingFilter}
+          onChange={setRatingFilter}
+          options={ratingOptions}
+        />
 
         <MediaSelect
           value={sortBy}

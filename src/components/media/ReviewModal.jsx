@@ -18,28 +18,28 @@ import MovieAutocomplete from './MovieAutocomplete';
 
 const RATING_GUIDE = {
   1: {
-    summary: 'Never watched and zero interest in ever watching',
+    summary: "Hated it — actively did not enjoy it or didn't finish",
   },
   2: {
-    summary: "Hated it so much I didn't finish it",
+    summary: "Bad — didn't actively hate it, but still bad",
   },
   3: {
-    summary: 'Actively did not enjoy the time spent watching',
-  },
-  4: {
-    summary: "Didn't actively hate it, but still bad",
-  },
-  5: {
     summary: 'Fine. Not bad. Passing score',
   },
-  6: {
+  4: {
     summary: "Good, but probably won't feel like watching again",
   },
+  5: {
+    summary: 'Good! Solid movie, would watch again',
+  },
+  6: {
+    summary: 'Really good — a step above solid, not quite fantastic',
+  },
   7: {
-    summary: 'Good! Would watch again',
+    summary: 'Fantastic — probably WILL watch again',
   },
   8: {
-    summary: 'Fantastic — probably WILL watch again',
+    summary: 'Truly great / near-favorite — just shy of defining my taste',
   },
   9: {
     summary: 'One of my favorites',
@@ -63,7 +63,8 @@ function getRatingButtonStyle(num, selected) {
   }
   if (num >= 9) return 'bg-emerald-600 text-white border-emerald-600 shadow-sm';
   if (num >= 7) return 'bg-indigo-600 text-white border-indigo-600 shadow-sm';
-  if (num >= 5) return 'bg-amber-500 text-white border-amber-500 shadow-sm';
+  if (num >= 5) return 'bg-sky-600 text-white border-sky-600 shadow-sm';
+  if (num >= 3) return 'bg-amber-500 text-white border-amber-500 shadow-sm';
   return 'bg-rose-600 text-white border-rose-600 shadow-sm';
 }
 

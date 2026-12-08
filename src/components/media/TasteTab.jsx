@@ -75,7 +75,7 @@ function TasteTab({
         ? (rated.reduce((sum, r) => sum + r.rating, 0) / rated.length).toFixed(1)
         : null;
 
-    const highRated = rated.filter((r) => r.rating >= 8);
+    const highRated = rated.filter((r) => r.rating >= 7);
     const comfortCount = reviews.filter((r) => r.is_comfort_watch).length;
 
     // Runtime sweet spot (average of 8+ rated movies vs all)
@@ -250,7 +250,7 @@ function TasteTab({
           </div>
           {stats.avgHighRuntime && stats.avgAllRuntime && (
             <div className="text-[10px] text-slate-400 mt-0.5">
-              8+ rated avg (all: {stats.avgAllRuntime} min)
+              7+ rated avg (all: {stats.avgAllRuntime} min)
             </div>
           )}
         </div>
@@ -304,7 +304,7 @@ function TasteTab({
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
               <Calendar className="w-3 h-3" />
-              Favorite Decades (8+ Rated)
+              Favorite Decades (7+ Rated)
             </div>
             <div className="flex flex-wrap gap-1.5">
               {stats.topDecades.length > 0 ? (

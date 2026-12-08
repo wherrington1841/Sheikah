@@ -10,14 +10,14 @@ Analyze the patterns across their reviews — what draws them in, what turns the
 User's Personal 1-10 Rating Scale:
 - 10: All-time favorite, rewatched 3+ times
 - 9: One of their favorites; directly defines their taste
-- 8: Fantastic, probably will rewatch
-- 7: Good, would watch again
-- 6: Good, probably won't rewatch
-- 5: Fine / passing score (not bad)
-- 4: Bad (didn't actively hate)
-- 3: Actively disliked watching
-- 2: Hated so much they didn't finish
-- 1: Zero interest / never watched
+- 8: Truly great / near-favorite
+- 7: Fantastic, probably will rewatch
+- 6: Really good, a step above solid
+- 5: Good, solid movie, would watch again
+- 4: Good, one-time watch (probably won't rewatch)
+- 3: Fine / passing score (not bad)
+- 2: Bad (didn't actively hate)
+- 1: Hated it / didn't finish
 
 Keep the writing crisp, specific, and grounded in the actual reviews they provided (no generic horoscope fluff).
 
