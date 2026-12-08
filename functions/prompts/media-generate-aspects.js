@@ -21,6 +21,7 @@ CRITICAL RULES:
   * Bad: "High-energy medieval action" → Good: "Medieval setting" and "High-energy action" (as separate tags).
   * Bad: "Witty banter during life-or-death fights" → Good: "Witty banter" and "High-stakes action".
   * Bad: "Slow-paced camping stretches" → Good: "Slow pacing" and "Wilderness survival".
+- STRICTLY BAN bare top-level genre names ("Comedy", "Action", "Adventure", "Drama", "Animation", "Romance", "Fantasy", "Sci-Fi", "Horror", "Thriller", "Mystery", "Crime", "Family", "Documentary") — every ${mediaType} already tracks its IMDb genres separately! Instead, name the specific flavor, trope, setting, or vibe (e.g. "Slapstick comedy", "Deadpan humor", "Vibrant visual style", "Enemies-to-lovers", "Medieval setting", "Murder mystery").
 - STRICTLY BAN generic craft critiques ("Thin plot", "Underdeveloped villain", "Weak dialogue", "Flat characters", "Poor writing", "Good acting", "Great cinematography").
 - STRICTLY BAN vague umbrella labels ("Unlikable protagonist", "Weird romance", "Divisive ending", "Polarizing humor") — name the specific reusable trope/trait (e.g. "Selfish slacker lead", "Step-sibling romance", "Ambiguous ending", "Secondhand-embarrassment humor", "Graphic violence", "Melodrama").
 - NEVER duplicate the same concept across both lists.
