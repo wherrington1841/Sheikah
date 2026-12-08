@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Film, Plus, Search, X, Tag, Upload, Loader2, Coffee } from 'lucide-react';
+import { Film, Plus, Search, X, Tag, Upload, Loader2, Coffee, Trash2 } from 'lucide-react';
 import { isUntaggedReview } from '../../utils/imdbCsvParser';
 import MediaSelect from './MediaSelect';
 
@@ -45,6 +45,7 @@ function ReviewsTab({
   onClearInitialFilter,
   onNewReview,
   onSelectReview,
+  onRemoveAspectTag,
   onImportImdb,
   importingImdb = false,
 }) {
@@ -52,6 +53,7 @@ function ReviewsTab({
   const [tagFilter, setTagFilter] = useState(initialTagFilter || 'all'); // 'all' | 'tagged' | 'untagged' | 'comfort'
   const [ratingFilter, setRatingFilter] = useState('all'); // 'all' | '1'..'10'
   const [sortBy, setSortBy] = useState('recent');
+  const [removingTag, setRemovingTag] = useState(false);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -149,6 +151,44 @@ function ReviewsTab({
     }
     return list;
   }, [reviews, filterText, tagFilter, ratingFilter, sortBy]);
+
+  // Detect if filterText exactly matches an aspect tag applied to 1+ reviews
+  const exactTagMatch = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    if (!q) return null;
+    let count = 0;
+    let displayLabel = '';
+    for (const r of reviews) {
+      const all = [
+        ...(Array.isArray(r.loved_aspects) ? r.loved_aspects : []),
+        ...(Array.isArray(r.disliked_aspects) ? r.disliked_aspects : []),
+      ];
+      const hit = all.find((a) => String(a || '').trim().toLowerCase() === q);
+      if (hit) {
+        count++;
+        if (!displayLabel) displayLabel = String(hit).trim();
+      }
+    }
+    return count > 0 ? { label: displayLabel, count } : null;
+  }, [reviews, filterText]);
+
+  const handleBulkRemoveTag = async () => {
+    if (!exactTagMatch || !onRemoveAspectTag || removingTag) return;
+    const confirmed = window.confirm(
+      `Remove the tag "${exactTagMatch.label}" from all ${exactTagMatch.count} ${
+        exactTagMatch.count === 1 ? 'movie' : 'movies'
+      }?`
+    );
+    if (!confirmed) return;
+    setRemovingTag(true);
+    try {
+      await onRemoveAspectTag(exactTagMatch.label);
+      setFilterText('');
+      if (onClearInitialFilter) onClearInitialFilter();
+    } finally {
+      setRemovingTag(false);
+    }
+  };
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -272,6 +312,37 @@ function ReviewsTab({
               {pill.label}
             </button>
           ))}
+        </div>
+      )}
+
+      {/* Bulk Remove Tag banner when filtered to an exact aspect tag */}
+      {exactTagMatch && onRemoveAspectTag && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100/90 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs">
+          <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+            <Tag className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
+            <span>
+              Tag <strong>&ldquo;{exactTagMatch.label}&rdquo;</strong> is on{' '}
+              <strong>{exactTagMatch.count}</strong>{' '}
+              {exactTagMatch.count === 1 ? 'movie' : 'movies'}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={removingTag}
+            onClick={handleBulkRemoveTag}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/25 disabled:opacity-50"
+          >
+            {removingTag ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Trash2 className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {removingTag
+                ? 'Removing...'
+                : `Remove from all ${exactTagMatch.count}`}
+            </span>
+          </button>
         </div>
       )}
 

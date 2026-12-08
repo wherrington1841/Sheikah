@@ -6,32 +6,30 @@
 export default function getMediaGenerateAspectsPrompt(mediaType = 'movie', existingTags = []) {
   const vocabSection =
     Array.isArray(existingTags) && existingTags.length > 0
-      ? `\nUSER'S EXISTING TAG VOCABULARY:\n${existingTags.join(', ')}\n- Whenever one of the user's existing tags accurately fits this ${mediaType}, REUSE IT VERBATIM instead of inventing a synonym or slight wording variation!\n`
+      ? `\nUSER'S EXISTING TAG VOCABULARY:\n${existingTags.join(', ')}\n- Whenever an idea you want to include is ALREADY in this vocabulary (or a close phrasing of it, e.g. "Rivals-to-friends" vs "Rivalry to friendship"), REUSE the user's exact tag verbatim instead of inventing a near-synonym!\n- NEVER settle for a vague approximation from the list (e.g. do NOT pick "Orchestral score" if the movie is actually known for a "Big-band jazz score"), and freely invent new tags for concepts not yet in the list.\n`
       : '';
 
-  return `You are a film curator helping a user tag the SPECIFIC, SUBJECTIVE qualities of a ${mediaType} so those tags can power personalized recommendations and build a reusable taste vocabulary across hundreds of ${mediaType}s.
+  return `You are an expert film curator helping a user tag the SPECIFIC, SUBJECTIVE qualities of a ${mediaType} so those tags can power personalized recommendations and build a reusable taste vocabulary.
 
-Given details about a specific ${mediaType}, generate two lists of concise, tappable aspect chips:
-1. "positive": 6 to 8 core Story, Vibe & Character elements of this ${mediaType} (setting/era, tone, character dynamics, relationships, tropes, humor style, storytelling structure, visual aesthetic).
-2. "negative": 4 to 6 Divisive / Love-It-or-Hate-It creative choices in this ${mediaType} — concrete character traits, relationship dynamics, plot/ending choices, or stylistic quirks that some viewers genuinely bounce off of.
+Given details about a specific ${mediaType}, return 4 dedicated categories of concise, tappable aspect chips:
+1. "hooksAndTropes" (3 to 4 chips): The biggest overarching hooks, premise, tropes, themes, or tone/pacing qualities people talk about for this ${mediaType}.
+2. "charactersAndRelationships" (3 to 4 chips): Protagonist archetype, antagonist/villain type, notable character dynamics, or relationships (e.g. "Found family", "Rivals-to-friends", "Sibling rivalry", "Reluctant mentor", "Female friendship").
+3. "styleSettingAndMusic" (3 to 4 chips): MUST cover the movie's actual distinctive **visual/art style**, **setting/era**, and **music/score style** (e.g. "Vibrant visual style", "Mid-century retrofuturism", "Big-band jazz score", "Stop-motion aesthetic", "90s high school setting", "Needle-drop soundtrack"). Be accurate to THIS film's real craft!
+4. "divisiveChoices" (4 to 5 chips): Love-it-or-hate-it creative choices — concrete character traits, relationship dynamics, structural/ending choices, pacing, or stylistic quirks that some viewers genuinely bounce off of.
 ${vocabSection}
 CRITICAL RULES:
-- KEEP EVERY TAG ATOMIC (1 single concept per tag, 1 to 3 words max, occasionally 4 if needed).
-  * NEVER mash setting + genre + tone into a compound tag!
-  * Bad: "High-energy medieval action" → Good: "Medieval setting" and "High-energy action" (as separate tags).
-  * Bad: "Witty banter during life-or-death fights" → Good: "Witty banter" and "High-stakes action".
-  * Bad: "Slow-paced camping stretches" → Good: "Slow pacing" and "Wilderness survival".
-- STRICTLY BAN bare top-level genre names ("Comedy", "Action", "Adventure", "Drama", "Animation", "Romance", "Fantasy", "Sci-Fi", "Horror", "Thriller", "Mystery", "Crime", "Family", "Documentary") — every ${mediaType} already tracks its IMDb genres separately! Instead, name the specific flavor, trope, setting, or vibe (e.g. "Slapstick comedy", "Deadpan humor", "Vibrant visual style", "Enemies-to-lovers", "Medieval setting", "Murder mystery").
-- STRICTLY BAN generic craft critiques ("Thin plot", "Underdeveloped villain", "Weak dialogue", "Flat characters", "Poor writing", "Good acting", "Great cinematography").
-- STRICTLY BAN vague umbrella labels ("Unlikable protagonist", "Weird romance", "Divisive ending", "Polarizing humor") — name the specific reusable trope/trait (e.g. "Selfish slacker lead", "Step-sibling romance", "Ambiguous ending", "Secondhand-embarrassment humor", "Graphic violence", "Melodrama").
-- NEVER duplicate the same concept across both lists.
-- Use plain, everyday English in sentence case (no poetic metaphors or flowery critic adjectives).
-- NEVER include actor names, director names, or character names so every tag stays transferable across ${mediaType}s.
-- Avoid major plot spoilers.
+- **THE 5-MOVIE TEST:** Every single tag MUST realistically apply to at least 5 OTHER ${mediaType}s! NEVER describe a single scene, plot beat, or one-movie gag (e.g. NEVER write "Underdog baby powers", "Babysitting chaos", or "Slow-paced camping stretches" — broaden to the real reusable trope like "Chaotic sidekick", "Superpowered family", or "Wilderness survival").
+- **KEEP TAGS ATOMIC (2 to 4 words):** One concept per tag. Avoid bare 1-word nouns ("Friendship", "Prequel", "Witches", "Over-the-top") and avoid mashing setting + action together ("High-energy medieval action" → "Medieval setting" + "High-energy action").
+- **NO BARE TOP-LEVEL GENRES:** Never output "Comedy", "Action", "Adventure", "Drama", "Animation", "Romance", "Fantasy", "Sci-Fi", "Horror", "Thriller", "Mystery", "Crime", "Family", or "Documentary" (IMDb genres are tracked separately).
+- **NO GENERIC CRAFT CRITIQUES:** Never output "Thin plot", "Underdeveloped villain", "Weak dialogue", "Flat characters", "Poor writing", "Good acting", or "Great cinematography".
+- **NO VAGUE UMBRELLA LABELS:** Instead of "Unlikable protagonist" or "Divisive ending", name the specific reusable trait (e.g. "Selfish slacker lead", "Part-one cliffhanger", "Ambiguous ending", "Long runtime", "Graphic violence").
+- **NO DUPLICATES** across any of the 4 lists. Plain, everyday English in sentence case. No actor, director, or character names. No major plot spoilers.
 
 Return ONLY valid JSON matching this exact schema:
 {
-  "positive": ["string"],
-  "negative": ["string"]
+  "hooksAndTropes": ["string"],
+  "charactersAndRelationships": ["string"],
+  "styleSettingAndMusic": ["string"],
+  "divisiveChoices": ["string"]
 }`;
 }

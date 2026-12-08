@@ -420,6 +420,32 @@ function MediaApp() {
     }
   };
 
+  const handleRemoveAspectTag = async (tag) => {
+    if (!currentUser?.id || !tag) return;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'remove-aspect-tag',
+        userId: currentUser.id,
+        tag,
+      }),
+    });
+    if (!res.ok) return;
+    const target = tag.trim().toLowerCase();
+    setReviews((prev) =>
+      prev.map((r) => ({
+        ...r,
+        loved_aspects: (Array.isArray(r.loved_aspects) ? r.loved_aspects : []).filter(
+          (a) => String(a || '').trim().toLowerCase() !== target
+        ),
+        disliked_aspects: (Array.isArray(r.disliked_aspects) ? r.disliked_aspects : []).filter(
+          (a) => String(a || '').trim().toLowerCase() !== target
+        ),
+      }))
+    );
+  };
+
   const handleEnrichWatchlistMovie = async (item) => {
     if (!item?.external_id?.startsWith('tt')) return;
     const res = await fetch('/api/media-api', {
@@ -730,6 +756,7 @@ function MediaApp() {
                     setDetailReview(review);
                   }
                 }}
+                onRemoveAspectTag={handleRemoveAspectTag}
                 onImportImdb={handleImportImdb}
                 importingImdb={importingImdb}
               />

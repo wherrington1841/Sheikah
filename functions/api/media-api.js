@@ -449,7 +449,7 @@ export async function onRequest(context) {
             }
             existingTags = Array.from(tagCounts.entries())
               .sort((a, b) => b[1] - a[1])
-              .slice(0, 60)
+              .slice(0, 250)
               .map(([k]) => tagLabels.get(k));
           } catch (err) {
             console.warn('[MediaAPI] Failed to load existing tag vocabulary:', err.message);
@@ -1030,6 +1030,44 @@ export async function onRequest(context) {
           [id, userId]
         );
         return jsonResponse({ success: true }, headers);
+      },
+
+      'remove-aspect-tag': async (body, env, pool, headers) => {
+        const { userId, tag } = body;
+        const target = String(tag || '').trim().toLowerCase();
+        if (!userId || !target) {
+          return jsonResponse({ error: 'userId and tag are required' }, headers, 400);
+        }
+
+        const res = await pool.query(
+          'SELECT id, loved_aspects, disliked_aspects FROM media_reviews WHERE user_id = $1',
+          [userId]
+        );
+
+        let updatedCount = 0;
+        for (const row of res.rows) {
+          const oldL = parseJsonField(row.loved_aspects, []);
+          const oldD = parseJsonField(row.disliked_aspects, []);
+          const newL = (Array.isArray(oldL) ? oldL : []).filter(
+            (a) => String(a || '').trim().toLowerCase() !== target
+          );
+          const newD = (Array.isArray(oldD) ? oldD : []).filter(
+            (a) => String(a || '').trim().toLowerCase() !== target
+          );
+          if (newL.length !== oldL.length || newD.length !== oldD.length) {
+            await pool.query(
+              `UPDATE media_reviews
+              SET loved_aspects = ($1::text)::jsonb,
+                  disliked_aspects = ($2::text)::jsonb,
+                  updated_at = CURRENT_TIMESTAMP
+              WHERE id = $3 AND user_id = $4`,
+              [JSON.stringify(newL), JSON.stringify(newD), row.id, userId]
+            );
+            updatedCount++;
+          }
+        }
+
+        return jsonResponse({ success: true, updatedCount }, headers);
       },
 
       'condense-aspect': async (body, env, pool, headers) => {

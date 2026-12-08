@@ -836,16 +836,41 @@ export async function generateMediaAspects(env, movie, existingTags = []) {
   ];
 
   const res = await callGemini(apiKey, systemInstruction, contents, true, {
-    models: DEFAULT_LITE_MODELS,
-    generationConfig: { temperature: 0.4 }
+    models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+    generationConfig: {
+      temperature: 0.4,
+      thinkingConfig: { thinkingBudget: 0 }
+    }
   });
 
-  const positive = Array.isArray(res?.positive)
-    ? res.positive.map(s => String(s).trim()).filter(Boolean).slice(0, 10)
-    : [];
-  const negative = Array.isArray(res?.negative)
-    ? res.negative.map(s => String(s).trim()).filter(Boolean).slice(0, 8)
-    : [];
+  const seen = new Set();
+  const dedupe = (arr, limit) => {
+    const out = [];
+    for (const raw of Array.isArray(arr) ? arr : []) {
+      const clean = String(raw || '').trim();
+      const key = clean.toLowerCase();
+      if (!clean || seen.has(key)) continue;
+      seen.add(key);
+      out.push(clean);
+      if (out.length >= limit) break;
+    }
+    return out;
+  };
+
+  // Support both the 4-category structured response and legacy { positive, negative }
+  const combinedPositive = [
+    ...(Array.isArray(res?.hooksAndTropes) ? res.hooksAndTropes : []),
+    ...(Array.isArray(res?.charactersAndRelationships) ? res.charactersAndRelationships : []),
+    ...(Array.isArray(res?.styleSettingAndMusic) ? res.styleSettingAndMusic : []),
+    ...(Array.isArray(res?.positive) ? res.positive : []),
+  ];
+  const rawNegative = [
+    ...(Array.isArray(res?.divisiveChoices) ? res.divisiveChoices : []),
+    ...(Array.isArray(res?.negative) ? res.negative : []),
+  ];
+
+  const positive = dedupe(combinedPositive, 14);
+  const negative = dedupe(rawNegative, 6);
 
   return { positive, negative };
 }
