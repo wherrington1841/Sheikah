@@ -536,6 +536,28 @@ function MediaApp() {
     );
   }, [reviewModalOpen, reviewModalExisting, reviews]);
 
+  // All previously used aspect chips across reviews, sorted by frequency
+  const existingAspects = useMemo(() => {
+    const counts = new Map();
+    const displayNames = new Map();
+    for (const r of reviews) {
+      const all = [
+        ...(Array.isArray(r.loved_aspects) ? r.loved_aspects : []),
+        ...(Array.isArray(r.disliked_aspects) ? r.disliked_aspects : []),
+      ];
+      for (const raw of all) {
+        const trimmed = String(raw || '').trim();
+        if (!trimmed) continue;
+        const key = trimmed.toLowerCase();
+        counts.set(key, (counts.get(key) || 0) + 1);
+        if (!displayNames.has(key)) displayNames.set(key, trimmed);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([key, count]) => ({ label: displayNames.get(key), count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [reviews]);
+
   const tabs = [
     { id: 'watchlist', label: 'Watchlist', icon: Bookmark, count: watchlist.length },
     { id: 'discover', label: 'Discover', icon: Sparkles, count: null },
@@ -763,6 +785,7 @@ function MediaApp() {
         initialMovie={reviewModalMovie}
         existingReview={reviewModalExisting}
         hasNextUntagged={hasNextUntagged}
+        existingAspects={existingAspects}
         onSaved={handleReviewSaved}
       />
     </div>
