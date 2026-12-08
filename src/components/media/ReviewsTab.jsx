@@ -134,6 +134,12 @@ function ReviewsTab({
       list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
     } else if (sortBy === 'lowest') {
       list.sort((a, b) => (a.rating || 99) - (b.rating || 99));
+    } else if (sortBy === 'title') {
+      list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    } else if (sortBy === 'newest') {
+      list.sort((a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0));
+    } else if (sortBy === 'oldest') {
+      list.sort((a, b) => (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999));
     } else {
       list.sort(
         (a, b) =>
@@ -203,6 +209,9 @@ function ReviewsTab({
             { value: 'recent', label: 'Recent' },
             { value: 'highest', label: 'Highest' },
             { value: 'lowest', label: 'Lowest' },
+            { value: 'title', label: 'A–Z' },
+            { value: 'newest', label: 'Newest' },
+            { value: 'oldest', label: 'Oldest' },
           ]}
         />
 

@@ -96,6 +96,10 @@ function WatchlistTab({
       list.sort((a, b) => (parseFloat(b.imdb_rating) || 0) - (parseFloat(a.imdb_rating) || 0));
     } else if (sortBy === 'title') {
       list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    } else if (sortBy === 'newest') {
+      list.sort((a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0));
+    } else if (sortBy === 'oldest') {
+      list.sort((a, b) => (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999));
     } else {
       list.sort((a, b) => new Date(b.added_at || 0) - new Date(a.added_at || 0));
     }
@@ -171,6 +175,8 @@ function WatchlistTab({
                 { value: 'predicted', label: 'Predicted' },
                 { value: 'rating', label: 'IMDb' },
                 { value: 'title', label: 'A–Z' },
+                { value: 'newest', label: 'Newest' },
+                { value: 'oldest', label: 'Oldest' },
               ]}
             />
           </div>
