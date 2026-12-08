@@ -400,7 +400,7 @@ export async function onRequest(context) {
       },
 
       'generate-aspects': async (body, env, pool, headers) => {
-        const { movie, forceRefresh = false } = body;
+        const { movie, userId = null, forceRefresh = false } = body;
         if (!movie || (!movie.title && !movie.name)) {
           return jsonResponse({ error: 'movie with title is required' }, headers, 400);
         }
@@ -424,10 +424,44 @@ export async function onRequest(context) {
           );
         }
 
+        // Fetch user's top existing tags so Gemini reuses their vocabulary instead of inventing synonyms
+        let existingTags = [];
+        if (!hasCachedAspects && userId) {
+          try {
+            const tagsRes = await pool.query(
+              `SELECT loved_aspects, disliked_aspects FROM media_reviews WHERE user_id = $1`,
+              [userId]
+            );
+            const tagCounts = new Map();
+            const tagLabels = new Map();
+            for (const row of tagsRes.rows) {
+              const all = [
+                ...parseJsonField(row.loved_aspects, []),
+                ...parseJsonField(row.disliked_aspects, []),
+              ];
+              for (const raw of all) {
+                const clean = String(raw || '').trim();
+                if (!clean) continue;
+                const key = clean.toLowerCase();
+                tagCounts.set(key, (tagCounts.get(key) || 0) + 1);
+                if (!tagLabels.has(key)) tagLabels.set(key, clean);
+              }
+            }
+            existingTags = Array.from(tagCounts.entries())
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 60)
+              .map(([k]) => tagLabels.get(k));
+          } catch (err) {
+            console.warn('[MediaAPI] Failed to load existing tag vocabulary:', err.message);
+          }
+        }
+
         // Run Cinemeta cast lookup and Gemini aspect generation in parallel so there's zero added latency
         const [detail, freshAspects] = await Promise.all([
           needsCast ? fetchCinemetaDetail(mediaItem.external_id) : Promise.resolve(null),
-          hasCachedAspects ? Promise.resolve(mediaItem.cached_aspects) : generateMediaAspects(env, mediaItem),
+          hasCachedAspects
+            ? Promise.resolve(mediaItem.cached_aspects)
+            : generateMediaAspects(env, mediaItem, existingTags),
         ]);
 
         const castMembers = detail ? parseCast(detail) : mediaItem.cast_members || [];

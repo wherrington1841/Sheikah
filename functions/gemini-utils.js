@@ -813,10 +813,10 @@ export async function summarizeChromeHistoryGroupsBatch(env, groups) {
  * @param {object} movie - Movie metadata ({ title, year, director, genres, description, media_type }).
  * @returns {Promise<{ positive: string[], negative: string[] }>}
  */
-export async function generateMediaAspects(env, movie) {
+export async function generateMediaAspects(env, movie, existingTags = []) {
   const apiKey = getGeminiApiKey(env);
   const mediaType = movie.media_type || 'movie';
-  const systemInstruction = getMediaGenerateAspectsPrompt(mediaType);
+  const systemInstruction = getMediaGenerateAspectsPrompt(mediaType, existingTags);
 
   const movieSummary = [
     `Title: ${movie.title}`,

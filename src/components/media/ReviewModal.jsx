@@ -146,6 +146,7 @@ function ReviewModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'generate-aspects',
+          userId,
           movie: targetMovie,
           forceRefresh,
         }),
@@ -165,7 +166,7 @@ function ReviewModal({
     } finally {
       setLoadingAspects(false);
     }
-  }, []);
+  }, [userId]);
 
   // Initialize state whenever modal opens
   useEffect(() => {
