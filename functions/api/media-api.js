@@ -340,13 +340,17 @@ function buildBalancedTasteContext(
       .filter(Boolean)
   );
 
-  const genreOverlap = (r) => {
-    if (targetGenreSet.size === 0 || !Array.isArray(r.genres)) return 0;
-    let hits = 0;
-    for (const g of r.genres) {
-      if (targetGenreSet.has(String(g || '').trim().toLowerCase())) hits++;
+  const genreSimilarity = (r) => {
+    if (targetGenreSet.size === 0 || !Array.isArray(r.genres) || r.genres.length === 0) {
+      return { overlap: 0, jaccard: 0 };
     }
-    return hits;
+    const rSet = new Set(r.genres.map((g) => String(g || '').trim().toLowerCase()).filter(Boolean));
+    let overlap = 0;
+    for (const g of rSet) {
+      if (targetGenreSet.has(g)) overlap++;
+    }
+    const union = targetGenreSet.size + rSet.size - overlap;
+    return { overlap, jaccard: union > 0 ? overlap / union : 0 };
   };
 
   let genreSpecificSummary;
@@ -355,13 +359,13 @@ function buildBalancedTasteContext(
 
   if (targetGenreSet.size > 0) {
     const genreMatched = allReviews
-      .map((r) => ({ r, overlap: genreOverlap(r) }))
+      .map((r) => ({ r, ...genreSimilarity(r) }))
       .filter((x) => x.overlap > 0);
 
     if (genreMatched.length > 0) {
-      // Prioritize multi-genre matches (e.g. both Comedy & Romance) if enough exist
-      const strongMatches = genreMatched.filter((x) => x.overlap >= Math.min(2, targetGenreSet.size));
-      const summarySource = (strongMatches.length >= 5 ? strongMatches : genreMatched).map((x) => x.r);
+      // Prefer close genre matches (high Jaccard similarity, e.g. pure Comedy+Romance over 8-genre animated musicals)
+      const closeMatches = genreMatched.filter((x) => x.jaccard >= 0.45);
+      const summarySource = (closeMatches.length >= 5 ? closeMatches : genreMatched).map((x) => x.r);
 
       const ratedInGenre = summarySource.filter((r) => typeof r.rating === 'number');
       const avgInGenre =
@@ -377,14 +381,14 @@ function buildBalancedTasteContext(
         dislikedTagsInGenre: aggregate(summarySource, 'disliked_aspects', 15),
       };
 
-      // Pick top-rated and lowest-rated/disliked movies in this genre
+      // Pick top-rated and lowest-rated/disliked movies closest in genre profile
       const gHigh = [...genreMatched]
         .filter((x) => (x.r.rating ?? 0) >= 6)
         .sort(
           (a, b) =>
-            b.overlap - a.overlap ||
-            Number(hasTags(b.r)) - Number(hasTags(a.r)) ||
-            (b.r.rating || 0) - (a.r.rating || 0)
+            b.jaccard - a.jaccard ||
+            (b.r.rating || 0) - (a.r.rating || 0) ||
+            Number(hasTags(b.r)) - Number(hasTags(a.r))
         )
         .slice(0, maxGenreHigh)
         .map((x) => x.r);
@@ -398,7 +402,7 @@ function buildBalancedTasteContext(
         .filter((x) => !usedTitles.has(x.r.title) && ((x.r.rating !== null && x.r.rating <= 4) || hasDislikes(x.r)))
         .sort(
           (a, b) =>
-            b.overlap - a.overlap ||
+            b.jaccard - a.jaccard ||
             Number(hasDislikes(b.r)) - Number(hasDislikes(a.r)) ||
             (a.r.rating ?? 99) - (b.r.rating ?? 99)
         )

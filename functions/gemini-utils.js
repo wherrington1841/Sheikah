@@ -1111,6 +1111,7 @@ Return ONLY valid JSON matching this exact schema:
     summary: typeof res?.summary === 'string' ? res.summary.trim() : '',
     likelyLikes: Array.isArray(res?.likelyLikes) ? res.likelyLikes.map(String) : [],
     likelyDislikes: Array.isArray(res?.likelyDislikes) ? res.likelyDislikes.map(String) : [],
+    debugPayload: payload,
   };
 }
 

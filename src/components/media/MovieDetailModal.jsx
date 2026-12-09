@@ -12,6 +12,8 @@ import {
   ThumbsDown,
   Loader2,
   RefreshCw,
+  Code2,
+  Copy,
 } from 'lucide-react';
 import { setModalOpenState } from '../../App';
 
@@ -47,11 +49,15 @@ function MovieDetailModal({
   const [evaluating, setEvaluating] = useState(false);
   const [evalError, setEvalError] = useState('');
   const [loadingSynopsis, setLoadingSynopsis] = useState(false);
+  const [showDebugPayload, setShowDebugPayload] = useState(false);
+  const [copiedPayload, setCopiedPayload] = useState(false);
 
   useEffect(() => {
     setModalOpenState(Boolean(item));
     setEvalError('');
     setEvaluating(false);
+    setShowDebugPayload(false);
+    setCopiedPayload(false);
     return () => setModalOpenState(false);
   }, [item]);
 
@@ -208,6 +214,20 @@ function MovieDetailModal({
                       Est. {structuredEval.predictedRating}/10
                     </span>
                   )}
+                  {structuredEval.debugPayload && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDebugPayload((prev) => !prev)}
+                      className={`p-1 rounded-md transition-colors ${
+                        showDebugPayload
+                          ? 'bg-indigo-100 dark:bg-indigo-500/30 text-indigo-600 dark:text-indigo-300'
+                          : 'text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400'
+                      }`}
+                      title="Inspect Gemini payload"
+                    >
+                      <Code2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={evaluating}
@@ -257,6 +277,33 @@ function MovieDetailModal({
                       </li>
                     ))}
                   </ul>
+                </div>
+              )}
+
+              {showDebugPayload && structuredEval.debugPayload && (
+                <div className="pt-2 border-t border-indigo-200/70 dark:border-indigo-500/20 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Gemini Prompt Payload
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(
+                          JSON.stringify(structuredEval.debugPayload, null, 2)
+                        );
+                        setCopiedPayload(true);
+                        setTimeout(() => setCopiedPayload(false), 1500);
+                      }}
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                    >
+                      <Copy className="w-3 h-3" />
+                      {copiedPayload ? 'Copied!' : 'Copy JSON'}
+                    </button>
+                  </div>
+                  <pre className="text-[11px] leading-snug bg-slate-900 text-slate-100 rounded-lg p-3 max-h-64 overflow-auto font-mono whitespace-pre-wrap break-words">
+                    {JSON.stringify(structuredEval.debugPayload, null, 2)}
+                  </pre>
                 </div>
               )}
             </div>
