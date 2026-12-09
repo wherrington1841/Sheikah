@@ -57,6 +57,16 @@ const RATING_GUIDE = {
   },
 };
 
+const hasTag = (list, label) => {
+  const target = String(label || '').trim().toLowerCase();
+  return list.some((a) => String(a || '').trim().toLowerCase() === target);
+};
+
+const withoutTag = (list, label) => {
+  const target = String(label || '').trim().toLowerCase();
+  return list.filter((a) => String(a || '').trim().toLowerCase() !== target);
+};
+
 function getRatingButtonStyle(num, selected) {
   if (!selected) {
     return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700';
@@ -194,9 +204,12 @@ function ReviewModal({
         Array.isArray(existingReview.cast_members) && existingReview.cast_members.length > 0;
 
       if (hasAspects) {
-        setAspects(existingReview.cached_aspects);
+        setAspects({
+          positive: existingReview.cached_aspects.positive || [],
+          negative: existingReview.cached_aspects.negative || [],
+        });
         if (!hasCast && existingReview.external_id?.startsWith('tt')) {
-          // Silently enrich cast_members from Cinemeta without wiping cached aspects
+          // Silently enrich cast_members from Cinemeta without wiping cached Gemini aspects
           fetchAspects(existingReview, false);
         }
       } else {
@@ -257,30 +270,30 @@ function ReviewModal({
     }
   };
 
-  // Cycle chip state:
+  // Cycle chip state (case-insensitive):
   // If defaultSentiment is 'loved': neutral -> loved -> disliked -> neutral
   // If defaultSentiment is 'disliked': neutral -> disliked -> loved -> neutral
   const handleToggleAspect = (label, defaultSentiment = 'loved') => {
-    const isLoved = lovedAspects.includes(label);
-    const isDisliked = dislikedAspects.includes(label);
+    const isLoved = hasTag(lovedAspects, label);
+    const isDisliked = hasTag(dislikedAspects, label);
 
     if (defaultSentiment === 'loved') {
       if (!isLoved && !isDisliked) {
         setLovedAspects((prev) => [...prev, label]);
       } else if (isLoved) {
-        setLovedAspects((prev) => prev.filter((a) => a !== label));
-        setDislikedAspects((prev) => [...prev, label]);
+        setLovedAspects((prev) => withoutTag(prev, label));
+        setDislikedAspects((prev) => [...withoutTag(prev, label), label]);
       } else {
-        setDislikedAspects((prev) => prev.filter((a) => a !== label));
+        setDislikedAspects((prev) => withoutTag(prev, label));
       }
     } else {
       if (!isLoved && !isDisliked) {
         setDislikedAspects((prev) => [...prev, label]);
       } else if (isDisliked) {
-        setDislikedAspects((prev) => prev.filter((a) => a !== label));
-        setLovedAspects((prev) => [...prev, label]);
+        setDislikedAspects((prev) => withoutTag(prev, label));
+        setLovedAspects((prev) => [...withoutTag(prev, label), label]);
       } else {
-        setLovedAspects((prev) => prev.filter((a) => a !== label));
+        setLovedAspects((prev) => withoutTag(prev, label));
       }
     }
   };
@@ -289,11 +302,11 @@ function ReviewModal({
     const trimmed = (explicitLabel ?? customAspect).trim();
     if (!trimmed) return;
     if (sentiment === 'loved') {
-      if (!lovedAspects.includes(trimmed)) setLovedAspects((prev) => [...prev, trimmed]);
-      setDislikedAspects((prev) => prev.filter((a) => a !== trimmed));
+      setLovedAspects((prev) => (hasTag(prev, trimmed) ? prev : [...prev, trimmed]));
+      setDislikedAspects((prev) => withoutTag(prev, trimmed));
     } else {
-      if (!dislikedAspects.includes(trimmed)) setDislikedAspects((prev) => [...prev, trimmed]);
-      setLovedAspects((prev) => prev.filter((a) => a !== trimmed));
+      setDislikedAspects((prev) => (hasTag(prev, trimmed) ? prev : [...prev, trimmed]));
+      setLovedAspects((prev) => withoutTag(prev, trimmed));
     }
     setCustomAspect('');
     setShowAspectSuggestions(false);
@@ -359,18 +372,22 @@ function ReviewModal({
   };
 
   const handleRemoveCustom = (label) => {
-    setLovedAspects((prev) => prev.filter((a) => a !== label));
-    setDislikedAspects((prev) => prev.filter((a) => a !== label));
+    setLovedAspects((prev) => withoutTag(prev, label));
+    setDislikedAspects((prev) => withoutTag(prev, label));
   };
 
-  // Custom aspects not present in the generated lists
-  const generatedSet = new Set([...aspects.positive, ...aspects.negative]);
-  const customLoved = lovedAspects.filter((a) => !generatedSet.has(a));
-  const customDisliked = dislikedAspects.filter((a) => !generatedSet.has(a));
+  // Custom aspects not present in the generated lists (case-insensitive)
+  const generatedSet = new Set(
+    [...aspects.positive, ...aspects.negative].map((a) =>
+      String(a || '').trim().toLowerCase()
+    )
+  );
+  const customLoved = lovedAspects.filter((a) => !generatedSet.has(String(a || '').trim().toLowerCase()));
+  const customDisliked = dislikedAspects.filter((a) => !generatedSet.has(String(a || '').trim().toLowerCase()));
 
   const renderChip = (label, defaultSentiment) => {
-    const isLoved = lovedAspects.includes(label);
-    const isDisliked = dislikedAspects.includes(label);
+    const isLoved = hasTag(lovedAspects, label);
+    const isDisliked = hasTag(dislikedAspects, label);
 
     let classes =
       'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600';
