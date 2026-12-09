@@ -1071,11 +1071,16 @@ export async function onRequest(context) {
       },
 
       'condense-aspect': async (body, env, pool, headers) => {
-        const { text, movieTitle = '' } = body;
+        const { text, movieTitle = '', movieYear = '' } = body;
         if (!String(text || '').trim()) {
           return jsonResponse({ error: 'text is required' }, headers, 400);
         }
-        const tag = await condenseMediaAspect(env, String(text).trim(), String(movieTitle || '').trim());
+        const tag = await condenseMediaAspect(
+          env,
+          String(text).trim(),
+          String(movieTitle || '').trim(),
+          String(movieYear || '').trim()
+        );
         return jsonResponse({ tag }, headers);
       },
 

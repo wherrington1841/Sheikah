@@ -324,6 +324,7 @@ function ReviewModal({
           action: 'condense-aspect',
           text: trimmed,
           movieTitle: movie?.title || '',
+          movieYear: movie?.year || '',
         }),
       });
       const data = await res.json();

@@ -993,24 +993,38 @@ export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie
 }
 
 /**
- * Condenses a free-form user thought about a movie into a short 2-4 word transferable aspect tag.
+ * Condenses a free-form user thought about a movie into a short 2-4 word transferable aspect tag,
+ * using actual knowledge of the movie to identify the underlying trope/quality the user means.
  *
  * @param {object} env - Environment variables containing GEMINI_API_KEY.
  * @param {string} rawText - User's free-form description.
- * @param {string} [movieTitle=''] - Optional movie title for context.
+ * @param {string} [movieTitle=''] - Movie title for context.
+ * @param {string} [movieYear=''] - Optional release year for disambiguation.
  * @returns {Promise<string>} Condensed tag string.
  */
-export async function condenseMediaAspect(env, rawText, movieTitle = '') {
+export async function condenseMediaAspect(env, rawText, movieTitle = '', movieYear = '') {
   const apiKey = getGeminiApiKey(env);
-  const systemInstruction = `You condense a user's free-form thought about a movie into ONE short, scannable, transferable aspect tag (2 to 4 words max).
+  const systemInstruction = `You translate a user's vague or free-form thought about a specific movie into ONE short, scannable, transferable aspect tag (2 to 4 words max) that could apply to other movies too.
+
+CRITICAL: Use your actual knowledge of the movie (its specific characters, scenes, dynamics, humor, and craft) to identify the underlying REUSABLE TROPE OR QUALITY the user is pointing at — do NOT just shorten their literal words!
+Examples:
+- Movie: The Santa Clause 2 (2002), Thought: "I like the reindeer character" -> "Clumsy animal sidekick" (NOT "Reindeer character")
+- Movie: Clueless (1995), Thought: "I don't like the weird sibling/dating dynamic of the main characters" -> "Step-sibling romance"
+- Movie: Drive (2011), Thought: "the music during the night driving scenes was awesome" -> "Synthwave soundtrack"
+
 Rules:
-- Plain, direct phrasing in sentence case (capitalize first word only). No quotes, no trailing punctuation, no filler words like "I don't like" or "The movie has".
-- Strip sentiment prefixes like "I hate" / "I loved" — just capture the underlying movie quality itself (e.g. "I don't like the weird sibling/dating dynamic of the main characters" -> "Awkward step-sibling romance", "the synth music during chase scenes was awesome" -> "Energetic synth soundtrack").
-- Avoid character or actor names so the tag stays transferable across movies.
+- Plain, direct phrasing in sentence case (capitalize first word only). No quotes, no trailing punctuation, no filler like "I like" or "I hate".
+- Strip sentiment prefixes — capture the underlying movie quality/trope itself.
+- Never include character names, actor names, or one-movie specifics so the tag stays transferable across movies.
 Return ONLY valid JSON: { "tag": "string" }`;
 
-  const promptText = movieTitle
-    ? `Movie: ${movieTitle}\nUser thought: ${rawText}`
+  const movieLabel = movieTitle
+    ? movieYear
+      ? `${movieTitle} (${movieYear})`
+      : movieTitle
+    : '';
+  const promptText = movieLabel
+    ? `Movie: ${movieLabel}\nUser thought: ${rawText}`
     : `User thought: ${rawText}`;
 
   const res = await callGemini(
@@ -1019,8 +1033,12 @@ Return ONLY valid JSON: { "tag": "string" }`;
     [{ role: 'user', parts: [{ text: promptText }] }],
     true,
     {
-      models: DEFAULT_LITE_MODELS,
-      generationConfig: { temperature: 0.3, maxOutputTokens: 60 }
+      models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+      generationConfig: {
+        temperature: 0.35,
+        maxOutputTokens: 80,
+        thinkingConfig: { thinkingBudget: 0 }
+      }
     }
   );
 
