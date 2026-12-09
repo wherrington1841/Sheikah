@@ -289,14 +289,18 @@ function jsonResponse(data, headers, status = 200) {
 }
 
 /**
- * Builds an aggregated taste summary (top loved/disliked tags + top genres across ALL reviews)
- * and selects a balanced blend of high-rated, mid-range, and low-rated/disliked sample reviews.
+ * Builds an aggregated taste summary (top loved/disliked tags + top genres across ALL reviews,
+ * plus optional genre-specific summary when evaluating or matching a target movie's genres)
+ * and selects a balanced blend of genre-matched, high-rated, low-rated/disliked, and mid-range reviews.
  */
-function buildBalancedTasteContext(allReviews, { maxHigh = 18, maxLow = 12, maxMid = 6 } = {}) {
-  const aggregate = (field, limit) => {
+function buildBalancedTasteContext(
+  allReviews,
+  { targetGenres = [], maxHigh = 14, maxLow = 10, maxMid = 4, maxGenreHigh = 6, maxGenreLow = 4 } = {}
+) {
+  const aggregate = (list, field, limit) => {
     const counts = new Map();
     const labels = new Map();
-    for (const r of allReviews) {
+    for (const r of list) {
       for (const raw of Array.isArray(r[field]) ? r[field] : []) {
         const clean = String(raw || '').trim();
         if (!clean) continue;
@@ -323,42 +327,123 @@ function buildBalancedTasteContext(allReviews, { maxHigh = 18, maxLow = 12, maxM
     .slice(0, 8)
     .map(([g]) => g);
 
-  const tasteSummaryStats = {
-    totalReviewed: allReviews.length,
-    topGenres,
-    topLovedTags: aggregate('loved_aspects', 40),
-    topDislikedTags: aggregate('disliked_aspects', 40),
-  };
-
   const hasTags = (r) =>
     (Array.isArray(r.loved_aspects) && r.loved_aspects.length > 0) ||
     (Array.isArray(r.disliked_aspects) && r.disliked_aspects.length > 0);
   const hasDislikes = (r) =>
     Array.isArray(r.disliked_aspects) && r.disliked_aspects.length > 0;
 
-  // High-rated favorites (7-10), prioritizing tagged reviews
+  // Genre-matched slice when targetGenres are provided (e.g. evaluating a Romance/Comedy or Horror movie)
+  const targetGenreSet = new Set(
+    (Array.isArray(targetGenres) ? targetGenres : [])
+      .map((g) => String(g || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  const genreOverlap = (r) => {
+    if (targetGenreSet.size === 0 || !Array.isArray(r.genres)) return 0;
+    let hits = 0;
+    for (const g of r.genres) {
+      if (targetGenreSet.has(String(g || '').trim().toLowerCase())) hits++;
+    }
+    return hits;
+  };
+
+  let genreSpecificSummary;
+  const genreSelected = [];
+  const usedTitles = new Set();
+
+  if (targetGenreSet.size > 0) {
+    const genreMatched = allReviews
+      .map((r) => ({ r, overlap: genreOverlap(r) }))
+      .filter((x) => x.overlap > 0);
+
+    if (genreMatched.length > 0) {
+      // Prioritize multi-genre matches (e.g. both Comedy & Romance) if enough exist
+      const strongMatches = genreMatched.filter((x) => x.overlap >= Math.min(2, targetGenreSet.size));
+      const summarySource = (strongMatches.length >= 5 ? strongMatches : genreMatched).map((x) => x.r);
+
+      const ratedInGenre = summarySource.filter((r) => typeof r.rating === 'number');
+      const avgInGenre =
+        ratedInGenre.length > 0
+          ? Number((ratedInGenre.reduce((s, r) => s + r.rating, 0) / ratedInGenre.length).toFixed(1))
+          : null;
+
+      genreSpecificSummary = {
+        targetGenres: Array.isArray(targetGenres) ? targetGenres : [],
+        reviewedInGenre: summarySource.length,
+        avgRatingInGenre: avgInGenre ? `${avgInGenre}/10` : undefined,
+        lovedTagsInGenre: aggregate(summarySource, 'loved_aspects', 15),
+        dislikedTagsInGenre: aggregate(summarySource, 'disliked_aspects', 15),
+      };
+
+      // Pick top-rated and lowest-rated/disliked movies in this genre
+      const gHigh = [...genreMatched]
+        .filter((x) => (x.r.rating ?? 0) >= 6)
+        .sort(
+          (a, b) =>
+            b.overlap - a.overlap ||
+            Number(hasTags(b.r)) - Number(hasTags(a.r)) ||
+            (b.r.rating || 0) - (a.r.rating || 0)
+        )
+        .slice(0, maxGenreHigh)
+        .map((x) => x.r);
+
+      for (const r of gHigh) {
+        usedTitles.add(r.title);
+        genreSelected.push(r);
+      }
+
+      const gLow = [...genreMatched]
+        .filter((x) => !usedTitles.has(x.r.title) && ((x.r.rating !== null && x.r.rating <= 4) || hasDislikes(x.r)))
+        .sort(
+          (a, b) =>
+            b.overlap - a.overlap ||
+            Number(hasDislikes(b.r)) - Number(hasDislikes(a.r)) ||
+            (a.r.rating ?? 99) - (b.r.rating ?? 99)
+        )
+        .slice(0, maxGenreLow)
+        .map((x) => x.r);
+
+      for (const r of gLow) {
+        usedTitles.add(r.title);
+        genreSelected.push(r);
+      }
+    }
+  }
+
+  const tasteSummaryStats = {
+    totalReviewed: allReviews.length,
+    topGenres,
+    topLovedTags: aggregate(allReviews, 'loved_aspects', 40),
+    topDislikedTags: aggregate(allReviews, 'disliked_aspects', 40),
+    ...(genreSpecificSummary ? { genreSpecificSummary } : {}),
+  };
+
+  // General high-rated favorites (7-10), prioritizing tagged reviews
   const highPool = allReviews
-    .filter((r) => (r.rating ?? 0) >= 7)
+    .filter((r) => !usedTitles.has(r.title) && (r.rating ?? 0) >= 7)
     .sort((a, b) => Number(hasTags(b)) - Number(hasTags(a)) || (b.rating || 0) - (a.rating || 0))
     .slice(0, maxHigh);
 
-  // Low-rated (1-4) or reviews with disliked aspect tags
-  const usedIds = new Set(highPool.map((r) => r.title));
+  for (const r of highPool) usedTitles.add(r.title);
+
+  // General low-rated (1-4) or reviews with disliked aspect tags
   const lowPool = allReviews
-    .filter((r) => !usedIds.has(r.title) && ((r.rating !== null && r.rating <= 4) || hasDislikes(r)))
+    .filter((r) => !usedTitles.has(r.title) && ((r.rating !== null && r.rating <= 4) || hasDislikes(r)))
     .sort((a, b) => Number(hasDislikes(b)) - Number(hasDislikes(a)) || (a.rating ?? 99) - (b.rating ?? 99))
     .slice(0, maxLow);
 
-  for (const r of lowPool) usedIds.add(r.title);
+  for (const r of lowPool) usedTitles.add(r.title);
 
   // Mid-range (5-6) tagged reviews for calibration
   const midPool = allReviews
-    .filter((r) => !usedIds.has(r.title) && r.rating !== null && r.rating >= 5 && r.rating <= 6 && hasTags(r))
+    .filter((r) => !usedTitles.has(r.title) && r.rating !== null && r.rating >= 5 && r.rating <= 6 && hasTags(r))
     .slice(0, maxMid);
 
   return {
     tasteSummaryStats,
-    balancedReviews: [...highPool, ...lowPool, ...midPool],
+    balancedReviews: [...genreSelected, ...highPool, ...lowPool, ...midPool],
   };
 }
 
@@ -860,7 +945,8 @@ export async function onRequest(context) {
         }
         const favoritePeople = Array.from(favPeopleSet).slice(0, 25);
 
-        const { tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(allReviews);
+        let tasteSummaryStats;
+        let balancedReviews;
 
         if (mode === 'single') {
           const found = allReviews.find(r => Number(r.media_item_id) === Number(sourceMediaItemId));
@@ -871,14 +957,18 @@ export async function onRequest(context) {
               400
             );
           }
+          ({ tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(allReviews, {
+            targetGenres: found.genres || [],
+          }));
           focalReview = formatReviewForLlm(found);
           sourceTitle = found.title;
-          // Include a small balanced mix of other reviews as background calibration
+          // Include genre-matched + balanced mix of other reviews as background calibration
           profileReviews = balancedReviews
             .filter(r => Number(r.media_item_id) !== Number(sourceMediaItemId))
-            .slice(0, 12)
+            .slice(0, 14)
             .map(formatReviewForLlm);
         } else {
+          ({ tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(allReviews));
           profileReviews = balancedReviews.map(formatReviewForLlm);
         }
 
@@ -1243,7 +1333,9 @@ export async function onRequest(context) {
           );
         }
 
-        const { tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(allReviews);
+        const { tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(allReviews, {
+          targetGenres: Array.isArray(movie.genres) ? movie.genres : [],
+        });
 
         const formatted = balancedReviews.map((r) => ({
           title: r.title,
