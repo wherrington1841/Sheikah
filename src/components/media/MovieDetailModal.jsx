@@ -279,33 +279,6 @@ function MovieDetailModal({
                   </ul>
                 </div>
               )}
-
-              {showDebugPayload && structuredEval.debugPayload && (
-                <div className="pt-2 border-t border-indigo-200/70 dark:border-indigo-500/20 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Gemini Prompt Payload
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(
-                          JSON.stringify(structuredEval.debugPayload, null, 2)
-                        );
-                        setCopiedPayload(true);
-                        setTimeout(() => setCopiedPayload(false), 1500);
-                      }}
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-                    >
-                      <Copy className="w-3 h-3" />
-                      {copiedPayload ? 'Copied!' : 'Copy JSON'}
-                    </button>
-                  </div>
-                  <pre className="text-[11px] leading-snug bg-slate-900 text-slate-100 rounded-lg p-3 max-h-64 overflow-auto font-mono whitespace-pre-wrap break-words">
-                    {JSON.stringify(structuredEval.debugPayload, null, 2)}
-                  </pre>
-                </div>
-              )}
             </div>
           ) : item.rec_reason ? (
             <div className="bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 rounded-xl p-3.5 space-y-2">
@@ -431,6 +404,59 @@ function MovieDetailModal({
           </div>
         </div>
       </div>
+
+      {/* Dedicated Gemini Payload Inspector Dialog */}
+      {showDebugPayload && structuredEval?.debugPayload && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-sm"
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowDebugPayload(false);
+          }}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex-shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Code2 className="w-4 h-4 text-indigo-500 flex-shrink-0" />
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                  Gemini Payload — {item.title}
+                </h3>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(
+                      JSON.stringify(structuredEval.debugPayload, null, 2)
+                    );
+                    setCopiedPayload(true);
+                    setTimeout(() => setCopiedPayload(false), 1500);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/25"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {copiedPayload ? 'Copied!' : 'Copy JSON'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDebugPayload(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto p-4 bg-slate-950">
+              <pre className="text-xs leading-relaxed text-slate-100 font-mono whitespace-pre-wrap break-words">
+                {JSON.stringify(structuredEval.debugPayload, null, 2)}
+              </pre>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
