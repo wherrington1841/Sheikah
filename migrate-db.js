@@ -489,6 +489,18 @@ async function runMigration() {
     `);
 
     await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS media_tag_preferences (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL,
+        tag VARCHAR(255) NOT NULL,
+        preference VARCHAR(30) NOT NULL DEFAULT 'boosted',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (user_id, tag)
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_tag_preferences_user ON media_tag_preferences(user_id);
+    `);
+
+    await targetClient.query(`
       ALTER TABLE todos ALTER COLUMN due_date DROP NOT NULL;
     `).catch(err => {
       console.log('Note: ALTER COLUMN due_date DROP NOT NULL failed/skipped:', err.message);

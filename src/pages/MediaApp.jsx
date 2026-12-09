@@ -24,6 +24,7 @@ function MediaApp() {
   const [dismissedExternalIds, setDismissedExternalIds] = useState([]);
   const [recentSessions, setRecentSessions] = useState([]);
   const [favoritePeople, setFavoritePeople] = useState([]);
+  const [tagPreferences, setTagPreferences] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
 
   // Discover controls state
@@ -79,6 +80,7 @@ function MediaApp() {
       setDismissedExternalIds(Array.isArray(data.dismissedExternalIds) ? data.dismissedExternalIds : []);
       setRecentSessions(loadedSessions);
       setFavoritePeople(Array.isArray(data.favoritePeople) ? data.favoritePeople : []);
+      setTagPreferences(Array.isArray(data.tagPreferences) ? data.tagPreferences : []);
 
       if (loadedSessions.length > 0) {
         setActiveSessionId((prev) => prev || loadedSessions[0].id);
@@ -417,6 +419,24 @@ function MediaApp() {
     });
     if (res.ok) {
       setFavoritePeople((prev) => prev.filter((p) => p.id !== id));
+    }
+  };
+
+  const handleToggleTagPreference = async (tag, preference) => {
+    if (!currentUser?.id || !tag) return;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'toggle-tag-preference',
+        userId: currentUser.id,
+        tag,
+        preference,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && Array.isArray(data.tagPreferences)) {
+      setTagPreferences(data.tagPreferences);
     }
   };
 
@@ -766,12 +786,14 @@ function MediaApp() {
               <TasteTab
                 reviews={reviews}
                 favoritePeople={favoritePeople}
+                tagPreferences={tagPreferences}
                 tasteProfile={tasteProfile}
                 loadingProfile={loadingProfile}
                 profileError={profileError}
                 onGenerateProfile={handleGenerateTasteProfile}
                 onAddFavoritePerson={handleAddFavoritePerson}
                 onRemoveFavoritePerson={handleRemoveFavoritePerson}
+                onToggleTagPreference={handleToggleTagPreference}
                 onClickChip={handleClickTasteChip}
                 onClickComfortWatches={handleClickComfortWatches}
                 onNewReview={() => openReviewModal(null, null)}

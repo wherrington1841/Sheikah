@@ -295,25 +295,64 @@ function jsonResponse(data, headers, status = 200) {
  */
 function buildBalancedTasteContext(
   allReviews,
-  { targetGenres = [], maxHigh = 14, maxLow = 10, maxMid = 4, maxGenreHigh = 6, maxGenreLow = 4 } = {}
+  {
+    targetGenres = [],
+    tagPreferences = [],
+    maxHigh = 14,
+    maxLow = 10,
+    maxMid = 4,
+    maxGenreHigh = 6,
+    maxGenreLow = 4,
+  } = {}
 ) {
-  const aggregate = (list, field, limit) => {
-    const counts = new Map();
-    const labels = new Map();
+  const aggregateWithAvg = (list, field) => {
+    const stats = new Map();
     for (const r of list) {
+      const hasNumRating = typeof r.rating === 'number';
       for (const raw of Array.isArray(r[field]) ? r[field] : []) {
         const clean = String(raw || '').trim();
         if (!clean) continue;
         const k = clean.toLowerCase();
-        counts.set(k, (counts.get(k) || 0) + 1);
-        if (!labels.has(k)) labels.set(k, clean);
+        const entry = stats.get(k) || { label: clean, count: 0, ratingSum: 0, ratedCount: 0 };
+        entry.count += 1;
+        if (hasNumRating) {
+          entry.ratingSum += r.rating;
+          entry.ratedCount += 1;
+        }
+        stats.set(k, entry);
       }
     }
-    return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, limit)
-      .map(([k, cnt]) => (cnt > 1 ? `${labels.get(k)} (${cnt})` : labels.get(k)));
+    return Array.from(stats.values()).map((e) => ({
+      label: e.label,
+      count: e.count,
+      avg: e.ratedCount > 0 ? Number((e.ratingSum / e.ratedCount).toFixed(1)) : null,
+    }));
   };
+
+  const formatAggTag = (e) => {
+    if (e.avg !== null) return `${e.label} (${e.count}, avg ${e.avg})`;
+    return e.count > 1 ? `${e.label} (${e.count})` : e.label;
+  };
+
+  const aggregate = (list, field, limit) =>
+    aggregateWithAvg(list, field)
+      .sort((a, b) => b.count - a.count || (b.avg ?? 0) - (a.avg ?? 0))
+      .slice(0, limit)
+      .map(formatAggTag);
+
+  const allLovedStats = aggregateWithAvg(allReviews, 'loved_aspects');
+  const highRatingRareTags = allLovedStats
+    .filter((e) => e.count >= 1 && e.count <= 5 && e.avg !== null && e.avg >= 8.0)
+    .sort((a, b) => b.avg - a.avg || b.count - a.count)
+    .slice(0, 15)
+    .map(formatAggTag);
+
+  const highPriorityLovedTags = (Array.isArray(tagPreferences) ? tagPreferences : [])
+    .filter((p) => p.preference === 'boosted')
+    .map((p) => p.tag);
+  const hardDealbreakers = (Array.isArray(tagPreferences) ? tagPreferences : [])
+    .filter((p) => p.preference === 'dealbreaker')
+    .map((p) => p.tag);
 
   const genreCounts = new Map();
   for (const r of allReviews) {
@@ -419,7 +458,10 @@ function buildBalancedTasteContext(
   const tasteSummaryStats = {
     totalReviewed: allReviews.length,
     topGenres,
+    ...(highPriorityLovedTags.length > 0 ? { highPriorityLovedTags } : {}),
+    ...(hardDealbreakers.length > 0 ? { hardDealbreakers } : {}),
     topLovedTags: aggregate(allReviews, 'loved_aspects', 40),
+    ...(highRatingRareTags.length > 0 ? { highRatingRareTags } : {}),
     topDislikedTags: aggregate(allReviews, 'disliked_aspects', 40),
     ...(genreSpecificSummary ? { genreSpecificSummary } : {}),
   };
@@ -458,7 +500,7 @@ export async function onRequest(context) {
         const { userId, mediaType = 'movie' } = body;
         if (!userId) return jsonResponse({ error: 'userId is required' }, headers, 400);
 
-        const [reviewsRes, watchlistRes, sessionsRes, favPeopleRes] = await Promise.all([
+        const [reviewsRes, watchlistRes, sessionsRes, favPeopleRes, tagPrefsRes] = await Promise.all([
           pool.query(
             `SELECT
               r.id AS review_id,
@@ -534,6 +576,13 @@ export async function onRequest(context) {
             ORDER BY created_at DESC`,
             [userId]
           ),
+          pool.query(
+            `SELECT id, tag, preference, created_at
+            FROM media_tag_preferences
+            WHERE user_id = $1
+            ORDER BY created_at DESC`,
+            [userId]
+          ),
         ]);
 
         const reviews = reviewsRes.rows.map(normalizeReviewRow);
@@ -557,6 +606,7 @@ export async function onRequest(context) {
             dismissedCount: dismissed.length,
             recentSessions,
             favoritePeople: favPeopleRes.rows,
+            tagPreferences: tagPrefsRes.rows,
           },
           headers
         );
@@ -871,7 +921,7 @@ export async function onRequest(context) {
 
         if (!userId) return jsonResponse({ error: 'userId is required' }, headers, 400);
 
-        const [reviewsRes, watchlistRes, favPeopleRes] = await Promise.all([
+        const [reviewsRes, watchlistRes, favPeopleRes, tagPrefsRes] = await Promise.all([
           pool.query(
             `SELECT
               r.media_item_id,
@@ -902,6 +952,10 @@ export async function onRequest(context) {
           ),
           pool.query(
             `SELECT name, role FROM media_favorite_people WHERE user_id = $1`,
+            [userId]
+          ),
+          pool.query(
+            `SELECT tag, preference FROM media_tag_preferences WHERE user_id = $1`,
             [userId]
           ),
         ]);
@@ -963,6 +1017,7 @@ export async function onRequest(context) {
           }
           ({ tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(allReviews, {
             targetGenres: found.genres || [],
+            tagPreferences: tagPrefsRes.rows,
           }));
           focalReview = formatReviewForLlm(found);
           sourceTitle = found.title;
@@ -972,7 +1027,9 @@ export async function onRequest(context) {
             .slice(0, 14)
             .map(formatReviewForLlm);
         } else {
-          ({ tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(allReviews));
+          ({ tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(allReviews, {
+            tagPreferences: tagPrefsRes.rows,
+          }));
           profileReviews = balancedReviews.map(formatReviewForLlm);
         }
 
@@ -1115,7 +1172,7 @@ export async function onRequest(context) {
         const { userId, mediaType = 'movie' } = body;
         if (!userId) return jsonResponse({ error: 'userId is required' }, headers, 400);
 
-        const [reviewsRes, favPeopleRes] = await Promise.all([
+        const [reviewsRes, favPeopleRes, tagPrefsRes] = await Promise.all([
           pool.query(
             `SELECT
               r.rating,
@@ -1139,6 +1196,10 @@ export async function onRequest(context) {
             `SELECT name, role FROM media_favorite_people WHERE user_id = $1`,
             [userId]
           ),
+          pool.query(
+            `SELECT tag, preference FROM media_tag_preferences WHERE user_id = $1`,
+            [userId]
+          ),
         ]);
 
         const reviews = reviewsRes.rows.map(normalizeReviewRow);
@@ -1150,7 +1211,9 @@ export async function onRequest(context) {
           );
         }
 
-        const { tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(reviews);
+        const { tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(reviews, {
+          tagPreferences: tagPrefsRes.rows,
+        });
 
         const formatted = balancedReviews.map((r) => ({
           title: r.title,
@@ -1305,28 +1368,68 @@ export async function onRequest(context) {
         );
       },
 
+      'toggle-tag-preference': async (body, env, pool, headers) => {
+        const { userId, tag, preference = 'boosted' } = body;
+        const cleanTag = String(tag || '').trim();
+        if (!userId || !cleanTag) {
+          return jsonResponse({ error: 'userId and tag are required' }, headers, 400);
+        }
+        const cleanPref = preference === 'dealbreaker' ? 'dealbreaker' : 'boosted';
+
+        const existing = await pool.query(
+          'SELECT id, preference FROM media_tag_preferences WHERE user_id = $1 AND LOWER(tag) = LOWER($2)',
+          [userId, cleanTag]
+        );
+
+        if (existing.rows.length > 0 && existing.rows[0].preference === cleanPref) {
+          await pool.query('DELETE FROM media_tag_preferences WHERE id = $1', [existing.rows[0].id]);
+        } else if (existing.rows.length > 0) {
+          await pool.query(
+            'UPDATE media_tag_preferences SET preference = $1, tag = $2 WHERE id = $3',
+            [cleanPref, cleanTag, existing.rows[0].id]
+          );
+        } else {
+          await pool.query(
+            'INSERT INTO media_tag_preferences (user_id, tag, preference, created_at) VALUES ($1, $2, $3, CURRENT_TIMESTAMP)',
+            [userId, cleanTag, cleanPref]
+          );
+        }
+
+        const allRes = await pool.query(
+          'SELECT id, tag, preference, created_at FROM media_tag_preferences WHERE user_id = $1 ORDER BY created_at DESC',
+          [userId]
+        );
+        return jsonResponse({ tagPreferences: allRes.rows }, headers);
+      },
+
       'evaluate-watchlist-movie': async (body, env, pool, headers) => {
         const { userId, watchlistId, movie } = body;
         if (!userId || !movie?.title) {
           return jsonResponse({ error: 'userId and movie are required' }, headers, 400);
         }
 
-        const reviewsRes = await pool.query(
-          `SELECT
-            r.rating,
-            r.loved_aspects,
-            r.disliked_aspects,
-            r.is_comfort_watch,
-            r.notes,
-            m.title,
-            m.year,
-            m.genres
-          FROM media_reviews r
-          JOIN media_items m ON m.id = r.media_item_id
-          WHERE r.user_id = $1 AND m.media_type = 'movie'
-          ORDER BY r.rating DESC NULLS LAST, r.updated_at DESC`,
-          [userId]
-        );
+        const [reviewsRes, tagPrefsRes] = await Promise.all([
+          pool.query(
+            `SELECT
+              r.rating,
+              r.loved_aspects,
+              r.disliked_aspects,
+              r.is_comfort_watch,
+              r.notes,
+              m.title,
+              m.year,
+              m.genres
+            FROM media_reviews r
+            JOIN media_items m ON m.id = r.media_item_id
+            WHERE r.user_id = $1 AND m.media_type = 'movie'
+            ORDER BY r.rating DESC NULLS LAST, r.updated_at DESC`,
+            [userId]
+          ),
+          pool.query(
+            `SELECT tag, preference FROM media_tag_preferences WHERE user_id = $1`,
+            [userId]
+          ),
+        ]);
 
         const allReviews = reviewsRes.rows.map(normalizeReviewRow);
         if (allReviews.length === 0) {
@@ -1339,6 +1442,7 @@ export async function onRequest(context) {
 
         const { tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(allReviews, {
           targetGenres: Array.isArray(movie.genres) ? movie.genres : [],
+          tagPreferences: tagPrefsRes.rows,
         });
 
         const formatted = balancedReviews.map((r) => ({

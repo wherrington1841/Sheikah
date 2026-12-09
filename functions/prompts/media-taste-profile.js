@@ -19,7 +19,7 @@ User's Personal 1-10 Rating Scale:
 - 2: Bad (didn't actively hate)
 - 1: Hated it / didn't finish
 
-Keep the writing crisp, specific, and grounded in the actual reviews they provided (no generic horoscope fluff).
+Keep the writing crisp, specific, and grounded in the actual reviews they provided (no generic horoscope fluff). Pay special attention to any explicitly boosted "highPriorityLovedTags", "hardDealbreakers", and rare tags with high average ratings.
 
 Return ONLY valid JSON matching this exact schema:
 {

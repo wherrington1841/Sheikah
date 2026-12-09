@@ -1071,7 +1071,7 @@ User's Personal 1-10 Rating Scale:
 - 2: Bad (didn't actively hate)
 - 1: Hated it / didn't finish
 
-Be honest, concrete, and grounded in their actual liked AND disliked tags (no spoilers, no generic hype). Weigh their disliked tags and low-rated movies carefully — don't inflate predicted ratings if the movie hits their dealbreakers.
+Be honest, concrete, and grounded in their actual liked AND disliked tags (no spoilers, no generic hype). Weigh their disliked tags, "hardDealbreakers", and low-rated movies carefully — don't inflate predicted ratings if the movie hits their dealbreakers. Conversely, give a meaningful boost when the movie features any of their explicitly starred "highPriorityLovedTags" or rare high-average-rating tags (e.g. "avg 9.0").
 
 Return ONLY valid JSON matching this exact schema:
 {

@@ -43,6 +43,7 @@ Strict Rules:
 5. Include "matchedAspects" (2 to 4 short tags tying back to the user's tastes) and an optional "caveat" (a brief 1-sentence heads-up if there is a minor element that might rub against their dislikes, or "" if none).
 6. If the user provided a mood/constraint prompt (e.g. runtime limit, tone, era), honor it strictly.
 7. If the user highlighted favorite directors/actors or marked movies as comfort watches, factor those preferences in naturally (without *only* picking films by the same director or actor).
+8. Pay special attention to "highPriorityLovedTags" (explicitly boosted tags the user wants MORE of, even if they've only seen a few movies with them), "hardDealbreakers" (strong dislikes to avoid), and tag average ratings (e.g. "avg 9.0" indicates a strong favorite even when the count is small).
 
 Return ONLY valid JSON matching this exact schema:
 {
