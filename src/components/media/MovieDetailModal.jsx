@@ -328,7 +328,7 @@ function MovieDetailModal({
 
           {/* Synopsis */}
           {item.description ? (
-            <div className="space-y-1">
+            <div className="space-y-1 min-h-[76px]">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Synopsis
               </div>
@@ -337,13 +337,14 @@ function MovieDetailModal({
               </p>
             </div>
           ) : loadingSynopsis ? (
-            <div className="space-y-1">
+            <div className="space-y-2 min-h-[76px]">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Synopsis
               </div>
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Loading synopsis...</span>
+              <div className="space-y-2 animate-pulse pt-0.5">
+                <div className="h-3.5 bg-slate-200 dark:bg-slate-800 rounded w-full" />
+                <div className="h-3.5 bg-slate-200 dark:bg-slate-800 rounded w-11/12" />
+                <div className="h-3.5 bg-slate-200 dark:bg-slate-800 rounded w-3/4" />
               </div>
             </div>
           ) : null}
