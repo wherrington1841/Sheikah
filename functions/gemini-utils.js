@@ -891,6 +891,7 @@ export async function generateMediaRecommendations(env, payload) {
     moodPrompt = '',
     focalReview = null,
     profileReviews = [],
+    tasteSummaryStats = null,
     favoritePeople = [],
     excludeTitles = [],
   } = payload;
@@ -902,6 +903,7 @@ export async function generateMediaRecommendations(env, payload) {
     discoveryMode,
     moodPrompt: moodPrompt?.trim() || undefined,
     focalReview: focalReview || undefined,
+    tasteProfileSummary: tasteSummaryStats || undefined,
     profileReviews: profileReviews.length > 0 ? profileReviews : undefined,
     favoritePeople: favoritePeople.length > 0 ? favoritePeople : undefined,
   };
@@ -961,11 +963,15 @@ export async function generateMediaRecommendations(env, payload) {
  * @param {string} [mediaType='movie']
  * @returns {Promise<object>}
  */
-export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie', favoritePeople = []) {
+export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie', favoritePeople = [], tasteSummaryStats = null) {
   const apiKey = getGeminiApiKey(env);
   const systemInstruction = getMediaTasteProfilePrompt(mediaType);
 
-  const payload = favoritePeople.length > 0 ? { favoritePeople, reviews } : reviews;
+  const payload = {
+    ...(tasteSummaryStats ? { tasteProfileSummary: tasteSummaryStats } : {}),
+    ...(favoritePeople.length > 0 ? { favoritePeople } : {}),
+    reviews,
+  };
   const contents = [
     {
       role: 'user',
@@ -1049,9 +1055,9 @@ Return ONLY valid JSON: { "tag": "string" }`;
  * Evaluates a specific unwatched movie against the user's taste profile,
  * predicting what they will likely enjoy and what might rub them the wrong way.
  */
-export async function evaluateMovieForUser(env, movie, reviews, favoritePeople = []) {
+export async function evaluateMovieForUser(env, movie, reviews, tasteSummaryStats = null) {
   const apiKey = getGeminiApiKey(env);
-  const systemInstruction = `You are a perceptive film curator helping a user decide whether to watch a specific movie based on their personal review history, 1-10 ratings, loved/disliked aspect chips, and favorite directors/actors.
+  const systemInstruction = `You are a perceptive film curator helping a user decide whether to watch a specific movie based on their personal review history, 1-10 ratings, and aggregated loved/disliked aspect tags.
 
 User's Personal 1-10 Rating Scale:
 - 10: All-time favorite, rewatched 3+ times
@@ -1065,27 +1071,27 @@ User's Personal 1-10 Rating Scale:
 - 2: Bad (didn't actively hate)
 - 1: Hated it / didn't finish
 
-Be honest, concrete, and grounded in their actual tastes (no spoilers, no generic hype).
+Be honest, concrete, and grounded in their actual liked AND disliked tags (no spoilers, no generic hype). Weigh their disliked tags and low-rated movies carefully — don't inflate predicted ratings if the movie hits their dealbreakers.
 
 Return ONLY valid JSON matching this exact schema:
 {
-  "predictedRating": 8,
+  "predictedRating": 7,
   "summary": "2-3 crisp sentences on how well this fits their taste overall.",
-  "likelyLikes": ["2 to 4 concise points on what they will probably enjoy, tied to their tastes"],
-  "likelyDislikes": ["1 to 3 concise points on potential watch-outs or things that might clash with their dislikes"]
+  "likelyLikes": ["2 to 4 concise points on what they will probably enjoy, tied to their loved tags/movies"],
+  "likelyDislikes": ["1 to 3 concise points on potential watch-outs or things that might clash with their disliked tags/movies"]
 }`;
 
   const payload = {
     targetMovie: {
       title: movie.title,
       year: movie.year || undefined,
-      director: movie.director || undefined,
       genres: Array.isArray(movie.genres) && movie.genres.length > 0 ? movie.genres : undefined,
       runtime: movie.runtime || undefined,
       imdbRating: movie.imdb_rating || undefined,
+      synopsis: movie.description || undefined,
     },
-    favoritePeople: favoritePeople.length > 0 ? favoritePeople : undefined,
-    userReviews: reviews,
+    tasteProfileSummary: tasteSummaryStats || undefined,
+    sampleReviews: reviews,
   };
 
   const res = await callGemini(

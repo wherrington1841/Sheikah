@@ -288,6 +288,80 @@ function jsonResponse(data, headers, status = 200) {
   return new Response(JSON.stringify(data), { status, headers });
 }
 
+/**
+ * Builds an aggregated taste summary (top loved/disliked tags + top genres across ALL reviews)
+ * and selects a balanced blend of high-rated, mid-range, and low-rated/disliked sample reviews.
+ */
+function buildBalancedTasteContext(allReviews, { maxHigh = 18, maxLow = 12, maxMid = 6 } = {}) {
+  const aggregate = (field, limit) => {
+    const counts = new Map();
+    const labels = new Map();
+    for (const r of allReviews) {
+      for (const raw of Array.isArray(r[field]) ? r[field] : []) {
+        const clean = String(raw || '').trim();
+        if (!clean) continue;
+        const k = clean.toLowerCase();
+        counts.set(k, (counts.get(k) || 0) + 1);
+        if (!labels.has(k)) labels.set(k, clean);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([k, cnt]) => (cnt > 1 ? `${labels.get(k)} (${cnt})` : labels.get(k)));
+  };
+
+  const genreCounts = new Map();
+  for (const r of allReviews) {
+    const weight = r.rating && r.rating >= 7 ? 2 : 1;
+    for (const g of Array.isArray(r.genres) ? r.genres : []) {
+      genreCounts.set(g, (genreCounts.get(g) || 0) + weight);
+    }
+  }
+  const topGenres = Array.from(genreCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([g]) => g);
+
+  const tasteSummaryStats = {
+    totalReviewed: allReviews.length,
+    topGenres,
+    topLovedTags: aggregate('loved_aspects', 40),
+    topDislikedTags: aggregate('disliked_aspects', 40),
+  };
+
+  const hasTags = (r) =>
+    (Array.isArray(r.loved_aspects) && r.loved_aspects.length > 0) ||
+    (Array.isArray(r.disliked_aspects) && r.disliked_aspects.length > 0);
+  const hasDislikes = (r) =>
+    Array.isArray(r.disliked_aspects) && r.disliked_aspects.length > 0;
+
+  // High-rated favorites (7-10), prioritizing tagged reviews
+  const highPool = allReviews
+    .filter((r) => (r.rating ?? 0) >= 7)
+    .sort((a, b) => Number(hasTags(b)) - Number(hasTags(a)) || (b.rating || 0) - (a.rating || 0))
+    .slice(0, maxHigh);
+
+  // Low-rated (1-4) or reviews with disliked aspect tags
+  const usedIds = new Set(highPool.map((r) => r.title));
+  const lowPool = allReviews
+    .filter((r) => !usedIds.has(r.title) && ((r.rating !== null && r.rating <= 4) || hasDislikes(r)))
+    .sort((a, b) => Number(hasDislikes(b)) - Number(hasDislikes(a)) || (a.rating ?? 99) - (b.rating ?? 99))
+    .slice(0, maxLow);
+
+  for (const r of lowPool) usedIds.add(r.title);
+
+  // Mid-range (5-6) tagged reviews for calibration
+  const midPool = allReviews
+    .filter((r) => !usedIds.has(r.title) && r.rating !== null && r.rating >= 5 && r.rating <= 6 && hasTags(r))
+    .slice(0, maxMid);
+
+  return {
+    tasteSummaryStats,
+    balancedReviews: [...highPool, ...lowPool, ...midPool],
+  };
+}
+
 export async function onRequest(context) {
   return handleOnRequest(context, {
     postActions: {
@@ -786,6 +860,8 @@ export async function onRequest(context) {
         }
         const favoritePeople = Array.from(favPeopleSet).slice(0, 25);
 
+        const { tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(allReviews);
+
         if (mode === 'single') {
           const found = allReviews.find(r => Number(r.media_item_id) === Number(sourceMediaItemId));
           if (!found) {
@@ -797,13 +873,13 @@ export async function onRequest(context) {
           }
           focalReview = formatReviewForLlm(found);
           sourceTitle = found.title;
-          // Include up to 8 other reviews as lightweight background context
-          profileReviews = allReviews
+          // Include a small balanced mix of other reviews as background calibration
+          profileReviews = balancedReviews
             .filter(r => Number(r.media_item_id) !== Number(sourceMediaItemId))
-            .slice(0, 8)
+            .slice(0, 12)
             .map(formatReviewForLlm);
         } else {
-          profileReviews = allReviews.slice(0, 30).map(formatReviewForLlm);
+          profileReviews = balancedReviews.map(formatReviewForLlm);
         }
 
         // Build exclusion list from all reviewed, watchlisted, watched, and dismissed items
@@ -827,6 +903,7 @@ export async function onRequest(context) {
           moodPrompt,
           focalReview,
           profileReviews,
+          tasteSummaryStats,
           favoritePeople,
           excludeTitles: excludeList,
         });
@@ -876,6 +953,7 @@ export async function onRequest(context) {
             moodPrompt: retryMood,
             focalReview,
             profileReviews,
+            tasteSummaryStats,
             favoritePeople,
             excludeTitles: retryExclude,
           });
@@ -960,8 +1038,7 @@ export async function onRequest(context) {
             FROM media_reviews r
             JOIN media_items m ON m.id = r.media_item_id
             WHERE r.user_id = $1 AND m.media_type = $2
-            ORDER BY r.rating DESC NULLS LAST, r.updated_at DESC
-            LIMIT 40`,
+            ORDER BY r.rating DESC NULLS LAST, r.updated_at DESC`,
             [userId, mediaType]
           ),
           pool.query(
@@ -979,7 +1056,9 @@ export async function onRequest(context) {
           );
         }
 
-        const formatted = reviews.map((r) => ({
+        const { tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(reviews);
+
+        const formatted = balancedReviews.map((r) => ({
           title: r.title,
           year: r.year || undefined,
           director: r.director || undefined,
@@ -998,7 +1077,13 @@ export async function onRequest(context) {
           for (const p of r.loved_people || []) favPeopleSet.add(`${p.name} (${p.role})`);
         }
 
-        const profile = await generateMediaTasteProfile(env, formatted, mediaType, Array.from(favPeopleSet));
+        const profile = await generateMediaTasteProfile(
+          env,
+          formatted,
+          mediaType,
+          Array.from(favPeopleSet),
+          tasteSummaryStats
+        );
         return jsonResponse({ profile }, headers);
       },
 
@@ -1132,42 +1217,25 @@ export async function onRequest(context) {
           return jsonResponse({ error: 'userId and movie are required' }, headers, 400);
         }
 
-        const [reviewsRes, favPeopleRes] = await Promise.all([
-          pool.query(
-            `SELECT
-              r.rating,
-              r.loved_aspects,
-              r.disliked_aspects,
-              r.loved_people,
-              r.disliked_people,
-              r.is_comfort_watch,
-              r.notes,
-              m.title,
-              m.year,
-              m.director,
-              m.genres
-            FROM media_reviews r
-            JOIN media_items m ON m.id = r.media_item_id
-            WHERE r.user_id = $1 AND m.media_type = 'movie'
-            ORDER BY
-              (CASE
-                WHEN (jsonb_typeof(r.loved_aspects) = 'array' AND jsonb_array_length(r.loved_aspects) > 0)
-                  OR (jsonb_typeof(r.disliked_aspects) = 'array' AND jsonb_array_length(r.disliked_aspects) > 0)
-                THEN 0 ELSE 1
-              END),
-              r.rating DESC NULLS LAST,
-              r.updated_at DESC
-            LIMIT 35`,
-            [userId]
-          ),
-          pool.query(
-            `SELECT name, role FROM media_favorite_people WHERE user_id = $1`,
-            [userId]
-          ),
-        ]);
+        const reviewsRes = await pool.query(
+          `SELECT
+            r.rating,
+            r.loved_aspects,
+            r.disliked_aspects,
+            r.is_comfort_watch,
+            r.notes,
+            m.title,
+            m.year,
+            m.genres
+          FROM media_reviews r
+          JOIN media_items m ON m.id = r.media_item_id
+          WHERE r.user_id = $1 AND m.media_type = 'movie'
+          ORDER BY r.rating DESC NULLS LAST, r.updated_at DESC`,
+          [userId]
+        );
 
-        const reviews = reviewsRes.rows.map(normalizeReviewRow);
-        if (reviews.length === 0) {
+        const allReviews = reviewsRes.rows.map(normalizeReviewRow);
+        if (allReviews.length === 0) {
           return jsonResponse(
             { error: 'Review at least one movie first so AI knows your taste.' },
             headers,
@@ -1175,30 +1243,24 @@ export async function onRequest(context) {
           );
         }
 
-        const formatted = reviews.map((r) => ({
+        const { tasteSummaryStats, balancedReviews } = buildBalancedTasteContext(allReviews);
+
+        const formatted = balancedReviews.map((r) => ({
           title: r.title,
           year: r.year || undefined,
-          director: r.director || undefined,
           genres: r.genres.length > 0 ? r.genres : undefined,
           rating: r.rating ? `${r.rating}/10` : undefined,
           comfortWatch: r.is_comfort_watch ? true : undefined,
           lovedAspects: r.loved_aspects.length > 0 ? r.loved_aspects : undefined,
           dislikedAspects: r.disliked_aspects.length > 0 ? r.disliked_aspects : undefined,
-          lovedPeople: r.loved_people.length > 0 ? r.loved_people.map((p) => `${p.name} (${p.role})`) : undefined,
-          dislikedPeople: r.disliked_people.length > 0 ? r.disliked_people.map((p) => `${p.name} (${p.role})`) : undefined,
           notes: r.notes || undefined,
         }));
-
-        const favPeopleSet = new Set(favPeopleRes.rows.map((fp) => `${fp.name} (${fp.role})`));
-        for (const r of reviews) {
-          for (const p of r.loved_people || []) favPeopleSet.add(`${p.name} (${p.role})`);
-        }
 
         const evaluation = await evaluateMovieForUser(
           env,
           movie,
           formatted,
-          Array.from(favPeopleSet).slice(0, 25)
+          tasteSummaryStats
         );
 
         const serialized = JSON.stringify(evaluation);
