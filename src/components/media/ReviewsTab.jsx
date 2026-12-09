@@ -1,12 +1,13 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Film, Plus, Search, X, Tag, Upload, Loader2, Coffee } from 'lucide-react';
+import { Film, Plus, Search, X, Tag, Upload, Loader2, Coffee, Trash2 } from 'lucide-react';
 import { isUntaggedReview } from '../../utils/imdbCsvParser';
 import MediaSelect from './MediaSelect';
 
 function getPosterRatingBadgeStyle(rating) {
   if (rating >= 9) return 'bg-emerald-600/95 text-white';
   if (rating >= 7) return 'bg-indigo-600/95 text-white';
-  if (rating >= 5) return 'bg-amber-500/95 text-white';
+  if (rating >= 5) return 'bg-sky-600/95 text-white';
+  if (rating >= 3) return 'bg-amber-500/95 text-white';
   return 'bg-rose-600/95 text-white';
 }
 
@@ -44,12 +45,15 @@ function ReviewsTab({
   onClearInitialFilter,
   onNewReview,
   onSelectReview,
+  onRemoveAspectTag,
   onImportImdb,
   importingImdb = false,
 }) {
   const [filterText, setFilterText] = useState(initialFilter);
   const [tagFilter, setTagFilter] = useState(initialTagFilter || 'all'); // 'all' | 'tagged' | 'untagged' | 'comfort'
+  const [ratingFilter, setRatingFilter] = useState('all'); // 'all' | '1'..'10'
   const [sortBy, setSortBy] = useState('recent');
+  const [removingTag, setRemovingTag] = useState(false);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -76,6 +80,24 @@ function ReviewsTab({
   );
   const taggedCount = reviews.length - untaggedCount;
 
+  const ratingOptions = useMemo(() => {
+    const counts = new Map();
+    for (const r of reviews) {
+      if (typeof r.rating === 'number') {
+        counts.set(r.rating, (counts.get(r.rating) || 0) + 1);
+      }
+    }
+    const opts = [{ value: 'all', label: 'All Ratings' }];
+    for (let score = 10; score >= 1; score--) {
+      const cnt = counts.get(score) || 0;
+      opts.push({
+        value: String(score),
+        label: cnt > 0 ? `${score}/10 (${cnt})` : `${score}/10`,
+      });
+    }
+    return opts;
+  }, [reviews]);
+
   const filteredReviews = useMemo(() => {
     const q = filterText.trim().toLowerCase();
     let list = reviews;
@@ -86,6 +108,11 @@ function ReviewsTab({
       list = list.filter((r) => !isUntaggedReview(r));
     } else if (tagFilter === 'comfort') {
       list = list.filter((r) => r.is_comfort_watch);
+    }
+
+    if (ratingFilter !== 'all') {
+      const targetScore = Number(ratingFilter);
+      list = list.filter((r) => r.rating === targetScore);
     }
 
     if (q) {
@@ -109,6 +136,12 @@ function ReviewsTab({
       list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
     } else if (sortBy === 'lowest') {
       list.sort((a, b) => (a.rating || 99) - (b.rating || 99));
+    } else if (sortBy === 'title') {
+      list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    } else if (sortBy === 'newest') {
+      list.sort((a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0));
+    } else if (sortBy === 'oldest') {
+      list.sort((a, b) => (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999));
     } else {
       list.sort(
         (a, b) =>
@@ -117,7 +150,45 @@ function ReviewsTab({
       );
     }
     return list;
-  }, [reviews, filterText, tagFilter, sortBy]);
+  }, [reviews, filterText, tagFilter, ratingFilter, sortBy]);
+
+  // Detect if filterText exactly matches an aspect tag applied to 1+ reviews
+  const exactTagMatch = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    if (!q) return null;
+    let count = 0;
+    let displayLabel = '';
+    for (const r of reviews) {
+      const all = [
+        ...(Array.isArray(r.loved_aspects) ? r.loved_aspects : []),
+        ...(Array.isArray(r.disliked_aspects) ? r.disliked_aspects : []),
+      ];
+      const hit = all.find((a) => String(a || '').trim().toLowerCase() === q);
+      if (hit) {
+        count++;
+        if (!displayLabel) displayLabel = String(hit).trim();
+      }
+    }
+    return count > 0 ? { label: displayLabel, count } : null;
+  }, [reviews, filterText]);
+
+  const handleBulkRemoveTag = async () => {
+    if (!exactTagMatch || !onRemoveAspectTag || removingTag) return;
+    const confirmed = window.confirm(
+      `Remove the tag "${exactTagMatch.label}" from all ${exactTagMatch.count} ${
+        exactTagMatch.count === 1 ? 'movie' : 'movies'
+      }?`
+    );
+    if (!confirmed) return;
+    setRemovingTag(true);
+    try {
+      await onRemoveAspectTag(exactTagMatch.label);
+      setFilterText('');
+      if (onClearInitialFilter) onClearInitialFilter();
+    } finally {
+      setRemovingTag(false);
+    }
+  };
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -166,12 +237,21 @@ function ReviewsTab({
         </div>
 
         <MediaSelect
+          value={ratingFilter}
+          onChange={setRatingFilter}
+          options={ratingOptions}
+        />
+
+        <MediaSelect
           value={sortBy}
           onChange={setSortBy}
           options={[
             { value: 'recent', label: 'Recent' },
             { value: 'highest', label: 'Highest' },
             { value: 'lowest', label: 'Lowest' },
+            { value: 'title', label: 'A–Z' },
+            { value: 'newest', label: 'Newest' },
+            { value: 'oldest', label: 'Oldest' },
           ]}
         />
 
@@ -232,6 +312,37 @@ function ReviewsTab({
               {pill.label}
             </button>
           ))}
+        </div>
+      )}
+
+      {/* Bulk Remove Tag banner when filtered to an exact aspect tag */}
+      {exactTagMatch && onRemoveAspectTag && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100/90 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs">
+          <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+            <Tag className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
+            <span>
+              Tag <strong>&ldquo;{exactTagMatch.label}&rdquo;</strong> is on{' '}
+              <strong>{exactTagMatch.count}</strong>{' '}
+              {exactTagMatch.count === 1 ? 'movie' : 'movies'}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={removingTag}
+            onClick={handleBulkRemoveTag}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/25 disabled:opacity-50"
+          >
+            {removingTag ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Trash2 className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {removingTag
+                ? 'Removing...'
+                : `Remove from all ${exactTagMatch.count}`}
+            </span>
+          </button>
         </div>
       )}
 

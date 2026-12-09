@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   X,
   Film,
@@ -18,28 +18,28 @@ import MovieAutocomplete from './MovieAutocomplete';
 
 const RATING_GUIDE = {
   1: {
-    summary: 'Never watched and zero interest in ever watching',
+    summary: "Hated it — actively did not enjoy it or didn't finish",
   },
   2: {
-    summary: "Hated it so much I didn't finish it",
+    summary: "Bad — didn't actively hate it, but still bad",
   },
   3: {
-    summary: 'Actively did not enjoy the time spent watching',
-  },
-  4: {
-    summary: "Didn't actively hate it, but still bad",
-  },
-  5: {
     summary: 'Fine. Not bad. Passing score',
   },
-  6: {
+  4: {
     summary: "Good, but probably won't feel like watching again",
   },
+  5: {
+    summary: 'Good! Solid movie, would watch again',
+  },
+  6: {
+    summary: 'Really good — a step above solid, not quite fantastic',
+  },
   7: {
-    summary: 'Good! Would watch again',
+    summary: 'Fantastic — probably WILL watch again',
   },
   8: {
-    summary: 'Fantastic — probably WILL watch again',
+    summary: 'Truly great / near-favorite — just shy of defining my taste',
   },
   9: {
     summary: 'One of my favorites',
@@ -57,13 +57,24 @@ const RATING_GUIDE = {
   },
 };
 
+const hasTag = (list, label) => {
+  const target = String(label || '').trim().toLowerCase();
+  return list.some((a) => String(a || '').trim().toLowerCase() === target);
+};
+
+const withoutTag = (list, label) => {
+  const target = String(label || '').trim().toLowerCase();
+  return list.filter((a) => String(a || '').trim().toLowerCase() !== target);
+};
+
 function getRatingButtonStyle(num, selected) {
   if (!selected) {
     return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700';
   }
   if (num >= 9) return 'bg-emerald-600 text-white border-emerald-600 shadow-sm';
   if (num >= 7) return 'bg-indigo-600 text-white border-indigo-600 shadow-sm';
-  if (num >= 5) return 'bg-amber-500 text-white border-amber-500 shadow-sm';
+  if (num >= 5) return 'bg-sky-600 text-white border-sky-600 shadow-sm';
+  if (num >= 3) return 'bg-amber-500 text-white border-amber-500 shadow-sm';
   return 'bg-rose-600 text-white border-rose-600 shadow-sm';
 }
 
@@ -78,6 +89,7 @@ function ReviewModal({
   initialMovie = null,
   existingReview = null,
   hasNextUntagged = false,
+  existingAspects = [],
   onSaved,
 }) {
   const [movie, setMovie] = useState(null);
@@ -91,6 +103,8 @@ function ReviewModal({
   const [isComfortWatch, setIsComfortWatch] = useState(false);
   const [notes, setNotes] = useState('');
   const [customAspect, setCustomAspect] = useState('');
+  const [showAspectSuggestions, setShowAspectSuggestions] = useState(false);
+  const customAspectBoxRef = useRef(null);
   const [condensingAspect, setCondensingAspect] = useState(false);
   const [loadingAspects, setLoadingAspects] = useState(false);
   const [aspectsError, setAspectsError] = useState('');
@@ -102,6 +116,36 @@ function ReviewModal({
     return () => setModalOpenState(false);
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!showAspectSuggestions) return;
+    const handlePointerDown = (e) => {
+      if (customAspectBoxRef.current && !customAspectBoxRef.current.contains(e.target)) {
+        setShowAspectSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+    };
+  }, [showAspectSuggestions]);
+
+  const aspectSuggestions = useMemo(() => {
+    if (!Array.isArray(existingAspects) || existingAspects.length === 0) return [];
+    const selectedSet = new Set(
+      [...lovedAspects, ...dislikedAspects].map((a) => a.toLowerCase())
+    );
+    const q = customAspect.trim().toLowerCase();
+    return existingAspects
+      .filter((item) => {
+        const lower = item.label.toLowerCase();
+        if (selectedSet.has(lower)) return false;
+        return !q || lower.includes(q);
+      })
+      .slice(0, 8);
+  }, [existingAspects, lovedAspects, dislikedAspects, customAspect]);
+
   const fetchAspects = useCallback(async (targetMovie, forceRefresh = false) => {
     if (!targetMovie) return;
     setLoadingAspects(true);
@@ -112,6 +156,7 @@ function ReviewModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'generate-aspects',
+          userId,
           movie: targetMovie,
           forceRefresh,
         }),
@@ -131,7 +176,7 @@ function ReviewModal({
     } finally {
       setLoadingAspects(false);
     }
-  }, []);
+  }, [userId]);
 
   // Initialize state whenever modal opens
   useEffect(() => {
@@ -159,9 +204,12 @@ function ReviewModal({
         Array.isArray(existingReview.cast_members) && existingReview.cast_members.length > 0;
 
       if (hasAspects) {
-        setAspects(existingReview.cached_aspects);
+        setAspects({
+          positive: existingReview.cached_aspects.positive || [],
+          negative: existingReview.cached_aspects.negative || [],
+        });
         if (!hasCast && existingReview.external_id?.startsWith('tt')) {
-          // Silently enrich cast_members from Cinemeta without wiping cached aspects
+          // Silently enrich cast_members from Cinemeta without wiping cached Gemini aspects
           fetchAspects(existingReview, false);
         }
       } else {
@@ -222,45 +270,46 @@ function ReviewModal({
     }
   };
 
-  // Cycle chip state:
+  // Cycle chip state (case-insensitive):
   // If defaultSentiment is 'loved': neutral -> loved -> disliked -> neutral
   // If defaultSentiment is 'disliked': neutral -> disliked -> loved -> neutral
   const handleToggleAspect = (label, defaultSentiment = 'loved') => {
-    const isLoved = lovedAspects.includes(label);
-    const isDisliked = dislikedAspects.includes(label);
+    const isLoved = hasTag(lovedAspects, label);
+    const isDisliked = hasTag(dislikedAspects, label);
 
     if (defaultSentiment === 'loved') {
       if (!isLoved && !isDisliked) {
         setLovedAspects((prev) => [...prev, label]);
       } else if (isLoved) {
-        setLovedAspects((prev) => prev.filter((a) => a !== label));
-        setDislikedAspects((prev) => [...prev, label]);
+        setLovedAspects((prev) => withoutTag(prev, label));
+        setDislikedAspects((prev) => [...withoutTag(prev, label), label]);
       } else {
-        setDislikedAspects((prev) => prev.filter((a) => a !== label));
+        setDislikedAspects((prev) => withoutTag(prev, label));
       }
     } else {
       if (!isLoved && !isDisliked) {
         setDislikedAspects((prev) => [...prev, label]);
       } else if (isDisliked) {
-        setDislikedAspects((prev) => prev.filter((a) => a !== label));
-        setLovedAspects((prev) => [...prev, label]);
+        setDislikedAspects((prev) => withoutTag(prev, label));
+        setLovedAspects((prev) => [...withoutTag(prev, label), label]);
       } else {
-        setLovedAspects((prev) => prev.filter((a) => a !== label));
+        setLovedAspects((prev) => withoutTag(prev, label));
       }
     }
   };
 
-  const handleAddCustom = (sentiment) => {
-    const trimmed = customAspect.trim();
+  const handleAddCustom = (sentiment, explicitLabel = null) => {
+    const trimmed = (explicitLabel ?? customAspect).trim();
     if (!trimmed) return;
     if (sentiment === 'loved') {
-      if (!lovedAspects.includes(trimmed)) setLovedAspects((prev) => [...prev, trimmed]);
-      setDislikedAspects((prev) => prev.filter((a) => a !== trimmed));
+      setLovedAspects((prev) => (hasTag(prev, trimmed) ? prev : [...prev, trimmed]));
+      setDislikedAspects((prev) => withoutTag(prev, trimmed));
     } else {
-      if (!dislikedAspects.includes(trimmed)) setDislikedAspects((prev) => [...prev, trimmed]);
-      setLovedAspects((prev) => prev.filter((a) => a !== trimmed));
+      setDislikedAspects((prev) => (hasTag(prev, trimmed) ? prev : [...prev, trimmed]));
+      setLovedAspects((prev) => withoutTag(prev, trimmed));
     }
     setCustomAspect('');
+    setShowAspectSuggestions(false);
   };
 
   const handleCondenseCustom = async () => {
@@ -275,6 +324,7 @@ function ReviewModal({
           action: 'condense-aspect',
           text: trimmed,
           movieTitle: movie?.title || '',
+          movieYear: movie?.year || '',
         }),
       });
       const data = await res.json();
@@ -323,18 +373,22 @@ function ReviewModal({
   };
 
   const handleRemoveCustom = (label) => {
-    setLovedAspects((prev) => prev.filter((a) => a !== label));
-    setDislikedAspects((prev) => prev.filter((a) => a !== label));
+    setLovedAspects((prev) => withoutTag(prev, label));
+    setDislikedAspects((prev) => withoutTag(prev, label));
   };
 
-  // Custom aspects not present in the generated lists
-  const generatedSet = new Set([...aspects.positive, ...aspects.negative]);
-  const customLoved = lovedAspects.filter((a) => !generatedSet.has(a));
-  const customDisliked = dislikedAspects.filter((a) => !generatedSet.has(a));
+  // Custom aspects not present in the generated lists (case-insensitive)
+  const generatedSet = new Set(
+    [...aspects.positive, ...aspects.negative].map((a) =>
+      String(a || '').trim().toLowerCase()
+    )
+  );
+  const customLoved = lovedAspects.filter((a) => !generatedSet.has(String(a || '').trim().toLowerCase()));
+  const customDisliked = dislikedAspects.filter((a) => !generatedSet.has(String(a || '').trim().toLowerCase()));
 
   const renderChip = (label, defaultSentiment) => {
-    const isLoved = lovedAspects.includes(label);
-    const isDisliked = dislikedAspects.includes(label);
+    const isLoved = hasTag(lovedAspects, label);
+    const isDisliked = hasTag(dislikedAspects, label);
 
     let classes =
       'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600';
@@ -659,54 +713,107 @@ function ReviewModal({
                   </div>
                 )}
 
-                {/* Add custom aspect */}
-                <div className="flex gap-1.5 pt-1">
-                  <input
-                    type="text"
-                    value={customAspect}
-                    onChange={(e) => setCustomAspect(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddCustom('loved');
-                      }
-                    }}
-                    placeholder="Add your own aspect (e.g. 'Synthesizer soundtrack')..."
-                    className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCondenseCustom}
-                    disabled={!customAspect.trim() || condensingAspect}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 disabled:opacity-40"
-                    title="Condense into a short tag with AI"
-                  >
-                    {condensingAspect ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAddCustom('loved')}
-                    disabled={!customAspect.trim() || condensingAspect}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 disabled:opacity-40"
-                    title="Add as Loved"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <ThumbsUp className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAddCustom('disliked')}
-                    disabled={!customAspect.trim() || condensingAspect}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/25 disabled:opacity-40"
-                    title="Add as Disliked"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <ThumbsDown className="w-3 h-3" />
-                  </button>
+                {/* Add custom aspect (with autocomplete from previously used aspects) */}
+                <div ref={customAspectBoxRef} className="relative pt-1">
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={customAspect}
+                      onFocus={() => setShowAspectSuggestions(true)}
+                      onChange={(e) => {
+                        setCustomAspect(e.target.value);
+                        setShowAspectSuggestions(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustom('loved');
+                        } else if (e.key === 'Escape') {
+                          setShowAspectSuggestions(false);
+                        }
+                      }}
+                      placeholder="Add your own aspect (or pick a previous one)..."
+                      className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCondenseCustom}
+                      disabled={!customAspect.trim() || condensingAspect}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 disabled:opacity-40"
+                      title="Condense into a short tag with AI"
+                    >
+                      {condensingAspect ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddCustom('loved')}
+                      disabled={!customAspect.trim() || condensingAspect}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 disabled:opacity-40"
+                      title="Add as Loved"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <ThumbsUp className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddCustom('disliked')}
+                      disabled={!customAspect.trim() || condensingAspect}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/25 disabled:opacity-40"
+                      title="Add as Disliked"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <ThumbsDown className="w-3 h-3" />
+                    </button>
+                  </div>
+
+                  {showAspectSuggestions && aspectSuggestions.length > 0 && (
+                    <div className="mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg max-h-48 overflow-y-auto p-1 space-y-0.5">
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                        Previously Used Aspects
+                      </div>
+                      {aspectSuggestions.map(({ label, count }) => (
+                        <div
+                          key={label}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setCustomAspect(label)}
+                            className="flex-1 text-left text-slate-700 dark:text-slate-200 font-medium truncate"
+                          >
+                            <span>{label}</span>
+                            {count > 1 && (
+                              <span className="ml-1.5 text-[10px] text-slate-400 font-semibold">
+                                ×{count}
+                              </span>
+                            )}
+                          </button>
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleAddCustom('loved', label)}
+                              className="p-1 rounded-md text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
+                              title={`Add "${label}" as Loved`}
+                            >
+                              <ThumbsUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAddCustom('disliked', label)}
+                              className="p-1 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20"
+                              title={`Add "${label}" as Disliked`}
+                            >
+                              <ThumbsDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 

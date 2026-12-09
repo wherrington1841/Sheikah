@@ -24,6 +24,7 @@ function MediaApp() {
   const [dismissedExternalIds, setDismissedExternalIds] = useState([]);
   const [recentSessions, setRecentSessions] = useState([]);
   const [favoritePeople, setFavoritePeople] = useState([]);
+  const [tagPreferences, setTagPreferences] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
 
   // Discover controls state
@@ -79,6 +80,7 @@ function MediaApp() {
       setDismissedExternalIds(Array.isArray(data.dismissedExternalIds) ? data.dismissedExternalIds : []);
       setRecentSessions(loadedSessions);
       setFavoritePeople(Array.isArray(data.favoritePeople) ? data.favoritePeople : []);
+      setTagPreferences(Array.isArray(data.tagPreferences) ? data.tagPreferences : []);
 
       if (loadedSessions.length > 0) {
         setActiveSessionId((prev) => prev || loadedSessions[0].id);
@@ -420,6 +422,50 @@ function MediaApp() {
     }
   };
 
+  const handleToggleTagPreference = async (tag, preference) => {
+    if (!currentUser?.id || !tag) return;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'toggle-tag-preference',
+        userId: currentUser.id,
+        tag,
+        preference,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && Array.isArray(data.tagPreferences)) {
+      setTagPreferences(data.tagPreferences);
+    }
+  };
+
+  const handleRemoveAspectTag = async (tag) => {
+    if (!currentUser?.id || !tag) return;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'remove-aspect-tag',
+        userId: currentUser.id,
+        tag,
+      }),
+    });
+    if (!res.ok) return;
+    const target = tag.trim().toLowerCase();
+    setReviews((prev) =>
+      prev.map((r) => ({
+        ...r,
+        loved_aspects: (Array.isArray(r.loved_aspects) ? r.loved_aspects : []).filter(
+          (a) => String(a || '').trim().toLowerCase() !== target
+        ),
+        disliked_aspects: (Array.isArray(r.disliked_aspects) ? r.disliked_aspects : []).filter(
+          (a) => String(a || '').trim().toLowerCase() !== target
+        ),
+      }))
+    );
+  };
+
   const handleEnrichWatchlistMovie = async (item) => {
     if (!item?.external_id?.startsWith('tt')) return;
     const res = await fetch('/api/media-api', {
@@ -535,6 +581,28 @@ function MediaApp() {
       (r) => r.review_id !== reviewModalExisting.review_id && isUntaggedReview(r)
     );
   }, [reviewModalOpen, reviewModalExisting, reviews]);
+
+  // All previously used aspect chips across reviews, sorted by frequency
+  const existingAspects = useMemo(() => {
+    const counts = new Map();
+    const displayNames = new Map();
+    for (const r of reviews) {
+      const all = [
+        ...(Array.isArray(r.loved_aspects) ? r.loved_aspects : []),
+        ...(Array.isArray(r.disliked_aspects) ? r.disliked_aspects : []),
+      ];
+      for (const raw of all) {
+        const trimmed = String(raw || '').trim();
+        if (!trimmed) continue;
+        const key = trimmed.toLowerCase();
+        counts.set(key, (counts.get(key) || 0) + 1);
+        if (!displayNames.has(key)) displayNames.set(key, trimmed);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([key, count]) => ({ label: displayNames.get(key), count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [reviews]);
 
   const tabs = [
     { id: 'watchlist', label: 'Watchlist', icon: Bookmark, count: watchlist.length },
@@ -708,6 +776,7 @@ function MediaApp() {
                     setDetailReview(review);
                   }
                 }}
+                onRemoveAspectTag={handleRemoveAspectTag}
                 onImportImdb={handleImportImdb}
                 importingImdb={importingImdb}
               />
@@ -717,12 +786,14 @@ function MediaApp() {
               <TasteTab
                 reviews={reviews}
                 favoritePeople={favoritePeople}
+                tagPreferences={tagPreferences}
                 tasteProfile={tasteProfile}
                 loadingProfile={loadingProfile}
                 profileError={profileError}
                 onGenerateProfile={handleGenerateTasteProfile}
                 onAddFavoritePerson={handleAddFavoritePerson}
                 onRemoveFavoritePerson={handleRemoveFavoritePerson}
+                onToggleTagPreference={handleToggleTagPreference}
                 onClickChip={handleClickTasteChip}
                 onClickComfortWatches={handleClickComfortWatches}
                 onNewReview={() => openReviewModal(null, null)}
@@ -763,6 +834,7 @@ function MediaApp() {
         initialMovie={reviewModalMovie}
         existingReview={reviewModalExisting}
         hasNextUntagged={hasNextUntagged}
+        existingAspects={existingAspects}
         onSaved={handleReviewSaved}
       />
     </div>

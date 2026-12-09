@@ -813,10 +813,10 @@ export async function summarizeChromeHistoryGroupsBatch(env, groups) {
  * @param {object} movie - Movie metadata ({ title, year, director, genres, description, media_type }).
  * @returns {Promise<{ positive: string[], negative: string[] }>}
  */
-export async function generateMediaAspects(env, movie) {
+export async function generateMediaAspects(env, movie, existingTags = []) {
   const apiKey = getGeminiApiKey(env);
   const mediaType = movie.media_type || 'movie';
-  const systemInstruction = getMediaGenerateAspectsPrompt(mediaType);
+  const systemInstruction = getMediaGenerateAspectsPrompt(mediaType, existingTags);
 
   const movieSummary = [
     `Title: ${movie.title}`,
@@ -836,16 +836,41 @@ export async function generateMediaAspects(env, movie) {
   ];
 
   const res = await callGemini(apiKey, systemInstruction, contents, true, {
-    models: DEFAULT_LITE_MODELS,
-    generationConfig: { temperature: 0.4 }
+    models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+    generationConfig: {
+      temperature: 0.4,
+      thinkingConfig: { thinkingBudget: 0 }
+    }
   });
 
-  const positive = Array.isArray(res?.positive)
-    ? res.positive.map(s => String(s).trim()).filter(Boolean).slice(0, 10)
-    : [];
-  const negative = Array.isArray(res?.negative)
-    ? res.negative.map(s => String(s).trim()).filter(Boolean).slice(0, 8)
-    : [];
+  const seen = new Set();
+  const dedupe = (arr, limit) => {
+    const out = [];
+    for (const raw of Array.isArray(arr) ? arr : []) {
+      const clean = String(raw || '').trim();
+      const key = clean.toLowerCase();
+      if (!clean || seen.has(key)) continue;
+      seen.add(key);
+      out.push(clean);
+      if (out.length >= limit) break;
+    }
+    return out;
+  };
+
+  // Support both the 4-category structured response and legacy { positive, negative }
+  const combinedPositive = [
+    ...(Array.isArray(res?.hooksAndTropes) ? res.hooksAndTropes : []),
+    ...(Array.isArray(res?.charactersAndRelationships) ? res.charactersAndRelationships : []),
+    ...(Array.isArray(res?.styleSettingAndMusic) ? res.styleSettingAndMusic : []),
+    ...(Array.isArray(res?.positive) ? res.positive : []),
+  ];
+  const rawNegative = [
+    ...(Array.isArray(res?.divisiveChoices) ? res.divisiveChoices : []),
+    ...(Array.isArray(res?.negative) ? res.negative : []),
+  ];
+
+  const positive = dedupe(combinedPositive, 14);
+  const negative = dedupe(rawNegative, 6);
 
   return { positive, negative };
 }
@@ -866,6 +891,7 @@ export async function generateMediaRecommendations(env, payload) {
     moodPrompt = '',
     focalReview = null,
     profileReviews = [],
+    tasteSummaryStats = null,
     favoritePeople = [],
     excludeTitles = [],
   } = payload;
@@ -877,6 +903,7 @@ export async function generateMediaRecommendations(env, payload) {
     discoveryMode,
     moodPrompt: moodPrompt?.trim() || undefined,
     focalReview: focalReview || undefined,
+    tasteProfileSummary: tasteSummaryStats || undefined,
     profileReviews: profileReviews.length > 0 ? profileReviews : undefined,
     favoritePeople: favoritePeople.length > 0 ? favoritePeople : undefined,
   };
@@ -936,11 +963,15 @@ export async function generateMediaRecommendations(env, payload) {
  * @param {string} [mediaType='movie']
  * @returns {Promise<object>}
  */
-export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie', favoritePeople = []) {
+export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie', favoritePeople = [], tasteSummaryStats = null) {
   const apiKey = getGeminiApiKey(env);
   const systemInstruction = getMediaTasteProfilePrompt(mediaType);
 
-  const payload = favoritePeople.length > 0 ? { favoritePeople, reviews } : reviews;
+  const payload = {
+    ...(tasteSummaryStats ? { tasteProfileSummary: tasteSummaryStats } : {}),
+    ...(favoritePeople.length > 0 ? { favoritePeople } : {}),
+    reviews,
+  };
   const contents = [
     {
       role: 'user',
@@ -968,24 +999,38 @@ export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie
 }
 
 /**
- * Condenses a free-form user thought about a movie into a short 2-4 word transferable aspect tag.
+ * Condenses a free-form user thought about a movie into a short 2-4 word transferable aspect tag,
+ * using actual knowledge of the movie to identify the underlying trope/quality the user means.
  *
  * @param {object} env - Environment variables containing GEMINI_API_KEY.
  * @param {string} rawText - User's free-form description.
- * @param {string} [movieTitle=''] - Optional movie title for context.
+ * @param {string} [movieTitle=''] - Movie title for context.
+ * @param {string} [movieYear=''] - Optional release year for disambiguation.
  * @returns {Promise<string>} Condensed tag string.
  */
-export async function condenseMediaAspect(env, rawText, movieTitle = '') {
+export async function condenseMediaAspect(env, rawText, movieTitle = '', movieYear = '') {
   const apiKey = getGeminiApiKey(env);
-  const systemInstruction = `You condense a user's free-form thought about a movie into ONE short, scannable, transferable aspect tag (2 to 4 words max).
+  const systemInstruction = `You translate a user's vague or free-form thought about a specific movie into ONE short, scannable, transferable aspect tag (2 to 4 words max) that could apply to other movies too.
+
+CRITICAL: Use your actual knowledge of the movie (its specific characters, scenes, dynamics, humor, and craft) to identify the underlying REUSABLE TROPE OR QUALITY the user is pointing at — do NOT just shorten their literal words!
+Examples:
+- Movie: The Santa Clause 2 (2002), Thought: "I like the reindeer character" -> "Clumsy animal sidekick" (NOT "Reindeer character")
+- Movie: Clueless (1995), Thought: "I don't like the weird sibling/dating dynamic of the main characters" -> "Step-sibling romance"
+- Movie: Drive (2011), Thought: "the music during the night driving scenes was awesome" -> "Synthwave soundtrack"
+
 Rules:
-- Plain, direct phrasing in sentence case (capitalize first word only). No quotes, no trailing punctuation, no filler words like "I don't like" or "The movie has".
-- Strip sentiment prefixes like "I hate" / "I loved" — just capture the underlying movie quality itself (e.g. "I don't like the weird sibling/dating dynamic of the main characters" -> "Awkward step-sibling romance", "the synth music during chase scenes was awesome" -> "Energetic synth soundtrack").
-- Avoid character or actor names so the tag stays transferable across movies.
+- Plain, direct phrasing in sentence case (capitalize first word only). No quotes, no trailing punctuation, no filler like "I like" or "I hate".
+- Strip sentiment prefixes — capture the underlying movie quality/trope itself.
+- Never include character names, actor names, or one-movie specifics so the tag stays transferable across movies.
 Return ONLY valid JSON: { "tag": "string" }`;
 
-  const promptText = movieTitle
-    ? `Movie: ${movieTitle}\nUser thought: ${rawText}`
+  const movieLabel = movieTitle
+    ? movieYear
+      ? `${movieTitle} (${movieYear})`
+      : movieTitle
+    : '';
+  const promptText = movieLabel
+    ? `Movie: ${movieLabel}\nUser thought: ${rawText}`
     : `User thought: ${rawText}`;
 
   const res = await callGemini(
@@ -994,8 +1039,12 @@ Return ONLY valid JSON: { "tag": "string" }`;
     [{ role: 'user', parts: [{ text: promptText }] }],
     true,
     {
-      models: DEFAULT_LITE_MODELS,
-      generationConfig: { temperature: 0.3, maxOutputTokens: 60 }
+      models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+      generationConfig: {
+        temperature: 0.35,
+        maxOutputTokens: 80,
+        thinkingConfig: { thinkingBudget: 0 }
+      }
     }
   );
 
@@ -1006,43 +1055,43 @@ Return ONLY valid JSON: { "tag": "string" }`;
  * Evaluates a specific unwatched movie against the user's taste profile,
  * predicting what they will likely enjoy and what might rub them the wrong way.
  */
-export async function evaluateMovieForUser(env, movie, reviews, favoritePeople = []) {
+export async function evaluateMovieForUser(env, movie, reviews, tasteSummaryStats = null) {
   const apiKey = getGeminiApiKey(env);
-  const systemInstruction = `You are a perceptive film curator helping a user decide whether to watch a specific movie based on their personal review history, 1-10 ratings, loved/disliked aspect chips, and favorite directors/actors.
+  const systemInstruction = `You are a perceptive film curator helping a user decide whether to watch a specific movie based on their personal review history, 1-10 ratings, and aggregated loved/disliked aspect tags.
 
 User's Personal 1-10 Rating Scale:
 - 10: All-time favorite, rewatched 3+ times
 - 9: One of their favorites; defines their taste
-- 8: Fantastic, probably will rewatch
-- 7: Good, would watch again
-- 6: Good, probably won't rewatch
-- 5: Fine / passing score (not bad)
-- 4: Bad (didn't actively hate)
-- 3: Actively disliked watching
-- 2: Hated so much didn't finish
-- 1: Zero interest
+- 8: Truly great / near-favorite
+- 7: Fantastic, probably will rewatch
+- 6: Really good, a step above solid
+- 5: Good, solid movie, would watch again
+- 4: Good, one-time watch (probably won't rewatch)
+- 3: Fine / passing score (not bad)
+- 2: Bad (didn't actively hate)
+- 1: Hated it / didn't finish
 
-Be honest, concrete, and grounded in their actual tastes (no spoilers, no generic hype).
+Be honest, concrete, and grounded in their actual liked AND disliked tags (no spoilers, no generic hype). Weigh their disliked tags, "hardDealbreakers", and low-rated movies carefully — don't inflate predicted ratings if the movie hits their dealbreakers. Conversely, give a meaningful boost when the movie features any of their explicitly starred "highPriorityLovedTags" or rare high-average-rating tags (e.g. "avg 9.0").
 
 Return ONLY valid JSON matching this exact schema:
 {
-  "predictedRating": 8,
+  "predictedRating": 7,
   "summary": "2-3 crisp sentences on how well this fits their taste overall.",
-  "likelyLikes": ["2 to 4 concise points on what they will probably enjoy, tied to their tastes"],
-  "likelyDislikes": ["1 to 3 concise points on potential watch-outs or things that might clash with their dislikes"]
+  "likelyLikes": ["2 to 4 concise points on what they will probably enjoy, tied to their loved tags/movies"],
+  "likelyDislikes": ["1 to 3 concise points on potential watch-outs or things that might clash with their disliked tags/movies"]
 }`;
 
   const payload = {
     targetMovie: {
       title: movie.title,
       year: movie.year || undefined,
-      director: movie.director || undefined,
       genres: Array.isArray(movie.genres) && movie.genres.length > 0 ? movie.genres : undefined,
       runtime: movie.runtime || undefined,
       imdbRating: movie.imdb_rating || undefined,
+      synopsis: movie.description || undefined,
     },
-    favoritePeople: favoritePeople.length > 0 ? favoritePeople : undefined,
-    userReviews: reviews,
+    tasteProfileSummary: tasteSummaryStats || undefined,
+    sampleReviews: reviews,
   };
 
   const res = await callGemini(
@@ -1062,6 +1111,7 @@ Return ONLY valid JSON matching this exact schema:
     summary: typeof res?.summary === 'string' ? res.summary.trim() : '',
     likelyLikes: Array.isArray(res?.likelyLikes) ? res.likelyLikes.map(String) : [],
     likelyDislikes: Array.isArray(res?.likelyDislikes) ? res.likelyDislikes.map(String) : [],
+    debugPayload: payload,
   };
 }
 

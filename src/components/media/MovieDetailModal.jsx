@@ -12,6 +12,8 @@ import {
   ThumbsDown,
   Loader2,
   RefreshCw,
+  Code2,
+  Copy,
 } from 'lucide-react';
 import { setModalOpenState } from '../../App';
 
@@ -47,11 +49,15 @@ function MovieDetailModal({
   const [evaluating, setEvaluating] = useState(false);
   const [evalError, setEvalError] = useState('');
   const [loadingSynopsis, setLoadingSynopsis] = useState(false);
+  const [showDebugPayload, setShowDebugPayload] = useState(false);
+  const [copiedPayload, setCopiedPayload] = useState(false);
 
   useEffect(() => {
     setModalOpenState(Boolean(item));
     setEvalError('');
     setEvaluating(false);
+    setShowDebugPayload(false);
+    setCopiedPayload(false);
     return () => setModalOpenState(false);
   }, [item]);
 
@@ -208,6 +214,20 @@ function MovieDetailModal({
                       Est. {structuredEval.predictedRating}/10
                     </span>
                   )}
+                  {structuredEval.debugPayload && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDebugPayload((prev) => !prev)}
+                      className={`p-1 rounded-md transition-colors ${
+                        showDebugPayload
+                          ? 'bg-indigo-100 dark:bg-indigo-500/30 text-indigo-600 dark:text-indigo-300'
+                          : 'text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400'
+                      }`}
+                      title="Inspect Gemini payload"
+                    >
+                      <Code2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={evaluating}
@@ -328,7 +348,7 @@ function MovieDetailModal({
 
           {/* Synopsis */}
           {item.description ? (
-            <div className="space-y-1">
+            <div className="space-y-1 min-h-[76px]">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Synopsis
               </div>
@@ -337,13 +357,14 @@ function MovieDetailModal({
               </p>
             </div>
           ) : loadingSynopsis ? (
-            <div className="space-y-1">
+            <div className="space-y-2 min-h-[76px]">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Synopsis
               </div>
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Loading synopsis...</span>
+              <div className="space-y-2 animate-pulse pt-0.5">
+                <div className="h-3.5 bg-slate-200 dark:bg-slate-800 rounded w-full" />
+                <div className="h-3.5 bg-slate-200 dark:bg-slate-800 rounded w-11/12" />
+                <div className="h-3.5 bg-slate-200 dark:bg-slate-800 rounded w-3/4" />
               </div>
             </div>
           ) : null}
@@ -383,6 +404,59 @@ function MovieDetailModal({
           </div>
         </div>
       </div>
+
+      {/* Dedicated Gemini Payload Inspector Dialog */}
+      {showDebugPayload && structuredEval?.debugPayload && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-sm"
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowDebugPayload(false);
+          }}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex-shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Code2 className="w-4 h-4 text-indigo-500 flex-shrink-0" />
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                  Gemini Payload — {item.title}
+                </h3>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(
+                      JSON.stringify(structuredEval.debugPayload, null, 2)
+                    );
+                    setCopiedPayload(true);
+                    setTimeout(() => setCopiedPayload(false), 1500);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/25"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {copiedPayload ? 'Copied!' : 'Copy JSON'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDebugPayload(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto p-4 bg-slate-950">
+              <pre className="text-xs leading-relaxed text-slate-100 font-mono whitespace-pre-wrap break-words">
+                {JSON.stringify(structuredEval.debugPayload, null, 2)}
+              </pre>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

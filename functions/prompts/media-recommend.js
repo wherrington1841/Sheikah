@@ -26,14 +26,14 @@ Discovery preference: ${discoveryGuidance}
 User's Personal 1-10 Rating Scale (use this to calibrate how strongly they liked/disliked each title):
 - 10: All-time favorite, rewatched 3+ times
 - 9: One of their favorites; directly defines their taste
-- 8: Fantastic, probably will rewatch
-- 7: Good, would watch again
-- 6: Good, probably won't rewatch
-- 5: Fine / passing score (not bad)
-- 4: Bad (didn't actively hate)
-- 3: Actively disliked watching
-- 2: Hated so much they didn't finish
-- 1: Zero interest / never watched
+- 8: Truly great / near-favorite
+- 7: Fantastic, probably will rewatch
+- 6: Really good, a step above solid
+- 5: Good, solid movie, would watch again
+- 4: Good, one-time watch (probably won't rewatch)
+- 3: Fine / passing score (not bad)
+- 2: Bad (didn't actively hate)
+- 1: Hated it / didn't finish
 
 Strict Rules:
 1. Return 10 real, existing ${mediaType}s ranked from best match to deepest cut. Never invent fake titles.
@@ -43,6 +43,7 @@ Strict Rules:
 5. Include "matchedAspects" (2 to 4 short tags tying back to the user's tastes) and an optional "caveat" (a brief 1-sentence heads-up if there is a minor element that might rub against their dislikes, or "" if none).
 6. If the user provided a mood/constraint prompt (e.g. runtime limit, tone, era), honor it strictly.
 7. If the user highlighted favorite directors/actors or marked movies as comfort watches, factor those preferences in naturally (without *only* picking films by the same director or actor).
+8. Pay special attention to "highPriorityLovedTags" (explicitly boosted tags the user wants MORE of, even if they've only seen a few movies with them), "hardDealbreakers" (strong dislikes to avoid), and tag average ratings (e.g. "avg 9.0" indicates a strong favorite even when the count is small).
 
 Return ONLY valid JSON matching this exact schema:
 {
