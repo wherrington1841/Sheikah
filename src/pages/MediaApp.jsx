@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2, Film, Tv, Layers } from 'lucide-react';
 import { useUser } from '../context/UserContext';
 import Header from '../components/common/Header';
@@ -59,6 +59,10 @@ function MediaApp() {
   // IMDb CSV import state
   const [importingImdb, setImportingImdb] = useState(false);
   const [importNotice, setImportNotice] = useState(null); // { type: 'success' | 'error', text: string }
+
+  // Batch AI rating prediction state for Watchlist
+  const [batchPredict, setBatchPredict] = useState({ running: false, done: 0, total: 0, failed: 0 });
+  const batchCancelRef = useRef(false);
 
   const loadDashboard = useCallback(async () => {
     if (!currentUser?.id) return;
@@ -558,15 +562,73 @@ function MediaApp() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || data.message || 'Failed to evaluate movie');
 
-    const updatedItem = {
-      ...item,
-      rec_reason: data.rec_reason,
-      rec_source_title: data.rec_source_title,
-    };
     setWatchlist((prev) =>
-      prev.map((w) => (w.watchlist_id === item.watchlist_id ? updatedItem : w))
+      prev.map((w) =>
+        w.watchlist_id === item.watchlist_id
+          ? { ...w, rec_reason: data.rec_reason, rec_source_title: data.rec_source_title }
+          : w
+      )
     );
-    setDetailMovie((prev) => (prev?.watchlist_id === item.watchlist_id ? updatedItem : prev));
+    setDetailMovie((prev) =>
+      prev?.watchlist_id === item.watchlist_id
+        ? { ...prev, rec_reason: data.rec_reason, rec_source_title: data.rec_source_title }
+        : prev
+    );
+  };
+
+  const handleBatchPredictWatchlist = async (itemsToPredict) => {
+    if (!currentUser?.id || !Array.isArray(itemsToPredict) || itemsToPredict.length === 0) return;
+    if (batchPredict.running) return;
+
+    batchCancelRef.current = false;
+    const total = itemsToPredict.length;
+    setBatchPredict({ running: true, done: 0, total, failed: 0 });
+    setImportNotice(null);
+
+    let cursor = 0;
+    let doneCount = 0;
+    let failedCount = 0;
+    const CONCURRENCY = 3;
+
+    const worker = async () => {
+      while (!batchCancelRef.current) {
+        const idx = cursor++;
+        if (idx >= itemsToPredict.length) break;
+        const item = itemsToPredict[idx];
+        try {
+          await handleEvaluateWatchlistMovie(item);
+        } catch (err) {
+          console.warn(`[MediaApp] Batch predict failed for "${item.title}":`, err.message);
+          failedCount++;
+        } finally {
+          doneCount++;
+          setBatchPredict({ running: true, done: doneCount, total, failed: failedCount });
+        }
+      }
+    };
+
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, itemsToPredict.length) }, () => worker())
+    );
+
+    const wasCancelled = batchCancelRef.current;
+    setBatchPredict({ running: false, done: doneCount, total, failed: failedCount });
+
+    const succeeded = doneCount - failedCount;
+    if (succeeded > 0 || failedCount > 0) {
+      setImportNotice({
+        type: failedCount > 0 && succeeded === 0 ? 'error' : 'success',
+        text: wasCancelled
+          ? `Stopped after predicting ${succeeded} of ${total} watchlist ${total === 1 ? 'title' : 'titles'}.`
+          : failedCount > 0
+            ? `Predicted ratings for ${succeeded} watchlist ${succeeded === 1 ? 'title' : 'titles'} (${failedCount} failed).`
+            : `Predicted ratings for ${succeeded} watchlist ${succeeded === 1 ? 'title' : 'titles'}!`,
+      });
+    }
+  };
+
+  const handleStopBatchPredict = () => {
+    batchCancelRef.current = true;
   };
 
   const handleImportImdb = async (file) => {
@@ -781,6 +843,10 @@ function MediaApp() {
                 watchlist={filteredWatchlist}
                 watchlistExternalIds={watchlistExternalIdSet}
                 mediaTypeFilter={mediaTypeFilter}
+                hasReviews={reviews.length > 0}
+                batchPredict={batchPredict}
+                onBatchPredict={handleBatchPredictWatchlist}
+                onStopBatchPredict={handleStopBatchPredict}
                 onAddManual={(movie) =>
                   handleUpsertWatchlist(movie, { status: 'want_to_watch', source: 'manual' })
                 }

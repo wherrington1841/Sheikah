@@ -8,6 +8,7 @@ import {
   Bookmark,
   Upload,
   Loader2,
+  Square,
 } from 'lucide-react';
 import MovieAutocomplete from './MovieAutocomplete';
 import MediaSelect from './MediaSelect';
@@ -56,6 +57,10 @@ function WatchlistTab({
   watchlist,
   watchlistExternalIds,
   mediaTypeFilter = 'all',
+  hasReviews = false,
+  batchPredict = { running: false, done: 0, total: 0, failed: 0 },
+  onBatchPredict,
+  onStopBatchPredict,
   onAddManual,
   onSelectMovie,
   onImportImdb,
@@ -65,6 +70,11 @@ function WatchlistTab({
   const [sortBy, setSortBy] = useState('recent');
   const [addingTitle, setAddingTitle] = useState('');
   const fileInputRef = useRef(null);
+
+  const unpredictedItems = useMemo(
+    () => watchlist.filter((item) => getPredictedRating(item) === null),
+    [watchlist]
+  );
 
   const handleManualAdd = async (movie) => {
     setAddingTitle(movie.title);
@@ -165,29 +175,70 @@ function WatchlistTab({
         </div>
 
         {watchlist.length > 0 && (
-          <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="relative flex-1 min-w-0">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={filterText}
-                onChange={(e) => setFilterText(e.target.value)}
-                placeholder="Filter watchlist..."
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <div className="relative flex-1 min-w-[140px]">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                  placeholder="Filter watchlist..."
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <MediaSelect
+                value={sortBy}
+                onChange={setSortBy}
+                options={[
+                  { value: 'recent', label: 'Recent' },
+                  { value: 'predicted', label: 'Predicted' },
+                  { value: 'rating', label: 'IMDb' },
+                  { value: 'title', label: 'A–Z' },
+                  { value: 'newest', label: 'Newest' },
+                  { value: 'oldest', label: 'Oldest' },
+                ]}
               />
+              {batchPredict.running ? (
+                <button
+                  type="button"
+                  onClick={onStopBatchPredict}
+                  title="Stop predicting remaining watchlist items"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-300 dark:border-indigo-500/50 text-indigo-700 dark:text-indigo-300 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-500/40 transition-colors flex-shrink-0"
+                >
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>
+                    {batchPredict.done}/{batchPredict.total}
+                  </span>
+                  <Square className="w-2.5 h-2.5 fill-current ml-0.5" />
+                </button>
+              ) : (
+                unpredictedItems.length > 0 &&
+                hasReviews &&
+                onBatchPredict && (
+                  <button
+                    type="button"
+                    onClick={() => onBatchPredict(unpredictedItems)}
+                    title={`Run AI Taste Check on all ${unpredictedItems.length} unrated watchlist ${unpredictedItems.length === 1 ? 'title' : 'titles'}`}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors flex-shrink-0"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Predict All ({unpredictedItems.length})</span>
+                  </button>
+                )
+              )}
             </div>
-            <MediaSelect
-              value={sortBy}
-              onChange={setSortBy}
-              options={[
-                { value: 'recent', label: 'Recent' },
-                { value: 'predicted', label: 'Predicted' },
-                { value: 'rating', label: 'IMDb' },
-                { value: 'title', label: 'A–Z' },
-                { value: 'newest', label: 'Newest' },
-                { value: 'oldest', label: 'Oldest' },
-              ]}
-            />
+
+            {batchPredict.running && batchPredict.total > 0 && (
+              <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-300"
+                  style={{
+                    width: `${Math.max(4, Math.round((batchPredict.done / batchPredict.total) * 100))}%`,
+                  }}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
