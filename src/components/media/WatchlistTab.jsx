@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import {
   Film,
+  Tv,
   Sparkles,
   Star,
   Search,
@@ -24,13 +25,13 @@ function getPredictedRating(item) {
   }
 }
 
-function WatchlistPoster({ url, title }) {
+function WatchlistPoster({ url, title, isSeries = false }) {
   const [broken, setBroken] = useState(false);
 
   if (!url || broken) {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center text-slate-400 gap-2">
-        <Film className="w-8 h-8" />
+        {isSeries ? <Tv className="w-8 h-8" /> : <Film className="w-8 h-8" />}
         <span className="text-xs font-medium line-clamp-3">{title}</span>
       </div>
     );
@@ -48,12 +49,13 @@ function WatchlistPoster({ url, title }) {
 }
 
 /**
- * WatchlistTab — Clean, poster-forward movie watchlist.
- * Clicking any movie opens MovieDetailModal with synopsis, AI pitch, and actions.
+ * WatchlistTab — Clean, poster-forward movie & TV show watchlist.
+ * Clicking any title opens MovieDetailModal with synopsis, AI pitch, and actions.
  */
 function WatchlistTab({
   watchlist,
   watchlistExternalIds,
+  mediaTypeFilter = 'all',
   onAddManual,
   onSelectMovie,
   onImportImdb,
@@ -126,10 +128,17 @@ function WatchlistTab({
           <div className="flex-1 min-w-0">
             <MovieAutocomplete
               onSelect={handleManualAdd}
+              mediaType={mediaTypeFilter}
               disabledIds={watchlistExternalIds}
               disabledLabel="In Watchlist"
               actionLabel="+ Watchlist"
-              placeholder="Add movie to watchlist..."
+              placeholder={
+                mediaTypeFilter === 'series'
+                  ? 'Add TV show to watchlist...'
+                  : mediaTypeFilter === 'movie'
+                    ? 'Add movie to watchlist...'
+                    : 'Add movie or TV show to watchlist...'
+              }
             />
           </div>
           {addingTitle && (
@@ -188,20 +197,25 @@ function WatchlistTab({
         <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-2">
           <Bookmark className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
           <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
-            Your watchlist is empty
+            {mediaTypeFilter === 'series'
+              ? 'No TV shows on your watchlist yet'
+              : mediaTypeFilter === 'movie'
+                ? 'No movies on your watchlist yet'
+                : 'Your watchlist is empty'}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-            Add movies manually above or save picks from the Discover tab to keep track of what to watch next.
+            Add {mediaTypeFilter === 'series' ? 'TV shows' : mediaTypeFilter === 'movie' ? 'movies' : 'movies or TV shows'} manually above or save picks from the Discover tab to keep track of what to watch next.
           </p>
         </div>
       ) : filteredList.length === 0 ? (
         <div className="text-center py-8 text-xs text-slate-400">
-          No watchlist movies match &ldquo;{filterText}&rdquo;.
+          No watchlist titles match &ldquo;{filterText}&rdquo;.
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
           {filteredList.map((item) => {
             const predicted = getPredictedRating(item);
+            const isSeries = item.media_type === 'series';
             return (
             <button
               key={item.watchlist_id}
@@ -210,7 +224,7 @@ function WatchlistTab({
               className="group text-left flex flex-col focus:outline-none"
             >
               <div className="relative w-full aspect-[2/3] rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-800 shadow-sm group-hover:shadow-md group-hover:border-indigo-400 dark:group-hover:border-indigo-500/60 transition-all">
-                <WatchlistPoster url={item.poster_url} title={item.title} />
+                <WatchlistPoster url={item.poster_url} title={item.title} isSeries={isSeries} />
 
                 {/* Subtle AI Rec / Predicted Rating badge */}
                 {predicted !== null ? (
@@ -239,6 +253,14 @@ function WatchlistTab({
                   <div className="absolute top-2 right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-amber-400 text-[10px] font-bold backdrop-blur-sm">
                     <Star className="w-2.5 h-2.5 fill-current" />
                     {item.imdb_rating}
+                  </div>
+                )}
+
+                {/* TV Series badge */}
+                {isSeries && mediaTypeFilter === 'all' && (
+                  <div className="absolute bottom-2 left-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/80 text-purple-300 text-[10px] font-bold uppercase tracking-wide backdrop-blur-sm">
+                    <Tv className="w-2.5 h-2.5" />
+                    TV
                   </div>
                 )}
               </div>

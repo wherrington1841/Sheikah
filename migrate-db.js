@@ -469,9 +469,13 @@ async function runMigration() {
     // Media enhancements: cast list, loved/disliked people, comfort-watch toggle, manual favorite people
     await targetClient.query(`
       ALTER TABLE media_items ADD COLUMN IF NOT EXISTS cast_members JSONB DEFAULT '[]';
+      ALTER TABLE media_items ADD COLUMN IF NOT EXISTS season_count INTEGER;
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS loved_people JSONB DEFAULT '[]';
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS disliked_people JSONB DEFAULT '[]';
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS is_comfort_watch BOOLEAN DEFAULT FALSE;
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS watch_status VARCHAR(30);
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS seasons_watched INTEGER;
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS progress_note VARCHAR(100);
     `).catch(err => {
       console.log('Note: ALTER TABLE media columns failed/skipped:', err.message);
     });

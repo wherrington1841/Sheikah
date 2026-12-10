@@ -52,7 +52,13 @@ function parseCsvRows(text) {
   return rows.filter((r) => r.some((cell) => cell.trim() !== ''));
 }
 
-const ALLOWED_MOVIE_TYPES = new Set(['movie', 'tv movie']);
+const TITLE_TYPE_MAP = new Map([
+  ['movie', 'movie'],
+  ['tv movie', 'movie'],
+  ['tv series', 'series'],
+  ['tv mini series', 'series'],
+  ['tv mini-series', 'series'],
+]);
 
 export function parseImdbCsv(csvText) {
   const rows = parseCsvRows(csvText);
@@ -82,7 +88,9 @@ export function parseImdbCsv(csvText) {
   }
 
   const items = [];
-  let skippedNonMovies = 0;
+  let skippedCount = 0;
+  let movieCount = 0;
+  let seriesCount = 0;
   let ratedRowCount = 0;
 
   for (let i = 1; i < rows.length; i++) {
@@ -91,13 +99,21 @@ export function parseImdbCsv(csvText) {
     const title = (r[titleIdx] || '').trim();
     if (!externalId || !title) continue;
 
+    let mediaType = 'movie';
     if (titleTypeIdx !== -1) {
       const titleType = (r[titleTypeIdx] || '').trim().toLowerCase();
-      if (titleType && !ALLOWED_MOVIE_TYPES.has(titleType)) {
-        skippedNonMovies++;
-        continue;
+      if (titleType) {
+        const mapped = TITLE_TYPE_MAP.get(titleType);
+        if (!mapped) {
+          skippedCount++;
+          continue;
+        }
+        mediaType = mapped;
       }
     }
+
+    if (mediaType === 'series') seriesCount++;
+    else movieCount++;
 
     const rawRuntime = runtimeIdx !== -1 ? (r[runtimeIdx] || '').trim() : '';
     const runtime = rawRuntime && /^\d+$/.test(rawRuntime) ? `${rawRuntime} min` : rawRuntime;
@@ -118,6 +134,7 @@ export function parseImdbCsv(csvText) {
 
     items.push({
       external_id: externalId,
+      media_type: mediaType,
       title,
       year: yearIdx !== -1 ? (r[yearIdx] || '').trim().slice(0, 10) : '',
       genres,
@@ -142,7 +159,9 @@ export function parseImdbCsv(csvText) {
   return {
     importType,
     items,
-    skippedNonMovies,
+    movieCount,
+    seriesCount,
+    skippedCount,
   };
 }
 
@@ -160,4 +179,32 @@ export function isUntaggedReview(review) {
     !review?.is_comfort_watch &&
     !notes
   );
+}
+
+export function formatWatchProgress(review) {
+  if (!review || review.media_type !== 'series' || !review.watch_status) return null;
+  const total = review.season_count > 0 ? review.season_count : null;
+  const watched = review.seasons_watched > 0 ? review.seasons_watched : null;
+  const note = String(review.progress_note || '').trim();
+
+  if (review.watch_status === 'finished') {
+    const base = total ? `Finished · ${total}/${total} ${total === 1 ? 'season' : 'seasons'}` : 'Finished';
+    return {
+      status: 'finished',
+      label: note ? `${base} (${note})` : base,
+      shortLabel: 'Finished',
+    };
+  }
+
+  const prefix = review.watch_status === 'dropped' ? 'Dropped' : 'Watching';
+  const details = [];
+  if (watched && total) details.push(`S${watched} of ${total}`);
+  else if (watched) details.push(`S${watched}`);
+  if (note) details.push(note);
+
+  return {
+    status: review.watch_status,
+    label: details.length > 0 ? `${prefix} · ${details.join(' · ')}` : prefix,
+    shortLabel: watched ? `${prefix} S${watched}` : prefix,
+  };
 }

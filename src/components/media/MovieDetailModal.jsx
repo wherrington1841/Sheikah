@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   X,
   Film,
+  Tv,
   Sparkles,
   ExternalLink,
   Star,
@@ -61,15 +62,16 @@ function MovieDetailModal({
     return () => setModalOpenState(false);
   }, [item]);
 
-  // Lazy-fetch synopsis from Cinemeta for imported movies that don't have one cached yet
+  // Lazy-fetch synopsis (and seasons/year range for TV shows) from Cinemeta when missing
   const itemId = item?.media_item_id;
   const itemExternalId = item?.external_id;
   const hasDescription = Boolean(item?.description);
+  const needsSeriesMeta = item?.media_type === 'series' && !item?.season_count;
 
   useEffect(() => {
-    if (!item || hasDescription || !itemExternalId?.startsWith('tt') || !onEnrichMovie) return;
+    if (!item || (hasDescription && !needsSeriesMeta) || !itemExternalId?.startsWith('tt') || !onEnrichMovie) return;
     let cancelled = false;
-    setLoadingSynopsis(true);
+    if (!hasDescription) setLoadingSynopsis(true);
     Promise.resolve(onEnrichMovie(item))
       .catch(() => {})
       .finally(() => {
@@ -78,7 +80,7 @@ function MovieDetailModal({
     return () => {
       cancelled = true;
     };
-  }, [itemId, itemExternalId, hasDescription]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [itemId, itemExternalId, hasDescription, needsSeriesMeta]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!item) return null;
 
@@ -111,6 +113,8 @@ function MovieDetailModal({
     }
   };
 
+  const isSeries = item.media_type === 'series';
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm"
@@ -122,9 +126,17 @@ function MovieDetailModal({
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex-shrink-0">
-          <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 truncate pr-4">
-            {item.title}
-          </h2>
+          <div className="flex items-center gap-2 min-w-0 pr-4">
+            <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 truncate">
+              {item.title}
+            </h2>
+            {isSeries && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-[10px] font-bold uppercase flex-shrink-0">
+                <Tv className="w-2.5 h-2.5" />
+                TV
+              </span>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -145,7 +157,7 @@ function MovieDetailModal({
               />
             ) : (
               <div className="w-24 h-36 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
-                <Film className="w-8 h-8" />
+                {isSeries ? <Tv className="w-8 h-8" /> : <Film className="w-8 h-8" />}
               </div>
             )}
 
@@ -164,6 +176,11 @@ function MovieDetailModal({
                     <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-semibold">
                       <Star className="w-3.5 h-3.5 fill-current" />
                       {item.imdb_rating}
+                    </span>
+                  )}
+                  {isSeries && item.season_count > 0 && (
+                    <span className="font-medium text-slate-600 dark:text-slate-300">
+                      {item.season_count} {item.season_count === 1 ? 'season' : 'seasons'}
                     </span>
                   )}
                   {item.runtime && <span>{item.runtime}</span>}

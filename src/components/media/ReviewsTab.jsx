@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Film, Plus, Search, X, Tag, Upload, Loader2, Coffee, Trash2 } from 'lucide-react';
-import { isUntaggedReview } from '../../utils/imdbCsvParser';
+import { Film, Tv, Plus, Search, X, Tag, Upload, Loader2, Coffee, Trash2 } from 'lucide-react';
+import { isUntaggedReview, formatWatchProgress } from '../../utils/imdbCsvParser';
 import MediaSelect from './MediaSelect';
 
 function getPosterRatingBadgeStyle(rating) {
@@ -11,13 +11,13 @@ function getPosterRatingBadgeStyle(rating) {
   return 'bg-rose-600/95 text-white';
 }
 
-function PosterCardImage({ url, title }) {
+function PosterCardImage({ url, title, isSeries = false }) {
   const [broken, setBroken] = useState(false);
 
   if (!url || broken) {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center text-slate-400 gap-2">
-        <Film className="w-8 h-8" />
+        {isSeries ? <Tv className="w-8 h-8" /> : <Film className="w-8 h-8" />}
         <span className="text-xs font-medium line-clamp-3">{title}</span>
       </div>
     );
@@ -35,11 +35,12 @@ function PosterCardImage({ url, title }) {
 }
 
 /**
- * ReviewsTab — Clean poster-grid view of reviewed movies with All / Tagged / Untagged
- * filtering, direct tagging for untagged movies, and one-click IMDb CSV import.
+ * ReviewsTab — Clean poster-grid view of reviewed movies & TV shows with All / Tagged / Untagged
+ * filtering, direct tagging for untagged titles, and one-click IMDb CSV import.
  */
 function ReviewsTab({
   reviews,
+  mediaTypeFilter = 'all',
   initialFilter = '',
   initialTagFilter = '',
   onClearInitialFilter,
@@ -78,6 +79,14 @@ function ReviewsTab({
     () => reviews.filter((r) => r.is_comfort_watch).length,
     [reviews]
   );
+  const watchingCount = useMemo(
+    () => reviews.filter((r) => r.watch_status === 'watching').length,
+    [reviews]
+  );
+  const droppedCount = useMemo(
+    () => reviews.filter((r) => r.watch_status === 'dropped').length,
+    [reviews]
+  );
   const taggedCount = reviews.length - untaggedCount;
 
   const ratingOptions = useMemo(() => {
@@ -108,6 +117,10 @@ function ReviewsTab({
       list = list.filter((r) => !isUntaggedReview(r));
     } else if (tagFilter === 'comfort') {
       list = list.filter((r) => r.is_comfort_watch);
+    } else if (tagFilter === 'watching') {
+      list = list.filter((r) => r.watch_status === 'watching');
+    } else if (tagFilter === 'dropped') {
+      list = list.filter((r) => r.watch_status === 'dropped');
     }
 
     if (ratingFilter !== 'all') {
@@ -278,12 +291,12 @@ function ReviewsTab({
           className="hidden sm:inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm flex-shrink-0"
         >
           <Plus className="w-4 h-4" />
-          Review a Movie
+          Add Review
         </button>
       </div>
 
-      {/* All / Tagged / Untagged / Comfort filter pills */}
-      {(untaggedCount > 0 || comfortCount > 0) && (
+      {/* All / Tagged / Untagged / Comfort / Watching / Dropped filter pills */}
+      {(untaggedCount > 0 || comfortCount > 0 || watchingCount > 0 || droppedCount > 0) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             { id: 'all', label: `All (${reviews.length})` },
@@ -296,6 +309,12 @@ function ReviewsTab({
             ...(comfortCount > 0
               ? [{ id: 'comfort', label: `Comfort (${comfortCount})` }]
               : []),
+            ...(watchingCount > 0
+              ? [{ id: 'watching', label: `Watching (${watchingCount})` }]
+              : []),
+            ...(droppedCount > 0
+              ? [{ id: 'dropped', label: `Dropped (${droppedCount})` }]
+              : []),
           ].map((pill) => (
             <button
               key={pill.id}
@@ -305,7 +324,11 @@ function ReviewsTab({
                 tagFilter === pill.id
                   ? pill.id === 'untagged' || pill.id === 'comfort'
                     ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
-                    : 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                    : pill.id === 'watching'
+                      ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                      : pill.id === 'dropped'
+                        ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                        : 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
                   : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
               }`}
             >
@@ -349,12 +372,20 @@ function ReviewsTab({
       {/* Empty State */}
       {reviews.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-3">
-          <Film className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+          {mediaTypeFilter === 'series' ? (
+            <Tv className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+          ) : (
+            <Film className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+          )}
           <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
-            No movie reviews yet
+            {mediaTypeFilter === 'series'
+              ? 'No TV show reviews yet'
+              : mediaTypeFilter === 'movie'
+                ? 'No movie reviews yet'
+                : 'No reviews yet'}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-            Rate movies 1–10 and pick the exact parts you loved or disliked — or import your IMDb ratings CSV above.
+            Rate {mediaTypeFilter === 'series' ? 'TV shows' : mediaTypeFilter === 'movie' ? 'movies' : 'movies & TV shows'} 1–10 and pick the exact parts you loved or disliked — or import your IMDb ratings CSV above.
           </p>
           <button
             type="button"
@@ -377,6 +408,8 @@ function ReviewsTab({
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
           {filteredReviews.map((review) => {
             const untagged = isUntaggedReview(review);
+            const isSeries = review.media_type === 'series';
+            const progress = formatWatchProgress(review);
             return (
               <button
                 key={review.review_id}
@@ -385,7 +418,7 @@ function ReviewsTab({
                 className="group text-left flex flex-col focus:outline-none"
               >
                 <div className="relative w-full aspect-[2/3] rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-800 shadow-sm group-hover:shadow-md group-hover:border-indigo-400 dark:group-hover:border-indigo-500/60 transition-all">
-                  <PosterCardImage url={review.poster_url} title={review.title} />
+                  <PosterCardImage url={review.poster_url} title={review.title} isSeries={isSeries} />
 
                   {untagged && (
                     <div
@@ -412,6 +445,26 @@ function ReviewsTab({
                       )}`}
                     >
                       {review.rating}/10
+                    </div>
+                  )}
+
+                  {isSeries && mediaTypeFilter === 'all' && (
+                    <div className="absolute bottom-2 left-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/80 text-purple-300 text-[10px] font-bold uppercase tracking-wide backdrop-blur-sm">
+                      <Tv className="w-2.5 h-2.5" />
+                      TV
+                    </div>
+                  )}
+
+                  {progress && (progress.status === 'watching' || progress.status === 'dropped') && (
+                    <div
+                      className={`absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-bold shadow-sm backdrop-blur-sm ${
+                        progress.status === 'dropped'
+                          ? 'bg-rose-600/90 text-white'
+                          : 'bg-sky-600/90 text-white'
+                      }`}
+                      title={progress.label}
+                    >
+                      {progress.shortLabel}
                     </div>
                   )}
                 </div>

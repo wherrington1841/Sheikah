@@ -1,17 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { Film, Search, X, Star } from 'lucide-react';
+import { Film, Tv, Search, X, Star } from 'lucide-react';
 
-function extractYear(releaseInfo) {
+function extractYear(releaseInfo, mediaType = 'movie') {
   if (!releaseInfo) return '';
-  const match = String(releaseInfo).match(/\b(19|20)\d{2}\b/);
-  return match ? match[0] : String(releaseInfo).slice(0, 10);
+  const str = String(releaseInfo).trim();
+  if (mediaType === 'series') {
+    const rangeMatch = str.match(/\b((?:19|20)\d{2})\s*[-–]\s*((?:19|20)\d{2})?\b/);
+    if (rangeMatch) {
+      return rangeMatch[2] ? `${rangeMatch[1]}–${rangeMatch[2]}` : `${rangeMatch[1]}–`;
+    }
+    const openMatch = str.match(/\b((?:19|20)\d{2})\s*[-–]\s*$/);
+    if (openMatch) {
+      return `${openMatch[1]}–`;
+    }
+  }
+  const match = str.match(/\b(19|20)\d{2}\b/);
+  return match ? match[0] : str.slice(0, 15);
 }
 
 /**
- * MovieAutocomplete — Cinemeta-backed movie search input with dropdown results.
+ * MovieAutocomplete — Cinemeta-backed movie & TV show search input with dropdown results.
  *
  * Props:
- *   onSelect        — (movie: normalizedMovie) => void
+ *   onSelect        — (item: normalizedMediaItem) => void
+ *   mediaType       — 'all' | 'movie' | 'series' (default: 'all')
  *   placeholder     — input placeholder string
  *   disabledIds     — Set<string> | string[] (optional external_ids to mark as already added)
  *   disabledLabel   — label for disabled items (default: 'Added')
@@ -20,7 +32,8 @@ function extractYear(releaseInfo) {
  */
 function MovieAutocomplete({
   onSelect,
-  placeholder = 'Search for a movie...',
+  mediaType = 'all',
+  placeholder = 'Search for a movie or TV show...',
   disabledIds = [],
   disabledLabel = 'Added',
   actionLabel = 'Select',
@@ -45,15 +58,36 @@ function MovieAutocomplete({
       setSearching(true);
       setShowDropdown(true);
       try {
-        const res = await fetch(
-          `https://v3-cinemeta.strem.io/catalog/movie/top/search=${encodeURIComponent(trimmed)}.json`
-        );
-        if (!cancelled && res.ok) {
+        const fetchCatalog = async (type) => {
+          const res = await fetch(
+            `https://v3-cinemeta.strem.io/catalog/${type}/top/search=${encodeURIComponent(trimmed)}.json`
+          );
+          if (!res.ok) return [];
           const data = await res.json();
-          const metas = Array.isArray(data?.metas) ? data.metas.slice(0, 12) : [];
-          setSearchResults(metas);
-        } else if (!cancelled) {
-          setSearchResults([]);
+          const metas = Array.isArray(data?.metas) ? data.metas : [];
+          return metas.map((m) => ({ ...m, _mediaType: type }));
+        };
+
+        let merged = [];
+        if (mediaType === 'movie') {
+          merged = (await fetchCatalog('movie')).slice(0, 12);
+        } else if (mediaType === 'series') {
+          merged = (await fetchCatalog('series')).slice(0, 12);
+        } else {
+          const [movies, series] = await Promise.all([
+            fetchCatalog('movie').catch(() => []),
+            fetchCatalog('series').catch(() => []),
+          ]);
+          // Interleave top movies & series so both appear prominently
+          const maxLen = Math.max(movies.length, series.length);
+          for (let i = 0; i < maxLen && merged.length < 16; i++) {
+            if (movies[i]) merged.push(movies[i]);
+            if (series[i] && merged.length < 16) merged.push(series[i]);
+          }
+        }
+
+        if (!cancelled) {
+          setSearchResults(merged);
         }
       } catch (err) {
         if (!cancelled) {
@@ -69,16 +103,17 @@ function MovieAutocomplete({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [searchQuery]);
+  }, [searchQuery, mediaType]);
 
   const disabledSet = disabledIds instanceof Set ? disabledIds : new Set(disabledIds);
 
   const handleSelect = (meta) => {
+    const resolvedType = meta._mediaType === 'series' || meta.type === 'series' ? 'series' : 'movie';
     const normalized = {
       external_id: meta.imdb_id || meta.id,
-      media_type: 'movie',
+      media_type: resolvedType,
       title: meta.name || 'Untitled',
-      year: extractYear(meta.releaseInfo || meta.year),
+      year: extractYear(meta.releaseInfo || meta.year, resolvedType),
       poster_url: meta.poster || '',
       genres: Array.isArray(meta.genres) ? meta.genres : Array.isArray(meta.genre) ? meta.genre : [],
       director: Array.isArray(meta.director) ? meta.director.join(', ') : (meta.director || ''),
@@ -90,6 +125,13 @@ function MovieAutocomplete({
     setSearchQuery('');
     setShowDropdown(false);
   };
+
+  const emptyLabel =
+    mediaType === 'series'
+      ? 'No TV shows found'
+      : mediaType === 'movie'
+        ? 'No movies found'
+        : 'No movies or TV shows found';
 
   return (
     <div className="relative">
@@ -146,16 +188,17 @@ function MovieAutocomplete({
               </div>
             ) : searchResults.length === 0 ? (
               <div className="text-center text-slate-400 dark:text-slate-500 py-6 text-xs font-medium">
-                No movies found for &ldquo;{searchQuery}&rdquo;.
+                {emptyLabel} for &ldquo;{searchQuery}&rdquo;.
               </div>
             ) : (
               searchResults.map((meta) => {
                 const id = meta.imdb_id || meta.id;
+                const isSeries = meta._mediaType === 'series' || meta.type === 'series';
                 const isDisabled = disabledSet.has(id);
-                const year = extractYear(meta.releaseInfo || meta.year);
+                const year = extractYear(meta.releaseInfo || meta.year, isSeries ? 'series' : 'movie');
                 return (
                   <button
-                    key={id}
+                    key={`${isSeries ? 'series' : 'movie'}-${id}`}
                     type="button"
                     disabled={isDisabled}
                     onClick={() => !isDisabled && handleSelect(meta)}
@@ -174,7 +217,7 @@ function MovieAutocomplete({
                       />
                     ) : (
                       <div className="w-9 h-[52px] rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
-                        <Film className="w-4 h-4" />
+                        {isSeries ? <Tv className="w-4 h-4" /> : <Film className="w-4 h-4" />}
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
@@ -182,6 +225,17 @@ function MovieAutocomplete({
                         {meta.name}
                       </div>
                       <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {mediaType === 'all' && (
+                          <span
+                            className={`text-[10px] font-bold uppercase px-1.5 py-0.25 rounded ${
+                              isSeries
+                                ? 'bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {isSeries ? 'TV' : 'Movie'}
+                          </span>
+                        )}
                         {year && <span>{year}</span>}
                         {meta.imdbRating && (
                           <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-medium">

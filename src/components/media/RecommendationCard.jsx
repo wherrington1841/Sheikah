@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Film,
+  Tv,
   BookmarkPlus,
   BookmarkCheck,
   Eye,
@@ -54,6 +55,8 @@ function RecommendationCard({
     );
   }
 
+  const isSeries = rec.media_type === 'series';
+
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow flex flex-col gap-3">
       {/* Top Row: Poster + Info */}
@@ -67,7 +70,7 @@ function RecommendationCard({
           />
         ) : (
           <div className="w-20 h-[120px] rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
-            <Film className="w-7 h-7" />
+            {isSeries ? <Tv className="w-7 h-7" /> : <Film className="w-7 h-7" />}
           </div>
         )}
 
@@ -95,6 +98,12 @@ function RecommendationCard({
           </div>
 
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1">
+            {isSeries && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-[10px] font-bold uppercase">
+                <Tv className="w-2.5 h-2.5" />
+                TV
+              </span>
+            )}
             {rec.predictedRating && (
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[11px] font-extrabold">
                 <Sparkles className="w-2.5 h-2.5" />
@@ -105,6 +114,11 @@ function RecommendationCard({
               <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-semibold">
                 <Star className="w-3.5 h-3.5 fill-current" />
                 {rec.imdb_rating}
+              </span>
+            )}
+            {isSeries && rec.season_count > 0 && (
+              <span className="font-medium text-slate-600 dark:text-slate-300">
+                {rec.season_count} {rec.season_count === 1 ? 'season' : 'seasons'}
               </span>
             )}
             {rec.runtime && <span>{rec.runtime}</span>}
