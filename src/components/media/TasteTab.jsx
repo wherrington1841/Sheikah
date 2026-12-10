@@ -66,6 +66,7 @@ function parseRuntimeMinutes(runtime) {
  */
 function TasteTab({
   reviews,
+  mediaTypeFilter = 'all',
   favoritePeople = [],
   tagPreferences = [],
   tasteProfile,
@@ -97,9 +98,17 @@ function TasteTab({
     const highRated = rated.filter((r) => r.rating >= 7);
     const comfortCount = reviews.filter((r) => r.is_comfort_watch).length;
 
-    // Runtime sweet spot (average of 8+ rated movies vs all)
-    const highRuntimes = highRated.map((r) => parseRuntimeMinutes(r.runtime)).filter(Boolean);
-    const allRuntimes = reviews.map((r) => parseRuntimeMinutes(r.runtime)).filter(Boolean);
+    // Runtime sweet spot (compute separately for movies vs TV episode runtimes so they don't skew each other)
+    const runtimeSource =
+      mediaTypeFilter === 'series'
+        ? reviews
+        : reviews.filter((r) => (r.media_type || 'movie') === 'movie');
+    const highRuntimeSource =
+      mediaTypeFilter === 'series'
+        ? highRated
+        : highRated.filter((r) => (r.media_type || 'movie') === 'movie');
+    const highRuntimes = highRuntimeSource.map((r) => parseRuntimeMinutes(r.runtime)).filter(Boolean);
+    const allRuntimes = runtimeSource.map((r) => parseRuntimeMinutes(r.runtime)).filter(Boolean);
     const avgHighRuntime =
       highRuntimes.length > 0
         ? Math.round(highRuntimes.reduce((a, b) => a + b, 0) / highRuntimes.length)
@@ -200,7 +209,7 @@ function TasteTab({
       topLoved: aggregateChips(reviews, 'loved_aspects'),
       topDisliked: aggregateChips(reviews, 'disliked_aspects'),
     };
-  }, [reviews, favoritePeople]);
+  }, [reviews, favoritePeople, mediaTypeFilter]);
 
   const boostedSet = useMemo(
     () =>
@@ -285,14 +294,20 @@ function TasteTab({
   };
 
   if (reviews.length === 0 && favoritePeople.length === 0) {
+    const scopeNoun =
+      mediaTypeFilter === 'series'
+        ? 'TV shows'
+        : mediaTypeFilter === 'movie'
+          ? 'movies'
+          : 'movies & TV shows';
     return (
       <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-3">
         <Compass className="w-8 h-8 text-indigo-400 mx-auto" />
         <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
-          Your taste profile will grow as you review movies
+          Your taste profile will grow as you review {scopeNoun}
         </h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-          Once you review a few movies, you&apos;ll see your favorite directors &amp; actors, auto-derived taste signals, top chips, and an AI breakdown here.
+          Once you review a few {scopeNoun}, you&apos;ll see your favorite directors &amp; actors, auto-derived taste signals, top chips, and an AI breakdown here.
         </p>
         <button
           type="button"

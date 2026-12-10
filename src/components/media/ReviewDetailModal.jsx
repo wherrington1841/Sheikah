@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import {
   X,
   Film,
+  Tv,
   Sparkles,
   ThumbsUp,
   ThumbsDown,
@@ -9,8 +10,12 @@ import {
   Trash2,
   ExternalLink,
   Coffee,
+  CheckCircle2,
+  PlayCircle,
+  XCircle,
 } from 'lucide-react';
 import { setModalOpenState } from '../../App';
+import { formatWatchProgress } from '../../utils/imdbCsvParser';
 
 function getRatingBadgeStyle(rating) {
   if (!rating) return 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
@@ -31,11 +36,21 @@ function ReviewDetailModal({
   onEdit,
   onDelete,
   onGetRecsForMovie,
+  onEnrichMovie,
 }) {
   useEffect(() => {
     setModalOpenState(Boolean(review));
     return () => setModalOpenState(false);
   }, [review]);
+
+  const reviewItemId = review?.media_item_id;
+  const reviewExternalId = review?.external_id;
+  const needsSeriesMeta = review?.media_type === 'series' && !review?.season_count;
+
+  useEffect(() => {
+    if (!review || !needsSeriesMeta || !reviewExternalId?.startsWith('tt') || !onEnrichMovie) return;
+    Promise.resolve(onEnrichMovie(review)).catch(() => {});
+  }, [reviewItemId, reviewExternalId, needsSeriesMeta]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!review) return null;
 
@@ -46,6 +61,9 @@ function ReviewDetailModal({
   const imdbUrl = review.external_id?.startsWith('tt')
     ? `https://www.imdb.com/title/${review.external_id}/`
     : null;
+
+  const isSeries = review.media_type === 'series';
+  const progress = formatWatchProgress(review);
 
   return (
     <div
@@ -58,9 +76,17 @@ function ReviewDetailModal({
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex-shrink-0">
-          <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 truncate pr-4">
-            {review.title}
-          </h2>
+          <div className="flex items-center gap-2 min-w-0 pr-4">
+            <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 truncate">
+              {review.title}
+            </h2>
+            {isSeries && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-[10px] font-bold uppercase flex-shrink-0">
+                <Tv className="w-2.5 h-2.5" />
+                TV
+              </span>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -81,7 +107,7 @@ function ReviewDetailModal({
               />
             ) : (
               <div className="w-24 h-36 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
-                <Film className="w-8 h-8" />
+                {isSeries ? <Tv className="w-8 h-8" /> : <Film className="w-8 h-8" />}
               </div>
             )}
 
@@ -97,8 +123,13 @@ function ReviewDetailModal({
                     )}
                   </h3>
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    {isSeries && review.season_count > 0 && (
+                      <span className="font-medium text-slate-600 dark:text-slate-300">
+                        {review.season_count} {review.season_count === 1 ? 'season' : 'seasons'}
+                      </span>
+                    )}
                     {review.director && <span>Dir. {review.director}</span>}
-                    {review.runtime && <span>• {review.runtime}</span>}
+                    {review.runtime && <span>{isSeries && review.season_count > 0 || review.director ? `• ${review.runtime}` : review.runtime}</span>}
                     {review.imdb_rating && <span>• IMDb {review.imdb_rating}</span>}
                   </div>
                 </div>
@@ -128,6 +159,26 @@ function ReviewDetailModal({
               )}
 
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {progress && (
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                      progress.status === 'finished'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+                        : progress.status === 'dropped'
+                          ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
+                          : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
+                    }`}
+                  >
+                    {progress.status === 'finished' ? (
+                      <CheckCircle2 className="w-3 h-3" />
+                    ) : progress.status === 'dropped' ? (
+                      <XCircle className="w-3 h-3" />
+                    ) : (
+                      <PlayCircle className="w-3 h-3" />
+                    )}
+                    {progress.label}
+                  </span>
+                )}
                 {review.is_comfort_watch && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                     <Coffee className="w-3 h-3" />

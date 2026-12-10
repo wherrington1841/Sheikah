@@ -815,11 +815,12 @@ export async function summarizeChromeHistoryGroupsBatch(env, groups) {
  */
 export async function generateMediaAspects(env, movie, existingTags = []) {
   const apiKey = getGeminiApiKey(env);
-  const mediaType = movie.media_type || 'movie';
+  const mediaType = movie.media_type === 'series' ? 'series' : 'movie';
   const systemInstruction = getMediaGenerateAspectsPrompt(mediaType, existingTags);
 
   const movieSummary = [
     `Title: ${movie.title}`,
+    `Type: ${mediaType === 'series' ? 'TV Series' : 'Movie'}`,
     movie.year ? `Year: ${movie.year}` : null,
     movie.director ? `Director: ${movie.director}` : null,
     Array.isArray(movie.genres) && movie.genres.length > 0 ? `Genres: ${movie.genres.join(', ')}` : null,
@@ -934,9 +935,19 @@ export async function generateMediaRecommendations(env, payload) {
         .filter(r => r && r.title)
         .map(r => {
           const parsedPred = parseInt(r.predictedRating, 10);
+          const rawType = String(r.mediaType || '').toLowerCase();
+          const resolvedType =
+            rawType === 'series' || rawType === 'tv' || rawType === 'show' || rawType === 'tv show'
+              ? 'series'
+              : rawType === 'movie' || rawType === 'film'
+                ? 'movie'
+                : mediaType === 'series'
+                  ? 'series'
+                  : 'movie';
           return {
             title: String(r.title).trim(),
             year: r.year ? String(r.year).trim() : '',
+            mediaType: resolvedType,
             predictedRating: !Number.isNaN(parsedPred)
               ? Math.max(1, Math.min(10, parsedPred))
               : null,
@@ -988,8 +999,15 @@ export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie
     generationConfig: { temperature: 0.7 }
   });
 
+  const defaultHeadline =
+    mediaType === 'series'
+      ? 'Your TV Taste'
+      : mediaType === 'all'
+        ? 'Your Movie & TV Taste'
+        : 'Your Movie Taste';
+
   return {
-    headline: typeof res?.headline === 'string' ? res.headline.trim() : 'Your Movie Taste',
+    headline: typeof res?.headline === 'string' ? res.headline.trim() : defaultHeadline,
     summary: typeof res?.summary === 'string' ? res.summary.trim() : '',
     whatYouLove: Array.isArray(res?.whatYouLove) ? res.whatYouLove.map(String) : [],
     dealbreakers: Array.isArray(res?.dealbreakers) ? res.dealbreakers.map(String) : [],
@@ -999,20 +1017,22 @@ export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie
 }
 
 /**
- * Condenses a free-form user thought about a movie into a short 2-4 word transferable aspect tag,
- * using actual knowledge of the movie to identify the underlying trope/quality the user means.
+ * Condenses a free-form user thought about a movie or TV show into a short 2-4 word transferable aspect tag,
+ * using actual knowledge of the title to identify the underlying trope/quality the user means.
  *
  * @param {object} env - Environment variables containing GEMINI_API_KEY.
  * @param {string} rawText - User's free-form description.
- * @param {string} [movieTitle=''] - Movie title for context.
+ * @param {string} [movieTitle=''] - Title for context.
  * @param {string} [movieYear=''] - Optional release year for disambiguation.
+ * @param {string} [mediaType='movie'] - 'movie' or 'series'.
  * @returns {Promise<string>} Condensed tag string.
  */
-export async function condenseMediaAspect(env, rawText, movieTitle = '', movieYear = '') {
+export async function condenseMediaAspect(env, rawText, movieTitle = '', movieYear = '', mediaType = 'movie') {
   const apiKey = getGeminiApiKey(env);
-  const systemInstruction = `You translate a user's vague or free-form thought about a specific movie into ONE short, scannable, transferable aspect tag (2 to 4 words max) that could apply to other movies too.
+  const itemNoun = mediaType === 'series' ? 'TV show' : 'movie';
+  const systemInstruction = `You translate a user's vague or free-form thought about a specific ${itemNoun} into ONE short, scannable, transferable aspect tag (2 to 4 words max) that could apply to other movies and TV shows too.
 
-CRITICAL: Use your actual knowledge of the movie (its specific characters, scenes, dynamics, humor, and craft) to identify the underlying REUSABLE TROPE OR QUALITY the user is pointing at — do NOT just shorten their literal words!
+CRITICAL: Use your actual knowledge of the ${itemNoun} (its specific characters, scenes, dynamics, humor, and craft) to identify the underlying REUSABLE TROPE OR QUALITY the user is pointing at — do NOT just shorten their literal words!
 Examples:
 - Movie: The Santa Clause 2 (2002), Thought: "I like the reindeer character" -> "Clumsy animal sidekick" (NOT "Reindeer character")
 - Movie: Clueless (1995), Thought: "I don't like the weird sibling/dating dynamic of the main characters" -> "Step-sibling romance"
@@ -1020,17 +1040,18 @@ Examples:
 
 Rules:
 - Plain, direct phrasing in sentence case (capitalize first word only). No quotes, no trailing punctuation, no filler like "I like" or "I hate".
-- Strip sentiment prefixes — capture the underlying movie quality/trope itself.
-- Never include character names, actor names, or one-movie specifics so the tag stays transferable across movies.
+- Strip sentiment prefixes — capture the underlying quality/trope itself.
+- Never include character names, actor names, or one-title specifics so the tag stays transferable across movies and TV shows.
 Return ONLY valid JSON: { "tag": "string" }`;
 
-  const movieLabel = movieTitle
+  const titleLabel = movieTitle
     ? movieYear
       ? `${movieTitle} (${movieYear})`
       : movieTitle
     : '';
-  const promptText = movieLabel
-    ? `Movie: ${movieLabel}\nUser thought: ${rawText}`
+  const typePrefix = mediaType === 'series' ? 'TV Show' : 'Movie';
+  const promptText = titleLabel
+    ? `${typePrefix}: ${titleLabel}\nUser thought: ${rawText}`
     : `User thought: ${rawText}`;
 
   const res = await callGemini(
@@ -1052,38 +1073,41 @@ Return ONLY valid JSON: { "tag": "string" }`;
 }
 
 /**
- * Evaluates a specific unwatched movie against the user's taste profile,
+ * Evaluates a specific unwatched movie or TV show against the user's taste profile,
  * predicting what they will likely enjoy and what might rub them the wrong way.
  */
 export async function evaluateMovieForUser(env, movie, reviews, tasteSummaryStats = null) {
   const apiKey = getGeminiApiKey(env);
-  const systemInstruction = `You are a perceptive film curator helping a user decide whether to watch a specific movie based on their personal review history, 1-10 ratings, and aggregated loved/disliked aspect tags.
+  const isSeries = movie.media_type === 'series';
+  const itemNoun = isSeries ? 'TV show' : 'movie';
+  const systemInstruction = `You are a perceptive film and TV curator helping a user decide whether to watch a specific ${itemNoun} based on their personal review history (across movies and TV shows), 1-10 ratings, and aggregated loved/disliked aspect tags.
 
 User's Personal 1-10 Rating Scale:
-- 10: All-time favorite, rewatched 3+ times
+- 10: All-time favorite, rewatched multiple times (movies 3x, series 2x)
 - 9: One of their favorites; defines their taste
 - 8: Truly great / near-favorite
 - 7: Fantastic, probably will rewatch
 - 6: Really good, a step above solid
-- 5: Good, solid movie, would watch again
+- 5: Good, solid watch, would watch again
 - 4: Good, one-time watch (probably won't rewatch)
 - 3: Fine / passing score (not bad)
 - 2: Bad (didn't actively hate)
 - 1: Hated it / didn't finish
 
-Be honest, concrete, and grounded in their actual liked AND disliked tags (no spoilers, no generic hype). Weigh their disliked tags, "hardDealbreakers", and low-rated movies carefully — don't inflate predicted ratings if the movie hits their dealbreakers. Conversely, give a meaningful boost when the movie features any of their explicitly starred "highPriorityLovedTags" or rare high-average-rating tags (e.g. "avg 9.0").
+Be honest, concrete, and grounded in their actual liked AND disliked tags (no spoilers, no generic hype). Weigh their disliked tags, "hardDealbreakers", and low-rated titles carefully — don't inflate predicted ratings if the ${itemNoun} hits their dealbreakers. Conversely, give a meaningful boost when the ${itemNoun} features any of their explicitly starred "highPriorityLovedTags" or rare high-average-rating tags (e.g. "avg 9.0").
 
 Return ONLY valid JSON matching this exact schema:
 {
   "predictedRating": 7,
   "summary": "2-3 crisp sentences on how well this fits their taste overall.",
-  "likelyLikes": ["2 to 4 concise points on what they will probably enjoy, tied to their loved tags/movies"],
-  "likelyDislikes": ["1 to 3 concise points on potential watch-outs or things that might clash with their disliked tags/movies"]
+  "likelyLikes": ["2 to 4 concise points on what they will probably enjoy, tied to their loved tags/titles"],
+  "likelyDislikes": ["1 to 3 concise points on potential watch-outs or things that might clash with their disliked tags/titles"]
 }`;
 
   const payload = {
-    targetMovie: {
+    targetTitle: {
       title: movie.title,
+      type: isSeries ? 'TV Series' : 'Movie',
       year: movie.year || undefined,
       genres: Array.isArray(movie.genres) && movie.genres.length > 0 ? movie.genres : undefined,
       runtime: movie.runtime || undefined,

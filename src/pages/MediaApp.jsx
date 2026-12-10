@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2, Film, Tv, Layers } from 'lucide-react';
 import { useUser } from '../context/UserContext';
 import Header from '../components/common/Header';
 import DiscoverTab from '../components/media/DiscoverTab';
@@ -11,10 +11,17 @@ import MovieDetailModal from '../components/media/MovieDetailModal';
 import ReviewDetailModal from '../components/media/ReviewDetailModal';
 import { parseImdbCsv, isUntaggedReview } from '../utils/imdbCsvParser';
 
+const MEDIA_TYPE_OPTIONS = [
+  { id: 'all', label: 'All', icon: Layers },
+  { id: 'movie', label: 'Movies', icon: Film },
+  { id: 'series', label: 'TV Shows', shortLabel: 'TV', icon: Tv },
+];
+
 function MediaApp() {
   const { currentUser } = useUser();
 
   const [activeTab, setActiveTab] = useState('watchlist');
+  const [mediaTypeFilter, setMediaTypeFilter] = useState('all'); // 'all' | 'movie' | 'series'
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -44,14 +51,19 @@ function MediaApp() {
   const [reviewModalMovie, setReviewModalMovie] = useState(null);
   const [reviewModalExisting, setReviewModalExisting] = useState(null);
 
-  // Taste profile state
-  const [tasteProfile, setTasteProfile] = useState(null);
+  // Taste profile state (cached per mediaTypeFilter)
+  const [tasteProfiles, setTasteProfiles] = useState({ all: null, movie: null, series: null });
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [profileError, setProfileError] = useState('');
 
   // IMDb CSV import state
   const [importingImdb, setImportingImdb] = useState(false);
   const [importNotice, setImportNotice] = useState(null); // { type: 'success' | 'error', text: string }
+
+  // Batch AI rating prediction state for Watchlist
+  const [batchPredict, setBatchPredict] = useState({ running: false, done: 0, total: 0, failed: 0 });
+  const [predictingWatchlistIds, setPredictingWatchlistIds] = useState(() => new Set());
+  const batchCancelRef = useRef(false);
 
   const loadDashboard = useCallback(async () => {
     if (!currentUser?.id) return;
@@ -64,7 +76,7 @@ function MediaApp() {
         body: JSON.stringify({
           action: 'get-dashboard-data',
           userId: currentUser.id,
-          mediaType: 'movie',
+          mediaType: 'all',
         }),
       });
       const data = await res.json();
@@ -100,6 +112,43 @@ function MediaApp() {
     loadDashboard();
   }, [loadDashboard]);
 
+  const filteredWatchlist = useMemo(
+    () =>
+      mediaTypeFilter === 'all'
+        ? watchlist
+        : watchlist.filter((w) => (w.media_type || 'movie') === mediaTypeFilter),
+    [watchlist, mediaTypeFilter]
+  );
+
+  const currentlyWatching = useMemo(
+    () =>
+      mediaTypeFilter === 'movie'
+        ? []
+        : reviews.filter((r) => r.media_type === 'series' && r.watch_status === 'watching'),
+    [reviews, mediaTypeFilter]
+  );
+
+  const completedReviews = useMemo(
+    () => reviews.filter((r) => r.watch_status !== 'watching'),
+    [reviews]
+  );
+
+  const filteredReviews = useMemo(
+    () =>
+      mediaTypeFilter === 'all'
+        ? completedReviews
+        : completedReviews.filter((r) => (r.media_type || 'movie') === mediaTypeFilter),
+    [completedReviews, mediaTypeFilter]
+  );
+
+  const filteredSessions = useMemo(
+    () =>
+      mediaTypeFilter === 'all'
+        ? recentSessions
+        : recentSessions.filter((s) => (s.modifiers?.mediaType || 'movie') === mediaTypeFilter),
+    [recentSessions, mediaTypeFilter]
+  );
+
   const watchlistExternalIdSet = useMemo(
     () => new Set(watchlist.map((w) => w.external_id)),
     [watchlist]
@@ -114,7 +163,7 @@ function MediaApp() {
   );
 
   const openReviewModal = (movie = null, existing = null) => {
-    // If opening a movie that the user already reviewed, load that existing review
+    // If opening a title that the user already reviewed, load that existing review
     if (movie && !existing) {
       const match = reviews.find((r) => r.external_id === movie.external_id);
       if (match) {
@@ -136,6 +185,7 @@ function MediaApp() {
       const sourceIdToUse = overrides.sourceMediaItemId ?? selectedMovieItemId;
       const discoveryToUse = overrides.discoveryMode ?? discoveryMode;
       const moodToUse = overrides.moodPrompt ?? moodPrompt;
+      const mediaTypeToUse = overrides.mediaType ?? mediaTypeFilter;
 
       setGenerating(true);
       setGenerateError('');
@@ -150,13 +200,13 @@ function MediaApp() {
             sourceMediaItemId: modeToUse === 'single' ? sourceIdToUse : null,
             discoveryMode: discoveryToUse,
             moodPrompt: moodToUse,
-            mediaType: 'movie',
+            mediaType: mediaTypeToUse,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || data.message || 'Failed to generate recommendations');
         if (data.session) {
-          setRecentSessions((prev) => [data.session, ...prev].slice(0, 8));
+          setRecentSessions((prev) => [data.session, ...prev].slice(0, 12));
           setActiveSessionId(data.session.id);
         }
       } catch (err) {
@@ -166,7 +216,7 @@ function MediaApp() {
         setGenerating(false);
       }
     },
-    [currentUser?.id, recMode, selectedMovieItemId, discoveryMode, moodPrompt]
+    [currentUser?.id, recMode, selectedMovieItemId, discoveryMode, moodPrompt, mediaTypeFilter]
   );
 
   const handleReviewSaved = (savedReview, nextAction = 'close') => {
@@ -198,9 +248,14 @@ function MediaApp() {
         sourceMediaItemId: savedReview.media_item_id,
       });
     } else if (nextAction === 'next') {
-      // Pick the highest-rated remaining untagged movie
+      // Pick the highest-rated remaining untagged completed review
       const nextUntagged = updatedReviews
-        .filter((r) => r.review_id !== savedReview.review_id && isUntaggedReview(r))
+        .filter(
+          (r) =>
+            r.review_id !== savedReview.review_id &&
+            r.watch_status !== 'watching' &&
+            isUntaggedReview(r)
+        )
         .sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
 
       if (nextUntagged) {
@@ -270,6 +325,13 @@ function MediaApp() {
         return [item, ...filtered];
       });
       setDismissedExternalIds((prev) => prev.filter((id) => id !== item.external_id));
+
+      // Automatically run AI rating prediction for newly added items without one
+      if (!item.rec_reason && reviews.length > 0) {
+        handleEvaluateWatchlistMovie(item).catch((err) => {
+          console.warn(`[MediaApp] Auto-predict failed for "${item.title}":`, err.message);
+        });
+      }
     } else if (status === 'watched') {
       setWatchlist((prev) => prev.filter((w) => w.external_id !== item.external_id));
       setWatchedExternalIds((prev) =>
@@ -350,6 +412,7 @@ function MediaApp() {
 
   const handleGenerateTasteProfile = async () => {
     if (!currentUser?.id) return;
+    const scope = mediaTypeFilter;
     setLoadingProfile(true);
     setProfileError('');
     try {
@@ -359,12 +422,12 @@ function MediaApp() {
         body: JSON.stringify({
           action: 'generate-taste-profile',
           userId: currentUser.id,
-          mediaType: 'movie',
+          mediaType: scope,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || data.message || 'Failed to generate taste profile');
-      setTasteProfile(data.profile);
+      setTasteProfiles((prev) => ({ ...prev, [scope]: data.profile }));
     } catch (err) {
       console.error('[MediaApp] Generate taste profile failed:', err);
       setProfileError(err.message || 'Failed to analyze your taste profile.');
@@ -475,6 +538,7 @@ function MediaApp() {
         action: 'enrich-movie',
         externalId: item.external_id,
         mediaItemId: item.media_item_id,
+        mediaType: item.media_type || 'movie',
       }),
     });
     const data = await res.json();
@@ -483,6 +547,11 @@ function MediaApp() {
     const enriched = data.mediaItem;
     const mergeEnriched = (target) => ({
       ...target,
+      year:
+        enriched.year && enriched.year.length >= (target.year || '').length
+          ? enriched.year
+          : target.year,
+      season_count: enriched.season_count ?? target.season_count,
       description: enriched.description || target.description,
       cast_members: enriched.cast_members?.length ? enriched.cast_members : target.cast_members,
       director: enriched.director || target.director,
@@ -491,37 +560,142 @@ function MediaApp() {
     });
 
     setWatchlist((prev) =>
-      prev.map((w) => (w.watchlist_id === item.watchlist_id ? mergeEnriched(w) : w))
+      prev.map((w) => (w.media_item_id === item.media_item_id ? mergeEnriched(w) : w))
     );
     setDetailMovie((prev) =>
-      prev?.watchlist_id === item.watchlist_id ? mergeEnriched(prev) : prev
+      prev?.media_item_id === item.media_item_id ? mergeEnriched(prev) : prev
+    );
+    setReviews((prev) =>
+      prev.map((r) => (r.media_item_id === item.media_item_id ? mergeEnriched(r) : r))
+    );
+    setDetailReview((prev) =>
+      prev?.media_item_id === item.media_item_id ? mergeEnriched(prev) : prev
     );
   };
 
   const handleEvaluateWatchlistMovie = async (item) => {
     if (!currentUser?.id || !item) return;
+    const wlId = item.watchlist_id;
+    if (wlId) {
+      setPredictingWatchlistIds((prev) => {
+        const next = new Set(prev);
+        next.add(wlId);
+        return next;
+      });
+    }
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'evaluate-watchlist-movie',
+          userId: currentUser.id,
+          watchlistId: wlId,
+          movie: item,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.message || 'Failed to evaluate movie');
+
+      setWatchlist((prev) =>
+        prev.map((w) =>
+          w.watchlist_id === wlId
+            ? { ...w, rec_reason: data.rec_reason, rec_source_title: data.rec_source_title }
+            : w
+        )
+      );
+      setDetailMovie((prev) =>
+        prev?.watchlist_id === wlId
+          ? { ...prev, rec_reason: data.rec_reason, rec_source_title: data.rec_source_title }
+          : prev
+      );
+    } finally {
+      if (wlId) {
+        setPredictingWatchlistIds((prev) => {
+          if (!prev.has(wlId)) return prev;
+          const next = new Set(prev);
+          next.delete(wlId);
+          return next;
+        });
+      }
+    }
+  };
+
+  const handleBatchPredictWatchlist = async (itemsToPredict) => {
+    if (!currentUser?.id || !Array.isArray(itemsToPredict) || itemsToPredict.length === 0) return;
+    if (batchPredict.running) return;
+
+    batchCancelRef.current = false;
+    const total = itemsToPredict.length;
+    setBatchPredict({ running: true, done: 0, total, failed: 0 });
+    setImportNotice(null);
+
+    let cursor = 0;
+    let doneCount = 0;
+    let failedCount = 0;
+    const CONCURRENCY = 3;
+
+    const worker = async () => {
+      while (!batchCancelRef.current) {
+        const idx = cursor++;
+        if (idx >= itemsToPredict.length) break;
+        const item = itemsToPredict[idx];
+        try {
+          await handleEvaluateWatchlistMovie(item);
+        } catch (err) {
+          console.warn(`[MediaApp] Batch predict failed for "${item.title}":`, err.message);
+          failedCount++;
+        } finally {
+          doneCount++;
+          setBatchPredict({ running: true, done: doneCount, total, failed: failedCount });
+        }
+      }
+    };
+
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, itemsToPredict.length) }, () => worker())
+    );
+
+    const wasCancelled = batchCancelRef.current;
+    setBatchPredict({ running: false, done: doneCount, total, failed: failedCount });
+
+    const succeeded = doneCount - failedCount;
+    if (succeeded > 0 || failedCount > 0) {
+      setImportNotice({
+        type: failedCount > 0 && succeeded === 0 ? 'error' : 'success',
+        text: wasCancelled
+          ? `Stopped after predicting ${succeeded} of ${total} watchlist ${total === 1 ? 'title' : 'titles'}.`
+          : failedCount > 0
+            ? `Predicted ratings for ${succeeded} watchlist ${succeeded === 1 ? 'title' : 'titles'} (${failedCount} failed).`
+            : `Predicted ratings for ${succeeded} watchlist ${succeeded === 1 ? 'title' : 'titles'}!`,
+      });
+    }
+  };
+
+  const handleStartWatching = async (item) => {
+    if (!currentUser?.id || !item) return;
     const res = await fetch('/api/media-api', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        action: 'evaluate-watchlist-movie',
+        action: 'save-review',
         userId: currentUser.id,
-        watchlistId: item.watchlist_id,
         movie: item,
+        rating: null,
+        watchStatus: 'watching',
+        seasonsWatched: null,
+        progressNote: '',
       }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || data.message || 'Failed to evaluate movie');
+    if (!res.ok) throw new Error(data.error || data.message || 'Failed to start watching');
+    if (data.review) {
+      handleReviewSaved(data.review, 'close');
+    }
+  };
 
-    const updatedItem = {
-      ...item,
-      rec_reason: data.rec_reason,
-      rec_source_title: data.rec_source_title,
-    };
-    setWatchlist((prev) =>
-      prev.map((w) => (w.watchlist_id === item.watchlist_id ? updatedItem : w))
-    );
-    setDetailMovie((prev) => (prev?.watchlist_id === item.watchlist_id ? updatedItem : prev));
+  const handleStopBatchPredict = () => {
+    batchCancelRef.current = true;
   };
 
   const handleImportImdb = async (file) => {
@@ -530,12 +704,12 @@ function MediaApp() {
     setImportNotice(null);
     try {
       const text = await file.text();
-      const { importType, items, skippedNonMovies } = parseImdbCsv(text);
+      const { importType, items, movieCount, seriesCount, skippedCount } = parseImdbCsv(text);
       if (items.length === 0) {
         throw new Error(
-          skippedNonMovies > 0
-            ? `No movies found in this CSV (skipped ${skippedNonMovies} TV series/episodes).`
-            : 'No movies found in this CSV.'
+          skippedCount > 0
+            ? `No movies or TV shows found in this CSV (skipped ${skippedCount} episodes/shorts/other titles).`
+            : 'No movies or TV shows found in this CSV.'
         );
       }
 
@@ -555,11 +729,15 @@ function MediaApp() {
       await loadDashboard();
 
       const label = importType === 'ratings' ? 'IMDb ratings' : 'IMDb watchlist';
+      const breakdownParts = [];
+      if (movieCount > 0) breakdownParts.push(`${movieCount} ${movieCount === 1 ? 'movie' : 'movies'}`);
+      if (seriesCount > 0) breakdownParts.push(`${seriesCount} ${seriesCount === 1 ? 'TV show' : 'TV shows'}`);
+      const breakdown = breakdownParts.length > 0 ? ` (${breakdownParts.join(', ')})` : '';
       const skippedText =
-        skippedNonMovies > 0 ? ` (skipped ${skippedNonMovies} non-movie titles)` : '';
+        skippedCount > 0 ? ` — skipped ${skippedCount} unsupported titles` : '';
       setImportNotice({
         type: 'success',
-        text: `Imported ${data.importedCount} ${data.importedCount === 1 ? 'movie' : 'movies'} from ${label}${skippedText}.`,
+        text: `Imported ${data.importedCount} ${data.importedCount === 1 ? 'title' : 'titles'}${breakdown} from ${label}${skippedText}.`,
       });
       setActiveTab(importType === 'ratings' ? 'reviews' : 'watchlist');
     } catch (err) {
@@ -573,14 +751,15 @@ function MediaApp() {
     }
   };
 
-  // Show "Save & Next" when tagging an untagged review and at least one other untagged review remains
+  // Show "Save & Next" when tagging an untagged completed review and at least one other untagged review remains
   const hasNextUntagged = useMemo(() => {
     if (!reviewModalOpen || !reviewModalExisting) return false;
+    if (reviewModalExisting.watch_status === 'watching') return false;
     if (!isUntaggedReview(reviewModalExisting)) return false;
-    return reviews.some(
+    return completedReviews.some(
       (r) => r.review_id !== reviewModalExisting.review_id && isUntaggedReview(r)
     );
-  }, [reviewModalOpen, reviewModalExisting, reviews]);
+  }, [reviewModalOpen, reviewModalExisting, completedReviews]);
 
   // All previously used aspect chips across reviews, sorted by frequency
   const existingAspects = useMemo(() => {
@@ -605,9 +784,14 @@ function MediaApp() {
   }, [reviews]);
 
   const tabs = [
-    { id: 'watchlist', label: 'Watchlist', icon: Bookmark, count: watchlist.length },
+    {
+      id: 'watchlist',
+      label: 'Watchlist',
+      icon: Bookmark,
+      count: filteredWatchlist.length + currentlyWatching.length,
+    },
     { id: 'discover', label: 'Discover', icon: Sparkles, count: null },
-    { id: 'reviews', label: 'Reviews', icon: Star, count: reviews.length },
+    { id: 'reviews', label: 'Reviews', icon: Star, count: filteredReviews.length },
     { id: 'taste', label: 'Taste', icon: Compass, count: null },
   ];
 
@@ -630,38 +814,67 @@ function MediaApp() {
         mobileRight={headerReviewButton}
         desktopRight={headerReviewButton}
       >
-        {/* Tab Bar */}
-        <div className="max-w-5xl mx-auto grid grid-cols-4 sm:flex sm:items-center gap-1 sm:gap-1.5 pt-1">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all min-w-0 ${
-                  isActive
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 flex-shrink-0" />
-                <span className="truncate">{tab.label}</span>
-                {tab.count !== null && tab.count > 0 && (
-                  <span
-                    className={`hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                      isActive
-                        ? 'bg-white/20 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        {/* Tab Bar + Media Type Switcher */}
+        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1">
+          <div className="grid grid-cols-4 sm:flex sm:items-center gap-1 sm:gap-1.5">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all min-w-0 ${
+                    isActive
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span className="truncate">{tab.label}</span>
+                  {tab.count !== null && tab.count > 0 && (
+                    <span
+                      className={`hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                        isActive
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Media Type Switcher: All | Movies | TV Shows */}
+          <div
+            role="group"
+            aria-label="Filter by media type"
+            className="grid grid-cols-3 sm:inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70"
+          >
+            {MEDIA_TYPE_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const isSelected = mediaTypeFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setMediaTypeFilter(opt.id)}
+                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all ${
+                    isSelected
+                      ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </Header>
 
@@ -700,12 +913,20 @@ function MediaApp() {
           <>
             {activeTab === 'watchlist' && (
               <WatchlistTab
-                watchlist={watchlist}
+                watchlist={filteredWatchlist}
+                currentlyWatching={currentlyWatching}
                 watchlistExternalIds={watchlistExternalIdSet}
+                mediaTypeFilter={mediaTypeFilter}
+                hasReviews={reviews.length > 0}
+                batchPredict={batchPredict}
+                predictingWatchlistIds={predictingWatchlistIds}
+                onBatchPredict={handleBatchPredictWatchlist}
+                onStopBatchPredict={handleStopBatchPredict}
                 onAddManual={(movie) =>
                   handleUpsertWatchlist(movie, { status: 'want_to_watch', source: 'manual' })
                 }
                 onSelectMovie={(item) => setDetailMovie(item)}
+                onSelectWatching={(item) => openReviewModal(null, item)}
                 onImportImdb={handleImportImdb}
                 importingImdb={importingImdb}
               />
@@ -714,6 +935,7 @@ function MediaApp() {
             {activeTab === 'discover' && (
               <DiscoverTab
                 reviews={reviews}
+                mediaTypeFilter={mediaTypeFilter}
                 recMode={recMode}
                 setRecMode={setRecMode}
                 selectedMovieItemId={selectedMovieItemId}
@@ -725,7 +947,7 @@ function MediaApp() {
                 generating={generating}
                 generateError={generateError}
                 onGenerate={() => triggerGenerateRecommendations()}
-                recentSessions={recentSessions}
+                recentSessions={filteredSessions}
                 activeSessionId={activeSessionId}
                 setActiveSessionId={setActiveSessionId}
                 onDeleteSession={handleDeleteSession}
@@ -761,7 +983,8 @@ function MediaApp() {
 
             {activeTab === 'reviews' && (
               <ReviewsTab
-                reviews={reviews}
+                reviews={filteredReviews}
+                mediaTypeFilter={mediaTypeFilter}
                 initialFilter={reviewFilterChip}
                 initialTagFilter={reviewTagFilter}
                 onClearInitialFilter={() => {
@@ -784,10 +1007,11 @@ function MediaApp() {
 
             {activeTab === 'taste' && (
               <TasteTab
-                reviews={reviews}
+                reviews={filteredReviews}
+                mediaTypeFilter={mediaTypeFilter}
                 favoritePeople={favoritePeople}
                 tagPreferences={tagPreferences}
-                tasteProfile={tasteProfile}
+                tasteProfile={tasteProfiles[mediaTypeFilter]}
                 loadingProfile={loadingProfile}
                 profileError={profileError}
                 onGenerateProfile={handleGenerateTasteProfile}
@@ -807,6 +1031,7 @@ function MediaApp() {
         item={detailMovie}
         onClose={() => setDetailMovie(null)}
         onMarkWatched={(item) => handleUpsertWatchlist(item, { status: 'watched' })}
+        onStartWatching={handleStartWatching}
         onRemove={handleRemoveWatchlist}
         onEvaluateMovie={handleEvaluateWatchlistMovie}
         onEnrichMovie={handleEnrichWatchlistMovie}
@@ -825,17 +1050,20 @@ function MediaApp() {
         }}
         onDelete={handleDeleteReview}
         onGetRecsForMovie={handleGetRecsForMovie}
+        onEnrichMovie={handleEnrichWatchlistMovie}
       />
 
       <ReviewModal
         isOpen={reviewModalOpen}
         onClose={() => setReviewModalOpen(false)}
         userId={currentUser?.id}
+        mediaTypeFilter={mediaTypeFilter}
         initialMovie={reviewModalMovie}
         existingReview={reviewModalExisting}
         hasNextUntagged={hasNextUntagged}
         existingAspects={existingAspects}
         onSaved={handleReviewSaved}
+        onDelete={handleDeleteReview}
       />
     </div>
   );
