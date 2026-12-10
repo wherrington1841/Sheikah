@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Code2,
   Copy,
+  PlayCircle,
 } from 'lucide-react';
 import { setModalOpenState } from '../../App';
 
@@ -42,6 +43,7 @@ function MovieDetailModal({
   onClose,
   onWatchedAndReview,
   onMarkWatched,
+  onStartWatching,
   onRemove,
   onEvaluateMovie,
   onEnrichMovie,
@@ -399,7 +401,18 @@ function MovieDetailModal({
             {busyAction === 'remove' ? 'Removing...' : 'Remove'}
           </button>
 
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {isSeries && onStartWatching && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => handleAction('watching', () => onStartWatching(item))}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 hover:bg-sky-100 dark:hover:bg-sky-500/25 disabled:opacity-50"
+              >
+                <PlayCircle className="w-3.5 h-3.5" />
+                {busyAction === 'watching' ? 'Starting...' : 'Start Watching'}
+              </button>
+            )}
             <button
               type="button"
               disabled={busyAction !== null}

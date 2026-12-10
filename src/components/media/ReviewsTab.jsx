@@ -79,10 +79,6 @@ function ReviewsTab({
     () => reviews.filter((r) => r.is_comfort_watch).length,
     [reviews]
   );
-  const watchingCount = useMemo(
-    () => reviews.filter((r) => r.watch_status === 'watching').length,
-    [reviews]
-  );
   const droppedCount = useMemo(
     () => reviews.filter((r) => r.watch_status === 'dropped').length,
     [reviews]
@@ -117,8 +113,6 @@ function ReviewsTab({
       list = list.filter((r) => !isUntaggedReview(r));
     } else if (tagFilter === 'comfort') {
       list = list.filter((r) => r.is_comfort_watch);
-    } else if (tagFilter === 'watching') {
-      list = list.filter((r) => r.watch_status === 'watching');
     } else if (tagFilter === 'dropped') {
       list = list.filter((r) => r.watch_status === 'dropped');
     }
@@ -295,8 +289,8 @@ function ReviewsTab({
         </button>
       </div>
 
-      {/* All / Tagged / Untagged / Comfort / Watching / Dropped filter pills */}
-      {(untaggedCount > 0 || comfortCount > 0 || watchingCount > 0 || droppedCount > 0) && (
+      {/* All / Tagged / Untagged / Comfort / Dropped filter pills */}
+      {(untaggedCount > 0 || comfortCount > 0 || droppedCount > 0) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             { id: 'all', label: `All (${reviews.length})` },
@@ -308,9 +302,6 @@ function ReviewsTab({
               : []),
             ...(comfortCount > 0
               ? [{ id: 'comfort', label: `Comfort (${comfortCount})` }]
-              : []),
-            ...(watchingCount > 0
-              ? [{ id: 'watching', label: `Watching (${watchingCount})` }]
               : []),
             ...(droppedCount > 0
               ? [{ id: 'dropped', label: `Dropped (${droppedCount})` }]
@@ -324,11 +315,9 @@ function ReviewsTab({
                 tagFilter === pill.id
                   ? pill.id === 'untagged' || pill.id === 'comfort'
                     ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
-                    : pill.id === 'watching'
-                      ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
-                      : pill.id === 'dropped'
-                        ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                        : 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                    : pill.id === 'dropped'
+                      ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                      : 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
                   : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
               }`}
             >

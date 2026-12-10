@@ -9,9 +9,12 @@ import {
   Upload,
   Loader2,
   Square,
+  PlayCircle,
+  ChevronDown,
 } from 'lucide-react';
 import MovieAutocomplete from './MovieAutocomplete';
 import MediaSelect from './MediaSelect';
+import { formatWatchProgress } from '../../utils/imdbCsvParser';
 
 function getPredictedRating(item) {
   if (!item?.rec_reason || typeof item.rec_reason !== 'string') return null;
@@ -55,6 +58,7 @@ function WatchlistPoster({ url, title, isSeries = false }) {
  */
 function WatchlistTab({
   watchlist,
+  currentlyWatching = [],
   watchlistExternalIds,
   mediaTypeFilter = 'all',
   hasReviews = false,
@@ -63,12 +67,14 @@ function WatchlistTab({
   onStopBatchPredict,
   onAddManual,
   onSelectMovie,
+  onSelectWatching,
   onImportImdb,
   importingImdb = false,
 }) {
   const [filterText, setFilterText] = useState('');
   const [sortBy, setSortBy] = useState('recent');
   const [addingTitle, setAddingTitle] = useState('');
+  const [showWatching, setShowWatching] = useState(false);
   const fileInputRef = useRef(null);
 
   const unpredictedItems = useMemo(
@@ -243,8 +249,79 @@ function WatchlistTab({
         )}
       </div>
 
+      {/* Currently Watching Collapsible Bar (collapsed by default) */}
+      {currentlyWatching.length > 0 && (
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowWatching((prev) => !prev)}
+            aria-expanded={showWatching}
+            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <PlayCircle className="w-4 h-4 text-sky-500 flex-shrink-0" />
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                Currently Watching
+              </span>
+              <span className="text-[11px] font-bold px-1.5 py-0.25 rounded-full bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300">
+                {currentlyWatching.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 dark:text-slate-500 flex-shrink-0">
+              <span>{showWatching ? 'Hide' : 'Show'}</span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-200 ${showWatching ? 'rotate-180' : ''}`}
+              />
+            </div>
+          </button>
+
+          {showWatching && (
+            <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {currentlyWatching.map((show) => {
+                const progress = formatWatchProgress(show);
+                return (
+                  <button
+                    key={show.review_id || show.media_item_id}
+                    type="button"
+                    onClick={() => onSelectWatching && onSelectWatching(show)}
+                    className="group flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-sky-400 dark:hover:border-sky-400/70 transition-all text-left focus:outline-none"
+                  >
+                    <div className="w-11 h-16 rounded-lg overflow-hidden bg-slate-200 dark:bg-slate-800 flex-shrink-0">
+                      <WatchlistPoster url={show.poster_url} title={show.title} isSeries />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                        {show.title}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[11px] font-semibold">
+                          <PlayCircle className="w-3 h-3 flex-shrink-0" />
+                          {progress ? progress.label.replace(/^Watching\s*·\s*/, '') : 'Watching'}
+                        </span>
+                        {show.rating && (
+                          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                            {show.rating}/10
+                          </span>
+                        )}
+                      </div>
+                      {show.year && (
+                        <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                          {show.year}
+                          {show.season_count > 0 &&
+                            ` · ${show.season_count} ${show.season_count === 1 ? 'season' : 'seasons'}`}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Empty State */}
-      {watchlist.length === 0 ? (
+      {watchlist.length === 0 && currentlyWatching.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-2">
           <Bookmark className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
           <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
@@ -258,7 +335,7 @@ function WatchlistTab({
             Add {mediaTypeFilter === 'series' ? 'TV shows' : mediaTypeFilter === 'movie' ? 'movies' : 'movies or TV shows'} manually above or save picks from the Discover tab to keep track of what to watch next.
           </p>
         </div>
-      ) : filteredList.length === 0 ? (
+      ) : watchlist.length === 0 ? null : filteredList.length === 0 ? (
         <div className="text-center py-8 text-xs text-slate-400">
           No watchlist titles match &ldquo;{filterText}&rdquo;.
         </div>

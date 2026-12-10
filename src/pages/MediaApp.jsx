@@ -119,12 +119,25 @@ function MediaApp() {
     [watchlist, mediaTypeFilter]
   );
 
+  const currentlyWatching = useMemo(
+    () =>
+      mediaTypeFilter === 'movie'
+        ? []
+        : reviews.filter((r) => r.media_type === 'series' && r.watch_status === 'watching'),
+    [reviews, mediaTypeFilter]
+  );
+
+  const completedReviews = useMemo(
+    () => reviews.filter((r) => r.watch_status !== 'watching'),
+    [reviews]
+  );
+
   const filteredReviews = useMemo(
     () =>
       mediaTypeFilter === 'all'
-        ? reviews
-        : reviews.filter((r) => (r.media_type || 'movie') === mediaTypeFilter),
-    [reviews, mediaTypeFilter]
+        ? completedReviews
+        : completedReviews.filter((r) => (r.media_type || 'movie') === mediaTypeFilter),
+    [completedReviews, mediaTypeFilter]
   );
 
   const filteredSessions = useMemo(
@@ -234,9 +247,14 @@ function MediaApp() {
         sourceMediaItemId: savedReview.media_item_id,
       });
     } else if (nextAction === 'next') {
-      // Pick the highest-rated remaining untagged movie
+      // Pick the highest-rated remaining untagged completed review
       const nextUntagged = updatedReviews
-        .filter((r) => r.review_id !== savedReview.review_id && isUntaggedReview(r))
+        .filter(
+          (r) =>
+            r.review_id !== savedReview.review_id &&
+            r.watch_status !== 'watching' &&
+            isUntaggedReview(r)
+        )
         .sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
 
       if (nextUntagged) {
@@ -627,6 +645,28 @@ function MediaApp() {
     }
   };
 
+  const handleStartWatching = async (item) => {
+    if (!currentUser?.id || !item) return;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'save-review',
+        userId: currentUser.id,
+        movie: item,
+        rating: null,
+        watchStatus: 'watching',
+        seasonsWatched: null,
+        progressNote: '',
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || data.message || 'Failed to start watching');
+    if (data.review) {
+      handleReviewSaved(data.review, 'close');
+    }
+  };
+
   const handleStopBatchPredict = () => {
     batchCancelRef.current = true;
   };
@@ -684,14 +724,15 @@ function MediaApp() {
     }
   };
 
-  // Show "Save & Next" when tagging an untagged review and at least one other untagged review remains
+  // Show "Save & Next" when tagging an untagged completed review and at least one other untagged review remains
   const hasNextUntagged = useMemo(() => {
     if (!reviewModalOpen || !reviewModalExisting) return false;
+    if (reviewModalExisting.watch_status === 'watching') return false;
     if (!isUntaggedReview(reviewModalExisting)) return false;
-    return reviews.some(
+    return completedReviews.some(
       (r) => r.review_id !== reviewModalExisting.review_id && isUntaggedReview(r)
     );
-  }, [reviewModalOpen, reviewModalExisting, reviews]);
+  }, [reviewModalOpen, reviewModalExisting, completedReviews]);
 
   // All previously used aspect chips across reviews, sorted by frequency
   const existingAspects = useMemo(() => {
@@ -716,7 +757,12 @@ function MediaApp() {
   }, [reviews]);
 
   const tabs = [
-    { id: 'watchlist', label: 'Watchlist', icon: Bookmark, count: filteredWatchlist.length },
+    {
+      id: 'watchlist',
+      label: 'Watchlist',
+      icon: Bookmark,
+      count: filteredWatchlist.length + currentlyWatching.length,
+    },
     { id: 'discover', label: 'Discover', icon: Sparkles, count: null },
     { id: 'reviews', label: 'Reviews', icon: Star, count: filteredReviews.length },
     { id: 'taste', label: 'Taste', icon: Compass, count: null },
@@ -841,6 +887,7 @@ function MediaApp() {
             {activeTab === 'watchlist' && (
               <WatchlistTab
                 watchlist={filteredWatchlist}
+                currentlyWatching={currentlyWatching}
                 watchlistExternalIds={watchlistExternalIdSet}
                 mediaTypeFilter={mediaTypeFilter}
                 hasReviews={reviews.length > 0}
@@ -851,6 +898,7 @@ function MediaApp() {
                   handleUpsertWatchlist(movie, { status: 'want_to_watch', source: 'manual' })
                 }
                 onSelectMovie={(item) => setDetailMovie(item)}
+                onSelectWatching={(item) => openReviewModal(null, item)}
                 onImportImdb={handleImportImdb}
                 importingImdb={importingImdb}
               />
@@ -955,6 +1003,7 @@ function MediaApp() {
         item={detailMovie}
         onClose={() => setDetailMovie(null)}
         onMarkWatched={(item) => handleUpsertWatchlist(item, { status: 'watched' })}
+        onStartWatching={handleStartWatching}
         onRemove={handleRemoveWatchlist}
         onEvaluateMovie={handleEvaluateWatchlistMovie}
         onEnrichMovie={handleEnrichWatchlistMovie}
