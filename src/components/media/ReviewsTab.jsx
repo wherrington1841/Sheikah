@@ -448,10 +448,23 @@ function ReviewsTab({
                     </div>
                   )}
 
-                  {isSeries && mediaTypeFilter === 'all' && (
-                    <div className="absolute bottom-2 left-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/80 text-purple-300 text-[10px] font-bold uppercase tracking-wide backdrop-blur-sm">
-                      <Tv className="w-2.5 h-2.5" />
-                      TV
+                  {mediaTypeFilter === 'all' && (
+                    <div
+                      className={`absolute bottom-2 left-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/80 text-[10px] font-bold uppercase tracking-wide backdrop-blur-sm ${
+                        isSeries ? 'text-purple-300' : 'text-sky-300'
+                      }`}
+                    >
+                      {isSeries ? (
+                        <>
+                          <Tv className="w-2.5 h-2.5" />
+                          TV
+                        </>
+                      ) : (
+                        <>
+                          <Film className="w-2.5 h-2.5" />
+                          Movie
+                        </>
+                      )}
                     </div>
                   )}
 
