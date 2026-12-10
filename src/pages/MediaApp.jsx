@@ -62,6 +62,7 @@ function MediaApp() {
 
   // Batch AI rating prediction state for Watchlist
   const [batchPredict, setBatchPredict] = useState({ running: false, done: 0, total: 0, failed: 0 });
+  const [predictingWatchlistIds, setPredictingWatchlistIds] = useState(() => new Set());
   const batchCancelRef = useRef(false);
 
   const loadDashboard = useCallback(async () => {
@@ -324,6 +325,13 @@ function MediaApp() {
         return [item, ...filtered];
       });
       setDismissedExternalIds((prev) => prev.filter((id) => id !== item.external_id));
+
+      // Automatically run AI rating prediction for newly added items without one
+      if (!item.rec_reason && reviews.length > 0) {
+        handleEvaluateWatchlistMovie(item).catch((err) => {
+          console.warn(`[MediaApp] Auto-predict failed for "${item.title}":`, err.message);
+        });
+      }
     } else if (status === 'watched') {
       setWatchlist((prev) => prev.filter((w) => w.external_id !== item.external_id));
       setWatchedExternalIds((prev) =>
@@ -567,31 +575,50 @@ function MediaApp() {
 
   const handleEvaluateWatchlistMovie = async (item) => {
     if (!currentUser?.id || !item) return;
-    const res = await fetch('/api/media-api', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'evaluate-watchlist-movie',
-        userId: currentUser.id,
-        watchlistId: item.watchlist_id,
-        movie: item,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || data.message || 'Failed to evaluate movie');
+    const wlId = item.watchlist_id;
+    if (wlId) {
+      setPredictingWatchlistIds((prev) => {
+        const next = new Set(prev);
+        next.add(wlId);
+        return next;
+      });
+    }
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'evaluate-watchlist-movie',
+          userId: currentUser.id,
+          watchlistId: wlId,
+          movie: item,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.message || 'Failed to evaluate movie');
 
-    setWatchlist((prev) =>
-      prev.map((w) =>
-        w.watchlist_id === item.watchlist_id
-          ? { ...w, rec_reason: data.rec_reason, rec_source_title: data.rec_source_title }
-          : w
-      )
-    );
-    setDetailMovie((prev) =>
-      prev?.watchlist_id === item.watchlist_id
-        ? { ...prev, rec_reason: data.rec_reason, rec_source_title: data.rec_source_title }
-        : prev
-    );
+      setWatchlist((prev) =>
+        prev.map((w) =>
+          w.watchlist_id === wlId
+            ? { ...w, rec_reason: data.rec_reason, rec_source_title: data.rec_source_title }
+            : w
+        )
+      );
+      setDetailMovie((prev) =>
+        prev?.watchlist_id === wlId
+          ? { ...prev, rec_reason: data.rec_reason, rec_source_title: data.rec_source_title }
+          : prev
+      );
+    } finally {
+      if (wlId) {
+        setPredictingWatchlistIds((prev) => {
+          if (!prev.has(wlId)) return prev;
+          const next = new Set(prev);
+          next.delete(wlId);
+          return next;
+        });
+      }
+    }
   };
 
   const handleBatchPredictWatchlist = async (itemsToPredict) => {
@@ -892,6 +919,7 @@ function MediaApp() {
                 mediaTypeFilter={mediaTypeFilter}
                 hasReviews={reviews.length > 0}
                 batchPredict={batchPredict}
+                predictingWatchlistIds={predictingWatchlistIds}
                 onBatchPredict={handleBatchPredictWatchlist}
                 onStopBatchPredict={handleStopBatchPredict}
                 onAddManual={(movie) =>

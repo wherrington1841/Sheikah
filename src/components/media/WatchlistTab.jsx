@@ -63,6 +63,7 @@ function WatchlistTab({
   mediaTypeFilter = 'all',
   hasReviews = false,
   batchPredict = { running: false, done: 0, total: 0, failed: 0 },
+  predictingWatchlistIds = new Set(),
   onBatchPredict,
   onStopBatchPredict,
   onAddManual,
@@ -355,7 +356,14 @@ function WatchlistTab({
                 <WatchlistPoster url={item.poster_url} title={item.title} isSeries={isSeries} />
 
                 {/* Subtle AI Rec / Predicted Rating badge */}
-                {predicted !== null ? (
+                {predictingWatchlistIds.has(item.watchlist_id) ? (
+                  <div
+                    className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-600/90 text-white text-[10px] font-bold shadow-sm backdrop-blur-sm"
+                    title="Predicting your rating..."
+                  >
+                    <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                  </div>
+                ) : predicted !== null ? (
                   <div
                     className="absolute top-2 left-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-600/95 text-white text-[10px] font-extrabold shadow-sm backdrop-blur-sm"
                     title={`AI Predicted Rating: ${predicted}/10`}
