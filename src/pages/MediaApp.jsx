@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2, Film, Tv, Gamepad2, Layers } from 'lucide-react';
 import { useUser } from '../context/UserContext';
 import Header from '../components/common/Header';
@@ -20,6 +21,7 @@ const MEDIA_TYPE_OPTIONS = [
 
 function MediaApp() {
   const { currentUser } = useUser();
+  const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState('watchlist');
   const [mediaTypeFilter, setMediaTypeFilter] = useState('all'); // 'all' | 'movie' | 'series'
@@ -68,7 +70,37 @@ function MediaApp() {
 
   const loadDashboard = useCallback(async () => {
     if (!currentUser?.id) return;
-    setLoading(true);
+    const cacheKey = `media_dashboard_v1_${currentUser.id}`;
+
+    // Hydrate instantly from sessionStorage cache while refreshing in the background
+    let hydratedFromCache = false;
+    try {
+      const raw = sessionStorage.getItem(cacheKey);
+      if (raw) {
+        const cached = JSON.parse(raw);
+        if (cached && Array.isArray(cached.reviews) && Array.isArray(cached.watchlist)) {
+          setReviews(cached.reviews);
+          setWatchlist(cached.watchlist);
+          setWatchedExternalIds(Array.isArray(cached.watchedExternalIds) ? cached.watchedExternalIds : []);
+          setDismissedExternalIds(Array.isArray(cached.dismissedExternalIds) ? cached.dismissedExternalIds : []);
+          setRecentSessions(Array.isArray(cached.recentSessions) ? cached.recentSessions : []);
+          setFavoritePeople(Array.isArray(cached.favoritePeople) ? cached.favoritePeople : []);
+          setTagPreferences(Array.isArray(cached.tagPreferences) ? cached.tagPreferences : []);
+          if (cached.recentSessions?.length > 0) {
+            setActiveSessionId((prev) => prev || cached.recentSessions[0].id);
+          }
+          if (cached.reviews?.length > 0) {
+            setSelectedMovieItemId((prev) => prev || cached.reviews[0].media_item_id);
+          }
+          hydratedFromCache = true;
+          setLoading(false);
+        }
+      }
+    } catch {
+      // ignore cache parse errors
+    }
+
+    if (!hydratedFromCache) setLoading(true);
     setError('');
     try {
       const res = await fetch('/api/media-api', {
@@ -86,14 +118,35 @@ function MediaApp() {
       const loadedReviews = Array.isArray(data.reviews) ? data.reviews : [];
       const loadedWatchlist = Array.isArray(data.watchlist) ? data.watchlist : [];
       const loadedSessions = Array.isArray(data.recentSessions) ? data.recentSessions : [];
+      const loadedWatchedIds = Array.isArray(data.watchedExternalIds) ? data.watchedExternalIds : [];
+      const loadedDismissedIds = Array.isArray(data.dismissedExternalIds) ? data.dismissedExternalIds : [];
+      const loadedFavPeople = Array.isArray(data.favoritePeople) ? data.favoritePeople : [];
+      const loadedTagPrefs = Array.isArray(data.tagPreferences) ? data.tagPreferences : [];
 
       setReviews(loadedReviews);
       setWatchlist(loadedWatchlist);
-      setWatchedExternalIds(Array.isArray(data.watchedExternalIds) ? data.watchedExternalIds : []);
-      setDismissedExternalIds(Array.isArray(data.dismissedExternalIds) ? data.dismissedExternalIds : []);
+      setWatchedExternalIds(loadedWatchedIds);
+      setDismissedExternalIds(loadedDismissedIds);
       setRecentSessions(loadedSessions);
-      setFavoritePeople(Array.isArray(data.favoritePeople) ? data.favoritePeople : []);
-      setTagPreferences(Array.isArray(data.tagPreferences) ? data.tagPreferences : []);
+      setFavoritePeople(loadedFavPeople);
+      setTagPreferences(loadedTagPrefs);
+
+      try {
+        sessionStorage.setItem(
+          cacheKey,
+          JSON.stringify({
+            reviews: loadedReviews,
+            watchlist: loadedWatchlist,
+            watchedExternalIds: loadedWatchedIds,
+            dismissedExternalIds: loadedDismissedIds,
+            recentSessions: loadedSessions,
+            favoritePeople: loadedFavPeople,
+            tagPreferences: loadedTagPrefs,
+          })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
 
       if (loadedSessions.length > 0) {
         setActiveSessionId((prev) => prev || loadedSessions[0].id);
@@ -103,7 +156,9 @@ function MediaApp() {
       }
     } catch (err) {
       console.error('[MediaApp] Failed to load dashboard:', err);
-      setError(err.message || 'Failed to load Watchlist data.');
+      if (!hydratedFromCache) {
+        setError(err.message || 'Failed to load Watchlist data.');
+      }
     } finally {
       setLoading(false);
     }
@@ -981,7 +1036,13 @@ function MediaApp() {
                   handleUpsertWatchlist(movie, { status: 'want_to_watch', source: 'manual' })
                 }
                 onSelectMovie={(item) => setDetailMovie(item)}
-                onSelectWatching={(item) => openReviewModal(null, item)}
+                onSelectWatching={(item) => {
+                  if (item.media_type === 'game' && item.review_id) {
+                    navigate(`/media/review/${item.review_id}`);
+                  } else {
+                    openReviewModal(null, item);
+                  }
+                }}
                 onImportImdb={handleImportImdb}
                 importingImdb={importingImdb}
               />
@@ -1103,6 +1164,7 @@ function MediaApp() {
           setDetailReview(null);
           openReviewModal(null, review);
         }}
+        onOpenFullReview={(review) => navigate(`/media/review/${review.review_id}`)}
         onDelete={handleDeleteReview}
         onGetRecsForMovie={handleGetRecsForMovie}
         onEnrichMovie={handleEnrichWatchlistMovie}

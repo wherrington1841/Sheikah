@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Film,
   Tv,
@@ -83,7 +83,9 @@ function WatchlistTab({
   const [sortBy, setSortBy] = useState('recent');
   const [addingTitle, setAddingTitle] = useState('');
   const [showWatching, setShowWatching] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(40);
   const fileInputRef = useRef(null);
+  const loadMoreRef = useRef(null);
 
   const unpredictedItems = useMemo(
     () => watchlist.filter((item) => getPredictedRating(item) === null),
@@ -131,6 +133,30 @@ function WatchlistTab({
     }
     return list;
   }, [watchlist, filterText, sortBy]);
+
+  useEffect(() => {
+    setVisibleCount(40);
+  }, [filterText, sortBy, mediaTypeFilter]);
+
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || visibleCount >= filteredList.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => Math.min(filteredList.length, prev + 40));
+        }
+      },
+      { rootMargin: '300px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visibleCount, filteredList.length]);
+
+  const visibleList = useMemo(
+    () => filteredList.slice(0, visibleCount),
+    [filteredList, visibleCount]
+  );
 
   return (
     <div className="space-y-5">
@@ -365,8 +391,9 @@ function WatchlistTab({
           No watchlist titles match &ldquo;{filterText}&rdquo;.
         </div>
       ) : (
+        <div className="space-y-4">
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
-          {filteredList.map((item) => {
+          {visibleList.map((item) => {
             const predicted = getPredictedRating(item);
             const isGame = item.media_type === 'game';
             const isSeries = item.media_type === 'series';
@@ -457,6 +484,18 @@ function WatchlistTab({
             </button>
             );
           })}
+        </div>
+        {visibleCount < filteredList.length && (
+          <div ref={loadMoreRef} className="flex justify-center pt-2">
+            <button
+              type="button"
+              onClick={() => setVisibleCount((prev) => Math.min(filteredList.length, prev + 40))}
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              Show more ({filteredList.length - visibleCount} remaining)
+            </button>
+          </div>
+        )}
         </div>
       )}
     </div>

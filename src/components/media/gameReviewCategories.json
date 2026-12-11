@@ -1,0 +1,62 @@
+[
+  {
+    "key": "addictiveness",
+    "label": "Addictiveness",
+    "placeholder": "Notes on gameplay loop engagement, replay motivation, and overall grip on playtime..."
+  },
+  {
+    "key": "art_style",
+    "label": "Art Style",
+    "placeholder": "Notes on visual aesthetic, world styling, graphic design, and environmental presentation..."
+  },
+  {
+    "key": "difficulty",
+    "label": "Difficulty",
+    "placeholder": "Notes on challenge level, combat scaling, boss fight complexity, and learning curve..."
+  },
+  {
+    "key": "dlc",
+    "label": "DLC",
+    "placeholder": "Notes on expansions, extra questlines, bonus modes, or post-launch additions..."
+  },
+  {
+    "key": "finale",
+    "label": "Finale",
+    "placeholder": "Notes on final boss design, final dungeon/area, and climax momentum..."
+  },
+  {
+    "key": "gameplay_mechanics",
+    "label": "Gameplay Mechanics",
+    "placeholder": "Notes on core controls, ability progression, combat feel, and traversal mechanics..."
+  },
+  {
+    "key": "multiplayer",
+    "label": "Multiplayer",
+    "placeholder": "Notes on co-op features, partner mechanics, or online play options..."
+  },
+  {
+    "key": "pacing",
+    "label": "Pacing",
+    "placeholder": "Notes on game structure, progression flow, and balance between main story and side content..."
+  },
+  {
+    "key": "post_game",
+    "label": "Post-game",
+    "placeholder": "Notes on end-game content, completionist goals, unlockables, and extra gauntlets..."
+  },
+  {
+    "key": "replayability",
+    "label": "Replayability",
+    "placeholder": "Notes on potential for future playthroughs, master modes, or alternate builds..."
+  },
+  {
+    "key": "sound_music",
+    "label": "Sound/Music",
+    "placeholder": "Notes on audio design, impact feedback, environmental soundscapes, and sound effects..."
+  },
+  {
+    "key": "story",
+    "label": "Story",
+    "placeholder": "Notes on plot quality, character arcs, dialogue, and lore depth..."
+  }
+]

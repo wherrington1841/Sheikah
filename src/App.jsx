@@ -22,6 +22,7 @@ import PastItemsApp from './pages/PastItemsApp'
 import ControlApp from './pages/ControlApp'
 import ShowShufflerApp from './pages/ShowShufflerApp'
 import MediaApp from './pages/MediaApp'
+import MediaReviewPage from './pages/MediaReviewPage'
 
 
 // TODO: can we do nested paths or something here? This feels messy
@@ -102,6 +103,7 @@ function App() {
             <Route path="/control" element={<ControlApp />} />
             <Route path="/stremio" element={<ShowShufflerApp />} />
             <Route path="/media" element={<MediaApp />} />
+            <Route path="/media/review/:reviewId" element={<MediaReviewPage />} />
           </Routes>
         </BrowserRouter>
       </UserProvider>

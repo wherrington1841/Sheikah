@@ -1186,4 +1186,128 @@ Return ONLY valid JSON matching this exact schema:
   };
 }
 
+/**
+ * Parses a pasted long-form video game review (e.g. from Google Docs) into
+ * structured playthrough metadata, general review, category ratings, and daily play log entries.
+ */
+export async function parseGameReviewDoc(env, rawText, gameTitle = '') {
+  const apiKey = getGeminiApiKey(env);
+  const currentYear = new Date().getFullYear();
+
+  const systemInstruction = `You extract structured data from a user's pasted video game review document (e.g. from Google Docs).
+
+Preserve the user's exact voice, wording, and details — do NOT rewrite or summarize away their notes! Keep their full prose intact for the general review, each category's notes, and each daily play log entry.
+
+Standard category keys (map matching categories to these exact keys & labels when present; for any other custom category, create a snake_case key and keep its label):
+- addictiveness -> "Addictiveness"
+- art_style -> "Art Style"
+- difficulty -> "Difficulty"
+- dlc -> "DLC"
+- finale -> "Finale"
+- gameplay_mechanics -> "Gameplay Mechanics"
+- multiplayer -> "Multiplayer"
+- pacing -> "Pacing"
+- post_game -> "Post-game"
+- replayability -> "Replayability"
+- sound_music -> "Sound/Music"
+- story -> "Story"
+
+Rules:
+- Dates MUST be formatted as "YYYY-MM-DD" (or null if not mentioned). If a daily play log date only has month/day (e.g. "10/7"), infer the year from "Dates Played" if present, otherwise use ${currentYear}.
+- "hoursPlayed" should be a number (e.g. 28 or 14.5) or null if not mentioned.
+- For each category in "categoryRatings": "rating" is an integer 1-10 or null if unrated (e.g. Post-game with notes only). Only include categories that actually have a rating or notes in the pasted text.
+- For each entry in "playLogs": extract "playedDate" ("YYYY-MM-DD"), optional "durationMinutes" (integer if a session duration like "2.5 hours" or "1 hour" is explicitly mentioned for that session, else null), optional "progressPercent" (integer 0-100 if mentioned like "60%" or "72%", else null), and "notes" (the full entry text with the leading date prefix removed).
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "startedAt": "YYYY-MM-DD or null",
+  "finishedAt": "YYYY-MM-DD or null",
+  "hoursPlayed": 28,
+  "generalReview": "Full general review text or empty string",
+  "categoryRatings": [
+    { "key": "gameplay_mechanics", "label": "Gameplay Mechanics", "rating": 9, "notes": "Full category notes" }
+  ],
+  "playLogs": [
+    { "playedDate": "YYYY-MM-DD", "durationMinutes": null, "progressPercent": 60, "notes": "Full play log entry" }
+  ]
+}`;
+
+  const promptText = gameTitle
+    ? `Game: ${gameTitle}\n\nPasted Review Document:\n${rawText}`
+    : `Pasted Review Document:\n${rawText}`;
+
+  const res = await callGemini(
+    apiKey,
+    systemInstruction,
+    [{ role: 'user', parts: [{ text: promptText }] }],
+    true,
+    {
+      models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+      generationConfig: { temperature: 0.1 },
+    }
+  );
+
+  const isoDate = (v) => {
+    const s = String(v || '').trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+  };
+
+  const hoursNum = res?.hoursPlayed !== null && res?.hoursPlayed !== undefined && res?.hoursPlayed !== ''
+    ? Number(res.hoursPlayed)
+    : null;
+
+  const categoryRatings = Array.isArray(res?.categoryRatings)
+    ? res.categoryRatings
+        .filter((c) => c && (c.label || c.key))
+        .map((c) => {
+          const label = String(c.label || c.key).trim();
+          const key = String(c.key || label)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_|_$/g, '');
+          const rNum = c.rating !== null && c.rating !== undefined && c.rating !== ''
+            ? parseInt(c.rating, 10)
+            : NaN;
+          return {
+            key,
+            label,
+            rating: !Number.isNaN(rNum) ? Math.max(1, Math.min(10, rNum)) : null,
+            notes: String(c.notes || '').trim(),
+          };
+        })
+        .filter((c) => c.rating !== null || c.notes.length > 0)
+    : [];
+
+  const playLogs = Array.isArray(res?.playLogs)
+    ? res.playLogs
+        .map((p) => {
+          const playedDate = isoDate(p?.playedDate);
+          const notes = String(p?.notes || '').trim();
+          if (!playedDate || !notes) return null;
+          const dur = p?.durationMinutes !== null && p?.durationMinutes !== undefined && p?.durationMinutes !== ''
+            ? parseInt(p.durationMinutes, 10)
+            : NaN;
+          const pct = p?.progressPercent !== null && p?.progressPercent !== undefined && p?.progressPercent !== ''
+            ? parseInt(p.progressPercent, 10)
+            : NaN;
+          return {
+            played_date: playedDate,
+            duration_minutes: !Number.isNaN(dur) && dur > 0 ? dur : null,
+            progress_percent: !Number.isNaN(pct) ? Math.max(0, Math.min(100, pct)) : null,
+            notes,
+          };
+        })
+        .filter(Boolean)
+    : [];
+
+  return {
+    started_at: isoDate(res?.startedAt),
+    finished_at: isoDate(res?.finishedAt),
+    hours_played: hoursNum !== null && !Number.isNaN(hoursNum) && hoursNum > 0 ? Number(hoursNum.toFixed(1)) : null,
+    notes: typeof res?.generalReview === 'string' ? res.generalReview.trim() : '',
+    category_ratings: categoryRatings,
+    play_logs: playLogs,
+  };
+}
+
 

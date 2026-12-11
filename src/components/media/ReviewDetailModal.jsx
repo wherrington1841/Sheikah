@@ -16,6 +16,7 @@ import {
   XCircle,
   Trophy,
   PauseCircle,
+  BookOpen,
 } from 'lucide-react';
 import { setModalOpenState } from '../../App';
 import { formatWatchProgress } from '../../utils/imdbCsvParser';
@@ -40,6 +41,7 @@ function ReviewDetailModal({
   onDelete,
   onGetRecsForMovie,
   onEnrichMovie,
+  onOpenFullReview,
 }) {
   useEffect(() => {
     setModalOpenState(Boolean(review));
@@ -328,7 +330,20 @@ function ReviewDetailModal({
             Delete
           </button>
 
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {isGame && onOpenFullReview && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenFullReview(review);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/25"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                Full Review &amp; Log
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onEdit(review)}

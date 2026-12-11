@@ -61,7 +61,9 @@ function ReviewsTab({
   const [ratingFilter, setRatingFilter] = useState('all'); // 'all' | '1'..'10'
   const [sortBy, setSortBy] = useState('recent');
   const [removingTag, setRemovingTag] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(40);
   const fileInputRef = useRef(null);
+  const loadMoreRef = useRef(null);
 
   useEffect(() => {
     if (initialFilter) {
@@ -176,6 +178,30 @@ function ReviewsTab({
     }
     return list;
   }, [reviews, filterText, tagFilter, ratingFilter, sortBy]);
+
+  useEffect(() => {
+    setVisibleCount(40);
+  }, [filterText, tagFilter, ratingFilter, sortBy, mediaTypeFilter]);
+
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || visibleCount >= filteredReviews.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => Math.min(filteredReviews.length, prev + 40));
+        }
+      },
+      { rootMargin: '300px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visibleCount, filteredReviews.length]);
+
+  const visibleReviews = useMemo(
+    () => filteredReviews.slice(0, visibleCount),
+    [filteredReviews, visibleCount]
+  );
 
   // Detect if filterText exactly matches an aspect tag applied to 1+ reviews
   const exactTagMatch = useMemo(() => {
@@ -428,8 +454,9 @@ function ReviewsTab({
             : 'No tagged reviews yet.'}
         </div>
       ) : (
+        <div className="space-y-4">
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
-          {filteredReviews.map((review) => {
+          {visibleReviews.map((review) => {
             const untagged = isUntaggedReview(review);
             const isGame = review.media_type === 'game';
             const isSeries = review.media_type === 'series';
@@ -532,6 +559,18 @@ function ReviewsTab({
               </button>
             );
           })}
+        </div>
+        {visibleCount < filteredReviews.length && (
+          <div ref={loadMoreRef} className="flex justify-center pt-2">
+            <button
+              type="button"
+              onClick={() => setVisibleCount((prev) => Math.min(filteredReviews.length, prev + 40))}
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              Show more ({filteredReviews.length - visibleCount} remaining)
+            </button>
+          </div>
+        )}
         </div>
       )}
     </div>

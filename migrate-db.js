@@ -476,9 +476,31 @@ async function runMigration() {
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS watch_status VARCHAR(30);
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS seasons_watched INTEGER;
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS progress_note VARCHAR(100);
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS started_at DATE;
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS finished_at DATE;
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS hours_played NUMERIC(6,1);
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS category_ratings JSONB DEFAULT '[]';
     `).catch(err => {
       console.log('Note: ALTER TABLE media columns failed/skipped:', err.message);
     });
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS media_play_logs (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL,
+        review_id INTEGER NOT NULL REFERENCES media_reviews(id) ON DELETE CASCADE,
+        media_item_id INTEGER NOT NULL REFERENCES media_items(id) ON DELETE CASCADE,
+        played_date DATE NOT NULL,
+        duration_minutes INTEGER,
+        progress_percent INTEGER,
+        notes TEXT NOT NULL DEFAULT '',
+        source VARCHAR(30) NOT NULL DEFAULT 'manual',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_play_logs_review_date ON media_play_logs(review_id, played_date ASC, id ASC);
+      CREATE INDEX IF NOT EXISTS idx_media_play_logs_user_date ON media_play_logs(user_id, played_date DESC);
+    `);
 
     await targetClient.query(`
       CREATE TABLE IF NOT EXISTS media_favorite_people (
