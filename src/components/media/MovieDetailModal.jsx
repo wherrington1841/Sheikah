@@ -3,6 +3,7 @@ import {
   X,
   Film,
   Tv,
+  Gamepad2,
   Sparkles,
   ExternalLink,
   Star,
@@ -71,7 +72,8 @@ function MovieDetailModal({
   const needsSeriesMeta = item?.media_type === 'series' && !item?.season_count;
 
   useEffect(() => {
-    if (!item || (hasDescription && !needsSeriesMeta) || !itemExternalId?.startsWith('tt') || !onEnrichMovie) return;
+    const canEnrich = itemExternalId?.startsWith('tt') || itemExternalId?.startsWith('igdb:');
+    if (!item || (hasDescription && !needsSeriesMeta) || !canEnrich || !onEnrichMovie) return;
     let cancelled = false;
     if (!hasDescription) setLoadingSynopsis(true);
     Promise.resolve(onEnrichMovie(item))
@@ -115,6 +117,7 @@ function MovieDetailModal({
     }
   };
 
+  const isGame = item.media_type === 'game';
   const isSeries = item.media_type === 'series';
 
   return (
@@ -132,6 +135,12 @@ function MovieDetailModal({
             <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 truncate">
               {item.title}
             </h2>
+            {isGame && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold uppercase flex-shrink-0">
+                <Gamepad2 className="w-2.5 h-2.5" />
+                Game
+              </span>
+            )}
             {isSeries && (
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-[10px] font-bold uppercase flex-shrink-0">
                 <Tv className="w-2.5 h-2.5" />
@@ -159,7 +168,7 @@ function MovieDetailModal({
               />
             ) : (
               <div className="w-24 h-36 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
-                {isSeries ? <Tv className="w-8 h-8" /> : <Film className="w-8 h-8" />}
+                {isGame ? <Gamepad2 className="w-8 h-8" /> : isSeries ? <Tv className="w-8 h-8" /> : <Film className="w-8 h-8" />}
               </div>
             )}
 
@@ -186,7 +195,7 @@ function MovieDetailModal({
                     </span>
                   )}
                   {item.runtime && <span>{item.runtime}</span>}
-                  {item.director && <span>Dir. {item.director}</span>}
+                  {item.director && <span>{isGame ? 'Dev.' : 'Dir.'} {item.director}</span>}
                 </div>
               </div>
 
@@ -402,7 +411,7 @@ function MovieDetailModal({
           </button>
 
           <div className="flex flex-wrap items-center gap-2 ml-auto">
-            {isSeries && onStartWatching && (
+            {(isSeries || isGame) && onStartWatching && (
               <button
                 type="button"
                 disabled={busyAction !== null}
@@ -410,7 +419,7 @@ function MovieDetailModal({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 hover:bg-sky-100 dark:hover:bg-sky-500/25 disabled:opacity-50"
               >
                 <PlayCircle className="w-3.5 h-3.5" />
-                {busyAction === 'watching' ? 'Starting...' : 'Start Watching'}
+                {busyAction === 'watching' ? 'Starting...' : isGame ? 'Start Playing' : 'Start Watching'}
               </button>
             )}
             <button
@@ -420,7 +429,7 @@ function MovieDetailModal({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
             >
               <Check className="w-3.5 h-3.5" />
-              {busyAction === 'watched' ? 'Marking...' : 'Mark Watched'}
+              {busyAction === 'watched' ? 'Marking...' : isGame ? 'Mark Played' : 'Mark Watched'}
             </button>
             <button
               type="button"

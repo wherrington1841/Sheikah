@@ -182,10 +182,42 @@ export function isUntaggedReview(review) {
 }
 
 export function formatWatchProgress(review) {
-  if (!review || review.media_type !== 'series' || !review.watch_status) return null;
+  if (!review || !review.watch_status) return null;
+  const note = String(review.progress_note || '').trim();
+
+  if (review.media_type === 'game') {
+    if (review.watch_status === 'finished') {
+      return {
+        status: 'finished',
+        label: note ? `Beaten (${note})` : 'Beaten',
+        shortLabel: 'Beaten',
+      };
+    }
+    if (review.watch_status === 'completed') {
+      return {
+        status: 'completed',
+        label: note ? `Completed 100% (${note})` : 'Completed (100%)',
+        shortLabel: '100%',
+      };
+    }
+    if (review.watch_status === 'shelved') {
+      return {
+        status: 'shelved',
+        label: note ? `Shelved · ${note}` : 'Shelved',
+        shortLabel: 'Shelved',
+      };
+    }
+    const prefix = review.watch_status === 'dropped' ? 'Dropped' : 'Playing';
+    return {
+      status: review.watch_status,
+      label: note ? `${prefix} · ${note}` : prefix,
+      shortLabel: prefix,
+    };
+  }
+
+  if (review.media_type !== 'series') return null;
   const total = review.season_count > 0 ? review.season_count : null;
   const watched = review.seasons_watched > 0 ? review.seasons_watched : null;
-  const note = String(review.progress_note || '').trim();
 
   if (review.watch_status === 'finished') {
     const base = total ? `Finished · ${total}/${total} ${total === 1 ? 'season' : 'seasons'}` : 'Finished';

@@ -4,7 +4,40 @@
  * for a given movie (and extensible to other media types later).
  */
 export default function getMediaGenerateAspectsPrompt(mediaType = 'movie', existingTags = []) {
+  const isGame = mediaType === 'game';
   const isSeries = mediaType === 'series';
+
+  if (isGame) {
+    const vocabSection =
+      Array.isArray(existingTags) && existingTags.length > 0
+        ? `\nUSER'S EXISTING GAME TAG VOCABULARY:\n${existingTags.join(', ')}\n- Whenever an idea you want to include is ALREADY in this vocabulary (or a close phrasing of it, e.g. "Tight parry combat" vs "Parry-focused combat"), REUSE the user's exact tag verbatim instead of inventing a near-synonym!\n- NEVER settle for a vague approximation from the list, and freely invent new tags for concepts not yet in the list.\n`
+        : '';
+
+    return `You are an expert video game curator helping a user tag the SPECIFIC, SUBJECTIVE qualities of a video game so those tags can power personalized game recommendations and build a reusable gaming taste vocabulary.
+
+Given details about a specific video game, return 4 dedicated categories of concise, tappable aspect chips:
+1. "hooksAndTropes" (3 to 4 chips): Core gameplay loop, combat/movement feel, progression systems, and structure (e.g. "Tight parry combat", "Deep buildcraft", "Metroidvania exploration", "Addictive roguelike loop", "Satisfying movement tech", "Meaningful player choices", "Tactical turn-based combat").
+2. "charactersAndRelationships" (3 to 4 chips): Story, lore, worldbuilding, companions, or character dynamics (e.g. "Environmental storytelling", "Memorable party banter", "Rich dark fantasy lore", "Found family cast", "Emotional story arc", "Silent protagonist").
+3. "styleSettingAndMusic" (3 to 4 chips): MUST cover the game's distinctive **art direction**, **world/atmosphere**, **soundtrack/audio**, or **length/pacing** (e.g. "Hand-drawn 2D art", "Cozy rural setting", "Dynamic boss soundtrack", "Tight 15-hour campaign", "Atmospheric sound design", "Pixel art aesthetic"). Be accurate to THIS game's real craft!
+4. "divisiveChoices" (4 to 5 chips): Love-it-or-hate-it design, difficulty, or pacing choices that some players genuinely bounce off of (e.g. "Punishing boss difficulty", "Minimal hand-holding", "Grindy endgame loop", "Weapon durability", "Slow tutorial opening", "Bloated open world", "Permadeath stakes", "Heavy dialogue reading").
+${vocabSection}
+CRITICAL RULES:
+- **THE 5-TITLE TEST:** Every single tag MUST realistically apply to at least 5 OTHER video games! NEVER describe a single boss, level, or one-game mechanic name (e.g. NEVER write "Cappy hat throws" or "Malenia Waterfowl Dance" — broaden to the reusable quality like "Creative movement abilities" or "Punishing optional bosses").
+- **KEEP TAGS ATOMIC (2 to 4 words):** One concept per tag. Avoid bare 1-word nouns ("Combat", "Exploration", "Multiplayer", "Hard").
+- **NO BARE TOP-LEVEL GENRES:** Never output bare genres like "RPG", "Action", "Adventure", "Platformer", "Shooter", "Strategy", "Puzzle", "Indie", "Simulation", or "Sports" (IGDB genres are tracked separately).
+- **NO GENERIC CRAFT CRITIQUES:** Never output "Fun gameplay", "Good graphics", "Bad controls", "Weak story", or "Great soundtrack".
+- **NO VAGUE UMBRELLA LABELS:** Instead of "Too hard" or "Bad pacing", name the specific reusable design trait (e.g. "Punishing boss difficulty", "Corpse-run penalty", "Backtracking-heavy map", "Fetch quest padding").
+- **NO DUPLICATES** across any of the 4 lists. Plain, everyday English in sentence case. No character, studio, or franchise names. No major plot spoilers.
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "hooksAndTropes": ["string"],
+  "charactersAndRelationships": ["string"],
+  "styleSettingAndMusic": ["string"],
+  "divisiveChoices": ["string"]
+}`;
+  }
+
   const singular = isSeries ? 'TV show' : 'movie';
   const plural = isSeries ? 'TV shows' : 'movies';
 

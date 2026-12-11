@@ -815,14 +815,19 @@ export async function summarizeChromeHistoryGroupsBatch(env, groups) {
  */
 export async function generateMediaAspects(env, movie, existingTags = []) {
   const apiKey = getGeminiApiKey(env);
-  const mediaType = movie.media_type === 'series' ? 'series' : 'movie';
+  const mediaType =
+    movie.media_type === 'game'
+      ? 'game'
+      : movie.media_type === 'series'
+        ? 'series'
+        : 'movie';
   const systemInstruction = getMediaGenerateAspectsPrompt(mediaType, existingTags);
 
   const movieSummary = [
     `Title: ${movie.title}`,
-    `Type: ${mediaType === 'series' ? 'TV Series' : 'Movie'}`,
+    `Type: ${mediaType === 'game' ? 'Video Game' : mediaType === 'series' ? 'TV Series' : 'Movie'}`,
     movie.year ? `Year: ${movie.year}` : null,
-    movie.director ? `Director: ${movie.director}` : null,
+    movie.director ? `${mediaType === 'game' ? 'Developer' : 'Director'}: ${movie.director}` : null,
     Array.isArray(movie.genres) && movie.genres.length > 0 ? `Genres: ${movie.genres.join(', ')}` : null,
     movie.description ? `Synopsis: ${movie.description}` : null,
   ]
@@ -937,13 +942,17 @@ export async function generateMediaRecommendations(env, payload) {
           const parsedPred = parseInt(r.predictedRating, 10);
           const rawType = String(r.mediaType || '').toLowerCase();
           const resolvedType =
-            rawType === 'series' || rawType === 'tv' || rawType === 'show' || rawType === 'tv show'
-              ? 'series'
-              : rawType === 'movie' || rawType === 'film'
-                ? 'movie'
-                : mediaType === 'series'
-                  ? 'series'
-                  : 'movie';
+            rawType === 'game' || rawType === 'video game' || rawType === 'videogame'
+              ? 'game'
+              : rawType === 'series' || rawType === 'tv' || rawType === 'show' || rawType === 'tv show'
+                ? 'series'
+                : rawType === 'movie' || rawType === 'film'
+                  ? 'movie'
+                  : mediaType === 'game'
+                    ? 'game'
+                    : mediaType === 'series'
+                      ? 'series'
+                      : 'movie';
           return {
             title: String(r.title).trim(),
             year: r.year ? String(r.year).trim() : '',
@@ -1000,11 +1009,13 @@ export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie
   });
 
   const defaultHeadline =
-    mediaType === 'series'
-      ? 'Your TV Taste'
-      : mediaType === 'all'
-        ? 'Your Movie & TV Taste'
-        : 'Your Movie Taste';
+    mediaType === 'game'
+      ? 'Your Gaming Taste'
+      : mediaType === 'series'
+        ? 'Your TV Taste'
+        : mediaType === 'all'
+          ? 'Your Movie & TV Taste'
+          : 'Your Movie Taste';
 
   return {
     headline: typeof res?.headline === 'string' ? res.headline.trim() : defaultHeadline,
@@ -1029,19 +1040,27 @@ export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie
  */
 export async function condenseMediaAspect(env, rawText, movieTitle = '', movieYear = '', mediaType = 'movie') {
   const apiKey = getGeminiApiKey(env);
-  const itemNoun = mediaType === 'series' ? 'TV show' : 'movie';
-  const systemInstruction = `You translate a user's vague or free-form thought about a specific ${itemNoun} into ONE short, scannable, transferable aspect tag (2 to 4 words max) that could apply to other movies and TV shows too.
-
-CRITICAL: Use your actual knowledge of the ${itemNoun} (its specific characters, scenes, dynamics, humor, and craft) to identify the underlying REUSABLE TROPE OR QUALITY the user is pointing at — do NOT just shorten their literal words!
-Examples:
-- Movie: The Santa Clause 2 (2002), Thought: "I like the reindeer character" -> "Clumsy animal sidekick" (NOT "Reindeer character")
+  const isGame = mediaType === 'game';
+  const itemNoun = isGame ? 'video game' : mediaType === 'series' ? 'TV show' : 'movie';
+  const scopePlural = isGame ? 'video games' : 'movies and TV shows';
+  const examples = isGame
+    ? `- Video Game: Hollow Knight (2017), Thought: "getting lost and finding hidden shortcuts back to earlier areas feels amazing" -> "Interconnected map design"
+- Video Game: Hades (2020), Thought: "I love how dying still advances character conversations" -> "Story-driven roguelike loop"
+- Video Game: Breath of the Wild (2017), Thought: "hated my swords breaking mid-fight" -> "Weapon durability"`
+    : `- Movie: The Santa Clause 2 (2002), Thought: "I like the reindeer character" -> "Clumsy animal sidekick" (NOT "Reindeer character")
 - Movie: Clueless (1995), Thought: "I don't like the weird sibling/dating dynamic of the main characters" -> "Step-sibling romance"
-- Movie: Drive (2011), Thought: "the music during the night driving scenes was awesome" -> "Synthwave soundtrack"
+- Movie: Drive (2011), Thought: "the music during the night driving scenes was awesome" -> "Synthwave soundtrack"`;
+
+  const systemInstruction = `You translate a user's vague or free-form thought about a specific ${itemNoun} into ONE short, scannable, transferable aspect tag (2 to 4 words max) that could apply to other ${scopePlural} too.
+
+CRITICAL: Use your actual knowledge of the ${itemNoun} (its specific ${isGame ? 'mechanics, game feel, pacing, world, and design' : 'characters, scenes, dynamics, humor, and craft'}) to identify the underlying REUSABLE TROPE OR QUALITY the user is pointing at — do NOT just shorten their literal words!
+Examples:
+${examples}
 
 Rules:
 - Plain, direct phrasing in sentence case (capitalize first word only). No quotes, no trailing punctuation, no filler like "I like" or "I hate".
 - Strip sentiment prefixes — capture the underlying quality/trope itself.
-- Never include character names, actor names, or one-title specifics so the tag stays transferable across movies and TV shows.
+- Never include character names, ${isGame ? 'studio' : 'actor'} names, or one-title specifics so the tag stays transferable across ${scopePlural}.
 Return ONLY valid JSON: { "tag": "string" }`;
 
   const titleLabel = movieTitle
@@ -1049,7 +1068,7 @@ Return ONLY valid JSON: { "tag": "string" }`;
       ? `${movieTitle} (${movieYear})`
       : movieTitle
     : '';
-  const typePrefix = mediaType === 'series' ? 'TV Show' : 'Movie';
+  const typePrefix = isGame ? 'Video Game' : mediaType === 'series' ? 'TV Show' : 'Movie';
   const promptText = titleLabel
     ? `${typePrefix}: ${titleLabel}\nUser thought: ${rawText}`
     : `User thought: ${rawText}`;
@@ -1078,9 +1097,34 @@ Return ONLY valid JSON: { "tag": "string" }`;
  */
 export async function evaluateMovieForUser(env, movie, reviews, tasteSummaryStats = null) {
   const apiKey = getGeminiApiKey(env);
+  const isGame = movie.media_type === 'game';
   const isSeries = movie.media_type === 'series';
-  const itemNoun = isSeries ? 'TV show' : 'movie';
-  const systemInstruction = `You are a perceptive film and TV curator helping a user decide whether to watch a specific ${itemNoun} based on their personal review history (across movies and TV shows), 1-10 ratings, and aggregated loved/disliked aspect tags.
+  const itemNoun = isGame ? 'video game' : isSeries ? 'TV show' : 'movie';
+  const systemInstruction = isGame
+    ? `You are a perceptive video game curator helping a user decide whether to play a specific video game based on their personal game review history, 1-10 ratings, and aggregated loved/disliked aspect tags.
+
+User's Personal 1-10 Rating Scale:
+- 10: All-time favorite, replayed multiple times or deeply cherished
+- 9: One of their favorites; defines their taste
+- 8: Truly great / near-favorite
+- 7: Fantastic, probably will replay
+- 6: Really good, a step above solid
+- 5: Good, solid game, would play again
+- 4: Good, one-time playthrough
+- 3: Fine / passing score (not bad)
+- 2: Bad (didn't actively hate)
+- 1: Hated it / bounced off hard
+
+Be honest, concrete, and grounded in their actual liked AND disliked tags (no spoilers, no generic hype). Weigh gameplay loop, combat/feel, difficulty, length/pacing, art direction, and story against their dislikes and "hardDealbreakers" — don't inflate predicted ratings if the game hits their dealbreakers. Conversely, give a meaningful boost when the game features any of their explicitly starred "highPriorityLovedTags" or rare high-average-rating tags (e.g. "avg 9.0").
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "predictedRating": 7,
+  "summary": "2-3 crisp sentences on how well this game fits their taste overall.",
+  "likelyLikes": ["2 to 4 concise points on what they will probably enjoy, tied to their loved tags/games"],
+  "likelyDislikes": ["1 to 3 concise points on potential watch-outs or things that might clash with their disliked tags/games"]
+}`
+    : `You are a perceptive film and TV curator helping a user decide whether to watch a specific ${itemNoun} based on their personal review history (across movies and TV shows), 1-10 ratings, and aggregated loved/disliked aspect tags.
 
 User's Personal 1-10 Rating Scale:
 - 10: All-time favorite, rewatched multiple times (movies 3x, series 2x)
@@ -1107,11 +1151,14 @@ Return ONLY valid JSON matching this exact schema:
   const payload = {
     targetTitle: {
       title: movie.title,
-      type: isSeries ? 'TV Series' : 'Movie',
+      type: isGame ? 'Video Game' : isSeries ? 'TV Series' : 'Movie',
       year: movie.year || undefined,
+      ...(isGame && movie.director ? { developer: movie.director } : {}),
       genres: Array.isArray(movie.genres) && movie.genres.length > 0 ? movie.genres : undefined,
       runtime: movie.runtime || undefined,
-      imdbRating: movie.imdb_rating || undefined,
+      ...(isGame
+        ? movie.imdb_rating ? { igdbRating: movie.imdb_rating } : {}
+        : movie.imdb_rating ? { imdbRating: movie.imdb_rating } : {}),
       synopsis: movie.description || undefined,
     },
     tasteProfileSummary: tasteSummaryStats || undefined,

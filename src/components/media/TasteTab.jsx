@@ -293,13 +293,17 @@ function TasteTab({
     }
   };
 
-  if (reviews.length === 0 && favoritePeople.length === 0) {
+  const isGameMode = mediaTypeFilter === 'game';
+
+  if (reviews.length === 0 && (isGameMode || favoritePeople.length === 0)) {
     const scopeNoun =
-      mediaTypeFilter === 'series'
-        ? 'TV shows'
-        : mediaTypeFilter === 'movie'
-          ? 'movies'
-          : 'movies & TV shows';
+      isGameMode
+        ? 'video games'
+        : mediaTypeFilter === 'series'
+          ? 'TV shows'
+          : mediaTypeFilter === 'movie'
+            ? 'movies'
+            : 'movies & TV shows';
     return (
       <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-3">
         <Compass className="w-8 h-8 text-indigo-400 mx-auto" />
@@ -307,7 +311,9 @@ function TasteTab({
           Your taste profile will grow as you review {scopeNoun}
         </h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-          Once you review a few {scopeNoun}, you&apos;ll see your favorite directors &amp; actors, auto-derived taste signals, top chips, and an AI breakdown here.
+          {isGameMode
+            ? "Once you review a few video games, you'll see your favorite studios, top gameplay & style chips, and an AI gaming taste breakdown here."
+            : `Once you review a few ${scopeNoun}, you'll see your favorite directors & actors, auto-derived taste signals, top chips, and an AI breakdown here.`}
         </p>
         <button
           type="button"
@@ -315,7 +321,7 @@ function TasteTab({
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
         >
           <Plus className="w-4 h-4" />
-          Review a Movie
+          {isGameMode ? 'Review a Game' : 'Review a Title'}
         </button>
       </div>
     );
@@ -324,10 +330,16 @@ function TasteTab({
   return (
     <div className="space-y-5">
       {/* Quick Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className={`grid grid-cols-2 ${isGameMode ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3`}>
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            Movies Reviewed
+            {isGameMode
+              ? 'Games Reviewed'
+              : mediaTypeFilter === 'series'
+                ? 'Shows Reviewed'
+                : mediaTypeFilter === 'movie'
+                  ? 'Movies Reviewed'
+                  : 'Titles Reviewed'}
           </div>
           <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
             {stats.total}
@@ -343,20 +355,22 @@ function TasteTab({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
-            <Clock className="w-3 h-3" />
-            Runtime Sweet Spot
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
-            {stats.avgHighRuntime ? `${stats.avgHighRuntime} min` : stats.avgAllRuntime ? `${stats.avgAllRuntime} min` : '—'}
-          </div>
-          {stats.avgHighRuntime && stats.avgAllRuntime && (
-            <div className="text-[10px] text-slate-400 mt-0.5">
-              7+ rated avg (all: {stats.avgAllRuntime} min)
+        {!isGameMode && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
+              <Clock className="w-3 h-3" />
+              Runtime Sweet Spot
             </div>
-          )}
-        </div>
+            <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+              {stats.avgHighRuntime ? `${stats.avgHighRuntime} min` : stats.avgAllRuntime ? `${stats.avgAllRuntime} min` : '—'}
+            </div>
+            {stats.avgHighRuntime && stats.avgAllRuntime && (
+              <div className="text-[10px] text-slate-400 mt-0.5">
+                7+ rated avg (all: {stats.avgAllRuntime} min)
+              </div>
+            )}
+          </div>
+        )}
 
         <button
           type="button"
@@ -366,7 +380,7 @@ function TasteTab({
         >
           <div className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
             <Coffee className="w-3 h-3" />
-            Comfort Watches
+            {isGameMode ? 'Comfort Games' : 'Comfort Watches'}
           </div>
           <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
             {stats.comfortCount}
@@ -426,11 +440,11 @@ function TasteTab({
             </div>
           </div>
 
-          {/* Auto-derived Highest-Rated Directors */}
+          {/* Auto-derived Highest-Rated Directors / Developers */}
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
               <Clapperboard className="w-3 h-3" />
-              Highest-Rated Directors (2+ Films)
+              {isGameMode ? 'Highest-Rated Studios (2+ Games)' : 'Highest-Rated Directors (2+ Films)'}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {stats.topAutoDirectors.length > 0 ? (
@@ -439,7 +453,7 @@ function TasteTab({
                     key={d.name}
                     type="button"
                     onClick={() => onClickChip(d.name)}
-                    title={`Average ${d.avg.toFixed(1)}/10 across ${d.count} movies — click to view`}
+                    title={`Average ${d.avg.toFixed(1)}/10 across ${d.count} ${isGameMode ? 'games' : 'titles'} — click to view`}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors"
                   >
                     <span>{d.name}</span>
@@ -449,7 +463,9 @@ function TasteTab({
                   </button>
                 ))
               ) : (
-                <span className="text-xs text-slate-400">Review 2+ films by a director</span>
+                <span className="text-xs text-slate-400">
+                  {isGameMode ? 'Review 2+ games by a studio' : 'Review 2+ films by a director'}
+                </span>
               )}
             </div>
           </div>
@@ -473,7 +489,7 @@ function TasteTab({
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                 >
-                  2+ Films
+                  {isGameMode ? '2+ Games' : '2+ Titles'}
                 </button>
                 <button
                   type="button"
@@ -798,7 +814,7 @@ function TasteTab({
 
         {!tasteProfile && !loadingProfile ? (
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Click <strong>Analyze My Taste</strong> to have Gemini synthesize your ratings, aspect chips, favorite people, and notes into a summary of what makes a movie click for you.
+            Click <strong>Analyze My Taste</strong> to have Gemini synthesize your ratings, aspect chips, {isGameMode ? 'favorite studios, ' : 'favorite people, '}and notes into a summary of what makes {isGameMode ? 'a game' : 'a movie or show'} click for you.
           </p>
         ) : loadingProfile ? (
           <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -860,7 +876,8 @@ function TasteTab({
         )}
       </div>
 
-      {/* Favorite Directors & Actors */}
+      {/* Favorite Directors & Actors (hidden for Games mode) */}
+      {!isGameMode && (
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
@@ -985,6 +1002,7 @@ function TasteTab({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

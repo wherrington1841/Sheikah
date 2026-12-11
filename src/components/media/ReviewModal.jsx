@@ -3,6 +3,7 @@ import {
   X,
   Film,
   Tv,
+  Gamepad2,
   Sparkles,
   ThumbsUp,
   ThumbsDown,
@@ -17,50 +18,16 @@ import {
   CheckCircle2,
   PlayCircle,
   XCircle,
+  Trophy,
+  PauseCircle,
 } from 'lucide-react';
 import { setModalOpenState } from '../../App';
 import MovieAutocomplete from './MovieAutocomplete';
+import ratingGuides from './ratingGuides.json';
 
-const RATING_GUIDE = {
-  1: {
-    summary: "Hated it — actively did not enjoy it or didn't finish",
-  },
-  2: {
-    summary: "Bad — didn't actively hate it, but still bad",
-  },
-  3: {
-    summary: 'Fine. Not bad. Passing score',
-  },
-  4: {
-    summary: "Good, but probably won't feel like watching again",
-  },
-  5: {
-    summary: 'Good! Solid movie, would watch again',
-  },
-  6: {
-    summary: 'Really good — a step above solid, not quite fantastic',
-  },
-  7: {
-    summary: 'Fantastic — probably WILL watch again',
-  },
-  8: {
-    summary: 'Truly great / near-favorite — just shy of defining my taste',
-  },
-  9: {
-    summary: 'One of my favorites',
-    details: [
-      'Defines my taste in movies/TV',
-      'Potential 10 depending on rewatch value',
-    ],
-  },
-  10: {
-    summary: 'Absolute all-time favorite',
-    details: [
-      'Something I come back to over and over',
-      'Purposefully watched multiple times (movies 3x, series 2x)',
-    ],
-  },
-};
+function getRatingGuide(mediaType = 'movie') {
+  return ratingGuides[mediaType] || ratingGuides.movie;
+}
 
 const hasTag = (list, label) => {
   const target = String(label || '').trim().toLowerCase();
@@ -364,6 +331,7 @@ function ReviewModal({
     setSaving(true);
     setSaveError('');
     try {
+      const supportsProgress = movie.media_type === 'series' || movie.media_type === 'game';
       const res = await fetch('/api/media-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -377,9 +345,9 @@ function ReviewModal({
           lovedPeople,
           dislikedPeople,
           isComfortWatch,
-          watchStatus: movie.media_type === 'series' ? watchStatus : null,
+          watchStatus: supportsProgress ? watchStatus : null,
           seasonsWatched: movie.media_type === 'series' ? seasonsWatched : null,
-          progressNote: movie.media_type === 'series' ? progressNote : '',
+          progressNote: supportsProgress ? progressNote : '',
           notes,
         }),
       });
@@ -438,6 +406,7 @@ function ReviewModal({
     );
   };
 
+  const isGame = movie?.media_type === 'game';
   const imdbUrl = movie?.external_id?.startsWith('tt')
     ? `https://www.imdb.com/title/${movie.external_id}/`
     : null;
@@ -450,11 +419,13 @@ function ReviewModal({
           <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
             {existingReview
               ? 'Edit Review'
-              : mediaTypeFilter === 'series'
-                ? 'Review a TV Show'
-                : mediaTypeFilter === 'movie'
-                  ? 'Review a Movie'
-                  : 'Review a Movie or TV Show'}
+              : mediaTypeFilter === 'game'
+                ? 'Review a Video Game'
+                : mediaTypeFilter === 'series'
+                  ? 'Review a TV Show'
+                  : mediaTypeFilter === 'movie'
+                    ? 'Review a Movie'
+                    : 'Review a Title'}
           </h2>
           <button
             type="button"
@@ -470,17 +441,21 @@ function ReviewModal({
           {!movie ? (
             <div className="space-y-3 py-4">
               <p className="text-sm text-slate-600 dark:text-slate-400">
-                Search for a {mediaTypeFilter === 'series' ? 'TV show' : mediaTypeFilter === 'movie' ? 'movie' : 'movie or TV show'} you&apos;ve watched to rate it and pick your favorite parts.
+                {mediaTypeFilter === 'game'
+                  ? "Search for a video game you've played to rate it and pick your favorite parts."
+                  : `Search for a ${mediaTypeFilter === 'series' ? 'TV show' : mediaTypeFilter === 'movie' ? 'movie' : 'movie, TV show, or video game'} to rate it and pick your favorite parts.`}
               </p>
               <MovieAutocomplete
                 onSelect={handleSelectMovie}
                 mediaType={mediaTypeFilter}
                 placeholder={
-                  mediaTypeFilter === 'series'
-                    ? 'Type a TV show title (e.g. Severance, Breaking Bad, The Bear)...'
-                    : mediaTypeFilter === 'movie'
-                      ? 'Type a movie title (e.g. Arrival, Whiplash, Dune)...'
-                      : 'Type a movie or TV show title (e.g. Arrival, Severance, Dune)...'
+                  mediaTypeFilter === 'game'
+                    ? 'Type a video game title (e.g. Hades, Hollow Knight, Elden Ring)...'
+                    : mediaTypeFilter === 'series'
+                      ? 'Type a TV show title (e.g. Severance, Breaking Bad, The Bear)...'
+                      : mediaTypeFilter === 'movie'
+                        ? 'Type a movie title (e.g. Arrival, Whiplash, Dune)...'
+                        : 'Type a movie, TV show, or game title (e.g. Arrival, Severance, Hades)...'
                 }
                 actionLabel="Review"
                 autoFocus
@@ -499,7 +474,9 @@ function ReviewModal({
                   />
                 ) : (
                   <div className="w-16 h-24 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
-                    {movie.media_type === 'series' ? (
+                    {isGame ? (
+                      <Gamepad2 className="w-6 h-6" />
+                    ) : movie.media_type === 'series' ? (
                       <Tv className="w-6 h-6" />
                     ) : (
                       <Film className="w-6 h-6" />
@@ -517,6 +494,12 @@ function ReviewModal({
                           </span>
                         )}
                       </h3>
+                      {isGame && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold uppercase">
+                          <Gamepad2 className="w-2.5 h-2.5" />
+                          Game
+                        </span>
+                      )}
                       {movie.media_type === 'series' && (
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-[10px] font-bold uppercase">
                           <Tv className="w-2.5 h-2.5" />
@@ -540,9 +523,9 @@ function ReviewModal({
                         {movie.season_count} {movie.season_count === 1 ? 'season' : 'seasons'}
                       </span>
                     )}
-                    {movie.director && <span>Dir. {movie.director}</span>}
+                    {movie.director && <span>{isGame ? 'Dev.' : 'Dir.'} {movie.director}</span>}
                     {movie.runtime && <span>• {movie.runtime}</span>}
-                    {movie.imdb_rating && <span>• IMDb {movie.imdb_rating}</span>}
+                    {movie.imdb_rating && <span>• {isGame ? 'IGDB' : 'IMDb'} {movie.imdb_rating}</span>}
                     {imdbUrl && (
                       <a
                         href={imdbUrl}
@@ -592,7 +575,7 @@ function ReviewModal({
                     }`}
                   >
                     <Coffee className="w-3.5 h-3.5" />
-                    Comfort Watch
+                    {isGame ? 'Comfort Game' : 'Comfort Watch'}
                   </button>
                 </div>
                 <div
@@ -618,7 +601,7 @@ function ReviewModal({
                 </div>
                 {(() => {
                   const activeNum = hoveredRating ?? rating;
-                  const guide = activeNum ? RATING_GUIDE[activeNum] : null;
+                  const guide = activeNum ? getRatingGuide(movie.media_type)[activeNum] : null;
                   if (!guide) {
                     return (
                       <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
@@ -644,12 +627,12 @@ function ReviewModal({
                 })()}
               </div>
 
-              {/* TV Show Watch Progress */}
-              {movie.media_type === 'series' && (
+              {/* TV Show / Game Progress */}
+              {(movie.media_type === 'series' || isGame) && (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Watch Progress
+                      {isGame ? 'Play Progress' : 'Watch Progress'}
                     </label>
                     {watchStatus && (
                       <button
@@ -665,36 +648,78 @@ function ReviewModal({
                       </button>
                     )}
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[
-                      {
-                        id: 'finished',
-                        label: 'Finished',
-                        icon: CheckCircle2,
-                        activeClass:
-                          'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30',
-                      },
-                      {
-                        id: 'watching',
-                        label: 'Watching',
-                        icon: PlayCircle,
-                        activeClass:
-                          'bg-sky-50 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-400 dark:border-sky-500/60 ring-1 ring-sky-400/30',
-                      },
-                      {
-                        id: 'dropped',
-                        label: 'Dropped',
-                        icon: XCircle,
-                        activeClass:
-                          'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30',
-                      },
-                    ].map((opt) => {
+                  <div className={isGame ? 'grid grid-cols-2 sm:grid-cols-5 gap-1.5' : 'grid grid-cols-3 gap-1.5'}>
+                    {(isGame
+                      ? [
+                          {
+                            id: 'finished',
+                            label: 'Beaten',
+                            icon: CheckCircle2,
+                            activeClass:
+                              'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30',
+                          },
+                          {
+                            id: 'completed',
+                            label: 'Completed',
+                            title: '100% completed',
+                            icon: Trophy,
+                            activeClass:
+                              'bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-400 dark:border-amber-500/60 ring-1 ring-amber-400/30',
+                          },
+                          {
+                            id: 'watching',
+                            label: 'Playing',
+                            icon: PlayCircle,
+                            activeClass:
+                              'bg-sky-50 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-400 dark:border-sky-500/60 ring-1 ring-sky-400/30',
+                          },
+                          {
+                            id: 'shelved',
+                            label: 'Shelved',
+                            title: 'On hold — plan to come back to it',
+                            icon: PauseCircle,
+                            activeClass:
+                              'bg-violet-50 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 border-violet-400 dark:border-violet-500/60 ring-1 ring-violet-400/30',
+                          },
+                          {
+                            id: 'dropped',
+                            label: 'Dropped',
+                            icon: XCircle,
+                            activeClass:
+                              'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30',
+                          },
+                        ]
+                      : [
+                          {
+                            id: 'finished',
+                            label: 'Finished',
+                            icon: CheckCircle2,
+                            activeClass:
+                              'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30',
+                          },
+                          {
+                            id: 'watching',
+                            label: 'Watching',
+                            icon: PlayCircle,
+                            activeClass:
+                              'bg-sky-50 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-400 dark:border-sky-500/60 ring-1 ring-sky-400/30',
+                          },
+                          {
+                            id: 'dropped',
+                            label: 'Dropped',
+                            icon: XCircle,
+                            activeClass:
+                              'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30',
+                          },
+                        ]
+                    ).map((opt) => {
                       const Icon = opt.icon;
                       const isSelected = watchStatus === opt.id;
                       return (
                         <button
                           key={opt.id}
                           type="button"
+                          title={opt.title}
                           onClick={() => {
                             if (isSelected) {
                               setWatchStatus(null);
@@ -703,14 +728,14 @@ function ReviewModal({
                             } else {
                               setWatchStatus(opt.id);
                               if (opt.id === 'finished') {
-                                setSeasonsWatched(movie.season_count > 0 ? movie.season_count : null);
-                                setProgressNote('');
+                                setSeasonsWatched(!isGame && movie.season_count > 0 ? movie.season_count : null);
+                                if (!isGame) setProgressNote('');
                               } else if (watchStatus === 'finished') {
                                 setSeasonsWatched(null);
                               }
                             }
                           }}
-                          className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-semibold border transition-all ${
+                          className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold border transition-all ${
                             isSelected
                               ? opt.activeClass
                               : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -723,58 +748,60 @@ function ReviewModal({
                     })}
                   </div>
 
-                  {(watchStatus === 'watching' || watchStatus === 'dropped') && (
+                  {(watchStatus === 'watching' || watchStatus === 'dropped' || (isGame && Boolean(watchStatus))) && (
                     <div className="space-y-2 pt-0.5">
-                      {movie.season_count > 0 && movie.season_count <= 24 ? (
-                        <div className="space-y-1">
-                          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                            {watchStatus === 'dropped' ? 'Stopped at / watched through:' : 'Watched through:'}
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {Array.from({ length: movie.season_count }, (_, idx) => idx + 1).map((sNum) => {
-                              const isHighlighted = seasonsWatched !== null && sNum <= seasonsWatched;
-                              const isExact = seasonsWatched === sNum;
-                              return (
-                                <button
-                                  key={sNum}
-                                  type="button"
-                                  onClick={() => setSeasonsWatched(isExact ? null : sNum)}
-                                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
-                                    isExact
-                                      ? watchStatus === 'dropped'
-                                        ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                                        : 'bg-sky-600 text-white border-sky-600 shadow-sm'
-                                      : isHighlighted
+                      {!isGame && (
+                        movie.season_count > 0 && movie.season_count <= 24 ? (
+                          <div className="space-y-1">
+                            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              {watchStatus === 'dropped' ? 'Stopped at / watched through:' : 'Watched through:'}
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {Array.from({ length: movie.season_count }, (_, idx) => idx + 1).map((sNum) => {
+                                const isHighlighted = seasonsWatched !== null && sNum <= seasonsWatched;
+                                const isExact = seasonsWatched === sNum;
+                                return (
+                                  <button
+                                    key={sNum}
+                                    type="button"
+                                    onClick={() => setSeasonsWatched(isExact ? null : sNum)}
+                                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
+                                      isExact
                                         ? watchStatus === 'dropped'
-                                          ? 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-500/40'
-                                          : 'bg-sky-50 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-500/40'
-                                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
-                                  }`}
-                                >
-                                  S{sNum}
-                                </button>
-                              );
-                            })}
+                                          ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                                          : 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                                        : isHighlighted
+                                          ? watchStatus === 'dropped'
+                                            ? 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-500/40'
+                                            : 'bg-sky-50 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-500/40'
+                                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                                    }`}
+                                  >
+                                    S{sNum}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex-shrink-0">
-                            Seasons watched:
-                          </label>
-                          <input
-                            type="number"
-                            min={1}
-                            max={99}
-                            value={seasonsWatched ?? ''}
-                            onChange={(e) => {
-                              const val = parseInt(e.target.value, 10);
-                              setSeasonsWatched(!Number.isNaN(val) && val > 0 ? val : null);
-                            }}
-                            placeholder="e.g. 2"
-                            className="w-20 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-                          />
-                        </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex-shrink-0">
+                              Seasons watched:
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={99}
+                              value={seasonsWatched ?? ''}
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value, 10);
+                                setSeasonsWatched(!Number.isNaN(val) && val > 0 ? val : null);
+                              }}
+                              placeholder="e.g. 2"
+                              className="w-20 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                            />
+                          </div>
+                        )
                       )}
 
                       <input
@@ -782,7 +809,11 @@ function ReviewModal({
                         maxLength={100}
                         value={progressNote}
                         onChange={(e) => setProgressNote(e.target.value)}
-                        placeholder="Optional detail (e.g. 3 eps, halfway through S2...)"
+                        placeholder={
+                          isGame
+                            ? 'Optional detail (e.g. 35 hrs, Act 2, Switch, 100%ed...)'
+                            : 'Optional detail (e.g. 3 eps, halfway through S2...)'
+                        }
                         className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
                       />
                     </div>
@@ -832,7 +863,7 @@ function ReviewModal({
                     {aspects.positive.length > 0 && (
                       <div>
                         <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mb-1.5">
-                          Story, Vibe &amp; Characters
+                          {isGame ? 'Gameplay, Story & Style' : 'Story, Vibe & Characters'}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {aspects.positive.map((chip) => renderChip(chip, 'loved'))}
@@ -1048,7 +1079,7 @@ function ReviewModal({
                     >
                       {isLoved && <ThumbsUp className="w-3 h-3" />}
                       {isDisliked && <ThumbsDown className="w-3 h-3" />}
-                      {role === 'director' && (
+                      {role === 'director' && !isGame && (
                         <span className="text-[10px] font-bold uppercase opacity-70">Dir</span>
                       )}
                       <span>{name}</span>
@@ -1060,7 +1091,7 @@ function ReviewModal({
                   <div className="space-y-2">
                     <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5 text-indigo-500" />
-                      Director &amp; Cast
+                      {isGame ? 'Developer / Studio' : 'Director & Cast'}
                     </label>
                     <div className="flex flex-wrap gap-1.5">
                       {directors.map((d) => renderPersonChip(d, 'director'))}

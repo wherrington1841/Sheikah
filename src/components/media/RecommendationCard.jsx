@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Film,
   Tv,
+  Gamepad2,
   BookmarkPlus,
   BookmarkCheck,
   Eye,
@@ -55,6 +56,7 @@ function RecommendationCard({
     );
   }
 
+  const isGame = rec.media_type === 'game';
   const isSeries = rec.media_type === 'series';
 
   return (
@@ -70,7 +72,7 @@ function RecommendationCard({
           />
         ) : (
           <div className="w-20 h-[120px] rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
-            {isSeries ? <Tv className="w-7 h-7" /> : <Film className="w-7 h-7" />}
+            {isGame ? <Gamepad2 className="w-7 h-7" /> : isSeries ? <Tv className="w-7 h-7" /> : <Film className="w-7 h-7" />}
           </div>
         )}
 
@@ -98,6 +100,12 @@ function RecommendationCard({
           </div>
 
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1">
+            {isGame && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold uppercase">
+                <Gamepad2 className="w-2.5 h-2.5" />
+                Game
+              </span>
+            )}
             {isSeries && (
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-[10px] font-bold uppercase">
                 <Tv className="w-2.5 h-2.5" />
@@ -122,7 +130,7 @@ function RecommendationCard({
               </span>
             )}
             {rec.runtime && <span>{rec.runtime}</span>}
-            {rec.director && <span className="truncate">Dir. {rec.director}</span>}
+            {rec.director && <span className="truncate">{isGame ? 'Dev.' : 'Dir.'} {rec.director}</span>}
           </div>
 
           {Array.isArray(rec.genres) && rec.genres.length > 0 && (
@@ -174,7 +182,7 @@ function RecommendationCard({
         {isInWatchlist ? (
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
             <BookmarkCheck className="w-3.5 h-3.5" />
-            In Watchlist
+            {isGame ? 'In Backlog' : 'In Watchlist'}
           </span>
         ) : (
           <button
@@ -184,7 +192,7 @@ function RecommendationCard({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-50"
           >
             <BookmarkPlus className="w-3.5 h-3.5" />
-            {busyAction === 'watchlist' ? 'Saving...' : 'Watchlist'}
+            {busyAction === 'watchlist' ? 'Saving...' : isGame ? 'Backlog' : 'Watchlist'}
           </button>
         )}
 
@@ -210,7 +218,7 @@ function RecommendationCard({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
           >
             <Eye className="w-3.5 h-3.5" />
-            {busyAction === 'seen' ? 'Marking...' : 'Already Seen'}
+            {busyAction === 'seen' ? 'Marking...' : isGame ? 'Already Played' : 'Already Seen'}
           </button>
         )}
 

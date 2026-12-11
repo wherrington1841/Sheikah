@@ -1,0 +1,122 @@
+{
+  "movie": {
+    "1": {
+      "summary": "Hated it — actively did not enjoy it or didn't finish"
+    },
+    "2": {
+      "summary": "Bad — didn't actively hate it, but still bad"
+    },
+    "3": {
+      "summary": "Fine. Not bad. Passing score"
+    },
+    "4": {
+      "summary": "Good, but probably won't feel like watching again"
+    },
+    "5": {
+      "summary": "Good! Solid movie, would watch again"
+    },
+    "6": {
+      "summary": "Really good — a step above solid, not quite fantastic"
+    },
+    "7": {
+      "summary": "Fantastic — probably WILL watch again"
+    },
+    "8": {
+      "summary": "Truly great / near-favorite — just shy of defining my taste"
+    },
+    "9": {
+      "summary": "One of my favorites",
+      "details": [
+        "Defines my taste in movies",
+        "Potential 10 depending on rewatch value"
+      ]
+    },
+    "10": {
+      "summary": "Absolute all-time favorite",
+      "details": [
+        "Something I come back to over and over",
+        "Purposefully watched multiple times (3x+)"
+      ]
+    }
+  },
+  "series": {
+    "1": {
+      "summary": "Hated it — actively did not enjoy it or didn't finish"
+    },
+    "2": {
+      "summary": "Bad — didn't actively hate it, but still bad"
+    },
+    "3": {
+      "summary": "Fine. Not bad. Passing score"
+    },
+    "4": {
+      "summary": "Good, but probably won't feel like watching again"
+    },
+    "5": {
+      "summary": "Good! Solid show, would watch again"
+    },
+    "6": {
+      "summary": "Really good — a step above solid, not quite fantastic"
+    },
+    "7": {
+      "summary": "Fantastic — probably WILL watch again"
+    },
+    "8": {
+      "summary": "Truly great / near-favorite — just shy of defining my taste"
+    },
+    "9": {
+      "summary": "One of my favorites",
+      "details": [
+        "Defines my taste in TV shows",
+        "Potential 10 depending on rewatch value"
+      ]
+    },
+    "10": {
+      "summary": "Absolute all-time favorite",
+      "details": [
+        "Something I come back to over and over",
+        "Purposefully watched multiple times (2x+)"
+      ]
+    }
+  },
+  "game": {
+    "1": {
+      "summary": "Hated it — actively did not enjoy it or bounced off hard"
+    },
+    "2": {
+      "summary": "Bad — didn't actively hate it, but still bad"
+    },
+    "3": {
+      "summary": "Fine. Not bad. Passing score"
+    },
+    "4": {
+      "summary": "Good, but probably won't feel like playing again"
+    },
+    "5": {
+      "summary": "Good! Solid game, would play again"
+    },
+    "6": {
+      "summary": "Really good — a step above solid, not quite fantastic"
+    },
+    "7": {
+      "summary": "Fantastic — probably WILL replay"
+    },
+    "8": {
+      "summary": "Truly great / near-favorite — just shy of defining my taste"
+    },
+    "9": {
+      "summary": "One of my favorites",
+      "details": [
+        "Defines my taste in games",
+        "Potential 10 depending on replay value"
+      ]
+    },
+    "10": {
+      "summary": "Absolute all-time favorite",
+      "details": [
+        "Something I come back to over and over",
+        "Purposefully replayed multiple times or deeply cherished"
+      ]
+    }
+  }
+}

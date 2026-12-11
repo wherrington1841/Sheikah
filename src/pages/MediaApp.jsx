@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2, Film, Tv, Layers } from 'lucide-react';
+import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2, Film, Tv, Gamepad2, Layers } from 'lucide-react';
 import { useUser } from '../context/UserContext';
 import Header from '../components/common/Header';
 import DiscoverTab from '../components/media/DiscoverTab';
@@ -15,6 +15,7 @@ const MEDIA_TYPE_OPTIONS = [
   { id: 'all', label: 'All', icon: Layers },
   { id: 'movie', label: 'Movies', icon: Film },
   { id: 'series', label: 'TV Shows', shortLabel: 'TV', icon: Tv },
+  { id: 'game', label: 'Games', icon: Gamepad2 },
 ];
 
 function MediaApp() {
@@ -52,7 +53,7 @@ function MediaApp() {
   const [reviewModalExisting, setReviewModalExisting] = useState(null);
 
   // Taste profile state (cached per mediaTypeFilter)
-  const [tasteProfiles, setTasteProfiles] = useState({ all: null, movie: null, series: null });
+  const [tasteProfiles, setTasteProfiles] = useState({ all: null, movie: null, series: null, game: null });
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [profileError, setProfileError] = useState('');
 
@@ -124,7 +125,12 @@ function MediaApp() {
     () =>
       mediaTypeFilter === 'movie'
         ? []
-        : reviews.filter((r) => r.media_type === 'series' && r.watch_status === 'watching'),
+        : reviews.filter((r) => {
+            if (r.watch_status !== 'watching') return false;
+            if (mediaTypeFilter === 'series') return r.media_type === 'series';
+            if (mediaTypeFilter === 'game') return r.media_type === 'game';
+            return r.media_type === 'series' || r.media_type === 'game';
+          }),
     [reviews, mediaTypeFilter]
   );
 
@@ -140,6 +146,26 @@ function MediaApp() {
         : completedReviews.filter((r) => (r.media_type || 'movie') === mediaTypeFilter),
     [completedReviews, mediaTypeFilter]
   );
+
+  const discoverReviews = useMemo(
+    () =>
+      mediaTypeFilter === 'game'
+        ? reviews.filter((r) => r.media_type === 'game')
+        : reviews.filter((r) => r.media_type !== 'game'),
+    [reviews, mediaTypeFilter]
+  );
+
+  useEffect(() => {
+    if (discoverReviews.length === 0) {
+      setSelectedMovieItemId(null);
+      return;
+    }
+    setSelectedMovieItemId((prev) =>
+      discoverReviews.some((r) => Number(r.media_item_id) === Number(prev))
+        ? prev
+        : discoverReviews[0].media_item_id
+    );
+  }, [discoverReviews]);
 
   const filteredSessions = useMemo(
     () =>
@@ -241,11 +267,16 @@ function MediaApp() {
     setSelectedMovieItemId(savedReview.media_item_id);
 
     if (nextAction === 'recommend' || nextAction === true) {
+      const targetType = savedReview.media_type === 'game' ? 'game' : mediaTypeFilter === 'game' ? 'all' : mediaTypeFilter;
+      if (savedReview.media_type === 'game' && mediaTypeFilter !== 'game') {
+        setMediaTypeFilter('game');
+      }
       setRecMode('single');
       setActiveTab('discover');
       triggerGenerateRecommendations({
         mode: 'single',
         sourceMediaItemId: savedReview.media_item_id,
+        mediaType: targetType,
       });
     } else if (nextAction === 'next') {
       // Pick the highest-rated remaining untagged completed review
@@ -327,7 +358,11 @@ function MediaApp() {
       setDismissedExternalIds((prev) => prev.filter((id) => id !== item.external_id));
 
       // Automatically run AI rating prediction for newly added items without one
-      if (!item.rec_reason && reviews.length > 0) {
+      const hasScopedReviews =
+        item.media_type === 'game'
+          ? reviews.some((r) => r.media_type === 'game')
+          : reviews.some((r) => r.media_type !== 'game');
+      if (!item.rec_reason && hasScopedReviews) {
         handleEvaluateWatchlistMovie(item).catch((err) => {
           console.warn(`[MediaApp] Auto-predict failed for "${item.title}":`, err.message);
         });
@@ -392,12 +427,18 @@ function MediaApp() {
   };
 
   const handleGetRecsForMovie = (review) => {
+    const isGame = review.media_type === 'game';
+    const targetType = isGame ? 'game' : mediaTypeFilter === 'game' ? 'all' : mediaTypeFilter;
+    if (isGame && mediaTypeFilter !== 'game') {
+      setMediaTypeFilter('game');
+    }
     setRecMode('single');
     setSelectedMovieItemId(review.media_item_id);
     setActiveTab('discover');
     triggerGenerateRecommendations({
       mode: 'single',
       sourceMediaItemId: review.media_item_id,
+      mediaType: targetType,
     });
   };
 
@@ -530,7 +571,8 @@ function MediaApp() {
   };
 
   const handleEnrichWatchlistMovie = async (item) => {
-    if (!item?.external_id?.startsWith('tt')) return;
+    const extId = item?.external_id || '';
+    if (!extId.startsWith('tt') && !extId.startsWith('igdb:')) return;
     const res = await fetch('/api/media-api', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -761,11 +803,19 @@ function MediaApp() {
     );
   }, [reviewModalOpen, reviewModalExisting, completedReviews]);
 
-  // All previously used aspect chips across reviews, sorted by frequency
+  // Previously used aspect chips scoped to games vs movies/TV, sorted by frequency
   const existingAspects = useMemo(() => {
+    const activeModalType =
+      reviewModalExisting?.media_type ||
+      reviewModalMovie?.media_type ||
+      (mediaTypeFilter === 'game' ? 'game' : 'movie');
+    const isGameScope = activeModalType === 'game';
+    const scopedReviews = reviews.filter((r) =>
+      isGameScope ? r.media_type === 'game' : r.media_type !== 'game'
+    );
     const counts = new Map();
     const displayNames = new Map();
-    for (const r of reviews) {
+    for (const r of scopedReviews) {
       const all = [
         ...(Array.isArray(r.loved_aspects) ? r.loved_aspects : []),
         ...(Array.isArray(r.disliked_aspects) ? r.disliked_aspects : []),
@@ -781,7 +831,7 @@ function MediaApp() {
     return Array.from(counts.entries())
       .map(([key, count]) => ({ label: displayNames.get(key), count }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [reviews]);
+  }, [reviews, reviewModalExisting, reviewModalMovie, mediaTypeFilter]);
 
   const tabs = [
     {
@@ -849,11 +899,11 @@ function MediaApp() {
             })}
           </div>
 
-          {/* Media Type Switcher: All | Movies | TV Shows */}
+          {/* Media Type Switcher: All | Movies | TV Shows | Games */}
           <div
             role="group"
             aria-label="Filter by media type"
-            className="grid grid-cols-3 sm:inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70"
+            className="grid grid-cols-4 sm:inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70"
           >
             {MEDIA_TYPE_OPTIONS.map((opt) => {
               const Icon = opt.icon;
@@ -863,14 +913,15 @@ function MediaApp() {
                   key={opt.id}
                   type="button"
                   onClick={() => setMediaTypeFilter(opt.id)}
-                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all ${
+                  className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all ${
                     isSelected
                       ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span>{opt.label}</span>
+                  <span className="sm:hidden">{opt.shortLabel || opt.label}</span>
+                  <span className="hidden sm:inline">{opt.label}</span>
                 </button>
               );
             })}
@@ -917,7 +968,11 @@ function MediaApp() {
                 currentlyWatching={currentlyWatching}
                 watchlistExternalIds={watchlistExternalIdSet}
                 mediaTypeFilter={mediaTypeFilter}
-                hasReviews={reviews.length > 0}
+                hasReviews={
+                  mediaTypeFilter === 'game'
+                    ? reviews.some((r) => r.media_type === 'game')
+                    : reviews.length > 0
+                }
                 batchPredict={batchPredict}
                 predictingWatchlistIds={predictingWatchlistIds}
                 onBatchPredict={handleBatchPredictWatchlist}
@@ -934,7 +989,7 @@ function MediaApp() {
 
             {activeTab === 'discover' && (
               <DiscoverTab
-                reviews={reviews}
+                reviews={discoverReviews}
                 mediaTypeFilter={mediaTypeFilter}
                 recMode={recMode}
                 setRecMode={setRecMode}
