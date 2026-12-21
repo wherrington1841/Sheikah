@@ -813,7 +813,7 @@ export async function summarizeChromeHistoryGroupsBatch(env, groups) {
  * @param {object} movie - Movie metadata ({ title, year, director, genres, description, media_type }).
  * @returns {Promise<{ positive: string[], negative: string[] }>}
  */
-export async function generateMediaAspects(env, movie, existingTags = []) {
+export async function generateMediaAspects(env, movie, existingTags = [], existingMechanics = []) {
   const apiKey = getGeminiApiKey(env);
   const mediaType =
     movie.media_type === 'game'
@@ -821,7 +821,7 @@ export async function generateMediaAspects(env, movie, existingTags = []) {
       : movie.media_type === 'series'
         ? 'series'
         : 'movie';
-  const systemInstruction = getMediaGenerateAspectsPrompt(mediaType, existingTags);
+  const systemInstruction = getMediaGenerateAspectsPrompt(mediaType, existingTags, existingMechanics);
 
   const movieSummary = [
     `Title: ${movie.title}`,
@@ -878,7 +878,75 @@ export async function generateMediaAspects(env, movie, existingTags = []) {
   const positive = dedupe(combinedPositive, 14);
   const negative = dedupe(rawNegative, 6);
 
-  return { positive, negative };
+  const mechSeen = new Set();
+  const mechanics = [];
+  if (mediaType === 'game' && Array.isArray(res?.mechanics)) {
+    for (const raw of res.mechanics) {
+      const clean = String(raw || '').trim();
+      const key = clean.toLowerCase();
+      if (!clean || mechSeen.has(key)) continue;
+      mechSeen.add(key);
+      mechanics.push(clean);
+      if (mechanics.length >= 14) break;
+    }
+  }
+
+  return { positive, negative, mechanics };
+}
+
+/**
+ * Generates concrete, reusable gameplay mechanics for a video game (used when a game
+ * already has cached aspects but does not yet have cached mechanics).
+ */
+export async function generateGameMechanics(env, game, existingMechanics = []) {
+  const apiKey = getGeminiApiKey(env);
+  const vocabSection =
+    Array.isArray(existingMechanics) && existingMechanics.length > 0
+      ? `\nUSER'S EXISTING MECHANICS VOCABULARY:\n${existingMechanics.join(', ')}\n- Reuse the user's exact mechanic name verbatim whenever a mechanic is already in this list.\n`
+      : '';
+
+  const systemInstruction = `You extract the 8 to 12 CONCRETE, REUSABLE GAMEPLAY MECHANICS & SYSTEMS of a specific video game (e.g. "Roguelike", "Skill tree", "Platforming", "Metroidvania", "Open-world traversal", "Gliding", "Stealth", "Parry combat", "Turn-based combat", "Deckbuilder", "Crafting", "Boss fights", "Side quests", "Co-op", "Meta-progression", "Dialogue choices", "Weapon durability", "Fast travel", "Puzzle dungeons").
+${vocabSection}
+Rules:
+- Concise 1 to 3 words in sentence case. Concrete mechanics/systems only — no opinions, vibes, character names, or franchise-specific names.
+- Must realistically apply to 5+ other video games. No duplicates.
+Return ONLY valid JSON: { "mechanics": ["string"] }`;
+
+  const summary = [
+    `Title: ${game.title}`,
+    game.year ? `Year: ${game.year}` : null,
+    game.director ? `Developer: ${game.director}` : null,
+    Array.isArray(game.genres) && game.genres.length > 0 ? `Genres: ${game.genres.join(', ')}` : null,
+    game.description ? `Synopsis: ${game.description}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const res = await callGemini(
+    apiKey,
+    systemInstruction,
+    [{ role: 'user', parts: [{ text: `Extract concrete gameplay mechanics for:\n\n${summary}` }] }],
+    true,
+    {
+      models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+      generationConfig: {
+        temperature: 0.3,
+        thinkingConfig: { thinkingBudget: 0 },
+      },
+    }
+  );
+
+  const seen = new Set();
+  const out = [];
+  for (const raw of Array.isArray(res?.mechanics) ? res.mechanics : []) {
+    const clean = String(raw || '').trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= 14) break;
+  }
+  return out;
 }
 
 /**
@@ -1038,20 +1106,37 @@ export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie
  * @param {string} [mediaType='movie'] - 'movie' or 'series'.
  * @returns {Promise<string>} Condensed tag string.
  */
-export async function condenseMediaAspect(env, rawText, movieTitle = '', movieYear = '', mediaType = 'movie') {
+export async function condenseMediaAspect(env, rawText, movieTitle = '', movieYear = '', mediaType = 'movie', kind = 'aspect') {
   const apiKey = getGeminiApiKey(env);
   const isGame = mediaType === 'game';
+  const isMechanic = kind === 'mechanic';
   const itemNoun = isGame ? 'video game' : mediaType === 'series' ? 'TV show' : 'movie';
   const scopePlural = isGame ? 'video games' : 'movies and TV shows';
-  const examples = isGame
-    ? `- Video Game: Hollow Knight (2017), Thought: "getting lost and finding hidden shortcuts back to earlier areas feels amazing" -> "Interconnected map design"
+
+  const systemInstruction = isMechanic
+    ? `You translate a user's free-form description of a gameplay mechanic in a specific video game into ONE crisp, reusable mechanic tag (1 to 3 words max) that applies across video games.
+
+CRITICAL: Use your actual knowledge of the game to identify the standard, reusable GAMEPLAY MECHANIC name — strip franchise-specific or item-specific names!
+Examples:
+- Video Game: Marvel's Spider-Man 2 (2023), Thought: "flying around the city with the web wings" -> "Gliding"
+- Video Game: Super Mario Odyssey (2017), Thought: "throwing the hat to take control of enemies" -> "Enemy possession"
+- Video Game: Sekiro (2019), Thought: "deflecting attacks right before they land" -> "Parry combat"
+- Video Game: Hades (2020), Thought: "starting over when you die but keeping permanent upgrades" -> "Roguelike meta-progression"
+
+Rules:
+- Concise 1 to 3 words in sentence case (capitalize first word only). No quotes, no trailing punctuation, no sentiment like "I like" or "fun".
+- Never include character, item, or franchise names so the mechanic stays transferable across games.
+Return ONLY valid JSON: { "tag": "string" }`
+    : (() => {
+        const examples = isGame
+          ? `- Video Game: Hollow Knight (2017), Thought: "getting lost and finding hidden shortcuts back to earlier areas feels amazing" -> "Interconnected map design"
 - Video Game: Hades (2020), Thought: "I love how dying still advances character conversations" -> "Story-driven roguelike loop"
 - Video Game: Breath of the Wild (2017), Thought: "hated my swords breaking mid-fight" -> "Weapon durability"`
-    : `- Movie: The Santa Clause 2 (2002), Thought: "I like the reindeer character" -> "Clumsy animal sidekick" (NOT "Reindeer character")
+          : `- Movie: The Santa Clause 2 (2002), Thought: "I like the reindeer character" -> "Clumsy animal sidekick" (NOT "Reindeer character")
 - Movie: Clueless (1995), Thought: "I don't like the weird sibling/dating dynamic of the main characters" -> "Step-sibling romance"
 - Movie: Drive (2011), Thought: "the music during the night driving scenes was awesome" -> "Synthwave soundtrack"`;
 
-  const systemInstruction = `You translate a user's vague or free-form thought about a specific ${itemNoun} into ONE short, scannable, transferable aspect tag (2 to 4 words max) that could apply to other ${scopePlural} too.
+        return `You translate a user's vague or free-form thought about a specific ${itemNoun} into ONE short, scannable, transferable aspect tag (2 to 4 words max) that could apply to other ${scopePlural} too.
 
 CRITICAL: Use your actual knowledge of the ${itemNoun} (its specific ${isGame ? 'mechanics, game feel, pacing, world, and design' : 'characters, scenes, dynamics, humor, and craft'}) to identify the underlying REUSABLE TROPE OR QUALITY the user is pointing at — do NOT just shorten their literal words!
 Examples:
@@ -1062,6 +1147,7 @@ Rules:
 - Strip sentiment prefixes — capture the underlying quality/trope itself.
 - Never include character names, ${isGame ? 'studio' : 'actor'} names, or one-title specifics so the tag stays transferable across ${scopePlural}.
 Return ONLY valid JSON: { "tag": "string" }`;
+      })();
 
   const titleLabel = movieTitle
     ? movieYear

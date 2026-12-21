@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2, Film, Tv, Gamepad2, Layers } from 'lucide-react';
 import { useUser } from '../context/UserContext';
 import Header from '../components/common/Header';
@@ -19,12 +19,52 @@ const MEDIA_TYPE_OPTIONS = [
   { id: 'game', label: 'Games', icon: Gamepad2 },
 ];
 
+const VALID_TABS = new Set(['watchlist', 'discover', 'reviews', 'taste']);
+const VALID_TYPES = new Set(['all', 'movie', 'series', 'game']);
+
 function MediaApp() {
   const { currentUser } = useUser();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState('watchlist');
-  const [mediaTypeFilter, setMediaTypeFilter] = useState('all'); // 'all' | 'movie' | 'series'
+  const [activeTab, setActiveTabState] = useState(() => {
+    const fromUrl = searchParams.get('tab');
+    if (fromUrl && VALID_TABS.has(fromUrl)) return fromUrl;
+    try {
+      const saved = sessionStorage.getItem('media_last_tab');
+      if (saved && VALID_TABS.has(saved)) return saved;
+    } catch { /* ignore */ }
+    return 'watchlist';
+  });
+  const [mediaTypeFilter, setMediaTypeFilterState] = useState(() => {
+    const fromUrl = searchParams.get('type');
+    if (fromUrl && VALID_TYPES.has(fromUrl)) return fromUrl;
+    try {
+      const saved = sessionStorage.getItem('media_last_type');
+      if (saved && VALID_TYPES.has(saved)) return saved;
+    } catch { /* ignore */ }
+    return 'all';
+  });
+
+  const setActiveTab = useCallback((nextTab) => {
+    setActiveTabState(nextTab);
+    try { sessionStorage.setItem('media_last_tab', nextTab); } catch { /* ignore */ }
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', nextTab);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  const setMediaTypeFilter = useCallback((nextType) => {
+    setMediaTypeFilterState(nextType);
+    try { sessionStorage.setItem('media_last_type', nextType); } catch { /* ignore */ }
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('type', nextType);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -321,7 +361,9 @@ function MediaApp() {
     );
     setSelectedMovieItemId(savedReview.media_item_id);
 
-    if (nextAction === 'recommend' || nextAction === true) {
+    if (nextAction === 'full-review') {
+      navigate(`/media/review/${savedReview.review_id}?edit=1`);
+    } else if (nextAction === 'recommend' || nextAction === true) {
       const targetType = savedReview.media_type === 'game' ? 'game' : mediaTypeFilter === 'game' ? 'all' : mediaTypeFilter;
       if (savedReview.media_type === 'game' && mediaTypeFilter !== 'game') {
         setMediaTypeFilter('game');
@@ -888,6 +930,28 @@ function MediaApp() {
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   }, [reviews, reviewModalExisting, reviewModalMovie, mediaTypeFilter]);
 
+  const existingMechanics = useMemo(() => {
+    const counts = new Map();
+    const displayNames = new Map();
+    for (const r of reviews) {
+      if (r.media_type !== 'game') continue;
+      const all = [
+        ...(Array.isArray(r.loved_mechanics) ? r.loved_mechanics : []),
+        ...(Array.isArray(r.disliked_mechanics) ? r.disliked_mechanics : []),
+      ];
+      for (const raw of all) {
+        const trimmed = String(raw || '').trim();
+        if (!trimmed) continue;
+        const key = trimmed.toLowerCase();
+        counts.set(key, (counts.get(key) || 0) + 1);
+        if (!displayNames.has(key)) displayNames.set(key, trimmed);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([key, count]) => ({ label: displayNames.get(key), count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [reviews]);
+
   const tabs = [
     {
       id: 'watchlist',
@@ -920,8 +984,8 @@ function MediaApp() {
         desktopRight={headerReviewButton}
       >
         {/* Tab Bar + Media Type Switcher */}
-        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1">
-          <div className="grid grid-cols-4 sm:flex sm:items-center gap-1 sm:gap-1.5">
+        <div className="max-w-5xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 pt-1">
+          <div className="grid grid-cols-4 lg:flex lg:items-center gap-1 sm:gap-1.5">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -958,7 +1022,7 @@ function MediaApp() {
           <div
             role="group"
             aria-label="Filter by media type"
-            className="grid grid-cols-4 sm:inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70"
+            className="grid grid-cols-4 lg:inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 flex-shrink-0"
           >
             {MEDIA_TYPE_OPTIONS.map((opt) => {
               const Icon = opt.icon;
@@ -968,7 +1032,7 @@ function MediaApp() {
                   key={opt.id}
                   type="button"
                   onClick={() => setMediaTypeFilter(opt.id)}
-                  className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all ${
+                  className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
                     isSelected
                       ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -1109,7 +1173,9 @@ function MediaApp() {
                 }}
                 onNewReview={() => openReviewModal(null, null)}
                 onSelectReview={(review, isUntagged) => {
-                  if (isUntagged) {
+                  if (review.media_type === 'game' && review.review_id) {
+                    navigate(`/media/review/${review.review_id}${isUntagged ? '?edit=1' : ''}`);
+                  } else if (isUntagged) {
                     openReviewModal(null, review);
                   } else {
                     setDetailReview(review);
@@ -1179,6 +1245,7 @@ function MediaApp() {
         existingReview={reviewModalExisting}
         hasNextUntagged={hasNextUntagged}
         existingAspects={existingAspects}
+        existingMechanics={existingMechanics}
         onSaved={handleReviewSaved}
         onDelete={handleDeleteReview}
       />

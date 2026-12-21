@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft,
   Gamepad2,
   Calendar,
   Clock,
@@ -24,6 +23,8 @@ import {
   ThumbsUp,
   ThumbsDown,
   ListChecks,
+  Wrench,
+  RefreshCw,
 } from 'lucide-react';
 import { useUser } from '../context/UserContext';
 import Header from '../components/common/Header';
@@ -134,6 +135,71 @@ const GAME_STATUS_OPTIONS = [
   },
 ];
 
+function getReviewCacheKey(userId, reviewId) {
+  return `media_full_review_v1_${userId}_${reviewId}`;
+}
+
+function getDashboardCacheKey(userId) {
+  return `media_dashboard_v1_${userId}`;
+}
+
+function readReviewCache(userId, reviewId) {
+  try {
+    const raw = sessionStorage.getItem(getReviewCacheKey(userId, reviewId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.review ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeReviewCache(userId, reviewId, payload) {
+  try {
+    sessionStorage.setItem(getReviewCacheKey(userId, reviewId), JSON.stringify(payload));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function patchReviewCache(userId, reviewId, updater) {
+  const existing = readReviewCache(userId, reviewId);
+  if (!existing) return;
+  const next = updater(existing);
+  if (next) writeReviewCache(userId, reviewId, next);
+}
+
+function patchDashboardReviewCache(userId, updatedReview, { removeReviewId = null } = {}) {
+  try {
+    const key = getDashboardCacheKey(userId);
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return;
+    const cached = JSON.parse(raw);
+    if (!cached || !Array.isArray(cached.reviews)) return;
+
+    let nextReviews = cached.reviews;
+    if (removeReviewId !== null && removeReviewId !== undefined) {
+      nextReviews = cached.reviews.filter((r) => Number(r.review_id) !== Number(removeReviewId));
+    } else if (updatedReview) {
+      let found = false;
+      nextReviews = cached.reviews.map((r) => {
+        if (Number(r.review_id) === Number(updatedReview.review_id)) {
+          found = true;
+          return { ...r, ...updatedReview };
+        }
+        return r;
+      });
+      if (!found) {
+        nextReviews = [updatedReview, ...nextReviews];
+      }
+    }
+
+    sessionStorage.setItem(key, JSON.stringify({ ...cached, reviews: nextReviews }));
+  } catch {
+    // ignore cache update errors
+  }
+}
+
 function buildEditableCategories(savedCategories = []) {
   const byKey = new Map();
   for (const c of Array.isArray(savedCategories) ? savedCategories : []) {
@@ -165,8 +231,23 @@ function buildEditableCategories(savedCategories = []) {
 
 function MediaReviewPage() {
   const { reviewId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { currentUser } = useUser();
+
+  const backToUrl = useMemo(() => {
+    try {
+      const tab = sessionStorage.getItem('media_last_tab');
+      const type = sessionStorage.getItem('media_last_type');
+      const qs = new URLSearchParams();
+      if (tab) qs.set('tab', tab);
+      if (type) qs.set('type', type);
+      const str = qs.toString();
+      return str ? `/media?${str}` : '/media';
+    } catch {
+      return '/media';
+    }
+  }, []);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -175,6 +256,10 @@ function MediaReviewPage() {
 
   // Edit mode state
   const [isEditing, setIsEditing] = useState(false);
+  const isEditingRef = useRef(false);
+  useEffect(() => {
+    isEditingRef.current = isEditing;
+  }, [isEditing]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [notice, setNotice] = useState('');
@@ -190,7 +275,25 @@ function MediaReviewPage() {
   const [hoursPlayed, setHoursPlayed] = useState('');
   const [notes, setNotes] = useState('');
   const [categories, setCategories] = useState(() => buildEditableCategories([]));
+  const [activeCategoryKeys, setActiveCategoryKeys] = useState(() => new Set());
   const [newCatLabel, setNewCatLabel] = useState('');
+  const [cachedAspects, setCachedAspects] = useState({ positive: [], negative: [] });
+  const [lovedAspects, setLovedAspects] = useState([]);
+  const [dislikedAspects, setDislikedAspects] = useState([]);
+  const [existingAspects, setExistingAspects] = useState([]);
+  const [customAspect, setCustomAspect] = useState('');
+  const [showAspectSuggestions, setShowAspectSuggestions] = useState(false);
+  const customAspectBoxRef = useRef(null);
+  const [condensingAspect, setCondensingAspect] = useState(false);
+  const [cachedMechanics, setCachedMechanics] = useState([]);
+  const [lovedMechanics, setLovedMechanics] = useState([]);
+  const [dislikedMechanics, setDislikedMechanics] = useState([]);
+  const [existingMechanics, setExistingMechanics] = useState([]);
+  const [customMechanic, setCustomMechanic] = useState('');
+  const [showMechanicSuggestions, setShowMechanicSuggestions] = useState(false);
+  const customMechanicBoxRef = useRef(null);
+  const [condensingMechanic, setCondensingMechanic] = useState(false);
+  const [loadingMechanics, setLoadingMechanics] = useState(false);
   const [pendingImportLogs, setPendingImportLogs] = useState([]);
 
   // Quick Play Log form state
@@ -201,6 +304,7 @@ function MediaReviewPage() {
   const [logPercent, setLogPercent] = useState('');
   const [logNotes, setLogNotes] = useState('');
   const [savingLog, setSavingLog] = useState(false);
+  const playLogSectionRef = useRef(null);
 
   // Paste from Doc modal state
   const [docModalOpen, setDocModalOpen] = useState(false);
@@ -218,13 +322,77 @@ function MediaReviewPage() {
     setFinishedAt(r?.finished_at || '');
     setHoursPlayed(r?.hours_played !== null && r?.hours_played !== undefined ? String(r.hours_played) : '');
     setNotes(r?.notes || '');
-    setCategories(buildEditableCategories(r?.category_ratings || []));
+    const builtCategories = buildEditableCategories(r?.category_ratings || []);
+    setCategories(builtCategories);
+    setActiveCategoryKeys(
+      new Set(
+        builtCategories
+          .filter((c) => c.rating !== null || c.notes.trim().length > 0)
+          .map((c) => c.key)
+      )
+    );
+    setCachedAspects({
+      positive: Array.isArray(r?.cached_aspects?.positive) ? r.cached_aspects.positive : [],
+      negative: Array.isArray(r?.cached_aspects?.negative) ? r.cached_aspects.negative : [],
+    });
+    setLovedAspects(Array.isArray(r?.loved_aspects) ? r.loved_aspects : []);
+    setDislikedAspects(Array.isArray(r?.disliked_aspects) ? r.disliked_aspects : []);
+    setCustomAspect('');
+    setCachedMechanics(Array.isArray(r?.cached_mechanics) ? r.cached_mechanics : []);
+    setLovedMechanics(Array.isArray(r?.loved_mechanics) ? r.loved_mechanics : []);
+    setDislikedMechanics(Array.isArray(r?.disliked_mechanics) ? r.disliked_mechanics : []);
+    setCustomMechanic('');
     setPendingImportLogs([]);
   }, []);
 
   const loadFullReview = useCallback(async () => {
     if (!currentUser?.id || !reviewId) return;
-    setLoading(true);
+
+    const wantsEditMode = searchParams.get('edit') === '1';
+    let hydratedFromCache = false;
+
+    // 1. Try per-review full cache first (instant render including play logs & autocomplete)
+    const cachedFull = readReviewCache(currentUser.id, reviewId);
+    if (cachedFull?.review) {
+      setReview(cachedFull.review);
+      setPlayLogs(Array.isArray(cachedFull.playLogs) ? cachedFull.playLogs : []);
+      setExistingAspects(Array.isArray(cachedFull.existingAspects) ? cachedFull.existingAspects : []);
+      setExistingMechanics(Array.isArray(cachedFull.existingMechanics) ? cachedFull.existingMechanics : []);
+      hydrateEditForm(cachedFull.review);
+      hydratedFromCache = true;
+      setLoading(false);
+      if (wantsEditMode) {
+        setIsEditing(true);
+        isEditingRef.current = true;
+        setSearchParams({}, { replace: true });
+      }
+    } else {
+      // 2. Fall back to the dashboard cache for instant first-visit hydration while play logs load
+      try {
+        const dashRaw = sessionStorage.getItem(getDashboardCacheKey(currentUser.id));
+        if (dashRaw) {
+          const dash = JSON.parse(dashRaw);
+          const match = Array.isArray(dash?.reviews)
+            ? dash.reviews.find((r) => Number(r.review_id) === Number(reviewId))
+            : null;
+          if (match) {
+            setReview(match);
+            hydrateEditForm(match);
+            hydratedFromCache = true;
+            setLoading(false);
+            if (wantsEditMode) {
+              setIsEditing(true);
+              isEditingRef.current = true;
+              setSearchParams({}, { replace: true });
+            }
+          }
+        }
+      } catch {
+        // ignore cache parse errors
+      }
+    }
+
+    if (!hydratedFromCache) setLoading(true);
     setError('');
     try {
       const res = await fetch('/api/media-api', {
@@ -238,11 +406,37 @@ function MediaReviewPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load review');
+      const loadedPlayLogs = Array.isArray(data.playLogs) ? data.playLogs : [];
+      const loadedAspects = Array.isArray(data.existingAspects) ? data.existingAspects : [];
+      const loadedMechanics = Array.isArray(data.existingMechanics) ? data.existingMechanics : [];
+
       setReview(data.review);
-      setPlayLogs(Array.isArray(data.playLogs) ? data.playLogs : []);
-      hydrateEditForm(data.review);
+      setPlayLogs(loadedPlayLogs);
+      setExistingAspects(loadedAspects);
+      setExistingMechanics(loadedMechanics);
+
+      // Avoid clobbering form inputs if user already entered Edit mode while background refresh was running
+      if (!isEditingRef.current) {
+        hydrateEditForm(data.review);
+      }
+
+      if (wantsEditMode && !isEditingRef.current) {
+        setIsEditing(true);
+        isEditingRef.current = true;
+        setSearchParams({}, { replace: true });
+      }
+
+      writeReviewCache(currentUser.id, reviewId, {
+        review: data.review,
+        playLogs: loadedPlayLogs,
+        existingAspects: loadedAspects,
+        existingMechanics: loadedMechanics,
+      });
+      patchDashboardReviewCache(currentUser.id, data.review);
     } catch (err) {
-      setError(err.message || 'Failed to load review.');
+      if (!hydratedFromCache) {
+        setError(err.message || 'Failed to load review.');
+      }
     } finally {
       setLoading(false);
     }
@@ -252,12 +446,70 @@ function MediaReviewPage() {
     loadFullReview();
   }, [loadFullReview]);
 
+  useEffect(() => {
+    if (!showAspectSuggestions) return;
+    const handleDown = (e) => {
+      if (customAspectBoxRef.current && !customAspectBoxRef.current.contains(e.target)) {
+        setShowAspectSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handleDown);
+    document.addEventListener('touchstart', handleDown);
+    return () => {
+      document.removeEventListener('mousedown', handleDown);
+      document.removeEventListener('touchstart', handleDown);
+    };
+  }, [showAspectSuggestions]);
+
+  useEffect(() => {
+    if (!showMechanicSuggestions) return;
+    const handleDown = (e) => {
+      if (customMechanicBoxRef.current && !customMechanicBoxRef.current.contains(e.target)) {
+        setShowMechanicSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handleDown);
+    document.addEventListener('touchstart', handleDown);
+    return () => {
+      document.removeEventListener('mousedown', handleDown);
+      document.removeEventListener('touchstart', handleDown);
+    };
+  }, [showMechanicSuggestions]);
+
+  const aspectSuggestions = useMemo(() => {
+    if (!Array.isArray(existingAspects) || existingAspects.length === 0) return [];
+    const selected = new Set([...lovedAspects, ...dislikedAspects].map((a) => a.toLowerCase()));
+    const q = customAspect.trim().toLowerCase();
+    return existingAspects
+      .filter((item) => {
+        const lower = item.label.toLowerCase();
+        if (selected.has(lower)) return false;
+        return !q || lower.includes(q);
+      })
+      .slice(0, 8);
+  }, [existingAspects, lovedAspects, dislikedAspects, customAspect]);
+
+  const mechanicSuggestions = useMemo(() => {
+    if (!Array.isArray(existingMechanics) || existingMechanics.length === 0) return [];
+    const selected = new Set([...lovedMechanics, ...dislikedMechanics].map((m) => m.toLowerCase()));
+    const q = customMechanic.trim().toLowerCase();
+    return existingMechanics
+      .filter((item) => {
+        const lower = item.label.toLowerCase();
+        if (selected.has(lower)) return false;
+        return !q || lower.includes(q);
+      })
+      .slice(0, 8);
+  }, [existingMechanics, lovedMechanics, dislikedMechanics, customMechanic]);
+
   const categoryAvg = useMemo(() => {
-    const src = isEditing ? categories : review?.category_ratings || [];
+    const src = isEditing
+      ? categories.filter((c) => activeCategoryKeys.has(c.key))
+      : review?.category_ratings || [];
     const rated = src.filter((c) => typeof c.rating === 'number');
     if (rated.length === 0) return null;
     return (rated.reduce((s, c) => s + c.rating, 0) / rated.length).toFixed(1);
-  }, [isEditing, categories, review]);
+  }, [isEditing, categories, activeCategoryKeys, review]);
 
   const handleSaveFullReview = async () => {
     if (!currentUser?.id || !review) return;
@@ -265,7 +517,7 @@ function MediaReviewPage() {
     setSaveError('');
     try {
       const cleanedCategories = categories
-        .filter((c) => c.rating !== null || c.notes.trim().length > 0)
+        .filter((c) => activeCategoryKeys.has(c.key) && (c.rating !== null || c.notes.trim().length > 0))
         .map((c) => ({
           key: c.key,
           label: c.label,
@@ -288,14 +540,30 @@ function MediaReviewPage() {
           finishedAt: finishedAt || null,
           hoursPlayed: hoursPlayed !== '' ? Number(hoursPlayed) : null,
           categoryRatings: cleanedCategories,
+          lovedAspects,
+          dislikedAspects,
+          lovedMechanics,
+          dislikedMechanics,
           notes,
           importPlayLogs: pendingImportLogs.length > 0 ? pendingImportLogs : null,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save review');
+      const savedPlayLogs = Array.isArray(data.playLogs) ? data.playLogs : [];
+      const nextAspects = Array.isArray(data.existingAspects) ? data.existingAspects : existingAspects;
+      const nextMechanics = Array.isArray(data.existingMechanics) ? data.existingMechanics : existingMechanics;
       setReview(data.review);
-      setPlayLogs(Array.isArray(data.playLogs) ? data.playLogs : []);
+      setPlayLogs(savedPlayLogs);
+      if (Array.isArray(data.existingAspects)) setExistingAspects(data.existingAspects);
+      if (Array.isArray(data.existingMechanics)) setExistingMechanics(data.existingMechanics);
+      writeReviewCache(currentUser.id, review.review_id, {
+        review: data.review,
+        playLogs: savedPlayLogs,
+        existingAspects: nextAspects,
+        existingMechanics: nextMechanics,
+      });
+      patchDashboardReviewCache(currentUser.id, data.review);
       hydrateEditForm(data.review);
       setIsEditing(false);
       setNotice('Review saved!');
@@ -304,6 +572,175 @@ function MediaReviewPage() {
       setSaveError(err.message || 'Failed to save review');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const hasMech = (list, label) => {
+    const t = String(label || '').trim().toLowerCase();
+    return list.some((m) => String(m || '').trim().toLowerCase() === t);
+  };
+
+  const withoutMech = (list, label) => {
+    const t = String(label || '').trim().toLowerCase();
+    return list.filter((m) => String(m || '').trim().toLowerCase() !== t);
+  };
+
+  const handleToggleMechanic = (label) => {
+    const isLoved = hasMech(lovedMechanics, label);
+    const isDisliked = hasMech(dislikedMechanics, label);
+    if (!isLoved && !isDisliked) {
+      setLovedMechanics((prev) => [...prev, label]);
+    } else if (isLoved) {
+      setLovedMechanics((prev) => withoutMech(prev, label));
+      setDislikedMechanics((prev) => [...withoutMech(prev, label), label]);
+    } else {
+      setDislikedMechanics((prev) => withoutMech(prev, label));
+    }
+  };
+
+  const handleAddCustomMechanic = (sentiment, explicitLabel = null) => {
+    const trimmed = (explicitLabel ?? customMechanic).trim();
+    if (!trimmed) return;
+    if (sentiment === 'loved') {
+      setLovedMechanics((prev) => (hasMech(prev, trimmed) ? prev : [...prev, trimmed]));
+      setDislikedMechanics((prev) => withoutMech(prev, trimmed));
+    } else {
+      setDislikedMechanics((prev) => (hasMech(prev, trimmed) ? prev : [...prev, trimmed]));
+      setLovedMechanics((prev) => withoutMech(prev, trimmed));
+    }
+    setCustomMechanic('');
+    setShowMechanicSuggestions(false);
+  };
+
+  const handleCondenseCustomMechanic = async () => {
+    const trimmed = customMechanic.trim();
+    if (!trimmed || condensingMechanic) return;
+    setCondensingMechanic(true);
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'condense-aspect',
+          kind: 'mechanic',
+          text: trimmed,
+          movieTitle: review?.title || '',
+          movieYear: review?.year || '',
+          mediaType: 'game',
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.tag) {
+        setCustomMechanic(data.tag);
+      }
+    } finally {
+      setCondensingMechanic(false);
+    }
+  };
+
+  const handleToggleAspect = (label, defaultSentiment = 'loved') => {
+    const isLoved = hasMech(lovedAspects, label);
+    const isDisliked = hasMech(dislikedAspects, label);
+    if (defaultSentiment === 'loved') {
+      if (!isLoved && !isDisliked) {
+        setLovedAspects((prev) => [...prev, label]);
+      } else if (isLoved) {
+        setLovedAspects((prev) => withoutMech(prev, label));
+        setDislikedAspects((prev) => [...withoutMech(prev, label), label]);
+      } else {
+        setDislikedAspects((prev) => withoutMech(prev, label));
+      }
+    } else {
+      if (!isLoved && !isDisliked) {
+        setDislikedAspects((prev) => [...prev, label]);
+      } else if (isDisliked) {
+        setDislikedAspects((prev) => withoutMech(prev, label));
+        setLovedAspects((prev) => [...withoutMech(prev, label), label]);
+      } else {
+        setLovedAspects((prev) => withoutMech(prev, label));
+      }
+    }
+  };
+
+  const handleAddCustomAspect = (sentiment, explicitLabel = null) => {
+    const trimmed = (explicitLabel ?? customAspect).trim();
+    if (!trimmed) return;
+    if (sentiment === 'loved') {
+      setLovedAspects((prev) => (hasMech(prev, trimmed) ? prev : [...prev, trimmed]));
+      setDislikedAspects((prev) => withoutMech(prev, trimmed));
+    } else {
+      setDislikedAspects((prev) => (hasMech(prev, trimmed) ? prev : [...prev, trimmed]));
+      setLovedAspects((prev) => withoutMech(prev, trimmed));
+    }
+    setCustomAspect('');
+    setShowAspectSuggestions(false);
+  };
+
+  const handleCondenseCustomAspect = async () => {
+    const trimmed = customAspect.trim();
+    if (!trimmed || condensingAspect) return;
+    setCondensingAspect(true);
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'condense-aspect',
+          kind: 'aspect',
+          text: trimmed,
+          movieTitle: review?.title || '',
+          movieYear: review?.year || '',
+          mediaType: review?.media_type || 'game',
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.tag) {
+        setCustomAspect(data.tag);
+      }
+    } finally {
+      setCondensingAspect(false);
+    }
+  };
+
+  const handleFetchMechanics = async (forceRefresh = false) => {
+    if (!currentUser?.id || !review || loadingMechanics) return;
+    setLoadingMechanics(true);
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'generate-aspects',
+          userId: currentUser.id,
+          movie: review,
+          forceRefresh,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (data.aspects) {
+          const nextAspects = {
+            positive: Array.isArray(data.aspects.positive) ? data.aspects.positive : [],
+            negative: Array.isArray(data.aspects.negative) ? data.aspects.negative : [],
+          };
+          setCachedAspects(nextAspects);
+          setReview((prev) => (prev ? { ...prev, cached_aspects: nextAspects } : prev));
+          patchReviewCache(currentUser.id, review.review_id, (c) => ({
+            ...c,
+            review: { ...c.review, cached_aspects: nextAspects },
+          }));
+        }
+        if (Array.isArray(data.mechanics)) {
+          setCachedMechanics(data.mechanics);
+          setReview((prev) => (prev ? { ...prev, cached_mechanics: data.mechanics } : prev));
+          patchReviewCache(currentUser.id, review.review_id, (c) => ({
+            ...c,
+            review: { ...c.review, cached_mechanics: data.mechanics },
+          }));
+        }
+      }
+    } finally {
+      setLoadingMechanics(false);
     }
   };
 
@@ -323,6 +760,11 @@ function MediaReviewPage() {
       ...prev,
       { key, label, placeholder: `Notes on ${label}...`, rating: null, notes: '', isCustom: true },
     ]);
+    setActiveCategoryKeys((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
     setNewCatLabel('');
   };
 
@@ -376,9 +818,11 @@ function MediaReviewPage() {
       if (!res.ok) throw new Error(data.error || 'Failed to save play log');
       setPlayLogs((prev) => {
         const filtered = prev.filter((p) => p.id !== data.playLog.id);
-        return [...filtered, data.playLog].sort(
+        const nextLogs = [...filtered, data.playLog].sort(
           (a, b) => (a.played_date || '').localeCompare(b.played_date || '') || a.id - b.id
         );
+        patchReviewCache(currentUser.id, review.review_id, (c) => ({ ...c, playLogs: nextLogs }));
+        return nextLogs;
       });
       resetLogForm();
     } catch (err) {
@@ -400,7 +844,11 @@ function MediaReviewPage() {
       }),
     });
     if (res.ok) {
-      setPlayLogs((prev) => prev.filter((p) => p.id !== logId));
+      setPlayLogs((prev) => {
+        const nextLogs = prev.filter((p) => p.id !== logId);
+        patchReviewCache(currentUser.id, review.review_id, (c) => ({ ...c, playLogs: nextLogs }));
+        return nextLogs;
+      });
     }
   };
 
@@ -436,7 +884,15 @@ function MediaReviewPage() {
     if (parsedDoc.hours_played) setHoursPlayed(String(parsedDoc.hours_played));
     if (parsedDoc.notes) setNotes(parsedDoc.notes);
     if (Array.isArray(parsedDoc.category_ratings) && parsedDoc.category_ratings.length > 0) {
-      setCategories(buildEditableCategories(parsedDoc.category_ratings));
+      const built = buildEditableCategories(parsedDoc.category_ratings);
+      setCategories(built);
+      setActiveCategoryKeys(
+        new Set(
+          built
+            .filter((c) => c.rating !== null || c.notes.trim().length > 0)
+            .map((c) => c.key)
+        )
+      );
     }
     if (Array.isArray(parsedDoc.play_logs) && parsedDoc.play_logs.length > 0) {
       setPendingImportLogs(parsedDoc.play_logs);
@@ -452,8 +908,31 @@ function MediaReviewPage() {
   const activeGuide = (hoveredRating ?? rating) ? ratingGuides.game[hoveredRating ?? rating] : null;
   const savedCategories = Array.isArray(review?.category_ratings) ? review.category_ratings : [];
 
+  const handleQuickLogSession = () => {
+    setEditingLogId(null);
+    setLogDate(getTodayIso());
+    setLogHours('');
+    setLogPercent('');
+    setLogNotes('');
+    setShowLogForm(true);
+    requestAnimationFrame(() => {
+      playLogSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
   const headerActions = review ? (
     <div className="flex items-center gap-2">
+      {!isEditing && (
+        <button
+          type="button"
+          onClick={handleQuickLogSession}
+          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25"
+          title="Jump to Daily Play Log and add a new session"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Log Session</span>
+        </button>
+      )}
       <button
         type="button"
         onClick={() => {
@@ -465,10 +944,36 @@ function MediaReviewPage() {
         title="Paste an existing Google Doc review to auto-fill"
       >
         <FileText className="w-3.5 h-3.5 text-indigo-500" />
-        <span className="hidden sm:inline">Paste from Doc</span>
+        <span className="hidden sm:inline">Paste</span>
       </button>
       {isEditing ? (
         <>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={async () => {
+              if (!window.confirm(`Delete your review of "${review.title}"?`)) return;
+              const res = await fetch('/api/media-api', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  action: 'delete-review',
+                  userId: currentUser.id,
+                  reviewId: review.review_id,
+                }),
+              });
+              if (res.ok) {
+                try { sessionStorage.removeItem(getReviewCacheKey(currentUser.id, review.review_id)); } catch { /* ignore */ }
+                patchDashboardReviewCache(currentUser.id, null, { removeReviewId: review.review_id });
+                navigate(backToUrl);
+              }
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:opacity-50"
+            title="Delete review"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Delete</span>
+          </button>
           <button
             type="button"
             disabled={saving}
@@ -498,7 +1003,7 @@ function MediaReviewPage() {
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
         >
           <PenLine className="w-3.5 h-3.5" />
-          <span>Edit Review</span>
+          <span>Edit</span>
         </button>
       )}
     </div>
@@ -507,29 +1012,19 @@ function MediaReviewPage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       <Header
-        title={review?.title || 'Game Review'}
+        title="Game Review"
+        backTo={backToUrl}
         loading={loading || saving}
         mobileRight={headerActions}
         desktopRight={headerActions}
-      >
-        <div className="max-w-4xl mx-auto pt-1 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => navigate('/media')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Watchlist</span>
-          </button>
-          {notice && (
-            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-              {notice}
-            </span>
-          )}
-        </div>
-      </Header>
+      />
 
       <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-4 py-5 pb-20 space-y-5">
+        {notice && (
+          <div className="bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-xl px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            {notice}
+          </div>
+        )}
         {!currentUser ? (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-500">
             Please select a user on the Portal to view this review.
@@ -627,17 +1122,16 @@ function MediaReviewPage() {
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       {progress && (
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                            progress.status === 'completed'
-                              ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
-                              : progress.status === 'finished'
-                                ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
-                                : progress.status === 'shelved'
-                                  ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-500/30'
-                                  : progress.status === 'dropped'
-                                    ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
-                                    : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
-                          }`}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${progress.status === 'completed'
+                            ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+                            : progress.status === 'finished'
+                              ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+                              : progress.status === 'shelved'
+                                ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-500/30'
+                                : progress.status === 'dropped'
+                                  ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
+                                  : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
+                            }`}
                         >
                           {progress.status === 'completed' ? (
                             <Trophy className="w-3.5 h-3.5" />
@@ -697,11 +1191,10 @@ function MediaReviewPage() {
                       <button
                         type="button"
                         onClick={() => setIsComfortWatch((p) => !p)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
-                          isComfortWatch
-                            ? 'bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-400'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
-                        }`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${isComfortWatch
+                          ? 'bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-400'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
+                          }`}
                       >
                         <Coffee className="w-3.5 h-3.5" />
                         Comfort Game
@@ -751,11 +1244,10 @@ function MediaReviewPage() {
                             type="button"
                             title={opt.title}
                             onClick={() => setWatchStatus(isSelected ? null : opt.id)}
-                            className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold border transition-all ${
-                              isSelected
-                                ? opt.activeClass
-                                : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                            }`}
+                            className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold border transition-all ${isSelected
+                              ? opt.activeClass
+                              : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
                           >
                             <Icon className="w-3.5 h-3.5 flex-shrink-0" />
                             <span>{opt.label}</span>
@@ -779,7 +1271,13 @@ function MediaReviewPage() {
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                        Date Finished
+                        {watchStatus === 'completed'
+                          ? 'Date Completed'
+                          : watchStatus === 'dropped'
+                            ? 'Date Dropped'
+                            : watchStatus === 'shelved'
+                              ? 'Last Played'
+                              : 'Date Finished'}
                       </label>
                       <DatePicker
                         value={finishedAt}
@@ -789,7 +1287,11 @@ function MediaReviewPage() {
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                        Time to Beat (Hours)
+                        {watchStatus === 'finished'
+                          ? 'Time to Beat (Hours)'
+                          : watchStatus === 'completed'
+                            ? 'Time to 100% (Hours)'
+                            : 'Hours Played'}
                       </label>
                       <input
                         type="number"
@@ -797,7 +1299,7 @@ function MediaReviewPage() {
                         min="0"
                         value={hoursPlayed}
                         onChange={(e) => setHoursPlayed(e.target.value)}
-                        placeholder="e.g. 28"
+                        placeholder={watchStatus === 'finished' || watchStatus === 'completed' ? 'e.g. 28' : 'e.g. 10'}
                         className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
                       />
                     </div>
@@ -833,6 +1335,407 @@ function MediaReviewPage() {
               )}
             </section>
 
+            {/* Story, World & Style + Game Mechanics Chips */}
+            {review.media_type === 'game' && (
+              <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-5">
+                {/* Story, World & Style + Divisive / Taste Choices */}
+                {(() => {
+                  const posList = isEditing ? cachedAspects.positive : review.cached_aspects?.positive || [];
+                  const negList = isEditing ? cachedAspects.negative : review.cached_aspects?.negative || [];
+                  const lovedList = isEditing ? lovedAspects : review.loved_aspects || [];
+                  const dislikedList = isEditing ? dislikedAspects : review.disliked_aspects || [];
+                  const knownSet = new Set([...posList, ...negList].map((a) => a.toLowerCase()));
+                  const customExtras = [...lovedList, ...dislikedList].filter(
+                    (a) => !knownSet.has(a.toLowerCase())
+                  );
+
+                  const renderAspectButton = (chip, defaultSentiment) => {
+                    const isLoved = hasMech(lovedAspects, chip);
+                    const isDisliked = hasMech(dislikedAspects, chip);
+                    let cls =
+                      'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300';
+                    if (isLoved) {
+                      cls =
+                        'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30';
+                    } else if (isDisliked) {
+                      cls =
+                        'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30';
+                    }
+                    return (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => handleToggleAspect(chip, defaultSentiment)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${cls}`}
+                      >
+                        {isLoved && <ThumbsUp className="w-3 h-3" />}
+                        {isDisliked && <ThumbsDown className="w-3 h-3" />}
+                        <span>{chip}</span>
+                      </button>
+                    );
+                  };
+
+                  return (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                          Story, World &amp; Style
+                        </h2>
+                        <button
+                          type="button"
+                          disabled={loadingMechanics}
+                          onClick={() =>
+                            handleFetchMechanics(
+                              cachedMechanics.length > 0 || cachedAspects.positive.length > 0
+                            )
+                          }
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
+                          title="Extract or refresh chips with AI"
+                        >
+                          {loadingMechanics ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {cachedMechanics.length > 0 || cachedAspects.positive.length > 0
+                              ? 'Refresh'
+                              : 'Extract with AI'}
+                          </span>
+                        </button>
+                      </div>
+
+                      {isEditing ? (
+                        <div className="space-y-4">
+                          {posList.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {posList.map((chip) => renderAspectButton(chip, 'loved'))}
+                            </div>
+                          )}
+
+                          {negList.length > 0 && (
+                            <div>
+                              <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2">
+                                Divisive / Taste Choices
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {negList.map((chip) => renderAspectButton(chip, 'disliked'))}
+                              </div>
+                            </div>
+                          )}
+
+                          {customExtras.length > 0 && (
+                            <div>
+                              <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2">
+                                Custom Aspects
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {customExtras.map((chip) => renderAspectButton(chip, 'loved'))}
+                              </div>
+                            </div>
+                          )}
+
+                          <div ref={customAspectBoxRef} className="relative !mt-2.5">
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={customAspect}
+                                onFocus={() => setShowAspectSuggestions(true)}
+                                onChange={(e) => {
+                                  setCustomAspect(e.target.value);
+                                  setShowAspectSuggestions(true);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleAddCustomAspect('loved');
+                                  } else if (e.key === 'Escape') {
+                                    setShowAspectSuggestions(false);
+                                  }
+                                }}
+                                placeholder="Add your own aspect (or pick a previous one)..."
+                                className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                              />
+                              <button
+                                type="button"
+                                disabled={!customAspect.trim() || condensingAspect}
+                                onClick={handleCondenseCustomAspect}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 disabled:opacity-40"
+                                title="Condense into a short tag with AI"
+                              >
+                                {condensingAspect ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!customAspect.trim() || condensingAspect}
+                                onClick={() => handleAddCustomAspect('loved')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 disabled:opacity-40"
+                              >
+                                <Plus className="w-3 h-3" />
+                                <ThumbsUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!customAspect.trim() || condensingAspect}
+                                onClick={() => handleAddCustomAspect('disliked')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 disabled:opacity-40"
+                              >
+                                <Plus className="w-3 h-3" />
+                                <ThumbsDown className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {showAspectSuggestions && aspectSuggestions.length > 0 && (
+                              <div className="mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg max-h-48 overflow-y-auto p-1 space-y-0.5">
+                                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  Previously Used Aspects
+                                </div>
+                                {aspectSuggestions.map(({ label, count }) => (
+                                  <div
+                                    key={label}
+                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => setCustomAspect(label)}
+                                      className="flex-1 text-left text-slate-700 dark:text-slate-200 font-medium truncate"
+                                    >
+                                      <span>{label}</span>
+                                      {count > 1 && <span className="ml-1.5 text-[10px] text-slate-400">×{count}</span>}
+                                    </button>
+                                    <div className="flex items-center gap-1 flex-shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAddCustomAspect('loved', label)}
+                                        className="p-1 rounded-md text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
+                                      >
+                                        <ThumbsUp className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAddCustomAspect('disliked', label)}
+                                        className="p-1 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20"
+                                      >
+                                        <ThumbsDown className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ) : lovedList.length > 0 || dislikedList.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5 !mt-2">
+                          {lovedList.map((a) => (
+                            <span
+                              key={`l-${a}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30"
+                            >
+                              <ThumbsUp className="w-3 h-3" />
+                              {a}
+                            </span>
+                          ))}
+                          {dislikedList.map((a) => (
+                            <span
+                              key={`d-${a}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30"
+                            >
+                              <ThumbsDown className="w-3 h-3" />
+                              {a}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-400 italic !mt-2">
+                          No style or story chips tagged yet. Click Edit Review to pick some.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Game Mechanics */}
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-2">
+                    Game Mechanics
+                  </h2>
+
+                  {(() => {
+                    const baseList = isEditing ? cachedMechanics : review.cached_mechanics || [];
+                    const lovedList = isEditing ? lovedMechanics : review.loved_mechanics || [];
+                    const dislikedList = isEditing ? dislikedMechanics : review.disliked_mechanics || [];
+                    const baseSet = new Set(baseList.map((m) => m.toLowerCase()));
+                    const extras = [...lovedList, ...dislikedList].filter((m) => !baseSet.has(m.toLowerCase()));
+                    const allMechs = [...baseList, ...extras];
+
+                    if (isEditing) {
+                      return (
+                        <div>
+                          {allMechs.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {allMechs.map((mech) => {
+                                const isLoved = hasMech(lovedMechanics, mech);
+                                const isDisliked = hasMech(dislikedMechanics, mech);
+                                let cls =
+                                  'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300';
+                                if (isLoved) {
+                                  cls =
+                                    'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30';
+                                } else if (isDisliked) {
+                                  cls =
+                                    'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30';
+                                }
+                                return (
+                                  <button
+                                    key={mech}
+                                    type="button"
+                                    onClick={() => handleToggleMechanic(mech)}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${cls}`}
+                                  >
+                                    {isLoved && <ThumbsUp className="w-3 h-3" />}
+                                    {isDisliked && <ThumbsDown className="w-3 h-3" />}
+                                    <span>{mech}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <div ref={customMechanicBoxRef} className="relative mt-2.5">
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={customMechanic}
+                                onFocus={() => setShowMechanicSuggestions(true)}
+                                onChange={(e) => {
+                                  setCustomMechanic(e.target.value);
+                                  setShowMechanicSuggestions(true);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleAddCustomMechanic('loved');
+                                  } else if (e.key === 'Escape') {
+                                    setShowMechanicSuggestions(false);
+                                  }
+                                }}
+                                placeholder="Add a mechanic (e.g. Roguelike, Skill tree, Gliding)..."
+                                className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                              />
+                              <button
+                                type="button"
+                                disabled={!customMechanic.trim() || condensingMechanic}
+                                onClick={handleCondenseCustomMechanic}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 disabled:opacity-40"
+                                title="Condense into a short mechanic tag with AI"
+                              >
+                                {condensingMechanic ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!customMechanic.trim() || condensingMechanic}
+                                onClick={() => handleAddCustomMechanic('loved')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 disabled:opacity-40"
+                              >
+                                <Plus className="w-3 h-3" />
+                                <ThumbsUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!customMechanic.trim() || condensingMechanic}
+                                onClick={() => handleAddCustomMechanic('disliked')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 disabled:opacity-40"
+                              >
+                                <Plus className="w-3 h-3" />
+                                <ThumbsDown className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {showMechanicSuggestions && mechanicSuggestions.length > 0 && (
+                              <div className="mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg max-h-44 overflow-y-auto p-1 space-y-0.5">
+                                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  Your Mechanics Vocabulary
+                                </div>
+                                {mechanicSuggestions.map(({ label, count }) => (
+                                  <div
+                                    key={label}
+                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => setCustomMechanic(label)}
+                                      className="flex-1 text-left text-slate-700 dark:text-slate-200 font-medium truncate"
+                                    >
+                                      <span>{label}</span>
+                                      {count > 1 && <span className="ml-1.5 text-[10px] text-slate-400">×{count}</span>}
+                                    </button>
+                                    <div className="flex items-center gap-1 flex-shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAddCustomMechanic('loved', label)}
+                                        className="p-1 rounded-md text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
+                                      >
+                                        <ThumbsUp className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAddCustomMechanic('disliked', label)}
+                                        className="p-1 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20"
+                                      >
+                                        <ThumbsDown className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    if (allMechs.length === 0) {
+                      return (
+                        <p className="text-xs text-slate-400 italic">
+                          No mechanics extracted yet. Click Extract with AI above to pull out this game&apos;s specific mechanics.
+                        </p>
+                      );
+                    }
+
+                    return (
+                      <div className="flex flex-wrap gap-1.5">
+                        {allMechs.map((mech) => {
+                          const isLoved = hasMech(lovedList, mech);
+                          const isDisliked = hasMech(dislikedList, mech);
+                          return (
+                            <span
+                              key={mech}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border ${isLoved
+                                ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30'
+                                : isDisliked
+                                  ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-500/30'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200/80 dark:border-slate-700'
+                                }`}
+                            >
+                              {isLoved && <ThumbsUp className="w-3 h-3" />}
+                              {isDisliked && <ThumbsDown className="w-3 h-3" />}
+                              {mech}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </section>
+            )}
+
             {/* Rating Categories */}
             <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
               <div className="flex items-center justify-between gap-2">
@@ -851,53 +1754,91 @@ function MediaReviewPage() {
 
               {isEditing ? (
                 <div className="space-y-3">
-                  <p className="text-xs text-slate-400 dark:text-slate-500">
-                    Scores and notes are both optional — leave any category blank to hide it in read view.
-                  </p>
-                  {categories.map((cat, idx) => (
-                    <div
-                      key={cat.key}
-                      className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                          {cat.label}
-                        </span>
-                        <div className="flex items-center gap-1 flex-wrap">
-                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
-                            <button
-                              key={num}
-                              type="button"
-                              onClick={() =>
-                                setCategories((prev) =>
-                                  prev.map((c, i) =>
-                                    i === idx ? { ...c, rating: c.rating === num ? null : num } : c
-                                  )
-                                )
-                              }
-                              className={`w-7 h-7 rounded-lg text-xs font-bold border transition-all ${getRatingBtnClass(
-                                num,
-                                cat.rating === num
-                              )}`}
-                            >
-                              {num}
-                            </button>
-                          ))}
+                  {/* Toggle pills to show/hide individual rating categories */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {categories.map((cat) => {
+                      const isActive = activeCategoryKeys.has(cat.key);
+                      return (
+                        <button
+                          key={cat.key}
+                          type="button"
+                          onClick={() =>
+                            setActiveCategoryKeys((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(cat.key)) next.delete(cat.key);
+                              else next.add(cat.key);
+                              return next;
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
+                            isActive
+                              ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-400 dark:border-indigo-500/60'
+                              : 'bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-700 dark:hover:text-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <span>{cat.label}</span>
+                          {isActive && typeof cat.rating === 'number' && (
+                            <span className="text-[10px] font-extrabold opacity-80">
+                              {cat.rating}/10
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {categories.filter((c) => activeCategoryKeys.has(c.key)).length === 0 ? (
+                    <p className="text-xs text-slate-400 italic py-1">
+                      Tap any category above to rate or write notes for it.
+                    </p>
+                  ) : (
+                    categories.map((cat, idx) =>
+                      !activeCategoryKeys.has(cat.key) ? null : (
+                        <div
+                          key={cat.key}
+                          className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                              {cat.label}
+                            </span>
+                            <div className="flex items-center gap-1 flex-wrap">
+                              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                                <button
+                                  key={num}
+                                  type="button"
+                                  onClick={() =>
+                                    setCategories((prev) =>
+                                      prev.map((c, i) =>
+                                        i === idx ? { ...c, rating: c.rating === num ? null : num } : c
+                                      )
+                                    )
+                                  }
+                                  className={`w-7 h-7 rounded-lg text-xs font-bold border transition-all ${getRatingBtnClass(
+                                    num,
+                                    cat.rating === num
+                                  )}`}
+                                >
+                                  {num}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <AutoResizeTextarea
+                            minHeight={96}
+                            value={cat.notes}
+                            onChange={(e) =>
+                              setCategories((prev) =>
+                                prev.map((c, i) => (i === idx ? { ...c, notes: e.target.value } : c))
+                              )
+                            }
+                            placeholder={cat.placeholder}
+                            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 leading-relaxed"
+                          />
                         </div>
-                      </div>
-                      <AutoResizeTextarea
-                        minHeight={96}
-                        value={cat.notes}
-                        onChange={(e) =>
-                          setCategories((prev) =>
-                            prev.map((c, i) => (i === idx ? { ...c, notes: e.target.value } : c))
-                          )
-                        }
-                        placeholder={cat.placeholder}
-                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 leading-relaxed"
-                      />
-                    </div>
-                  ))}
+                      )
+                    )
+                  )}
 
                   {/* Add Custom Category */}
                   <form onSubmit={handleAddCustomCategory} className="flex gap-2 pt-1">
@@ -955,7 +1896,10 @@ function MediaReviewPage() {
             </section>
 
             {/* Daily Play Log */}
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+            <section
+              ref={playLogSectionRef}
+              className="scroll-mt-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4"
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-indigo-500" />
@@ -1007,163 +1951,146 @@ function MediaReviewPage() {
                 </div>
               )}
 
-              {showLogForm && (
-                <form
-                  onSubmit={handleSavePlayLog}
-                  className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                        Date
-                      </label>
-                      <DatePicker
-                        required
-                        value={logDate}
-                        onChange={setLogDate}
-                        inputCls="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                        Session Hours (Optional)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.25"
-                        min="0"
-                        value={logHours}
-                        onChange={(e) => setLogHours(e.target.value)}
-                        placeholder="e.g. 2.5"
-                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                        Progress % (Optional)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={logPercent}
-                        onChange={(e) => setLogPercent(e.target.value)}
-                        placeholder="e.g. 60"
-                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                  </div>
-                  <AutoResizeTextarea
-                    minHeight={96}
-                    required
-                    value={logNotes}
-                    onChange={(e) => setLogNotes(e.target.value)}
-                    placeholder="What happened in today's session? Bosses fought, story beats, impressions..."
-                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 leading-relaxed"
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={resetLogForm}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-700"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={savingLog || !logNotes.trim()}
-                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
-                    >
-                      {savingLog ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                      {editingLogId ? 'Update Entry' : 'Add Entry'}
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {playLogs.length === 0 ? (
-                <p className="text-xs text-slate-400 italic">
-                  No play log entries yet. Click Log Session to jot down notes as you play!
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {playLogs.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="group relative pl-4 border-l-2 border-indigo-200 dark:border-indigo-500/40 space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
-                            {formatDisplayDate(entry.played_date)}
-                          </span>
-                          {entry.duration_minutes > 0 && (
-                            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                              {formatDurationMinutes(entry.duration_minutes)}
-                            </span>
-                          )}
-                          {entry.progress_percent !== null && entry.progress_percent !== undefined && (
-                            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                              {entry.progress_percent}%
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                          <button
-                            type="button"
-                            onClick={() => handleEditLog(entry)}
-                            className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400"
-                            title="Edit entry"
-                          >
-                            <PenLine className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeletePlayLog(entry.id)}
-                            className="p-1 rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
-                            title="Delete entry"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+              {(() => {
+                const playLogForm = (
+                  <form
+                    onSubmit={handleSavePlayLog}
+                    className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                          Date
+                        </label>
+                        <DatePicker
+                          required
+                          value={logDate}
+                          onChange={setLogDate}
+                          inputCls="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                        />
                       </div>
-                      <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
-                        {entry.notes}
-                      </p>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                          Session Hours (Optional)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.25"
+                          min="0"
+                          value={logHours}
+                          onChange={(e) => setLogHours(e.target.value)}
+                          placeholder="e.g. 2.5"
+                          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                          Progress % (Optional)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={logPercent}
+                          onChange={(e) => setLogPercent(e.target.value)}
+                          placeholder="e.g. 60"
+                          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </section>
+                    <AutoResizeTextarea
+                      minHeight={96}
+                      required
+                      value={logNotes}
+                      onChange={(e) => setLogNotes(e.target.value)}
+                      placeholder="What happened in today's session? Bosses fought, story beats, impressions..."
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 leading-relaxed"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={resetLogForm}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-700"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingLog || !logNotes.trim()}
+                        className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
+                      >
+                        {savingLog ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                        {editingLogId ? 'Update Entry' : 'Add Entry'}
+                      </button>
+                    </div>
+                  </form>
+                );
 
-            {/* Loved & Disliked Aspect Chips */}
-            {(review.loved_aspects?.length > 0 || review.disliked_aspects?.length > 0) && (
-              <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
-                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                  Aspect Chips
-                </h2>
-                <div className="flex flex-wrap gap-1.5">
-                  {(review.loved_aspects || []).map((a) => (
-                    <span
-                      key={`l-${a}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30"
-                    >
-                      <ThumbsUp className="w-3 h-3" />
-                      {a}
-                    </span>
-                  ))}
-                  {(review.disliked_aspects || []).map((a) => (
-                    <span
-                      key={`d-${a}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30"
-                    >
-                      <ThumbsDown className="w-3 h-3" />
-                      {a}
-                    </span>
-                  ))}
-                </div>
-              </section>
-            )}
+                return (
+                  <>
+                    {showLogForm && !editingLogId && playLogForm}
+
+                    {playLogs.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">
+                        No play log entries yet. Click Log Session to jot down notes as you play!
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {playLogs.map((entry) =>
+                          showLogForm && editingLogId === entry.id ? (
+                            <div key={entry.id}>{playLogForm}</div>
+                          ) : (
+                            <div
+                              key={entry.id}
+                              className="group relative pl-4 border-l-2 border-indigo-200 dark:border-indigo-500/40 space-y-1"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                                    {formatDisplayDate(entry.played_date)}
+                                  </span>
+                                  {entry.duration_minutes > 0 && (
+                                    <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                      {formatDurationMinutes(entry.duration_minutes)}
+                                    </span>
+                                  )}
+                                  {entry.progress_percent !== null && entry.progress_percent !== undefined && (
+                                    <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                      {entry.progress_percent}%
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleEditLog(entry)}
+                                    className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400"
+                                    title="Edit entry"
+                                  >
+                                    <PenLine className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeletePlayLog(entry.id)}
+                                    className="p-1 rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
+                                    title="Delete entry"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                              <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                                {entry.notes}
+                              </p>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </section>
           </>
         )}
       </main>

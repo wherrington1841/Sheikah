@@ -153,7 +153,9 @@ function ReviewsTab({
           (Array.isArray(r.disliked_people) && r.disliked_people.some((p) => p.name?.toLowerCase().includes(q))) ||
           (Array.isArray(r.genres) && r.genres.some((g) => g.toLowerCase().includes(q))) ||
           (Array.isArray(r.loved_aspects) && r.loved_aspects.some((a) => a.toLowerCase().includes(q))) ||
-          (Array.isArray(r.disliked_aspects) && r.disliked_aspects.some((a) => a.toLowerCase().includes(q)))
+          (Array.isArray(r.disliked_aspects) && r.disliked_aspects.some((a) => a.toLowerCase().includes(q))) ||
+          (Array.isArray(r.loved_mechanics) && r.loved_mechanics.some((m) => m.toLowerCase().includes(q))) ||
+          (Array.isArray(r.disliked_mechanics) && r.disliked_mechanics.some((m) => m.toLowerCase().includes(q)))
       );
     } else {
       list = [...list];

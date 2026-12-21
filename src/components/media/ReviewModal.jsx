@@ -20,6 +20,7 @@ import {
   XCircle,
   Trophy,
   PauseCircle,
+  BookOpen,
 } from 'lucide-react';
 import { setModalOpenState } from '../../App';
 import MovieAutocomplete from './MovieAutocomplete';
@@ -63,6 +64,7 @@ function ReviewModal({
   existingReview = null,
   hasNextUntagged = false,
   existingAspects = [],
+  existingMechanics = [],
   onSaved,
   onDelete,
 }) {
@@ -70,8 +72,15 @@ function ReviewModal({
   const [rating, setRating] = useState(null);
   const [hoveredRating, setHoveredRating] = useState(null);
   const [aspects, setAspects] = useState({ positive: [], negative: [] });
+  const [mechanics, setMechanics] = useState([]);
   const [lovedAspects, setLovedAspects] = useState([]);
   const [dislikedAspects, setDislikedAspects] = useState([]);
+  const [lovedMechanics, setLovedMechanics] = useState([]);
+  const [dislikedMechanics, setDislikedMechanics] = useState([]);
+  const [customMechanic, setCustomMechanic] = useState('');
+  const [condensingMechanic, setCondensingMechanic] = useState(false);
+  const [showMechanicSuggestions, setShowMechanicSuggestions] = useState(false);
+  const customMechanicBoxRef = useRef(null);
   const [lovedPeople, setLovedPeople] = useState([]);
   const [dislikedPeople, setDislikedPeople] = useState([]);
   const [isComfortWatch, setIsComfortWatch] = useState(false);
@@ -82,6 +91,7 @@ function ReviewModal({
   const [customAspect, setCustomAspect] = useState('');
   const [showAspectSuggestions, setShowAspectSuggestions] = useState(false);
   const customAspectBoxRef = useRef(null);
+  const notesTextareaRef = useRef(null);
   const [condensingAspect, setCondensingAspect] = useState(false);
   const [loadingAspects, setLoadingAspects] = useState(false);
   const [aspectsError, setAspectsError] = useState('');
@@ -92,6 +102,13 @@ function ReviewModal({
     setModalOpenState(isOpen);
     return () => setModalOpenState(false);
   }, [isOpen]);
+
+  useEffect(() => {
+    const el = notesTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(88, el.scrollHeight)}px`;
+  }, [notes, isOpen, movie]);
 
   useEffect(() => {
     if (!showAspectSuggestions) return;
@@ -107,6 +124,36 @@ function ReviewModal({
       document.removeEventListener('touchstart', handlePointerDown);
     };
   }, [showAspectSuggestions]);
+
+  useEffect(() => {
+    if (!showMechanicSuggestions) return;
+    const handlePointerDown = (e) => {
+      if (customMechanicBoxRef.current && !customMechanicBoxRef.current.contains(e.target)) {
+        setShowMechanicSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+    };
+  }, [showMechanicSuggestions]);
+
+  const mechanicSuggestions = useMemo(() => {
+    if (!Array.isArray(existingMechanics) || existingMechanics.length === 0) return [];
+    const selectedSet = new Set(
+      [...lovedMechanics, ...dislikedMechanics].map((m) => m.toLowerCase())
+    );
+    const q = customMechanic.trim().toLowerCase();
+    return existingMechanics
+      .filter((item) => {
+        const lower = item.label.toLowerCase();
+        if (selectedSet.has(lower)) return false;
+        return !q || lower.includes(q);
+      })
+      .slice(0, 8);
+  }, [existingMechanics, lovedMechanics, dislikedMechanics, customMechanic]);
 
   const aspectSuggestions = useMemo(() => {
     if (!Array.isArray(existingAspects) || existingAspects.length === 0) return [];
@@ -147,6 +194,9 @@ function ReviewModal({
         positive: Array.isArray(data.aspects?.positive) ? data.aspects.positive : [],
         negative: Array.isArray(data.aspects?.negative) ? data.aspects.negative : [],
       });
+      if (Array.isArray(data.mechanics)) {
+        setMechanics(data.mechanics);
+      }
     } catch (err) {
       console.error('[ReviewModal] Failed to generate aspects:', err);
       setAspectsError(err.message || 'Could not load AI aspects. You can still add your own below.');
@@ -162,12 +212,15 @@ function ReviewModal({
     setSaveError('');
     setAspectsError('');
     setCustomAspect('');
+    setCustomMechanic('');
 
     if (existingReview) {
       setMovie(existingReview);
       setRating(existingReview.rating ?? null);
       setLovedAspects(Array.isArray(existingReview.loved_aspects) ? existingReview.loved_aspects : []);
       setDislikedAspects(Array.isArray(existingReview.disliked_aspects) ? existingReview.disliked_aspects : []);
+      setLovedMechanics(Array.isArray(existingReview.loved_mechanics) ? existingReview.loved_mechanics : []);
+      setDislikedMechanics(Array.isArray(existingReview.disliked_mechanics) ? existingReview.disliked_mechanics : []);
       setLovedPeople(Array.isArray(existingReview.loved_people) ? existingReview.loved_people : []);
       setDislikedPeople(Array.isArray(existingReview.disliked_people) ? existingReview.disliked_people : []);
       setIsComfortWatch(Boolean(existingReview.is_comfort_watch));
@@ -180,14 +233,18 @@ function ReviewModal({
         existingReview.cached_aspects &&
         Array.isArray(existingReview.cached_aspects.positive) &&
         existingReview.cached_aspects.positive.length > 0;
+      const hasMechanics =
+        existingReview.media_type !== 'game' ||
+        (Array.isArray(existingReview.cached_mechanics) && existingReview.cached_mechanics.length > 0);
       const hasCast =
         Array.isArray(existingReview.cast_members) && existingReview.cast_members.length > 0;
 
-      if (hasAspects) {
+      if (hasAspects && hasMechanics) {
         setAspects({
           positive: existingReview.cached_aspects.positive || [],
           negative: existingReview.cached_aspects.negative || [],
         });
+        setMechanics(Array.isArray(existingReview.cached_mechanics) ? existingReview.cached_mechanics : []);
         const needsSeriesMeta = existingReview.media_type === 'series' && !existingReview.season_count;
         if ((!hasCast || needsSeriesMeta) && existingReview.external_id?.startsWith('tt')) {
           // Silently enrich cast_members from Cinemeta without wiping cached Gemini aspects
@@ -195,6 +252,7 @@ function ReviewModal({
         }
       } else {
         setAspects({ positive: [], negative: [] });
+        setMechanics([]);
         fetchAspects(existingReview, false);
       }
     } else if (initialMovie) {
@@ -202,6 +260,8 @@ function ReviewModal({
       setRating(null);
       setLovedAspects([]);
       setDislikedAspects([]);
+      setLovedMechanics([]);
+      setDislikedMechanics([]);
       setLovedPeople([]);
       setDislikedPeople([]);
       setIsComfortWatch(false);
@@ -210,12 +270,15 @@ function ReviewModal({
       setProgressNote('');
       setNotes('');
       setAspects({ positive: [], negative: [] });
+      setMechanics([]);
       fetchAspects(initialMovie, false);
     } else {
       setMovie(null);
       setRating(null);
       setLovedAspects([]);
       setDislikedAspects([]);
+      setLovedMechanics([]);
+      setDislikedMechanics([]);
       setLovedPeople([]);
       setDislikedPeople([]);
       setIsComfortWatch(false);
@@ -224,6 +287,7 @@ function ReviewModal({
       setProgressNote('');
       setNotes('');
       setAspects({ positive: [], negative: [] });
+      setMechanics([]);
     }
   }, [isOpen, initialMovie, existingReview, fetchAspects]);
 
@@ -234,12 +298,42 @@ function ReviewModal({
     setRating(null);
     setLovedAspects([]);
     setDislikedAspects([]);
+    setLovedMechanics([]);
+    setDislikedMechanics([]);
     setLovedPeople([]);
     setDislikedPeople([]);
     setIsComfortWatch(false);
     setNotes('');
     setAspects({ positive: [], negative: [] });
+    setMechanics([]);
     fetchAspects(selected, false);
+  };
+
+  const handleToggleMechanic = (label) => {
+    const isLoved = hasTag(lovedMechanics, label);
+    const isDisliked = hasTag(dislikedMechanics, label);
+    if (!isLoved && !isDisliked) {
+      setLovedMechanics((prev) => [...prev, label]);
+    } else if (isLoved) {
+      setLovedMechanics((prev) => withoutTag(prev, label));
+      setDislikedMechanics((prev) => [...withoutTag(prev, label), label]);
+    } else {
+      setDislikedMechanics((prev) => withoutTag(prev, label));
+    }
+  };
+
+  const handleAddCustomMechanic = (sentiment, explicitLabel = null) => {
+    const trimmed = (explicitLabel ?? customMechanic).trim();
+    if (!trimmed) return;
+    if (sentiment === 'loved') {
+      setLovedMechanics((prev) => (hasTag(prev, trimmed) ? prev : [...prev, trimmed]));
+      setDislikedMechanics((prev) => withoutTag(prev, trimmed));
+    } else {
+      setDislikedMechanics((prev) => (hasTag(prev, trimmed) ? prev : [...prev, trimmed]));
+      setLovedMechanics((prev) => withoutTag(prev, trimmed));
+    }
+    setCustomMechanic('');
+    setShowMechanicSuggestions(false);
   };
 
   const handleTogglePerson = (name, role) => {
@@ -299,6 +393,34 @@ function ReviewModal({
     setShowAspectSuggestions(false);
   };
 
+  const handleCondenseCustomMechanic = async () => {
+    const trimmed = customMechanic.trim();
+    if (!trimmed || condensingMechanic) return;
+    setCondensingMechanic(true);
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'condense-aspect',
+          kind: 'mechanic',
+          text: trimmed,
+          movieTitle: movie?.title || '',
+          movieYear: movie?.year || '',
+          mediaType: 'game',
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.tag) {
+        setCustomMechanic(data.tag);
+      }
+    } catch (err) {
+      console.error('[ReviewModal] Condense mechanic failed:', err);
+    } finally {
+      setCondensingMechanic(false);
+    }
+  };
+
   const handleCondenseCustom = async () => {
     const trimmed = customAspect.trim();
     if (!trimmed || condensingAspect) return;
@@ -342,6 +464,8 @@ function ReviewModal({
           rating,
           lovedAspects,
           dislikedAspects,
+          lovedMechanics: movie.media_type === 'game' ? lovedMechanics : [],
+          dislikedMechanics: movie.media_type === 'game' ? dislikedMechanics : [],
           lovedPeople,
           dislikedPeople,
           isComfortWatch,
@@ -465,21 +589,21 @@ function ReviewModal({
           ) : (
             <>
               {/* Title Summary Header */}
-              <div className="flex gap-4 items-start bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
+              <div className="flex gap-3 items-center bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
                 {movie.poster_url ? (
                   <img
                     src={movie.poster_url}
                     alt={movie.title}
-                    className="w-16 h-24 object-cover rounded-lg shadow-sm flex-shrink-0"
+                    className="w-12 h-[72px] object-cover rounded-lg shadow-sm flex-shrink-0"
                   />
                 ) : (
-                  <div className="w-16 h-24 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
+                  <div className="w-12 h-[72px] rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
                     {isGame ? (
-                      <Gamepad2 className="w-6 h-6" />
+                      <Gamepad2 className="w-5 h-5" />
                     ) : movie.media_type === 'series' ? (
-                      <Tv className="w-6 h-6" />
+                      <Tv className="w-5 h-5" />
                     ) : (
-                      <Film className="w-6 h-6" />
+                      <Film className="w-5 h-5" />
                     )}
                   </div>
                 )}
@@ -748,7 +872,7 @@ function ReviewModal({
                     })}
                   </div>
 
-                  {(watchStatus === 'watching' || watchStatus === 'dropped' || (isGame && Boolean(watchStatus))) && (
+                  {!isGame && (watchStatus === 'watching' || watchStatus === 'dropped') && (
                     <div className="space-y-2 pt-0.5">
                       {!isGame && (
                         movie.season_count > 0 && movie.season_count <= 24 ? (
@@ -822,29 +946,7 @@ function ReviewModal({
               )}
 
               {/* AI-Generated Aspect Chips */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-                      What Worked &amp; What Didn&apos;t
-                    </label>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                      Tap chips to mark Loved or Disliked (tap again to flip or clear)
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={loadingAspects}
-                    onClick={() => fetchAspects(movie, true)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
-                    title="Regenerate aspect chips with AI"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loadingAspects ? 'animate-spin' : ''}`} />
-                    Refresh
-                  </button>
-                </div>
-
+              <div className="space-y-4">
                 {loadingAspects ? (
                   <div className="py-6 flex flex-col items-center justify-center gap-2 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
                     <Loader2 className="w-5 h-5 text-indigo-500 animate-spin" />
@@ -853,7 +955,7 @@ function ReviewModal({
                     </span>
                   </div>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     {aspectsError && (
                       <div className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg px-3 py-2">
                         {aspectsError}
@@ -862,8 +964,20 @@ function ReviewModal({
 
                     {aspects.positive.length > 0 && (
                       <div>
-                        <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mb-1.5">
-                          {isGame ? 'Gameplay, Story & Style' : 'Story, Vibe & Characters'}
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                            {isGame ? 'Story, World & Style' : 'Story, Vibe & Characters'}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={loadingAspects}
+                            onClick={() => fetchAspects(movie, true)}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
+                            title="Regenerate chips with AI"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${loadingAspects ? 'animate-spin' : ''}`} />
+                            Refresh
+                          </button>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {aspects.positive.map((chip) => renderChip(chip, 'loved'))}
@@ -871,9 +985,24 @@ function ReviewModal({
                       </div>
                     )}
 
+                    {aspects.positive.length === 0 && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={loadingAspects}
+                          onClick={() => fetchAspects(movie, true)}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
+                          title="Regenerate chips with AI"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${loadingAspects ? 'animate-spin' : ''}`} />
+                          Refresh
+                        </button>
+                      </div>
+                    )}
+
                     {aspects.negative.length > 0 && (
                       <div>
-                        <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mb-1.5">
+                        <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2">
                           Divisive / Taste Choices
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -884,7 +1013,7 @@ function ReviewModal({
 
                     {(customLoved.length > 0 || customDisliked.length > 0) && (
                       <div>
-                        <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mb-1.5">
+                        <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2">
                           Your Custom Aspects
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -945,7 +1074,7 @@ function ReviewModal({
                 )}
 
                 {/* Add custom aspect (with autocomplete from previously used aspects) */}
-                <div ref={customAspectBoxRef} className="relative pt-1">
+                <div ref={customAspectBoxRef} className="relative !mt-2.5">
                   <div className="flex gap-1.5">
                     <input
                       type="text"
@@ -1048,8 +1177,145 @@ function ReviewModal({
                 </div>
               </div>
 
-              {/* Director & Cast Chips */}
-              {(() => {
+              {/* Game Mechanics Chips (Video Games only, placed below Story/Style & Taste chips) */}
+              {isGame && (
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-2">
+                    Game Mechanics
+                  </div>
+
+                  {!loadingAspects && (() => {
+                    const mechSet = new Set(mechanics.map((m) => m.toLowerCase()));
+                    const extraCustom = [...lovedMechanics, ...dislikedMechanics].filter(
+                      (m) => !mechSet.has(m.toLowerCase())
+                    );
+                    const allMechs = [...mechanics, ...extraCustom];
+                    return allMechs.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {allMechs.map((mech) => {
+                          const isLoved = hasTag(lovedMechanics, mech);
+                          const isDisliked = hasTag(dislikedMechanics, mech);
+                          let classes =
+                            'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600';
+                          if (isLoved) {
+                            classes =
+                              'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30';
+                          } else if (isDisliked) {
+                            classes =
+                              'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30';
+                          }
+                          return (
+                            <button
+                              key={mech}
+                              type="button"
+                              onClick={() => handleToggleMechanic(mech)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${classes}`}
+                            >
+                              {isLoved && <ThumbsUp className="w-3 h-3" />}
+                              {isDisliked && <ThumbsDown className="w-3 h-3" />}
+                              <span>{mech}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null;
+                  })()}
+
+                  <div ref={customMechanicBoxRef} className="relative mt-2.5">
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={customMechanic}
+                        onFocus={() => setShowMechanicSuggestions(true)}
+                        onChange={(e) => {
+                          setCustomMechanic(e.target.value);
+                          setShowMechanicSuggestions(true);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCustomMechanic('loved');
+                          } else if (e.key === 'Escape') {
+                            setShowMechanicSuggestions(false);
+                          }
+                        }}
+                        placeholder="Add a mechanic (e.g. Roguelike, Skill tree, Gliding)..."
+                        className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCondenseCustomMechanic}
+                        disabled={!customMechanic.trim() || condensingMechanic}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 disabled:opacity-40"
+                        title="Condense into a short mechanic tag with AI"
+                      >
+                        {condensingMechanic ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAddCustomMechanic('loved')}
+                        disabled={!customMechanic.trim() || condensingMechanic}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 disabled:opacity-40"
+                        title="Add mechanic as Loved"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <ThumbsUp className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAddCustomMechanic('disliked')}
+                        disabled={!customMechanic.trim() || condensingMechanic}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/25 disabled:opacity-40"
+                        title="Add mechanic as Disliked"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <ThumbsDown className="w-3 h-3" />
+                      </button>
+                    </div>
+                    {showMechanicSuggestions && mechanicSuggestions.length > 0 && (
+                      <div className="mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg max-h-40 overflow-y-auto p-1 space-y-0.5">
+                        <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Your Mechanics Vocabulary
+                        </div>
+                        {mechanicSuggestions.map(({ label, count }) => (
+                          <div
+                            key={label}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs"
+                          >
+                            <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
+                              {label}
+                              {count > 1 && <span className="ml-1.5 text-[10px] text-slate-400">×{count}</span>}
+                            </span>
+                            <div className="flex items-center gap-1 flex-shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleAddCustomMechanic('loved', label)}
+                                className="p-1 rounded-md text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
+                              >
+                                <ThumbsUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleAddCustomMechanic('disliked', label)}
+                                className="p-1 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20"
+                              >
+                                <ThumbsDown className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Director & Cast Chips (Movies & TV only) */}
+              {!isGame && (() => {
                 const directors = String(movie.director || '')
                   .split(',')
                   .map((d) => d.trim())
@@ -1101,17 +1367,19 @@ function ReviewModal({
                 );
               })()}
 
-              {/* Free-text Notes */}
+              {/* Free-text Review */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                  Notes (Optional)
+                  Review
                 </label>
                 <textarea
+                  ref={notesTextareaRef}
                   rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Anything specific you loved, disliked, or want more of in future recommendations..."
-                  className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 resize-none"
+                  style={{ minHeight: '88px' }}
+                  className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 resize-none overflow-hidden leading-relaxed"
                 />
               </div>
 
@@ -1158,6 +1426,18 @@ function ReviewModal({
             >
               {saving ? 'Saving...' : 'Save Review'}
             </button>
+            {isGame && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSave('full-review')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50"
+                title="Save and jump straight into editing the full game review & play log"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>{saving ? 'Saving...' : 'Save & Full Review'}</span>
+              </button>
+            )}
             {hasNextUntagged ? (
               <button
                 type="button"

@@ -168,12 +168,16 @@ export function parseImdbCsv(csvText) {
 export function isUntaggedReview(review) {
   const loved = Array.isArray(review?.loved_aspects) ? review.loved_aspects : [];
   const disliked = Array.isArray(review?.disliked_aspects) ? review.disliked_aspects : [];
+  const lovedMechs = Array.isArray(review?.loved_mechanics) ? review.loved_mechanics : [];
+  const dislikedMechs = Array.isArray(review?.disliked_mechanics) ? review.disliked_mechanics : [];
   const lovedPeople = Array.isArray(review?.loved_people) ? review.loved_people : [];
   const dislikedPeople = Array.isArray(review?.disliked_people) ? review.disliked_people : [];
   const notes = String(review?.notes || '').trim();
   return (
     loved.length === 0 &&
     disliked.length === 0 &&
+    lovedMechs.length === 0 &&
+    dislikedMechs.length === 0 &&
     lovedPeople.length === 0 &&
     dislikedPeople.length === 0 &&
     !review?.is_comfort_watch &&

@@ -11,6 +11,8 @@ const IGDB_GAME_FIELDS = [
   'first_release_date',
   'cover.image_id',
   'genres.name',
+  'themes.name',
+  'game_modes.name',
   'involved_companies.developer',
   'involved_companies.company.name',
   'summary',
@@ -19,6 +21,7 @@ const IGDB_GAME_FIELDS = [
   'total_rating_count',
   'platforms.name',
   'platforms.abbreviation',
+  'version_parent',
   'slug',
   'url',
 ].join(', ');
@@ -205,6 +208,34 @@ export function normalizeIgdbGame(game, fallbackTitle = '', fallbackYear = '') {
 }
 
 /**
+ * Run both an IGDB substring name match (`where name ~ *"..."*`) and full-text `search`
+ * in parallel and merge/deduplicate by IGDB game ID.
+ * IGDB's `search` strips stopwords (e.g. "Out of Space" -> "Space"), which can bury exact
+ * title matches for indie games; combining with `where name ~ *"..."*` fixes that.
+ */
+async function queryIgdbByTitleAndSearch(env, cleanQuery, limit = 25) {
+  const safeLim = Math.max(1, Math.min(50, Number(limit) || 25));
+  const [nameRows, searchRows] = await Promise.all([
+    queryIgdbGames(
+      env,
+      `fields ${IGDB_GAME_FIELDS}; where name ~ *"${cleanQuery}"*; limit ${safeLim};`
+    ).catch(() => []),
+    queryIgdbGames(
+      env,
+      `search "${cleanQuery}"; fields ${IGDB_GAME_FIELDS}; limit ${safeLim};`
+    ).catch(() => []),
+  ]);
+
+  const byId = new Map();
+  for (const g of [...nameRows, ...searchRows]) {
+    if (g?.id && !byId.has(g.id)) {
+      byId.set(g.id, g);
+    }
+  }
+  return Array.from(byId.values());
+}
+
+/**
  * Search IGDB for video games matching a query string.
  */
 export async function searchIgdbGames(env, query, limit = 12) {
@@ -212,18 +243,18 @@ export async function searchIgdbGames(env, query, limit = 12) {
   if (!clean) return [];
 
   const safeLimit = Math.max(1, Math.min(25, Number(limit) || 12));
-  const body = `search "${clean}"; fields ${IGDB_GAME_FIELDS}; limit ${Math.min(25, safeLimit * 2)};`;
-  const rows = await queryIgdbGames(env, body);
+  const rows = await queryIgdbByTitleAndSearch(env, clean, Math.min(25, safeLimit * 2));
 
   const targetNorm = normalizeTitle(query);
   const scored = rows.map((g) => {
     let score = 0;
     const gNorm = normalizeTitle(g.name);
-    if (gNorm === targetNorm) score += 120;
-    else if (gNorm.startsWith(targetNorm)) score += 60;
-    else if (gNorm.includes(targetNorm)) score += 30;
+    if (gNorm === targetNorm) score += 160;
+    else if (gNorm.startsWith(targetNorm)) score += 80;
+    else if (gNorm.includes(targetNorm)) score += 40;
     if (g.cover?.image_id) score += 20;
-    if (g.total_rating_count) score += Math.min(40, Math.log10(g.total_rating_count + 1) * 15);
+    if (!g.version_parent) score += 15;
+    if (g.total_rating_count) score += Math.min(55, Math.log10(g.total_rating_count + 1) * 18);
     if (g.first_release_date) score += 5;
     return { game: g, score };
   });
@@ -261,10 +292,7 @@ export async function resolveGameWithIgdb(env, title, year = '') {
   try {
     const clean = escapeApicalypseString(title);
     if (!clean) return fallback;
-    const rows = await queryIgdbGames(
-      env,
-      `search "${clean}"; fields ${IGDB_GAME_FIELDS}; limit 10;`
-    );
+    const rows = await queryIgdbByTitleAndSearch(env, clean, 12);
     if (rows.length === 0) return fallback;
 
     const targetNorm = normalizeTitle(title);

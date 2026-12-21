@@ -90,16 +90,16 @@
       "summary": "Fine. Not bad. Passing score"
     },
     "4": {
-      "summary": "Good, but probably won't feel like playing again"
+      "summary": "Good, but I've had my fill — probably won't come back to it"
     },
     "5": {
-      "summary": "Good! Solid game, would play again"
+      "summary": "Good! Solid game, would happily pick back up or replay"
     },
     "6": {
       "summary": "Really good — a step above solid, not quite fantastic"
     },
     "7": {
-      "summary": "Fantastic — probably WILL replay"
+      "summary": "Fantastic — definitely see myself coming back to it"
     },
     "8": {
       "summary": "Truly great / near-favorite — just shy of defining my taste"
@@ -108,14 +108,14 @@
       "summary": "One of my favorites",
       "details": [
         "Defines my taste in games",
-        "Potential 10 depending on replay value"
+        "Potential 10 depending on lasting appeal / replay value"
       ]
     },
     "10": {
       "summary": "Absolute all-time favorite",
       "details": [
         "Something I come back to over and over",
-        "Purposefully replayed multiple times or deeply cherished"
+        "Purposefully replayed, kept in heavy rotation, or deeply cherished"
       ]
     }
   }

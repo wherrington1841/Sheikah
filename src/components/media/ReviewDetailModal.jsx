@@ -61,6 +61,8 @@ function ReviewDetailModal({
 
   const loved = Array.isArray(review.loved_aspects) ? review.loved_aspects : [];
   const disliked = Array.isArray(review.disliked_aspects) ? review.disliked_aspects : [];
+  const lovedMechanics = Array.isArray(review.loved_mechanics) ? review.loved_mechanics : [];
+  const dislikedMechanics = Array.isArray(review.disliked_mechanics) ? review.disliked_mechanics : [];
   const lovedPeople = Array.isArray(review.loved_people) ? review.loved_people : [];
   const dislikedPeople = Array.isArray(review.disliked_people) ? review.disliked_people : [];
   const imdbUrl = review.external_id?.startsWith('tt')
@@ -220,6 +222,35 @@ function ReviewDetailModal({
             </div>
           </div>
 
+          {/* Game Mechanics */}
+          {isGame && (lovedMechanics.length > 0 || dislikedMechanics.length > 0) && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                Game Mechanics
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {lovedMechanics.map((m) => (
+                  <span
+                    key={`lm-${m}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30"
+                  >
+                    <ThumbsUp className="w-3 h-3" />
+                    {m}
+                  </span>
+                ))}
+                {dislikedMechanics.map((m) => (
+                  <span
+                    key={`dm-${m}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30"
+                  >
+                    <ThumbsDown className="w-3 h-3" />
+                    {m}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Loved Aspects */}
           {loved.length > 0 && (
             <div className="space-y-1.5">
@@ -295,13 +326,13 @@ function ReviewDetailModal({
             </div>
           )}
 
-          {/* Notes */}
+          {/* Review */}
           {review.notes && (
             <div className="space-y-1">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                Your Notes
+                Review
               </div>
-              <p className="text-sm text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-3.5 py-2.5 leading-relaxed">
+              <p className="text-sm text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-3.5 py-2.5 leading-relaxed whitespace-pre-line">
                 {review.notes}
               </p>
             </div>
