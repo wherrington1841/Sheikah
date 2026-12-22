@@ -3,6 +3,7 @@ import {
   X,
   Film,
   Tv,
+  Gamepad2,
   Sparkles,
   ThumbsUp,
   ThumbsDown,
@@ -13,6 +14,9 @@ import {
   CheckCircle2,
   PlayCircle,
   XCircle,
+  Trophy,
+  PauseCircle,
+  BookOpen,
 } from 'lucide-react';
 import { setModalOpenState } from '../../App';
 import { formatWatchProgress } from '../../utils/imdbCsvParser';
@@ -37,6 +41,7 @@ function ReviewDetailModal({
   onDelete,
   onGetRecsForMovie,
   onEnrichMovie,
+  onOpenFullReview,
 }) {
   useEffect(() => {
     setModalOpenState(Boolean(review));
@@ -56,12 +61,15 @@ function ReviewDetailModal({
 
   const loved = Array.isArray(review.loved_aspects) ? review.loved_aspects : [];
   const disliked = Array.isArray(review.disliked_aspects) ? review.disliked_aspects : [];
+  const lovedMechanics = Array.isArray(review.loved_mechanics) ? review.loved_mechanics : [];
+  const dislikedMechanics = Array.isArray(review.disliked_mechanics) ? review.disliked_mechanics : [];
   const lovedPeople = Array.isArray(review.loved_people) ? review.loved_people : [];
   const dislikedPeople = Array.isArray(review.disliked_people) ? review.disliked_people : [];
   const imdbUrl = review.external_id?.startsWith('tt')
     ? `https://www.imdb.com/title/${review.external_id}/`
     : null;
 
+  const isGame = review.media_type === 'game';
   const isSeries = review.media_type === 'series';
   const progress = formatWatchProgress(review);
 
@@ -80,6 +88,12 @@ function ReviewDetailModal({
             <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 truncate">
               {review.title}
             </h2>
+            {isGame && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold uppercase flex-shrink-0">
+                <Gamepad2 className="w-2.5 h-2.5" />
+                Game
+              </span>
+            )}
             {isSeries && (
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-[10px] font-bold uppercase flex-shrink-0">
                 <Tv className="w-2.5 h-2.5" />
@@ -107,7 +121,7 @@ function ReviewDetailModal({
               />
             ) : (
               <div className="w-24 h-36 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
-                {isSeries ? <Tv className="w-8 h-8" /> : <Film className="w-8 h-8" />}
+                {isGame ? <Gamepad2 className="w-8 h-8" /> : isSeries ? <Tv className="w-8 h-8" /> : <Film className="w-8 h-8" />}
               </div>
             )}
 
@@ -128,9 +142,9 @@ function ReviewDetailModal({
                         {review.season_count} {review.season_count === 1 ? 'season' : 'seasons'}
                       </span>
                     )}
-                    {review.director && <span>Dir. {review.director}</span>}
+                    {review.director && <span>{isGame ? 'Dev.' : 'Dir.'} {review.director}</span>}
                     {review.runtime && <span>{isSeries && review.season_count > 0 || review.director ? `• ${review.runtime}` : review.runtime}</span>}
-                    {review.imdb_rating && <span>• IMDb {review.imdb_rating}</span>}
+                    {review.imdb_rating && <span>• {isGame ? 'IGDB' : 'IMDb'} {review.imdb_rating}</span>}
                   </div>
                 </div>
 
@@ -162,15 +176,23 @@ function ReviewDetailModal({
                 {progress && (
                   <span
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                      progress.status === 'finished'
-                        ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
-                        : progress.status === 'dropped'
-                          ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
-                          : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
+                      progress.status === 'completed'
+                        ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+                        : progress.status === 'finished'
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+                          : progress.status === 'shelved'
+                            ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-500/30'
+                            : progress.status === 'dropped'
+                              ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
+                              : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
                     }`}
                   >
-                    {progress.status === 'finished' ? (
+                    {progress.status === 'completed' ? (
+                      <Trophy className="w-3 h-3" />
+                    ) : progress.status === 'finished' ? (
                       <CheckCircle2 className="w-3 h-3" />
+                    ) : progress.status === 'shelved' ? (
+                      <PauseCircle className="w-3 h-3" />
                     ) : progress.status === 'dropped' ? (
                       <XCircle className="w-3 h-3" />
                     ) : (
@@ -182,7 +204,7 @@ function ReviewDetailModal({
                 {review.is_comfort_watch && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                     <Coffee className="w-3 h-3" />
-                    Comfort Watch
+                    {isGame ? 'Comfort Game' : 'Comfort Watch'}
                   </span>
                 )}
                 {imdbUrl && (
@@ -199,6 +221,35 @@ function ReviewDetailModal({
               </div>
             </div>
           </div>
+
+          {/* Game Mechanics */}
+          {isGame && (lovedMechanics.length > 0 || dislikedMechanics.length > 0) && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                Game Mechanics
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {lovedMechanics.map((m) => (
+                  <span
+                    key={`lm-${m}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30"
+                  >
+                    <ThumbsUp className="w-3 h-3" />
+                    {m}
+                  </span>
+                ))}
+                {dislikedMechanics.map((m) => (
+                  <span
+                    key={`dm-${m}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30"
+                  >
+                    <ThumbsDown className="w-3 h-3" />
+                    {m}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Loved Aspects */}
           {loved.length > 0 && (
@@ -240,11 +291,11 @@ function ReviewDetailModal({
             </div>
           )}
 
-          {/* Standout People */}
+          {/* Standout People / Developers */}
           {(lovedPeople.length > 0 || dislikedPeople.length > 0) && (
             <div className="space-y-1.5">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                Director &amp; Cast
+                {isGame ? 'Developer / Studio' : 'Director & Cast'}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {lovedPeople.map((p) => (
@@ -253,7 +304,7 @@ function ReviewDetailModal({
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30"
                   >
                     <ThumbsUp className="w-3 h-3" />
-                    {p.role === 'director' && (
+                    {p.role === 'director' && !isGame && (
                       <span className="text-[10px] font-bold uppercase opacity-70">Dir</span>
                     )}
                     {p.name}
@@ -265,7 +316,7 @@ function ReviewDetailModal({
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30"
                   >
                     <ThumbsDown className="w-3 h-3" />
-                    {p.role === 'director' && (
+                    {p.role === 'director' && !isGame && (
                       <span className="text-[10px] font-bold uppercase opacity-70">Dir</span>
                     )}
                     {p.name}
@@ -275,13 +326,13 @@ function ReviewDetailModal({
             </div>
           )}
 
-          {/* Notes */}
+          {/* Review */}
           {review.notes && (
             <div className="space-y-1">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                Your Notes
+                Review
               </div>
-              <p className="text-sm text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-3.5 py-2.5 leading-relaxed">
+              <p className="text-sm text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-3.5 py-2.5 leading-relaxed whitespace-pre-line">
                 {review.notes}
               </p>
             </div>
@@ -310,7 +361,20 @@ function ReviewDetailModal({
             Delete
           </button>
 
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {isGame && onOpenFullReview && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenFullReview(review);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/25"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                Full Review &amp; Log
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onEdit(review)}

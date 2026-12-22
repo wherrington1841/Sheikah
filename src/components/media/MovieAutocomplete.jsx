@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Film, Tv, Search, X, Star } from 'lucide-react';
+import { Film, Tv, Gamepad2, Search, X, Star } from 'lucide-react';
 
 function extractYear(releaseInfo, mediaType = 'movie') {
   if (!releaseInfo) return '';
@@ -33,7 +33,7 @@ function extractYear(releaseInfo, mediaType = 'movie') {
 function MovieAutocomplete({
   onSelect,
   mediaType = 'all',
-  placeholder = 'Search for a movie or TV show...',
+  placeholder = 'Search for a movie, TV show, or game...',
   disabledIds = [],
   disabledLabel = 'Added',
   actionLabel = 'Select',
@@ -42,6 +42,7 @@ function MovieAutocomplete({
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
+  const [searchNotice, setSearchNotice] = useState('');
   const [searching, setSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
 
@@ -49,6 +50,7 @@ function MovieAutocomplete({
     const trimmed = searchQuery.trim();
     if (!trimmed) {
       setSearchResults([]);
+      setSearchNotice('');
       setShowDropdown(false);
       return;
     }
@@ -56,6 +58,7 @@ function MovieAutocomplete({
     let cancelled = false;
     const timer = setTimeout(async () => {
       setSearching(true);
+      setSearchNotice('');
       setShowDropdown(true);
       try {
         const fetchCatalog = async (type) => {
@@ -68,21 +71,101 @@ function MovieAutocomplete({
           return metas.map((m) => ({ ...m, _mediaType: type }));
         };
 
+        const fetchImdbSuggestions = async (type) => {
+          const res = await fetch('/api/media-api', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'search-imdb', query: trimmed, mediaType: type }),
+          });
+          if (!res.ok) return [];
+          const data = await res.json();
+          return Array.isArray(data?.results) ? data.results : [];
+        };
+
+        const mergeTitleResults = (imdbList, cinemetaList, limit) => {
+          const byId = new Map();
+          // Start with IMDb suggestions (better direct-to-video & alternate title matching)
+          // and enrich with Cinemeta metadata (ratings/genres) when both return the same tt ID
+          for (const item of imdbList) {
+            const id = item.imdb_id || item.id;
+            if (id && !byId.has(id)) byId.set(id, item);
+          }
+          for (const item of cinemetaList) {
+            const id = item.imdb_id || item.id;
+            if (!id) continue;
+            if (byId.has(id)) {
+              const prev = byId.get(id);
+              byId.set(id, {
+                ...item,
+                poster: item.poster || prev.poster,
+                releaseInfo: item.releaseInfo || prev.releaseInfo,
+              });
+            } else {
+              byId.set(id, item);
+            }
+          }
+          return Array.from(byId.values()).slice(0, limit);
+        };
+
+        const fetchGames = async (limit = 12) => {
+          const res = await fetch('/api/media-api', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'search-games', query: trimmed, limit }),
+          });
+          const data = await res.json();
+          if (data?.error && mediaType === 'game' && !cancelled) {
+            setSearchNotice(data.error);
+          }
+          const games = Array.isArray(data?.games) ? data.games : [];
+          return games.map((g) => ({
+            ...g,
+            id: g.external_id,
+            name: g.title,
+            poster: g.poster_url,
+            imdbRating: g.imdb_rating,
+            _mediaType: 'game',
+          }));
+        };
+
         let merged = [];
         if (mediaType === 'movie') {
-          merged = (await fetchCatalog('movie')).slice(0, 12);
-        } else if (mediaType === 'series') {
-          merged = (await fetchCatalog('series')).slice(0, 12);
-        } else {
-          const [movies, series] = await Promise.all([
+          const [imdbMovies, cinemetaMovies] = await Promise.all([
+            fetchImdbSuggestions('movie').catch(() => []),
             fetchCatalog('movie').catch(() => []),
+          ]);
+          merged = mergeTitleResults(imdbMovies, cinemetaMovies, 12);
+        } else if (mediaType === 'series') {
+          const [imdbSeries, cinemetaSeries] = await Promise.all([
+            fetchImdbSuggestions('series').catch(() => []),
             fetchCatalog('series').catch(() => []),
           ]);
-          // Interleave top movies & series so both appear prominently
-          const maxLen = Math.max(movies.length, series.length);
-          for (let i = 0; i < maxLen && merged.length < 16; i++) {
+          merged = mergeTitleResults(imdbSeries, cinemetaSeries, 12);
+        } else if (mediaType === 'game') {
+          merged = (await fetchGames(12)).slice(0, 12);
+        } else {
+          const [imdbAll, cinemetaMovies, cinemetaSeries, games] = await Promise.all([
+            fetchImdbSuggestions('all').catch(() => []),
+            fetchCatalog('movie').catch(() => []),
+            fetchCatalog('series').catch(() => []),
+            fetchGames(8).catch(() => []),
+          ]);
+          const movies = mergeTitleResults(
+            imdbAll.filter((x) => x._mediaType === 'movie'),
+            cinemetaMovies,
+            10
+          );
+          const series = mergeTitleResults(
+            imdbAll.filter((x) => x._mediaType === 'series'),
+            cinemetaSeries,
+            10
+          );
+          // Interleave top movies, series, & games so all appear prominently
+          const maxLen = Math.max(movies.length, series.length, games.length);
+          for (let i = 0; i < maxLen && merged.length < 18; i++) {
             if (movies[i]) merged.push(movies[i]);
-            if (series[i] && merged.length < 16) merged.push(series[i]);
+            if (series[i] && merged.length < 18) merged.push(series[i]);
+            if (games[i] && merged.length < 18) merged.push(games[i]);
           }
         }
 
@@ -91,7 +174,7 @@ function MovieAutocomplete({
         }
       } catch (err) {
         if (!cancelled) {
-          console.error('[MovieAutocomplete] Cinemeta search error:', err);
+          console.error('[MovieAutocomplete] Search error:', err);
           setSearchResults([]);
         }
       } finally {
@@ -108,17 +191,22 @@ function MovieAutocomplete({
   const disabledSet = disabledIds instanceof Set ? disabledIds : new Set(disabledIds);
 
   const handleSelect = (meta) => {
-    const resolvedType = meta._mediaType === 'series' || meta.type === 'series' ? 'series' : 'movie';
+    const resolvedType =
+      meta._mediaType === 'game' || meta.media_type === 'game'
+        ? 'game'
+        : meta._mediaType === 'series' || meta.type === 'series'
+          ? 'series'
+          : 'movie';
     const normalized = {
-      external_id: meta.imdb_id || meta.id,
+      external_id: meta.external_id || meta.imdb_id || meta.id,
       media_type: resolvedType,
-      title: meta.name || 'Untitled',
+      title: meta.title || meta.name || 'Untitled',
       year: extractYear(meta.releaseInfo || meta.year, resolvedType),
-      poster_url: meta.poster || '',
+      poster_url: meta.poster_url || meta.poster || '',
       genres: Array.isArray(meta.genres) ? meta.genres : Array.isArray(meta.genre) ? meta.genre : [],
       director: Array.isArray(meta.director) ? meta.director.join(', ') : (meta.director || ''),
       description: meta.description || '',
-      imdb_rating: meta.imdbRating ? String(meta.imdbRating) : '',
+      imdb_rating: meta.imdb_rating || (meta.imdbRating ? String(meta.imdbRating) : ''),
       runtime: meta.runtime || '',
     };
     onSelect(normalized);
@@ -127,11 +215,20 @@ function MovieAutocomplete({
   };
 
   const emptyLabel =
-    mediaType === 'series'
-      ? 'No TV shows found'
-      : mediaType === 'movie'
-        ? 'No movies found'
-        : 'No movies or TV shows found';
+    mediaType === 'game'
+      ? 'No video games found'
+      : mediaType === 'series'
+        ? 'No TV shows found'
+        : mediaType === 'movie'
+          ? 'No movies found'
+          : 'No titles found';
+
+  const searchingLabel =
+    mediaType === 'game'
+      ? 'Searching IGDB...'
+      : mediaType === 'all'
+        ? 'Searching...'
+        : 'Searching Cinemeta...';
 
   return (
     <div className="relative">
@@ -184,7 +281,11 @@ function MovieAutocomplete({
             {searching ? (
               <div className="text-center text-slate-400 dark:text-slate-500 py-6 flex justify-center items-center gap-2 text-xs">
                 <div className="w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-                <span>Searching Cinemeta...</span>
+                <span>{searchingLabel}</span>
+              </div>
+            ) : searchNotice ? (
+              <div className="text-center text-amber-600 dark:text-amber-400 py-5 px-3 text-xs font-medium">
+                {searchNotice}
               </div>
             ) : searchResults.length === 0 ? (
               <div className="text-center text-slate-400 dark:text-slate-500 py-6 text-xs font-medium">
@@ -192,13 +293,15 @@ function MovieAutocomplete({
               </div>
             ) : (
               searchResults.map((meta) => {
-                const id = meta.imdb_id || meta.id;
-                const isSeries = meta._mediaType === 'series' || meta.type === 'series';
+                const id = meta.external_id || meta.imdb_id || meta.id;
+                const isGame = meta._mediaType === 'game' || meta.media_type === 'game';
+                const isSeries = !isGame && (meta._mediaType === 'series' || meta.type === 'series');
+                const typeKey = isGame ? 'game' : isSeries ? 'series' : 'movie';
                 const isDisabled = disabledSet.has(id);
-                const year = extractYear(meta.releaseInfo || meta.year, isSeries ? 'series' : 'movie');
+                const year = extractYear(meta.releaseInfo || meta.year, typeKey);
                 return (
                   <button
-                    key={`${isSeries ? 'series' : 'movie'}-${id}`}
+                    key={`${typeKey}-${id}`}
                     type="button"
                     disabled={isDisabled}
                     onClick={() => !isDisabled && handleSelect(meta)}
@@ -217,7 +320,13 @@ function MovieAutocomplete({
                       />
                     ) : (
                       <div className="w-9 h-[52px] rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
-                        {isSeries ? <Tv className="w-4 h-4" /> : <Film className="w-4 h-4" />}
+                        {isGame ? (
+                          <Gamepad2 className="w-4 h-4" />
+                        ) : isSeries ? (
+                          <Tv className="w-4 h-4" />
+                        ) : (
+                          <Film className="w-4 h-4" />
+                        )}
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
@@ -228,15 +337,20 @@ function MovieAutocomplete({
                         {mediaType === 'all' && (
                           <span
                             className={`text-[10px] font-bold uppercase px-1.5 py-0.25 rounded ${
-                              isSeries
-                                ? 'bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                              isGame
+                                ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                : isSeries
+                                  ? 'bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                             }`}
                           >
-                            {isSeries ? 'TV' : 'Movie'}
+                            {isGame ? 'Game' : isSeries ? 'TV' : 'Movie'}
                           </span>
                         )}
                         {year && <span>{year}</span>}
+                        {isGame && meta.director && (
+                          <span className="truncate max-w-[140px]">{meta.director}</span>
+                        )}
                         {meta.imdbRating && (
                           <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-medium">
                             <Star className="w-3 h-3 fill-current" />

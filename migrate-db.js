@@ -470,15 +470,84 @@ async function runMigration() {
     await targetClient.query(`
       ALTER TABLE media_items ADD COLUMN IF NOT EXISTS cast_members JSONB DEFAULT '[]';
       ALTER TABLE media_items ADD COLUMN IF NOT EXISTS season_count INTEGER;
+      ALTER TABLE media_items ADD COLUMN IF NOT EXISTS cached_mechanics JSONB DEFAULT '[]';
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS loved_people JSONB DEFAULT '[]';
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS disliked_people JSONB DEFAULT '[]';
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS loved_mechanics JSONB DEFAULT '[]';
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS disliked_mechanics JSONB DEFAULT '[]';
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS is_comfort_watch BOOLEAN DEFAULT FALSE;
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS watch_status VARCHAR(30);
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS seasons_watched INTEGER;
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS progress_note VARCHAR(100);
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS started_at DATE;
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS finished_at DATE;
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS hours_played NUMERIC(6,1);
+      ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS category_ratings JSONB DEFAULT '[]';
+      ALTER TABLE media_watchlist ADD COLUMN IF NOT EXISTS is_owned BOOLEAN DEFAULT FALSE;
+      ALTER TABLE media_watchlist ADD COLUMN IF NOT EXISTS owned_platform VARCHAR(40) DEFAULT NULL;
+      ALTER TABLE media_watchlist ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
     `).catch(err => {
       console.log('Note: ALTER TABLE media columns failed/skipped:', err.message);
     });
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS steam_owned_games (
+        appid INTEGER PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        normalized_name VARCHAR(255) NOT NULL,
+        owner_steam_id VARCHAR(40),
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_steam_owned_games_norm_name ON steam_owned_games(normalized_name);
+    `);
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS steam_wishlist_synced (
+        appid INTEGER PRIMARY KEY,
+        media_item_id INTEGER,
+        title VARCHAR(255) NOT NULL DEFAULT '',
+        synced_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS media_lists (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL,
+        name VARCHAR(120) NOT NULL,
+        color VARCHAR(30) NOT NULL DEFAULT 'indigo',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_lists_user ON media_lists(user_id);
+
+      CREATE TABLE IF NOT EXISTS media_list_items (
+        id SERIAL PRIMARY KEY,
+        list_id INTEGER NOT NULL REFERENCES media_lists(id) ON DELETE CASCADE,
+        media_item_id INTEGER NOT NULL REFERENCES media_items(id) ON DELETE CASCADE,
+        added_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (list_id, media_item_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_list_items_list ON media_list_items(list_id);
+    `);
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS media_play_logs (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL,
+        review_id INTEGER NOT NULL REFERENCES media_reviews(id) ON DELETE CASCADE,
+        media_item_id INTEGER NOT NULL REFERENCES media_items(id) ON DELETE CASCADE,
+        played_date DATE NOT NULL,
+        duration_minutes INTEGER,
+        progress_percent INTEGER,
+        notes TEXT NOT NULL DEFAULT '',
+        source VARCHAR(30) NOT NULL DEFAULT 'manual',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_play_logs_review_date ON media_play_logs(review_id, played_date ASC, id ASC);
+      CREATE INDEX IF NOT EXISTS idx_media_play_logs_user_date ON media_play_logs(user_id, played_date DESC);
+    `);
 
     await targetClient.query(`
       CREATE TABLE IF NOT EXISTS media_favorite_people (

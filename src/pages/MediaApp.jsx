@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2, Film, Tv, Layers } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2, Film, Tv, Gamepad2, LayoutGrid } from 'lucide-react';
 import { useUser } from '../context/UserContext';
 import Header from '../components/common/Header';
 import DiscoverTab from '../components/media/DiscoverTab';
@@ -9,19 +10,62 @@ import TasteTab from '../components/media/TasteTab';
 import ReviewModal from '../components/media/ReviewModal';
 import MovieDetailModal from '../components/media/MovieDetailModal';
 import ReviewDetailModal from '../components/media/ReviewDetailModal';
+import MediaSelect from '../components/media/MediaSelect';
 import { parseImdbCsv, isUntaggedReview } from '../utils/imdbCsvParser';
 
 const MEDIA_TYPE_OPTIONS = [
-  { id: 'all', label: 'All', icon: Layers },
+  { id: 'all', label: 'All', icon: LayoutGrid },
   { id: 'movie', label: 'Movies', icon: Film },
   { id: 'series', label: 'TV Shows', shortLabel: 'TV', icon: Tv },
+  { id: 'game', label: 'Games', icon: Gamepad2 },
 ];
+
+const VALID_TABS = new Set(['watchlist', 'discover', 'reviews', 'taste']);
+const VALID_TYPES = new Set(['all', 'movie', 'series', 'game']);
 
 function MediaApp() {
   const { currentUser } = useUser();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState('watchlist');
-  const [mediaTypeFilter, setMediaTypeFilter] = useState('all'); // 'all' | 'movie' | 'series'
+  const [activeTab, setActiveTabState] = useState(() => {
+    const fromUrl = searchParams.get('tab');
+    if (fromUrl && VALID_TABS.has(fromUrl)) return fromUrl;
+    try {
+      const saved = sessionStorage.getItem('media_last_tab');
+      if (saved && VALID_TABS.has(saved)) return saved;
+    } catch { /* ignore */ }
+    return 'watchlist';
+  });
+  const [mediaTypeFilter, setMediaTypeFilterState] = useState(() => {
+    const fromUrl = searchParams.get('type');
+    if (fromUrl && VALID_TYPES.has(fromUrl)) return fromUrl;
+    try {
+      const saved = sessionStorage.getItem('media_last_type');
+      if (saved && VALID_TYPES.has(saved)) return saved;
+    } catch { /* ignore */ }
+    return 'all';
+  });
+
+  const setActiveTab = useCallback((nextTab) => {
+    setActiveTabState(nextTab);
+    try { sessionStorage.setItem('media_last_tab', nextTab); } catch { /* ignore */ }
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', nextTab);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  const setMediaTypeFilter = useCallback((nextType) => {
+    setMediaTypeFilterState(nextType);
+    try { sessionStorage.setItem('media_last_type', nextType); } catch { /* ignore */ }
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('type', nextType);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -32,6 +76,7 @@ function MediaApp() {
   const [recentSessions, setRecentSessions] = useState([]);
   const [favoritePeople, setFavoritePeople] = useState([]);
   const [tagPreferences, setTagPreferences] = useState([]);
+  const [customLists, setCustomLists] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
 
   // Discover controls state
@@ -52,7 +97,7 @@ function MediaApp() {
   const [reviewModalExisting, setReviewModalExisting] = useState(null);
 
   // Taste profile state (cached per mediaTypeFilter)
-  const [tasteProfiles, setTasteProfiles] = useState({ all: null, movie: null, series: null });
+  const [tasteProfiles, setTasteProfiles] = useState({ all: null, movie: null, series: null, game: null });
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [profileError, setProfileError] = useState('');
 
@@ -67,7 +112,35 @@ function MediaApp() {
 
   const loadDashboard = useCallback(async () => {
     if (!currentUser?.id) return;
-    setLoading(true);
+    const cacheKey = `media_dashboard_v1_${currentUser.id}`;
+
+    // Hydrate instantly from sessionStorage cache while refreshing in the background
+    let hydratedFromCache = false;
+    try {
+      const raw = sessionStorage.getItem(cacheKey);
+      if (raw) {
+        const cached = JSON.parse(raw);
+        if (cached && Array.isArray(cached.reviews) && Array.isArray(cached.watchlist)) {
+          setReviews(cached.reviews);
+          setWatchlist(cached.watchlist);
+          setWatchedExternalIds(Array.isArray(cached.watchedExternalIds) ? cached.watchedExternalIds : []);
+          setDismissedExternalIds(Array.isArray(cached.dismissedExternalIds) ? cached.dismissedExternalIds : []);
+          setRecentSessions(Array.isArray(cached.recentSessions) ? cached.recentSessions : []);
+          setFavoritePeople(Array.isArray(cached.favoritePeople) ? cached.favoritePeople : []);
+          setTagPreferences(Array.isArray(cached.tagPreferences) ? cached.tagPreferences : []);
+          setCustomLists(Array.isArray(cached.customLists) ? cached.customLists : []);
+          if (cached.recentSessions?.length > 0) {
+            setActiveSessionId((prev) => prev || cached.recentSessions[0].id);
+          }
+          hydratedFromCache = true;
+          setLoading(false);
+        }
+      }
+    } catch {
+      // ignore cache parse errors
+    }
+
+    if (!hydratedFromCache) setLoading(true);
     setError('');
     try {
       const res = await fetch('/api/media-api', {
@@ -85,24 +158,47 @@ function MediaApp() {
       const loadedReviews = Array.isArray(data.reviews) ? data.reviews : [];
       const loadedWatchlist = Array.isArray(data.watchlist) ? data.watchlist : [];
       const loadedSessions = Array.isArray(data.recentSessions) ? data.recentSessions : [];
+      const loadedWatchedIds = Array.isArray(data.watchedExternalIds) ? data.watchedExternalIds : [];
+      const loadedDismissedIds = Array.isArray(data.dismissedExternalIds) ? data.dismissedExternalIds : [];
+      const loadedFavPeople = Array.isArray(data.favoritePeople) ? data.favoritePeople : [];
+      const loadedTagPrefs = Array.isArray(data.tagPreferences) ? data.tagPreferences : [];
+      const loadedCustomLists = Array.isArray(data.customLists) ? data.customLists : [];
 
       setReviews(loadedReviews);
       setWatchlist(loadedWatchlist);
-      setWatchedExternalIds(Array.isArray(data.watchedExternalIds) ? data.watchedExternalIds : []);
-      setDismissedExternalIds(Array.isArray(data.dismissedExternalIds) ? data.dismissedExternalIds : []);
+      setWatchedExternalIds(loadedWatchedIds);
+      setDismissedExternalIds(loadedDismissedIds);
       setRecentSessions(loadedSessions);
-      setFavoritePeople(Array.isArray(data.favoritePeople) ? data.favoritePeople : []);
-      setTagPreferences(Array.isArray(data.tagPreferences) ? data.tagPreferences : []);
+      setFavoritePeople(loadedFavPeople);
+      setTagPreferences(loadedTagPrefs);
+      setCustomLists(loadedCustomLists);
+
+      try {
+        sessionStorage.setItem(
+          cacheKey,
+          JSON.stringify({
+            reviews: loadedReviews,
+            watchlist: loadedWatchlist,
+            watchedExternalIds: loadedWatchedIds,
+            dismissedExternalIds: loadedDismissedIds,
+            recentSessions: loadedSessions,
+            favoritePeople: loadedFavPeople,
+            tagPreferences: loadedTagPrefs,
+            customLists: loadedCustomLists,
+          })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
 
       if (loadedSessions.length > 0) {
         setActiveSessionId((prev) => prev || loadedSessions[0].id);
       }
-      if (loadedReviews.length > 0) {
-        setSelectedMovieItemId((prev) => prev || loadedReviews[0].media_item_id);
-      }
     } catch (err) {
       console.error('[MediaApp] Failed to load dashboard:', err);
-      setError(err.message || 'Failed to load Watchlist data.');
+      if (!hydratedFromCache) {
+        setError(err.message || 'Failed to load Watchlist data.');
+      }
     } finally {
       setLoading(false);
     }
@@ -124,7 +220,12 @@ function MediaApp() {
     () =>
       mediaTypeFilter === 'movie'
         ? []
-        : reviews.filter((r) => r.media_type === 'series' && r.watch_status === 'watching'),
+        : reviews.filter((r) => {
+            if (r.watch_status !== 'watching') return false;
+            if (mediaTypeFilter === 'series') return r.media_type === 'series';
+            if (mediaTypeFilter === 'game') return r.media_type === 'game';
+            return r.media_type === 'series' || r.media_type === 'game';
+          }),
     [reviews, mediaTypeFilter]
   );
 
@@ -141,6 +242,22 @@ function MediaApp() {
     [completedReviews, mediaTypeFilter]
   );
 
+  const discoverReviews = useMemo(
+    () =>
+      mediaTypeFilter === 'game'
+        ? reviews.filter((r) => r.media_type === 'game')
+        : reviews.filter((r) => r.media_type !== 'game'),
+    [reviews, mediaTypeFilter]
+  );
+
+  useEffect(() => {
+    setSelectedMovieItemId((prev) =>
+      prev && discoverReviews.some((r) => Number(r.media_item_id) === Number(prev))
+        ? prev
+        : null
+    );
+  }, [discoverReviews]);
+
   const filteredSessions = useMemo(
     () =>
       mediaTypeFilter === 'all'
@@ -152,6 +269,10 @@ function MediaApp() {
   const watchlistExternalIdSet = useMemo(
     () => new Set(watchlist.map((w) => w.external_id)),
     [watchlist]
+  );
+  const reviewsByMediaItemId = useMemo(
+    () => new Map(reviews.map((r) => [Number(r.media_item_id), r])),
+    [reviews]
   );
   const watchedExternalIdSet = useMemo(
     () => new Set(watchedExternalIds),
@@ -240,12 +361,19 @@ function MediaApp() {
     );
     setSelectedMovieItemId(savedReview.media_item_id);
 
-    if (nextAction === 'recommend' || nextAction === true) {
+    if (nextAction === 'full-review') {
+      navigate(`/media/review/${savedReview.review_id}?edit=1`);
+    } else if (nextAction === 'recommend' || nextAction === true) {
+      const targetType = savedReview.media_type === 'game' ? 'game' : mediaTypeFilter === 'game' ? 'all' : mediaTypeFilter;
+      if (savedReview.media_type === 'game' && mediaTypeFilter !== 'game') {
+        setMediaTypeFilter('game');
+      }
       setRecMode('single');
       setActiveTab('discover');
       triggerGenerateRecommendations({
         mode: 'single',
         sourceMediaItemId: savedReview.media_item_id,
+        mediaType: targetType,
       });
     } else if (nextAction === 'next') {
       // Pick the highest-rated remaining untagged completed review
@@ -326,8 +454,17 @@ function MediaApp() {
       });
       setDismissedExternalIds((prev) => prev.filter((id) => id !== item.external_id));
 
-      // Automatically run AI rating prediction for newly added items without one
-      if (!item.rec_reason && reviews.length > 0) {
+      // Automatically run AI rating prediction for newly added items without one (skip already-reviewed rewatches)
+      const alreadyReviewed = reviews.some(
+        (r) =>
+          Number(r.media_item_id) === Number(item.media_item_id) ||
+          (item.external_id && r.external_id === item.external_id)
+      );
+      const hasScopedReviews =
+        item.media_type === 'game'
+          ? reviews.some((r) => r.media_type === 'game')
+          : reviews.some((r) => r.media_type !== 'game');
+      if (!item.rec_reason && !alreadyReviewed && hasScopedReviews) {
         handleEvaluateWatchlistMovie(item).catch((err) => {
           console.warn(`[MediaApp] Auto-predict failed for "${item.title}":`, err.message);
         });
@@ -343,6 +480,7 @@ function MediaApp() {
         prev.includes(item.external_id) ? prev : [...prev, item.external_id]
       );
     }
+    return item;
   };
 
   const handleRemoveWatchlist = async (watchlistId) => {
@@ -362,6 +500,185 @@ function MediaApp() {
       }
     } catch (err) {
       console.error('[MediaApp] Remove watchlist failed:', err);
+    }
+  };
+
+  const handleUpdateWatchlistOwnership = async (item, isOwned, ownedPlatform = null) => {
+    if (!currentUser?.id || !item?.watchlist_id) return;
+    const nextOwned = Boolean(isOwned);
+    const nextPlatform = nextOwned && ownedPlatform ? ownedPlatform : null;
+    const wlId = item.watchlist_id;
+
+    // Optimistic update for instant UI feedback
+    const applyUpdate = (list) =>
+      list.map((w) =>
+        w.watchlist_id === wlId ? { ...w, is_owned: nextOwned, owned_platform: nextPlatform } : w
+      );
+    setWatchlist((prev) => applyUpdate(prev));
+    setDetailMovie((prev) =>
+      prev?.watchlist_id === wlId
+        ? { ...prev, is_owned: nextOwned, owned_platform: nextPlatform }
+        : prev
+    );
+
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-watchlist-ownership',
+          userId: currentUser.id,
+          watchlistId: wlId,
+          isOwned: nextOwned,
+          ownedPlatform: nextPlatform,
+        }),
+      });
+      if (res.ok) {
+        try {
+          const key = `media_dashboard_v1_${currentUser.id}`;
+          const raw = sessionStorage.getItem(key);
+          if (raw) {
+            const cached = JSON.parse(raw);
+            if (Array.isArray(cached.watchlist)) {
+              sessionStorage.setItem(
+                key,
+                JSON.stringify({ ...cached, watchlist: applyUpdate(cached.watchlist) })
+              );
+            }
+          }
+        } catch { /* ignore */ }
+      }
+    } catch (err) {
+      console.error('[MediaApp] Update ownership failed:', err);
+    }
+  };
+
+  const handleUpdateWatchlistNotes = async (item, notes) => {
+    if (!currentUser?.id || !item?.watchlist_id) return;
+    const wlId = item.watchlist_id;
+    const cleanNotes = String(notes || '');
+
+    const applyUpdate = (list) =>
+      list.map((w) => (w.watchlist_id === wlId ? { ...w, notes: cleanNotes } : w));
+    setWatchlist((prev) => applyUpdate(prev));
+    setDetailMovie((prev) =>
+      prev?.watchlist_id === wlId ? { ...prev, notes: cleanNotes } : prev
+    );
+
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-watchlist-notes',
+          userId: currentUser.id,
+          watchlistId: wlId,
+          notes: cleanNotes,
+        }),
+      });
+      if (res.ok) {
+        try {
+          const key = `media_dashboard_v1_${currentUser.id}`;
+          const raw = sessionStorage.getItem(key);
+          if (raw) {
+            const cached = JSON.parse(raw);
+            if (Array.isArray(cached.watchlist)) {
+              sessionStorage.setItem(
+                key,
+                JSON.stringify({ ...cached, watchlist: applyUpdate(cached.watchlist) })
+              );
+            }
+          }
+        } catch { /* ignore */ }
+      }
+    } catch (err) {
+      console.error('[MediaApp] Update watchlist notes failed:', err);
+    }
+  };
+
+  const syncCustomListsCache = (nextLists) => {
+    setCustomLists(nextLists);
+    try {
+      const key = `media_dashboard_v1_${currentUser.id}`;
+      const raw = sessionStorage.getItem(key);
+      if (raw) {
+        const cached = JSON.parse(raw);
+        sessionStorage.setItem(key, JSON.stringify({ ...cached, customLists: nextLists }));
+      }
+    } catch { /* ignore */ }
+  };
+
+  const handleSaveMediaList = async ({ listId, name, color, mediaItemIds }) => {
+    if (!currentUser?.id) return null;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'save-media-list',
+        userId: currentUser.id,
+        listId,
+        name,
+        color,
+        mediaItemIds,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to save list');
+    if (Array.isArray(data.customLists)) syncCustomListsCache(data.customLists);
+    return data.list || null;
+  };
+
+  const handleDeleteMediaList = async (listId) => {
+    if (!currentUser?.id || !listId) return;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'delete-media-list',
+        userId: currentUser.id,
+        listId,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to delete list');
+    if (Array.isArray(data.customLists)) syncCustomListsCache(data.customLists);
+  };
+
+  const handleToggleListItem = async (listId, mediaItemId, present) => {
+    if (!currentUser?.id || !listId || !mediaItemId) return;
+    const lid = Number(listId);
+    const mid = Number(mediaItemId);
+
+    // Optimistic update
+    setCustomLists((prev) =>
+      prev.map((l) => {
+        if (l.id !== lid) return l;
+        const has = l.itemIds.includes(mid);
+        const shouldHave = present !== undefined ? Boolean(present) : !has;
+        if (shouldHave && !has) return { ...l, itemIds: [mid, ...l.itemIds] };
+        if (!shouldHave && has) return { ...l, itemIds: l.itemIds.filter((id) => id !== mid) };
+        return l;
+      })
+    );
+
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'toggle-list-item',
+          userId: currentUser.id,
+          listId: lid,
+          mediaItemId: mid,
+          present,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.customLists)) {
+        syncCustomListsCache(data.customLists);
+      }
+    } catch (err) {
+      console.error('[MediaApp] Toggle list item failed:', err);
     }
   };
 
@@ -392,12 +709,18 @@ function MediaApp() {
   };
 
   const handleGetRecsForMovie = (review) => {
+    const isGame = review.media_type === 'game';
+    const targetType = isGame ? 'game' : mediaTypeFilter === 'game' ? 'all' : mediaTypeFilter;
+    if (isGame && mediaTypeFilter !== 'game') {
+      setMediaTypeFilter('game');
+    }
     setRecMode('single');
     setSelectedMovieItemId(review.media_item_id);
     setActiveTab('discover');
     triggerGenerateRecommendations({
       mode: 'single',
       sourceMediaItemId: review.media_item_id,
+      mediaType: targetType,
     });
   };
 
@@ -500,6 +823,14 @@ function MediaApp() {
     const data = await res.json();
     if (res.ok && Array.isArray(data.tagPreferences)) {
       setTagPreferences(data.tagPreferences);
+      try {
+        const key = `media_dashboard_v1_${currentUser.id}`;
+        const raw = sessionStorage.getItem(key);
+        if (raw) {
+          const cached = JSON.parse(raw);
+          sessionStorage.setItem(key, JSON.stringify({ ...cached, tagPreferences: data.tagPreferences }));
+        }
+      } catch { /* ignore */ }
     }
   };
 
@@ -530,7 +861,8 @@ function MediaApp() {
   };
 
   const handleEnrichWatchlistMovie = async (item) => {
-    if (!item?.external_id?.startsWith('tt')) return;
+    const extId = item?.external_id || '';
+    if (!extId.startsWith('tt') && !extId.startsWith('igdb:')) return;
     const res = await fetch('/api/media-api', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -761,14 +1093,44 @@ function MediaApp() {
     );
   }, [reviewModalOpen, reviewModalExisting, completedReviews]);
 
-  // All previously used aspect chips across reviews, sorted by frequency
+  // Previously used aspect chips scoped to games vs movies/TV, sorted by frequency
   const existingAspects = useMemo(() => {
+    const activeModalType =
+      reviewModalExisting?.media_type ||
+      reviewModalMovie?.media_type ||
+      (mediaTypeFilter === 'game' ? 'game' : 'movie');
+    const isGameScope = activeModalType === 'game';
+    const scopedReviews = reviews.filter((r) =>
+      isGameScope ? r.media_type === 'game' : r.media_type !== 'game'
+    );
     const counts = new Map();
     const displayNames = new Map();
-    for (const r of reviews) {
+    for (const r of scopedReviews) {
       const all = [
         ...(Array.isArray(r.loved_aspects) ? r.loved_aspects : []),
         ...(Array.isArray(r.disliked_aspects) ? r.disliked_aspects : []),
+      ];
+      for (const raw of all) {
+        const trimmed = String(raw || '').trim();
+        if (!trimmed) continue;
+        const key = trimmed.toLowerCase();
+        counts.set(key, (counts.get(key) || 0) + 1);
+        if (!displayNames.has(key)) displayNames.set(key, trimmed);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([key, count]) => ({ label: displayNames.get(key), count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [reviews, reviewModalExisting, reviewModalMovie, mediaTypeFilter]);
+
+  const existingMechanics = useMemo(() => {
+    const counts = new Map();
+    const displayNames = new Map();
+    for (const r of reviews) {
+      if (r.media_type !== 'game') continue;
+      const all = [
+        ...(Array.isArray(r.loved_mechanics) ? r.loved_mechanics : []),
+        ...(Array.isArray(r.disliked_mechanics) ? r.disliked_mechanics : []),
       ];
       for (const raw of all) {
         const trimmed = String(raw || '').trim();
@@ -806,17 +1168,32 @@ function MediaApp() {
     </button>
   );
 
+  const mobileMediaTypeDropdown = (
+    <MediaSelect
+      value={mediaTypeFilter}
+      onChange={setMediaTypeFilter}
+      iconOnly
+      options={MEDIA_TYPE_OPTIONS.map((opt) => ({
+        value: opt.id,
+        label: opt.label,
+        icon: opt.icon,
+      }))}
+      buttonClassName="!rounded-lg !px-2.5 !py-1.5 shadow-sm"
+    />
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       <Header
         title="Watchlist"
         loading={loading || generating}
-        mobileRight={headerReviewButton}
+        mobileRight={mobileMediaTypeDropdown}
         desktopRight={headerReviewButton}
+        hideChildrenOnMobile
       >
-        {/* Tab Bar + Media Type Switcher */}
-        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1">
-          <div className="grid grid-cols-4 sm:flex sm:items-center gap-1 sm:gap-1.5">
+        {/* Tab Bar + Media Type Switcher (md+) */}
+        <div className="max-w-5xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 pt-1">
+          <div className="grid grid-cols-4 lg:flex lg:items-center gap-1.5">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -825,7 +1202,7 @@ function MediaApp() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all min-w-0 ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all min-w-0 ${
                     isActive
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -833,27 +1210,16 @@ function MediaApp() {
                 >
                   <Icon className="w-3.5 h-3.5 flex-shrink-0" />
                   <span className="truncate">{tab.label}</span>
-                  {tab.count !== null && tab.count > 0 && (
-                    <span
-                      className={`hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                        isActive
-                          ? 'bg-white/20 text-white'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  )}
                 </button>
               );
             })}
           </div>
 
-          {/* Media Type Switcher: All | Movies | TV Shows */}
+          {/* Media Type Switcher: All | Movies | TV Shows | Games */}
           <div
             role="group"
             aria-label="Filter by media type"
-            className="grid grid-cols-3 sm:inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70"
+            className="grid grid-cols-4 lg:inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 flex-shrink-0"
           >
             {MEDIA_TYPE_OPTIONS.map((opt) => {
               const Icon = opt.icon;
@@ -863,7 +1229,7 @@ function MediaApp() {
                   key={opt.id}
                   type="button"
                   onClick={() => setMediaTypeFilter(opt.id)}
-                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
                     isSelected
                       ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -878,7 +1244,7 @@ function MediaApp() {
         </div>
       </Header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-4 py-5 pb-16">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-4 py-4 md:py-5 pb-24 md:pb-16">
         {importNotice && (
           <div
             className={`mb-4 rounded-2xl px-4 py-3 text-xs font-medium flex items-center justify-between gap-3 border ${
@@ -917,16 +1283,36 @@ function MediaApp() {
                 currentlyWatching={currentlyWatching}
                 watchlistExternalIds={watchlistExternalIdSet}
                 mediaTypeFilter={mediaTypeFilter}
-                hasReviews={reviews.length > 0}
+                hasReviews={
+                  mediaTypeFilter === 'game'
+                    ? reviews.some((r) => r.media_type === 'game')
+                    : reviews.length > 0
+                }
                 batchPredict={batchPredict}
                 predictingWatchlistIds={predictingWatchlistIds}
                 onBatchPredict={handleBatchPredictWatchlist}
                 onStopBatchPredict={handleStopBatchPredict}
-                onAddManual={(movie) =>
-                  handleUpsertWatchlist(movie, { status: 'want_to_watch', source: 'manual' })
-                }
+                onAddManual={async (movie, targetListId = null) => {
+                  const savedItem = await handleUpsertWatchlist(movie, { status: 'want_to_watch', source: 'manual' });
+                  if (targetListId && savedItem?.media_item_id) {
+                    await handleToggleListItem(targetListId, savedItem.media_item_id, true);
+                  }
+                }}
                 onSelectMovie={(item) => setDetailMovie(item)}
-                onSelectWatching={(item) => openReviewModal(null, item)}
+                onUpdateOwnership={handleUpdateWatchlistOwnership}
+                reviewsByMediaItemId={reviewsByMediaItemId}
+                customLists={customLists}
+                allWatchlist={watchlist}
+                onSaveList={handleSaveMediaList}
+                onDeleteList={handleDeleteMediaList}
+                onToggleListItem={handleToggleListItem}
+                onSelectWatching={(item) => {
+                  if (item.media_type === 'game' && item.review_id) {
+                    navigate(`/media/review/${item.review_id}`);
+                  } else {
+                    openReviewModal(null, item);
+                  }
+                }}
                 onImportImdb={handleImportImdb}
                 importingImdb={importingImdb}
               />
@@ -934,7 +1320,7 @@ function MediaApp() {
 
             {activeTab === 'discover' && (
               <DiscoverTab
-                reviews={reviews}
+                reviews={discoverReviews}
                 mediaTypeFilter={mediaTypeFilter}
                 recMode={recMode}
                 setRecMode={setRecMode}
@@ -954,22 +1340,14 @@ function MediaApp() {
                 watchlistExternalIds={watchlistExternalIdSet}
                 watchedExternalIds={watchedExternalIdSet}
                 dismissedExternalIds={dismissedExternalIdSet}
-                onAddWatchlist={(rec, sourceTitle) => {
-                  const recReason = rec.predictedRating
-                    ? JSON.stringify({
-                        predictedRating: rec.predictedRating,
-                        summary: rec.pitch || '',
-                        likelyLikes: Array.isArray(rec.matchedAspects) ? rec.matchedAspects : [],
-                        likelyDislikes: rec.caveat ? [rec.caveat] : [],
-                      })
-                    : rec.pitch || null;
-                  return handleUpsertWatchlist(rec, {
+                onAddWatchlist={(rec, sourceTitle) =>
+                  handleUpsertWatchlist(rec, {
                     status: 'want_to_watch',
                     source: 'recommendation',
-                    recReason,
+                    recReason: null,
                     recSourceTitle: sourceTitle || null,
-                  });
-                }}
+                  })
+                }
                 onMarkSeen={(rec) =>
                   handleUpsertWatchlist(rec, { status: 'watched', source: 'recommendation' })
                 }
@@ -993,7 +1371,9 @@ function MediaApp() {
                 }}
                 onNewReview={() => openReviewModal(null, null)}
                 onSelectReview={(review, isUntagged) => {
-                  if (isUntagged) {
+                  if (review.media_type === 'game' && review.review_id) {
+                    navigate(`/media/review/${review.review_id}${isUntagged ? '?edit=1' : ''}`);
+                  } else if (isUntagged) {
                     openReviewModal(null, review);
                   } else {
                     setDetailReview(review);
@@ -1029,12 +1409,27 @@ function MediaApp() {
 
       <MovieDetailModal
         item={detailMovie}
+        existingReview={
+          detailMovie ? reviewsByMediaItemId.get(Number(detailMovie.media_item_id)) || null : null
+        }
+        onOpenExistingReview={(rev) => {
+          setDetailMovie(null);
+          if (rev.media_type === 'game' && rev.review_id) {
+            navigate(`/media/review/${rev.review_id}`);
+          } else {
+            setDetailReview(rev);
+          }
+        }}
         onClose={() => setDetailMovie(null)}
         onMarkWatched={(item) => handleUpsertWatchlist(item, { status: 'watched' })}
         onStartWatching={handleStartWatching}
         onRemove={handleRemoveWatchlist}
         onEvaluateMovie={handleEvaluateWatchlistMovie}
         onEnrichMovie={handleEnrichWatchlistMovie}
+        onUpdateOwnership={handleUpdateWatchlistOwnership}
+        onUpdateNotes={handleUpdateWatchlistNotes}
+        customLists={customLists}
+        onToggleListItem={handleToggleListItem}
         onWatchedAndReview={(item) => {
           setDetailMovie(null);
           openReviewModal(item, null);
@@ -1048,10 +1443,45 @@ function MediaApp() {
           setDetailReview(null);
           openReviewModal(null, review);
         }}
+        onOpenFullReview={(review) => navigate(`/media/review/${review.review_id}`)}
         onDelete={handleDeleteReview}
         onGetRecsForMovie={handleGetRecsForMovie}
         onEnrichMovie={handleEnrichWatchlistMovie}
       />
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav
+        aria-label="Media sections"
+        className="md:hidden fixed -bottom-0.5 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-[calc(env(safe-area-inset-bottom)+2px)]"
+      >
+        <div className="grid grid-cols-4 px-2 py-1.5">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                  isActive
+                    ? 'text-indigo-600 dark:text-indigo-400'
+                    : 'text-slate-500 dark:text-slate-400 active:text-slate-800 dark:active:text-slate-200'
+                }`}
+              >
+                <span
+                  className={`flex items-center justify-center w-10 h-6 rounded-full transition-colors ${
+                    isActive ? 'bg-indigo-100 dark:bg-indigo-500/20' : ''
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                </span>
+                <span className="leading-none">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       <ReviewModal
         isOpen={reviewModalOpen}
@@ -1062,6 +1492,7 @@ function MediaApp() {
         existingReview={reviewModalExisting}
         hasNextUntagged={hasNextUntagged}
         existingAspects={existingAspects}
+        existingMechanics={existingMechanics}
         onSaved={handleReviewSaved}
         onDelete={handleDeleteReview}
       />

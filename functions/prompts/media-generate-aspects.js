@@ -3,8 +3,31 @@
  * (story, vibe, characters, relationships, tropes, and polarizing creative choices)
  * for a given movie (and extensible to other media types later).
  */
-export default function getMediaGenerateAspectsPrompt(mediaType = 'movie', existingTags = []) {
+export default function getMediaGenerateAspectsPrompt(mediaType = 'movie', existingTags = [], existingMechanics = []) {
+  const isGame = mediaType === 'game';
   const isSeries = mediaType === 'series';
+
+  if (isGame) {
+    return `You are an expert video game curator helping a player review and tag a video game.
+
+Given details about a specific video game, return 3 fields — generated COMPLETELY FRESH from the game itself:
+1. "lovedSummary" (1 concise paragraph, 2 to 4 sentences): What players specifically love most about this game — its standout vibe, atmosphere, art/UI style, sound/music, pacing, or story/characters (if it has one). For storyless, arcade, puzzle, or party games (e.g. Balatro, Mini Metro, Unrailed), focus on session feel, tension, visual/UI polish, and audio feedback instead of forcing story commentary. Be specific and concrete, no generic filler like "it's fun".
+2. "dislikedSummary" (1 concise paragraph, 2 to 3 sentences): Common criticisms, friction points, or divisive design choices that some players bounce off of (e.g. difficulty spikes, repetitive side content, RNG reliance, pacing dips, manual save friction, steep learning curve). Be honest and specific.
+3. "mechanics" (8 to 12 chips): Concrete, reusable gameplay mechanics, controls, combat styles, traversal, progression systems, and loop structures (e.g. "Roguelike", "Skill tree", "Platforming", "Metroidvania", "Open-world traversal", "Gliding", "Stealth", "Parry combat", "Freeflow combat", "Turn-based combat", "Deckbuilder", "Crafting", "Base building", "Boss fights", "Side quests", "Co-op", "Character switching", "Dialogue choices", "Meta-progression", "Loot drops", "Fast travel", "Puzzle dungeons").
+
+CRITICAL RULES:
+- **THE 5-TITLE TEST (for "mechanics"):** Every mechanic MUST be concise (1 to 3 words, sentence case) and realistically apply to at least 5 OTHER video games — never franchise-specific names (e.g. use "Gliding", not "Web wings").
+- **NO DUPLICATES** in "mechanics". No major plot spoilers in either paragraph.
+- Keep both paragraphs punchy and scannable so the player can quickly recall what worked or didn't for them and create their own tags.
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "lovedSummary": "string",
+  "dislikedSummary": "string",
+  "mechanics": ["string"]
+}`;
+  }
+
   const singular = isSeries ? 'TV show' : 'movie';
   const plural = isSeries ? 'TV shows' : 'movies';
 

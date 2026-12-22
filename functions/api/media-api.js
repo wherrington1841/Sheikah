@@ -1,11 +1,20 @@
 import { handleOnRequest } from './_api-utils.js';
 import {
   generateMediaAspects,
+  generateGameMechanics,
   generateMediaRecommendations,
   generateMediaTasteProfile,
   condenseMediaAspect,
   evaluateMovieForUser,
+  parseGameReviewDoc,
 } from '../gemini-utils.js';
+import {
+  isIgdbConfigured,
+  searchIgdbGames,
+  fetchIgdbGameDetail,
+  resolveGameWithIgdb,
+} from '../igdb-utils.js';
+import { normalizeSteamGameTitle } from '../steam-api.js';
 
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
 
@@ -28,11 +37,74 @@ function normalizeMediaItemRow(row) {
   const genres = parseJsonField(row.genres, []);
   const castMembers = parseJsonField(row.cast_members, []);
   const cachedAspects = parseJsonField(row.cached_aspects, null);
+  const cachedMechanics = parseJsonField(row.cached_mechanics, []);
   return {
     ...row,
     genres: Array.isArray(genres) ? genres : [],
     cast_members: Array.isArray(castMembers) ? castMembers : [],
     cached_aspects: cachedAspects && typeof cachedAspects === 'object' ? cachedAspects : null,
+    cached_mechanics: Array.isArray(cachedMechanics) ? cachedMechanics : [],
+  };
+}
+
+function formatDateOnly(val) {
+  if (!val) return null;
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    return val.toISOString().slice(0, 10);
+  }
+  const str = String(val).trim();
+  const match = str.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : null;
+}
+
+function sanitizeCategoryRatings(raw) {
+  const parsed = parseJsonField(raw, []);
+  if (!Array.isArray(parsed)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object') continue;
+    const label = String(item.label || item.key || '').trim();
+    if (!label) continue;
+    const key = String(item.key || label)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    if (!key || seen.has(key)) continue;
+    const rawRating = item.rating;
+    const num =
+      rawRating !== null && rawRating !== undefined && rawRating !== ''
+        ? parseInt(rawRating, 10)
+        : NaN;
+    const rating = !Number.isNaN(num) ? Math.max(1, Math.min(10, num)) : null;
+    const notes = String(item.notes || '').trim();
+    if (rating === null && !notes) continue;
+    seen.add(key);
+    out.push({ key, label, rating, notes });
+  }
+  return out;
+}
+
+function normalizePlayLogRow(row) {
+  if (!row) return row;
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    review_id: row.review_id,
+    media_item_id: row.media_item_id,
+    played_date: formatDateOnly(row.played_date),
+    duration_minutes:
+      row.duration_minutes !== null && row.duration_minutes !== undefined
+        ? Number(row.duration_minutes)
+        : null,
+    progress_percent:
+      row.progress_percent !== null && row.progress_percent !== undefined
+        ? Number(row.progress_percent)
+        : null,
+    notes: row.notes || '',
+    source: row.source || 'manual',
+    created_at: row.created_at,
+    updated_at: row.updated_at,
   };
 }
 
@@ -41,17 +113,28 @@ function normalizeReviewRow(row) {
   const genres = parseJsonField(row.genres, []);
   const castMembers = parseJsonField(row.cast_members, []);
   const cachedAspects = parseJsonField(row.cached_aspects, null);
+  const cachedMechanics = parseJsonField(row.cached_mechanics, []);
   const loved = parseJsonField(row.loved_aspects, []);
   const disliked = parseJsonField(row.disliked_aspects, []);
+  const lovedMechanics = parseJsonField(row.loved_mechanics, []);
+  const dislikedMechanics = parseJsonField(row.disliked_mechanics, []);
   const lovedPeople = parseJsonField(row.loved_people, []);
   const dislikedPeople = parseJsonField(row.disliked_people, []);
+  const categoryRatings = sanitizeCategoryRatings(row.category_ratings);
+  const hoursVal =
+    row.hours_played !== null && row.hours_played !== undefined && row.hours_played !== ''
+      ? Number(row.hours_played)
+      : null;
   return {
     ...row,
     genres: Array.isArray(genres) ? genres : [],
     cast_members: Array.isArray(castMembers) ? castMembers : [],
     cached_aspects: cachedAspects && typeof cachedAspects === 'object' ? cachedAspects : null,
+    cached_mechanics: Array.isArray(cachedMechanics) ? cachedMechanics : [],
     loved_aspects: Array.isArray(loved) ? loved : [],
     disliked_aspects: Array.isArray(disliked) ? disliked : [],
+    loved_mechanics: Array.isArray(lovedMechanics) ? lovedMechanics : [],
+    disliked_mechanics: Array.isArray(dislikedMechanics) ? dislikedMechanics : [],
     loved_people: Array.isArray(lovedPeople) ? lovedPeople : [],
     disliked_people: Array.isArray(dislikedPeople) ? dislikedPeople : [],
     is_comfort_watch: Boolean(row.is_comfort_watch),
@@ -61,14 +144,32 @@ function normalizeReviewRow(row) {
         ? Number(row.seasons_watched)
         : null,
     progress_note: row.progress_note || '',
+    started_at: formatDateOnly(row.started_at),
+    finished_at: formatDateOnly(row.finished_at),
+    hours_played: hoursVal !== null && !Number.isNaN(hoursVal) ? hoursVal : null,
+    category_ratings: categoryRatings,
   };
 }
 
 function formatWatchProgressForLlm(r) {
-  if (!r || r.media_type !== 'series' || !r.watch_status) return undefined;
+  if (!r || !r.watch_status) return undefined;
+  const note = String(r.progress_note || '').trim();
+
+  if (r.media_type === 'game') {
+    const labels = {
+      finished: 'Beaten',
+      completed: 'Completed (100%)',
+      watching: 'Currently playing',
+      shelved: 'Shelved (plan to return)',
+      dropped: 'Dropped',
+    };
+    const verb = labels[r.watch_status] || r.watch_status;
+    return note ? `${verb} (${note})` : verb;
+  }
+
+  if (r.media_type !== 'series') return undefined;
   const total = r.season_count > 0 ? r.season_count : null;
   const watched = r.seasons_watched > 0 ? r.seasons_watched : null;
-  const note = String(r.progress_note || '').trim();
   if (r.watch_status === 'finished') {
     const base = total ? `Finished (all ${total} ${total === 1 ? 'season' : 'seasons'})` : 'Finished';
     return note ? `${base} — ${note}` : base;
@@ -81,12 +182,29 @@ function formatWatchProgressForLlm(r) {
   return parts.length > 0 ? `${verb} (${parts.join(', ')})` : verb;
 }
 
+function stripDebugPayloadFromRecReason(recReason) {
+  if (!recReason || typeof recReason !== 'string') return recReason;
+  const trimmed = recReason.trim();
+  if (!trimmed.startsWith('{')) return recReason;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && 'debugPayload' in parsed) {
+      const { debugPayload: _omit, ...rest } = parsed;
+      return JSON.stringify(rest);
+    }
+  } catch {
+    return recReason;
+  }
+  return recReason;
+}
+
 function normalizeWatchlistRow(row) {
   if (!row) return row;
   const genres = parseJsonField(row.genres, []);
   return {
     ...row,
     genres: Array.isArray(genres) ? genres : [],
+    rec_reason: stripDebugPayloadFromRecReason(row.rec_reason),
   };
 }
 
@@ -161,6 +279,7 @@ function parseCast(meta) {
 
 function normalizeMediaType(val, fallback = 'movie') {
   const s = String(val || '').trim().toLowerCase();
+  if (s === 'game' || s === 'games' || s === 'video game' || s === 'videogame') return 'game';
   if (s === 'series' || s === 'tv' || s === 'show') return 'series';
   if (s === 'movie' || s === 'film') return 'movie';
   return fallback;
@@ -264,7 +383,7 @@ async function resolveMovieWithCinemeta(title, year, mediaType = 'movie') {
   }
 }
 
-async function upsertMediaItem(pool, rawMovie) {
+async function upsertMediaItem(pool, rawMovie, env = null) {
   const mediaType = normalizeMediaType(rawMovie.media_type || rawMovie.type, 'movie');
   const rawGenres = parseJsonField(rawMovie.genres ?? rawMovie.genre, []);
   const rawCast = parseJsonField(rawMovie.cast_members ?? rawMovie.cast, []);
@@ -301,6 +420,26 @@ async function upsertMediaItem(pool, rawMovie) {
         imdb_rating: enriched.imdb_rating || movie.imdb_rating,
         runtime: enriched.runtime || movie.runtime,
         season_count: enriched.season_count ?? movie.season_count,
+      };
+    }
+  } else if (
+    movie.media_type === 'game' &&
+    movie.external_id.startsWith('igdb:') &&
+    env &&
+    isIgdbConfigured(env) &&
+    (!movie.poster_url || !movie.director || movie.genres.length === 0 || !movie.description)
+  ) {
+    const enriched = await fetchIgdbGameDetail(env, movie.external_id);
+    if (enriched) {
+      movie = {
+        ...movie,
+        title: enriched.title || movie.title,
+        year: enriched.year || movie.year,
+        poster_url: enriched.poster_url || movie.poster_url,
+        genres: enriched.genres.length > 0 ? enriched.genres : movie.genres,
+        director: enriched.director || movie.director,
+        description: enriched.description || movie.description,
+        imdb_rating: enriched.imdb_rating || movie.imdb_rating,
       };
     }
   }
@@ -423,6 +562,12 @@ function buildBalancedTasteContext(
   const hardDealbreakers = (Array.isArray(tagPreferences) ? tagPreferences : [])
     .filter((p) => p.preference === 'dealbreaker')
     .map((p) => p.tag);
+  const manualLovedTags = (Array.isArray(tagPreferences) ? tagPreferences : [])
+    .filter((p) => p.preference === 'loved')
+    .map((p) => p.tag);
+  const manualDislikedTags = (Array.isArray(tagPreferences) ? tagPreferences : [])
+    .filter((p) => p.preference === 'disliked')
+    .map((p) => p.tag);
 
   const genreCounts = new Map();
   for (const r of allReviews) {
@@ -525,14 +670,35 @@ function buildBalancedTasteContext(
     }
   }
 
+  const topLovedMechanics = aggregate(allReviews, 'loved_mechanics', 25);
+  const topDislikedMechanics = aggregate(allReviews, 'disliked_mechanics', 25);
+
+  const baseLovedTags = aggregate(allReviews, 'loved_aspects', 40);
+  const baseDislikedTags = aggregate(allReviews, 'disliked_aspects', 40);
+  const mergeManualTags = (baseList, extras) => {
+    if (!extras.length) return baseList;
+    const seen = new Set(baseList.map((s) => s.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase()));
+    const merged = [...baseList];
+    for (const tag of extras) {
+      const k = String(tag || '').trim().toLowerCase();
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        merged.push(tag);
+      }
+    }
+    return merged;
+  };
+
   const tasteSummaryStats = {
     totalReviewed: allReviews.length,
     topGenres,
     ...(highPriorityLovedTags.length > 0 ? { highPriorityLovedTags } : {}),
     ...(hardDealbreakers.length > 0 ? { hardDealbreakers } : {}),
-    topLovedTags: aggregate(allReviews, 'loved_aspects', 40),
+    topLovedTags: mergeManualTags(baseLovedTags, manualLovedTags),
     ...(highRatingRareTags.length > 0 ? { highRatingRareTags } : {}),
-    topDislikedTags: aggregate(allReviews, 'disliked_aspects', 40),
+    topDislikedTags: mergeManualTags(baseDislikedTags, manualDislikedTags),
+    ...(topLovedMechanics.length > 0 ? { topLovedMechanics } : {}),
+    ...(topDislikedMechanics.length > 0 ? { topDislikedMechanics } : {}),
     ...(genreSpecificSummary ? { genreSpecificSummary } : {}),
   };
 
@@ -566,6 +732,120 @@ function buildBalancedTasteContext(
 export async function onRequest(context) {
   return handleOnRequest(context, {
     postActions: {
+      'search-games': async (body, env, pool, headers) => {
+        const { query = '', limit = 12 } = body;
+        const trimmed = String(query || '').trim();
+        if (!trimmed) {
+          return jsonResponse({ games: [], configured: isIgdbConfigured(env) }, headers);
+        }
+        if (!isIgdbConfigured(env)) {
+          return jsonResponse(
+            {
+              games: [],
+              configured: false,
+              error: 'IGDB search is not configured yet (set IGDB_CLIENT_ID and IGDB_CLIENT_SECRET).',
+            },
+            headers
+          );
+        }
+        try {
+          const games = await searchIgdbGames(env, trimmed, limit);
+          return jsonResponse({ games, configured: true }, headers);
+        } catch (err) {
+          console.error('[MediaAPI] IGDB search failed:', err.message);
+          return jsonResponse(
+            { games: [], configured: true, error: 'IGDB search failed. Please try again.' },
+            headers,
+            502
+          );
+        }
+      },
+
+      'get-game-trailer': async (body, env, _pool, headers) => {
+        const { externalId = '', title = '', year = '' } = body;
+        if (!isIgdbConfigured(env)) {
+          return jsonResponse({ trailerYoutubeId: '', steamUrl: '' }, headers);
+        }
+        try {
+          let detail = null;
+          if (String(externalId).startsWith('igdb:')) {
+            detail = await fetchIgdbGameDetail(env, externalId);
+          }
+          if (!detail && title) {
+            detail = await resolveGameWithIgdb(env, title, year);
+          }
+          return jsonResponse(
+            {
+              trailerYoutubeId: detail?.trailer_youtube_id || '',
+              steamUrl: detail?.steam_url || '',
+            },
+            headers
+          );
+        } catch (err) {
+          console.warn('[MediaAPI] get-game-trailer failed:', err.message);
+          return jsonResponse({ trailerYoutubeId: '', steamUrl: '' }, headers);
+        }
+      },
+
+      'search-imdb': async (body, _env, _pool, headers) => {
+        const { query = '', mediaType = 'all' } = body;
+        const trimmed = String(query || '').trim();
+        if (!trimmed) return jsonResponse({ results: [] }, headers);
+        try {
+          const url = `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(trimmed)}.json`;
+          const res = await fetch(url, {
+            headers: {
+              Accept: 'application/json',
+              'User-Agent': 'Mozilla/5.0',
+            },
+          });
+          if (!res.ok) return jsonResponse({ results: [] }, headers);
+          const data = await res.json();
+          const raw = Array.isArray(data?.d) ? data.d : [];
+          const movieQids = new Set(['movie', 'tvMovie', 'video', 'short']);
+          const seriesQids = new Set(['tvSeries', 'tvMiniSeries']);
+
+          const results = [];
+          for (const item of raw) {
+            if (!item?.id || !String(item.id).startsWith('tt') || !item?.l) continue;
+            const qid = item.qid || '';
+            let resolvedType = null;
+            if (movieQids.has(qid)) resolvedType = 'movie';
+            else if (seriesQids.has(qid)) resolvedType = 'series';
+            if (!resolvedType) continue;
+            if (mediaType === 'movie' && resolvedType !== 'movie') continue;
+            if (mediaType === 'series' && resolvedType !== 'series') continue;
+
+            // Skip behind-the-scenes / deleted scenes clutter unless explicitly searched
+            const lowerTitle = String(item.l).toLowerCase();
+            if (
+              (lowerTitle.includes('deleted scenes') ||
+                lowerTitle.startsWith('behind the scenes') ||
+                lowerTitle.startsWith('the making of')) &&
+              !trimmed.toLowerCase().includes('making') &&
+              !trimmed.toLowerCase().includes('behind') &&
+              !trimmed.toLowerCase().includes('deleted')
+            ) {
+              continue;
+            }
+
+            results.push({
+              id: item.id,
+              imdb_id: item.id,
+              name: item.l,
+              releaseInfo: item.y ? String(item.y) : '',
+              poster: item.i?.imageUrl || '',
+              _mediaType: resolvedType,
+              _qid: qid,
+            });
+          }
+          return jsonResponse({ results }, headers);
+        } catch (err) {
+          console.warn('[MediaAPI] search-imdb failed:', err.message);
+          return jsonResponse({ results: [] }, headers);
+        }
+      },
+
       'get-dashboard-data': async (body, env, pool, headers) => {
         const { userId, mediaType = 'all' } = body;
         if (!userId) return jsonResponse({ error: 'userId is required' }, headers, 400);
@@ -574,7 +854,7 @@ export async function onRequest(context) {
         const typeClause = filterByType ? ' AND m.media_type = $2' : '';
         const queryParams = filterByType ? [userId, normalizeMediaType(mediaType)] : [userId];
 
-        const [reviewsRes, watchlistRes, sessionsRes, favPeopleRes, tagPrefsRes] = await Promise.all([
+        const [reviewsRes, watchlistRes, watchlistStatusRes, sessionsRes, favPeopleRes, tagPrefsRes, listsRes, listItemsRes] = await Promise.all([
           pool.query(
             `SELECT
               r.id AS review_id,
@@ -583,12 +863,18 @@ export async function onRequest(context) {
               r.rating,
               r.loved_aspects,
               r.disliked_aspects,
+              r.loved_mechanics,
+              r.disliked_mechanics,
               r.loved_people,
               r.disliked_people,
               r.is_comfort_watch,
               r.watch_status,
               r.seasons_watched,
               r.progress_note,
+              r.started_at,
+              r.finished_at,
+              r.hours_played,
+              r.category_ratings,
               r.notes,
               r.reviewed_at,
               r.updated_at AS review_updated_at,
@@ -600,11 +886,9 @@ export async function onRequest(context) {
               m.genres,
               m.director,
               m.cast_members,
-              m.description,
               m.imdb_rating,
               m.runtime,
-              m.season_count,
-              m.cached_aspects
+              m.season_count
             FROM media_reviews r
             JOIN media_items m ON m.id = r.media_item_id
             WHERE r.user_id = $1${typeClause}
@@ -620,6 +904,9 @@ export async function onRequest(context) {
               w.source,
               w.rec_reason,
               w.rec_source_title,
+              w.is_owned,
+              w.owned_platform,
+              w.notes,
               w.created_at AS added_at,
               w.updated_at AS watchlist_updated_at,
               m.media_type,
@@ -629,15 +916,21 @@ export async function onRequest(context) {
               m.poster_url,
               m.genres,
               m.director,
-              m.cast_members,
               m.description,
               m.imdb_rating,
               m.runtime,
               m.season_count
             FROM media_watchlist w
             JOIN media_items m ON m.id = w.media_item_id
-            WHERE w.user_id = $1${typeClause}
+            WHERE w.user_id = $1 AND w.status = 'want_to_watch'${typeClause}
             ORDER BY w.created_at DESC`,
+            queryParams
+          ),
+          pool.query(
+            `SELECT w.status, m.external_id
+            FROM media_watchlist w
+            JOIN media_items m ON m.id = w.media_item_id
+            WHERE w.user_id = $1 AND w.status IN ('watched', 'dismissed')${typeClause}`,
             queryParams
           ),
           pool.query(
@@ -662,14 +955,43 @@ export async function onRequest(context) {
             ORDER BY created_at DESC`,
             [userId]
           ),
+          pool.query(
+            `SELECT id, name, color, created_at, updated_at
+            FROM media_lists
+            WHERE user_id = $1
+            ORDER BY created_at ASC`,
+            [userId]
+          ).catch(() => ({ rows: [] })),
+          pool.query(
+            `SELECT li.list_id, li.media_item_id
+            FROM media_list_items li
+            JOIN media_lists l ON l.id = li.list_id
+            WHERE l.user_id = $1
+            ORDER BY li.added_at DESC`,
+            [userId]
+          ).catch(() => ({ rows: [] })),
         ]);
 
         const reviews = reviewsRes.rows.map(normalizeReviewRow);
-        const allWatchlistRows = watchlistRes.rows.map(normalizeWatchlistRow);
-        const watchlist = allWatchlistRows.filter(r => r.status === 'want_to_watch');
-        const watched = allWatchlistRows.filter(r => r.status === 'watched');
-        const dismissed = allWatchlistRows.filter(r => r.status === 'dismissed');
+        const watchlist = watchlistRes.rows.map(normalizeWatchlistRow);
+        const watched = watchlistStatusRes.rows.filter(r => r.status === 'watched');
+        const dismissed = watchlistStatusRes.rows.filter(r => r.status === 'dismissed');
         const recentSessions = sessionsRes.rows.map(normalizeSessionRow);
+
+        const listItemsByListId = new Map();
+        for (const row of listItemsRes.rows) {
+          const lid = Number(row.list_id);
+          if (!listItemsByListId.has(lid)) listItemsByListId.set(lid, []);
+          listItemsByListId.get(lid).push(Number(row.media_item_id));
+        }
+        const customLists = listsRes.rows.map((l) => ({
+          id: Number(l.id),
+          name: l.name,
+          color: l.color || 'indigo',
+          itemIds: listItemsByListId.get(Number(l.id)) || [],
+          created_at: l.created_at,
+          updated_at: l.updated_at,
+        }));
 
         return jsonResponse(
           {
@@ -686,6 +1008,7 @@ export async function onRequest(context) {
             recentSessions,
             favoritePeople: favPeopleRes.rows,
             tagPreferences: tagPrefsRes.rows,
+            customLists,
           },
           headers
         );
@@ -697,7 +1020,7 @@ export async function onRequest(context) {
           return jsonResponse({ error: 'movie with title is required' }, headers, 400);
         }
 
-        let mediaItem = await upsertMediaItem(pool, movie);
+        let mediaItem = await upsertMediaItem(pool, movie, env);
 
         const needsCast =
           mediaItem.external_id?.startsWith('tt') &&
@@ -705,29 +1028,47 @@ export async function onRequest(context) {
             mediaItem.cast_members.length === 0 ||
             (mediaItem.media_type === 'series' && !mediaItem.season_count));
 
+        const isGameItem = mediaItem.media_type === 'game';
         const hasCachedAspects =
           !forceRefresh &&
           mediaItem.cached_aspects &&
-          Array.isArray(mediaItem.cached_aspects.positive) &&
-          mediaItem.cached_aspects.positive.length > 0;
+          (isGameItem
+            ? Boolean(mediaItem.cached_aspects.lovedSummary || mediaItem.cached_aspects.dislikedSummary)
+            : Array.isArray(mediaItem.cached_aspects.positive) && mediaItem.cached_aspects.positive.length > 0);
+        const hasCachedMechanics =
+          !isGameItem ||
+          (!forceRefresh &&
+            Array.isArray(mediaItem.cached_mechanics) &&
+            mediaItem.cached_mechanics.length > 0);
 
-        if (hasCachedAspects && !needsCast) {
+        if (hasCachedAspects && hasCachedMechanics && !needsCast) {
           return jsonResponse(
-            { mediaItem, aspects: mediaItem.cached_aspects, cached: true },
+            {
+              mediaItem,
+              aspects: mediaItem.cached_aspects,
+              mechanics: mediaItem.cached_mechanics || [],
+              cached: true,
+            },
             headers
           );
         }
 
-        // Fetch user's top existing tags so Gemini reuses their vocabulary instead of inventing synonyms
+        // Fetch user's top existing tags for movies/TV (video games generate blind to avoid anchoring bias)
         let existingTags = [];
-        if (!hasCachedAspects && userId) {
+        let existingMechanics = [];
+        if (!isGameItem && !hasCachedAspects && userId) {
           try {
             const tagsRes = await pool.query(
-              `SELECT loved_aspects, disliked_aspects FROM media_reviews WHERE user_id = $1`,
+              `SELECT r.loved_aspects, r.disliked_aspects, r.loved_mechanics, r.disliked_mechanics
+               FROM media_reviews r
+               JOIN media_items m ON m.id = r.media_item_id
+               WHERE r.user_id = $1 AND ${isGameItem ? "m.media_type = 'game'" : "m.media_type != 'game'"}`,
               [userId]
             );
             const tagCounts = new Map();
             const tagLabels = new Map();
+            const mechCounts = new Map();
+            const mechLabels = new Map();
             for (const row of tagsRes.rows) {
               const all = [
                 ...parseJsonField(row.loved_aspects, []),
@@ -740,23 +1081,61 @@ export async function onRequest(context) {
                 tagCounts.set(key, (tagCounts.get(key) || 0) + 1);
                 if (!tagLabels.has(key)) tagLabels.set(key, clean);
               }
+              if (isGameItem) {
+                const allMechs = [
+                  ...parseJsonField(row.loved_mechanics, []),
+                  ...parseJsonField(row.disliked_mechanics, []),
+                ];
+                for (const raw of allMechs) {
+                  const clean = String(raw || '').trim();
+                  if (!clean) continue;
+                  const key = clean.toLowerCase();
+                  mechCounts.set(key, (mechCounts.get(key) || 0) + 1);
+                  if (!mechLabels.has(key)) mechLabels.set(key, clean);
+                }
+              }
             }
             existingTags = Array.from(tagCounts.entries())
               .sort((a, b) => b[1] - a[1])
               .slice(0, 250)
               .map(([k]) => tagLabels.get(k));
+            existingMechanics = Array.from(mechCounts.entries())
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 150)
+              .map(([k]) => mechLabels.get(k));
           } catch (err) {
             console.warn('[MediaAPI] Failed to load existing tag vocabulary:', err.message);
           }
         }
 
-        // Run Cinemeta cast lookup and Gemini aspect generation in parallel so there's zero added latency
-        const [detail, freshAspects] = await Promise.all([
+        // Run Cinemeta cast lookup and Gemini aspect/mechanics generation in parallel
+        const [detail, freshResult, backfillMechanics] = await Promise.all([
           needsCast ? fetchCinemetaDetail(mediaItem.external_id, mediaItem.media_type) : Promise.resolve(null),
           hasCachedAspects
             ? Promise.resolve(mediaItem.cached_aspects)
-            : generateMediaAspects(env, mediaItem, existingTags),
+            : generateMediaAspects(env, mediaItem, existingTags, existingMechanics),
+          hasCachedAspects && !hasCachedMechanics
+            ? generateGameMechanics(env, mediaItem, existingMechanics)
+            : Promise.resolve(null),
         ]);
+
+        const freshAspects = {
+          positive: Array.isArray(freshResult?.positive) ? freshResult.positive : [],
+          negative: Array.isArray(freshResult?.negative) ? freshResult.negative : [],
+          ...(isGameItem
+            ? {
+                lovedSummary: String(freshResult?.lovedSummary || '').trim(),
+                dislikedSummary: String(freshResult?.dislikedSummary || '').trim(),
+              }
+            : {}),
+        };
+        const freshMechanics = isGameItem
+          ? Array.isArray(backfillMechanics)
+            ? backfillMechanics
+            : Array.isArray(freshResult?.mechanics) && freshResult.mechanics.length > 0
+              ? freshResult.mechanics
+              : mediaItem.cached_mechanics || []
+          : [];
 
         const castMembers = detail ? parseCast(detail) : mediaItem.cast_members || [];
         const director = (detail ? parseDirector(detail) : '') || mediaItem.director || '';
@@ -770,20 +1149,22 @@ export async function onRequest(context) {
         const updatedRes = await pool.query(
           `UPDATE media_items
           SET cached_aspects = ($1::text)::jsonb,
-              cast_members = COALESCE(($2::text)::jsonb, media_items.cast_members),
-              director = COALESCE(NULLIF($3, ''), media_items.director),
-              description = COALESCE(NULLIF($4, ''), media_items.description),
+              cached_mechanics = ($2::text)::jsonb,
+              cast_members = COALESCE(($3::text)::jsonb, media_items.cast_members),
+              director = COALESCE(NULLIF($4, ''), media_items.director),
+              description = COALESCE(NULLIF($5, ''), media_items.description),
               year = CASE
-                WHEN LENGTH(COALESCE($5, '')) > LENGTH(COALESCE(media_items.year, ''))
-                THEN $5
-                ELSE COALESCE(NULLIF($5, ''), media_items.year)
+                WHEN LENGTH(COALESCE($6, '')) > LENGTH(COALESCE(media_items.year, ''))
+                THEN $6
+                ELSE COALESCE(NULLIF($6, ''), media_items.year)
               END,
-              season_count = COALESCE($6, media_items.season_count),
+              season_count = COALESCE($7, media_items.season_count),
               updated_at = CURRENT_TIMESTAMP
-          WHERE id = $7
+          WHERE id = $8
           RETURNING *`,
           [
             JSON.stringify(freshAspects),
+            JSON.stringify(freshMechanics),
             castMembers.length > 0 ? JSON.stringify(castMembers) : null,
             director,
             description,
@@ -795,7 +1176,7 @@ export async function onRequest(context) {
 
         mediaItem = normalizeMediaItemRow(updatedRes.rows[0]);
         return jsonResponse(
-          { mediaItem, aspects: freshAspects, cached: hasCachedAspects },
+          { mediaItem, aspects: freshAspects, mechanics: freshMechanics, cached: hasCachedAspects && hasCachedMechanics },
           headers
         );
       },
@@ -807,6 +1188,8 @@ export async function onRequest(context) {
           rating,
           lovedAspects = [],
           dislikedAspects = [],
+          lovedMechanics = [],
+          dislikedMechanics = [],
           lovedPeople = [],
           dislikedPeople = [],
           isComfortWatch = false,
@@ -825,23 +1208,33 @@ export async function onRequest(context) {
           ? Math.max(1, Math.min(10, parseInt(rating, 10)))
           : null;
 
-        const mediaItem = await upsertMediaItem(pool, movie);
+        const mediaItem = await upsertMediaItem(pool, movie, env);
 
-        const allowedWatchStatuses = new Set(['finished', 'watching', 'dropped']);
+        const allowedWatchStatuses =
+          mediaItem.media_type === 'game'
+            ? new Set(['finished', 'completed', 'watching', 'shelved', 'dropped'])
+            : new Set(['finished', 'watching', 'dropped']);
+        const supportsProgress = mediaItem.media_type === 'series' || mediaItem.media_type === 'game';
         const cleanWatchStatus =
-          mediaItem.media_type === 'series' && allowedWatchStatuses.has(watchStatus)
+          supportsProgress && allowedWatchStatuses.has(watchStatus)
             ? watchStatus
             : null;
         const parsedSeasonsWatched =
-          cleanWatchStatus && seasonsWatched !== null && seasonsWatched !== undefined && seasonsWatched !== ''
+          mediaItem.media_type === 'series' &&
+          cleanWatchStatus &&
+          seasonsWatched !== null &&
+          seasonsWatched !== undefined &&
+          seasonsWatched !== ''
             ? Math.max(1, parseInt(seasonsWatched, 10))
             : null;
         const cleanSeasonsWatched =
-          parsedSeasonsWatched && !Number.isNaN(parsedSeasonsWatched)
-            ? parsedSeasonsWatched
-            : cleanWatchStatus === 'finished' && mediaItem.season_count > 0
-              ? mediaItem.season_count
-              : null;
+          mediaItem.media_type === 'series'
+            ? parsedSeasonsWatched && !Number.isNaN(parsedSeasonsWatched)
+              ? parsedSeasonsWatched
+              : cleanWatchStatus === 'finished' && mediaItem.season_count > 0
+                ? mediaItem.season_count
+                : null
+            : null;
         const cleanProgressNote =
           cleanWatchStatus ? String(progressNote || '').trim().slice(0, 100) : '';
 
@@ -858,13 +1251,16 @@ export async function onRequest(context) {
         const reviewRes = await pool.query(
           `INSERT INTO media_reviews (
             user_id, media_item_id, rating, loved_aspects, disliked_aspects,
+            loved_mechanics, disliked_mechanics,
             loved_people, disliked_people, is_comfort_watch, watch_status,
             seasons_watched, progress_note, notes, reviewed_at, updated_at
-          ) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9, $10, $11, $12, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+          ) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb, $10, $11, $12, $13, $14, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
           ON CONFLICT (user_id, media_item_id) DO UPDATE SET
             rating = EXCLUDED.rating,
             loved_aspects = EXCLUDED.loved_aspects,
             disliked_aspects = EXCLUDED.disliked_aspects,
+            loved_mechanics = EXCLUDED.loved_mechanics,
+            disliked_mechanics = EXCLUDED.disliked_mechanics,
             loved_people = EXCLUDED.loved_people,
             disliked_people = EXCLUDED.disliked_people,
             is_comfort_watch = EXCLUDED.is_comfort_watch,
@@ -880,6 +1276,8 @@ export async function onRequest(context) {
             parsedRating,
             JSON.stringify(Array.isArray(lovedAspects) ? lovedAspects : []),
             JSON.stringify(Array.isArray(dislikedAspects) ? dislikedAspects : []),
+            JSON.stringify(Array.isArray(lovedMechanics) ? lovedMechanics : []),
+            JSON.stringify(Array.isArray(dislikedMechanics) ? dislikedMechanics : []),
             JSON.stringify(cleanPeople(lovedPeople)),
             JSON.stringify(cleanPeople(dislikedPeople)),
             Boolean(isComfortWatch),
@@ -908,12 +1306,18 @@ export async function onRequest(context) {
               rating: row.rating,
               loved_aspects: row.loved_aspects,
               disliked_aspects: row.disliked_aspects,
+              loved_mechanics: row.loved_mechanics,
+              disliked_mechanics: row.disliked_mechanics,
               loved_people: row.loved_people,
               disliked_people: row.disliked_people,
               is_comfort_watch: row.is_comfort_watch,
               watch_status: row.watch_status,
               seasons_watched: row.seasons_watched,
               progress_note: row.progress_note,
+              started_at: row.started_at,
+              finished_at: row.finished_at,
+              hours_played: row.hours_played,
+              category_ratings: row.category_ratings,
               notes: row.notes,
               reviewed_at: row.reviewed_at,
               review_updated_at: row.updated_at,
@@ -949,6 +1353,379 @@ export async function onRequest(context) {
         return jsonResponse({ success: true }, headers);
       },
 
+      'get-full-review': async (body, env, pool, headers) => {
+        const { userId, reviewId } = body;
+        if (!userId || !reviewId) {
+          return jsonResponse({ error: 'userId and reviewId are required' }, headers, 400);
+        }
+
+        const [reviewRes, logsRes, vocabRes] = await Promise.all([
+          pool.query(
+            `SELECT
+              r.id AS review_id,
+              r.user_id,
+              r.media_item_id,
+              r.rating,
+              r.loved_aspects,
+              r.disliked_aspects,
+              r.loved_mechanics,
+              r.disliked_mechanics,
+              r.loved_people,
+              r.disliked_people,
+              r.is_comfort_watch,
+              r.watch_status,
+              r.seasons_watched,
+              r.progress_note,
+              r.started_at,
+              r.finished_at,
+              r.hours_played,
+              r.category_ratings,
+              r.notes,
+              r.reviewed_at,
+              r.updated_at AS review_updated_at,
+              m.media_type,
+              m.external_id,
+              m.title,
+              m.year,
+              m.poster_url,
+              m.genres,
+              m.director,
+              m.cast_members,
+              m.description,
+              m.imdb_rating,
+              m.runtime,
+              m.season_count,
+              m.cached_aspects,
+              m.cached_mechanics
+            FROM media_reviews r
+            JOIN media_items m ON m.id = r.media_item_id
+            WHERE r.id = $1 AND r.user_id = $2`,
+            [reviewId, userId]
+          ),
+          pool.query(
+            `SELECT *
+            FROM media_play_logs
+            WHERE review_id = $1 AND user_id = $2
+            ORDER BY played_date ASC, id ASC`,
+            [reviewId, userId]
+          ),
+          pool.query(
+            `SELECT r.loved_aspects, r.disliked_aspects, r.loved_mechanics, r.disliked_mechanics, m.media_type
+            FROM media_reviews r
+            JOIN media_items m ON m.id = r.media_item_id
+            WHERE r.user_id = $1`,
+            [userId]
+          ),
+        ]);
+
+        if (reviewRes.rows.length === 0) {
+          return jsonResponse({ error: 'Review not found' }, headers, 404);
+        }
+
+        const fullReview = normalizeReviewRow(reviewRes.rows[0]);
+        const isGameTarget = fullReview.media_type === 'game';
+        const tallyVocab = (rows, fields) => {
+          const counts = new Map();
+          const labels = new Map();
+          for (const row of rows) {
+            for (const f of fields) {
+              for (const raw of parseJsonField(row[f], [])) {
+                const clean = String(raw || '').trim();
+                if (!clean) continue;
+                const key = clean.toLowerCase();
+                counts.set(key, (counts.get(key) || 0) + 1);
+                if (!labels.has(key)) labels.set(key, clean);
+              }
+            }
+          }
+          return Array.from(counts.entries())
+            .map(([k, count]) => ({ label: labels.get(k), count }))
+            .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+        };
+        const scopedVocabRows = vocabRes.rows.filter((r) =>
+          isGameTarget ? r.media_type === 'game' : r.media_type !== 'game'
+        );
+        const existingAspects = tallyVocab(scopedVocabRows, ['loved_aspects', 'disliked_aspects']);
+        const existingMechanics = isGameTarget
+          ? tallyVocab(scopedVocabRows, ['loved_mechanics', 'disliked_mechanics'])
+          : [];
+
+        return jsonResponse(
+          {
+            review: fullReview,
+            playLogs: logsRes.rows.map(normalizePlayLogRow),
+            existingAspects,
+            existingMechanics,
+          },
+          headers
+        );
+      },
+
+      'save-full-review': async (body, env, pool, headers) => {
+        const {
+          userId,
+          reviewId,
+          rating,
+          watchStatus = null,
+          progressNote = '',
+          isComfortWatch = false,
+          startedAt = null,
+          finishedAt = null,
+          hoursPlayed = null,
+          categoryRatings = [],
+          notes = '',
+          lovedAspects,
+          dislikedAspects,
+          lovedMechanics,
+          dislikedMechanics,
+          importPlayLogs = null,
+        } = body;
+
+        if (!userId || !reviewId) {
+          return jsonResponse({ error: 'userId and reviewId are required' }, headers, 400);
+        }
+
+        const existingRes = await pool.query(
+          `SELECT r.*, m.media_type
+           FROM media_reviews r
+           JOIN media_items m ON m.id = r.media_item_id
+           WHERE r.id = $1 AND r.user_id = $2`,
+          [reviewId, userId]
+        );
+        if (existingRes.rows.length === 0) {
+          return jsonResponse({ error: 'Review not found' }, headers, 404);
+        }
+        const existing = existingRes.rows[0];
+        const mediaType = existing.media_type;
+
+        const parsedRating =
+          rating !== null && rating !== undefined && rating !== ''
+            ? Math.max(1, Math.min(10, parseInt(rating, 10)))
+            : null;
+        const allowedStatuses =
+          mediaType === 'game'
+            ? new Set(['finished', 'completed', 'watching', 'shelved', 'dropped'])
+            : new Set(['finished', 'watching', 'dropped']);
+        const cleanStatus = allowedStatuses.has(watchStatus) ? watchStatus : null;
+        const cleanProgressNote = cleanStatus ? String(progressNote || '').trim().slice(0, 100) : '';
+        const cleanStartedAt = formatDateOnly(startedAt);
+        const cleanFinishedAt = formatDateOnly(finishedAt);
+        const rawHours =
+          hoursPlayed !== null && hoursPlayed !== undefined && hoursPlayed !== ''
+            ? Number(hoursPlayed)
+            : null;
+        const cleanHours =
+          rawHours !== null && !Number.isNaN(rawHours) && rawHours >= 0
+            ? Number(rawHours.toFixed(1))
+            : null;
+        const cleanCategories = sanitizeCategoryRatings(categoryRatings);
+        const cleanLoved = Array.isArray(lovedAspects)
+          ? lovedAspects
+          : parseJsonField(existing.loved_aspects, []);
+        const cleanDisliked = Array.isArray(dislikedAspects)
+          ? dislikedAspects
+          : parseJsonField(existing.disliked_aspects, []);
+        const cleanLovedMechs = Array.isArray(lovedMechanics)
+          ? lovedMechanics
+          : parseJsonField(existing.loved_mechanics, []);
+        const cleanDislikedMechs = Array.isArray(dislikedMechanics)
+          ? dislikedMechanics
+          : parseJsonField(existing.disliked_mechanics, []);
+
+        await pool.query(
+          `UPDATE media_reviews
+          SET rating = $1,
+              watch_status = $2,
+              progress_note = $3,
+              is_comfort_watch = $4,
+              started_at = $5::date,
+              finished_at = $6::date,
+              hours_played = $7,
+              category_ratings = ($8::text)::jsonb,
+              loved_aspects = ($9::text)::jsonb,
+              disliked_aspects = ($10::text)::jsonb,
+              loved_mechanics = ($11::text)::jsonb,
+              disliked_mechanics = ($12::text)::jsonb,
+              notes = $13,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = $14 AND user_id = $15`,
+          [
+            parsedRating,
+            cleanStatus,
+            cleanProgressNote,
+            Boolean(isComfortWatch),
+            cleanStartedAt,
+            cleanFinishedAt,
+            cleanHours,
+            JSON.stringify(cleanCategories),
+            JSON.stringify(cleanLoved),
+            JSON.stringify(cleanDisliked),
+            JSON.stringify(cleanLovedMechs),
+            JSON.stringify(cleanDislikedMechs),
+            String(notes || '').trim(),
+            reviewId,
+            userId,
+          ]
+        );
+
+        if (Array.isArray(importPlayLogs) && importPlayLogs.length > 0) {
+          for (const entry of importPlayLogs) {
+            const pDate = formatDateOnly(entry.played_date || entry.playedDate);
+            const pNotes = String(entry.notes || '').trim();
+            if (!pDate || !pNotes) continue;
+            const rawDur = entry.duration_minutes ?? entry.durationMinutes;
+            const dur = rawDur !== null && rawDur !== undefined && rawDur !== '' ? parseInt(rawDur, 10) : NaN;
+            const rawPct = entry.progress_percent ?? entry.progressPercent;
+            const pct = rawPct !== null && rawPct !== undefined && rawPct !== '' ? parseInt(rawPct, 10) : NaN;
+            await pool.query(
+              `INSERT INTO media_play_logs (
+                user_id, review_id, media_item_id, played_date, duration_minutes, progress_percent, notes, source, created_at, updated_at
+              ) VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+              [
+                userId,
+                reviewId,
+                existing.media_item_id,
+                pDate,
+                !Number.isNaN(dur) && dur > 0 ? dur : null,
+                !Number.isNaN(pct) ? Math.max(0, Math.min(100, pct)) : null,
+                pNotes,
+                entry.source || 'doc_import',
+              ]
+            );
+          }
+        }
+
+        const [fullRes, logsRes] = await Promise.all([
+          pool.query(
+            `SELECT
+              r.id AS review_id, r.user_id, r.media_item_id, r.rating,
+              r.loved_aspects, r.disliked_aspects, r.loved_mechanics, r.disliked_mechanics,
+              r.loved_people, r.disliked_people,
+              r.is_comfort_watch, r.watch_status, r.seasons_watched, r.progress_note,
+              r.started_at, r.finished_at, r.hours_played, r.category_ratings,
+              r.notes, r.reviewed_at, r.updated_at AS review_updated_at,
+              m.media_type, m.external_id, m.title, m.year, m.poster_url, m.genres,
+              m.director, m.cast_members, m.description, m.imdb_rating, m.runtime,
+              m.season_count, m.cached_aspects, m.cached_mechanics
+            FROM media_reviews r
+            JOIN media_items m ON m.id = r.media_item_id
+            WHERE r.id = $1 AND r.user_id = $2`,
+            [reviewId, userId]
+          ),
+          pool.query(
+            `SELECT * FROM media_play_logs
+            WHERE review_id = $1 AND user_id = $2
+            ORDER BY played_date ASC, id ASC`,
+            [reviewId, userId]
+          ),
+        ]);
+
+        return jsonResponse(
+          {
+            review: normalizeReviewRow(fullRes.rows[0]),
+            playLogs: logsRes.rows.map(normalizePlayLogRow),
+          },
+          headers
+        );
+      },
+
+      'upsert-play-log': async (body, env, pool, headers) => {
+        const {
+          userId,
+          reviewId,
+          logId = null,
+          playedDate,
+          durationMinutes = null,
+          progressPercent = null,
+          notes = '',
+          source = 'manual',
+        } = body;
+
+        if (!userId || !reviewId) {
+          return jsonResponse({ error: 'userId and reviewId are required' }, headers, 400);
+        }
+        const cleanDate = formatDateOnly(playedDate);
+        if (!cleanDate) {
+          return jsonResponse({ error: 'Valid playedDate (YYYY-MM-DD) is required' }, headers, 400);
+        }
+        const cleanNotes = String(notes || '').trim();
+        if (!cleanNotes) {
+          return jsonResponse({ error: 'Play log notes are required' }, headers, 400);
+        }
+
+        const reviewCheck = await pool.query(
+          'SELECT id, media_item_id FROM media_reviews WHERE id = $1 AND user_id = $2',
+          [reviewId, userId]
+        );
+        if (reviewCheck.rows.length === 0) {
+          return jsonResponse({ error: 'Review not found' }, headers, 404);
+        }
+        const mediaItemId = reviewCheck.rows[0].media_item_id;
+
+        const dur =
+          durationMinutes !== null && durationMinutes !== undefined && durationMinutes !== ''
+            ? parseInt(durationMinutes, 10)
+            : NaN;
+        const cleanDur = !Number.isNaN(dur) && dur > 0 ? dur : null;
+
+        const pct =
+          progressPercent !== null && progressPercent !== undefined && progressPercent !== ''
+            ? parseInt(progressPercent, 10)
+            : NaN;
+        const cleanPct = !Number.isNaN(pct) ? Math.max(0, Math.min(100, pct)) : null;
+
+        let res;
+        if (logId) {
+          res = await pool.query(
+            `UPDATE media_play_logs
+            SET played_date = $1::date,
+                duration_minutes = $2,
+                progress_percent = $3,
+                notes = $4,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = $5 AND review_id = $6 AND user_id = $7
+            RETURNING *`,
+            [cleanDate, cleanDur, cleanPct, cleanNotes, logId, reviewId, userId]
+          );
+        } else {
+          res = await pool.query(
+            `INSERT INTO media_play_logs (
+              user_id, review_id, media_item_id, played_date, duration_minutes, progress_percent, notes, source, created_at, updated_at
+            ) VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            RETURNING *`,
+            [userId, reviewId, mediaItemId, cleanDate, cleanDur, cleanPct, cleanNotes, source]
+          );
+        }
+
+        if (res.rows.length === 0) {
+          return jsonResponse({ error: 'Play log entry not found' }, headers, 404);
+        }
+
+        return jsonResponse({ playLog: normalizePlayLogRow(res.rows[0]) }, headers);
+      },
+
+      'delete-play-log': async (body, env, pool, headers) => {
+        const { userId, logId } = body;
+        if (!userId || !logId) {
+          return jsonResponse({ error: 'userId and logId are required' }, headers, 400);
+        }
+        await pool.query(
+          'DELETE FROM media_play_logs WHERE id = $1 AND user_id = $2',
+          [logId, userId]
+        );
+        return jsonResponse({ success: true }, headers);
+      },
+
+      'parse-game-review-doc': async (body, env, pool, headers) => {
+        const { rawText = '', gameTitle = '' } = body;
+        const trimmed = String(rawText || '').trim();
+        if (!trimmed) {
+          return jsonResponse({ error: 'Please paste your review text first.' }, headers, 400);
+        }
+        const parsed = await parseGameReviewDoc(env, trimmed, String(gameTitle || '').trim());
+        return jsonResponse({ parsed }, headers);
+      },
+
       'upsert-watchlist': async (body, env, pool, headers) => {
         const {
           userId,
@@ -969,20 +1746,43 @@ export async function onRequest(context) {
           return jsonResponse({ error: 'Invalid status' }, headers, 400);
         }
 
-        const mediaItem = await upsertMediaItem(pool, movie);
+        const mediaItem = await upsertMediaItem(pool, movie, env);
+
+        // Auto-detect if a newly added game is already owned in the synced Steam library cache
+        let autoOwned = false;
+        let autoPlatform = null;
+        if (mediaItem.media_type === 'game' && status === 'want_to_watch') {
+          try {
+            const normTitle = normalizeSteamGameTitle(mediaItem.title);
+            if (normTitle) {
+              const ownedRes = await pool.query(
+                'SELECT 1 FROM steam_owned_games WHERE normalized_name = $1 LIMIT 1',
+                [normTitle]
+              );
+              if (ownedRes.rows.length > 0) {
+                autoOwned = true;
+                autoPlatform = 'Steam';
+              }
+            }
+          } catch {
+            // steam_owned_games cache is optional
+          }
+        }
 
         const res = await pool.query(
           `INSERT INTO media_watchlist (
-            user_id, media_item_id, status, source, rec_reason, rec_source_title, created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            user_id, media_item_id, status, source, rec_reason, rec_source_title, is_owned, owned_platform, created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
           ON CONFLICT (user_id, media_item_id) DO UPDATE SET
             status = EXCLUDED.status,
             source = CASE WHEN EXCLUDED.rec_reason IS NOT NULL THEN EXCLUDED.source ELSE media_watchlist.source END,
             rec_reason = COALESCE(EXCLUDED.rec_reason, media_watchlist.rec_reason),
             rec_source_title = COALESCE(EXCLUDED.rec_source_title, media_watchlist.rec_source_title),
+            is_owned = CASE WHEN media_watchlist.is_owned THEN TRUE ELSE EXCLUDED.is_owned END,
+            owned_platform = COALESCE(media_watchlist.owned_platform, EXCLUDED.owned_platform),
             updated_at = CURRENT_TIMESTAMP
           RETURNING *`,
-          [userId, mediaItem.id, status, source, recReason, recSourceTitle]
+          [userId, mediaItem.id, status, source, recReason, recSourceTitle, autoOwned, autoPlatform]
         );
 
         const row = res.rows[0];
@@ -996,6 +1796,9 @@ export async function onRequest(context) {
               source: row.source,
               rec_reason: row.rec_reason,
               rec_source_title: row.rec_source_title,
+              is_owned: Boolean(row.is_owned),
+              owned_platform: row.owned_platform || null,
+              notes: row.notes || '',
               added_at: row.created_at,
               watchlist_updated_at: row.updated_at,
               media_type: mediaItem.media_type,
@@ -1036,6 +1839,226 @@ export async function onRequest(context) {
         return jsonResponse({ success: true }, headers);
       },
 
+      'update-watchlist-ownership': async (body, _env, pool, headers) => {
+        const { userId, watchlistId, isOwned, ownedPlatform = null } = body;
+        if (!userId || !watchlistId) {
+          return jsonResponse({ error: 'userId and watchlistId are required' }, headers, 400);
+        }
+        const cleanOwned = Boolean(isOwned);
+        const cleanPlatform = cleanOwned && ownedPlatform ? String(ownedPlatform).trim().slice(0, 40) : null;
+
+        const res = await pool.query(
+          `UPDATE media_watchlist
+          SET is_owned = $1,
+              owned_platform = $2,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = $3 AND user_id = $4
+          RETURNING id, is_owned, owned_platform`,
+          [cleanOwned, cleanPlatform, watchlistId, userId]
+        );
+        if (res.rows.length === 0) {
+          return jsonResponse({ error: 'Watchlist item not found' }, headers, 404);
+        }
+        const row = res.rows[0];
+        return jsonResponse(
+          {
+            watchlistId: row.id,
+            is_owned: Boolean(row.is_owned),
+            owned_platform: row.owned_platform || null,
+          },
+          headers
+        );
+      },
+
+      'update-watchlist-notes': async (body, _env, pool, headers) => {
+        const { userId, watchlistId, notes = '' } = body;
+        if (!userId || !watchlistId) {
+          return jsonResponse({ error: 'userId and watchlistId are required' }, headers, 400);
+        }
+        const cleanNotes = String(notes || '').slice(0, 4000);
+        const res = await pool.query(
+          `UPDATE media_watchlist
+           SET notes = $1, updated_at = CURRENT_TIMESTAMP
+           WHERE id = $2 AND user_id = $3
+           RETURNING id, notes`,
+          [cleanNotes, Number(watchlistId), userId]
+        );
+        if (res.rows.length === 0) {
+          return jsonResponse({ error: 'Watchlist item not found' }, headers, 404);
+        }
+        return jsonResponse(
+          {
+            watchlistId: res.rows[0].id,
+            notes: res.rows[0].notes || '',
+          },
+          headers
+        );
+      },
+
+      'save-media-list': async (body, _env, pool, headers) => {
+        const { userId, listId = null, name, color = 'indigo', mediaItemIds = null } = body;
+        const cleanName = String(name || '').trim().slice(0, 120);
+        if (!userId || !cleanName) {
+          return jsonResponse({ error: 'userId and name are required' }, headers, 400);
+        }
+        const allowedColors = new Set(['indigo', 'rose', 'amber', 'emerald', 'sky', 'purple']);
+        const cleanColor = allowedColors.has(color) ? color : 'indigo';
+
+        let savedId = listId ? Number(listId) : null;
+        if (savedId) {
+          const upd = await pool.query(
+            `UPDATE media_lists
+             SET name = $1, color = $2, updated_at = CURRENT_TIMESTAMP
+             WHERE id = $3 AND user_id = $4
+             RETURNING id`,
+            [cleanName, cleanColor, savedId, userId]
+          );
+          if (upd.rows.length === 0) {
+            return jsonResponse({ error: 'List not found' }, headers, 404);
+          }
+        } else {
+          const ins = await pool.query(
+            `INSERT INTO media_lists (user_id, name, color, created_at, updated_at)
+             VALUES ($1, $2, $3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+             RETURNING id`,
+            [userId, cleanName, cleanColor]
+          );
+          savedId = Number(ins.rows[0].id);
+        }
+
+        if (Array.isArray(mediaItemIds)) {
+          const uniqueIds = [...new Set(mediaItemIds.map(Number).filter((n) => Number.isFinite(n) && n > 0))];
+          await pool.query('DELETE FROM media_list_items WHERE list_id = $1', [savedId]);
+          if (uniqueIds.length > 0) {
+            await pool.query(
+              `INSERT INTO media_list_items (list_id, media_item_id, added_at)
+               SELECT $1, id, CURRENT_TIMESTAMP FROM unnest($2::int[]) AS id
+               ON CONFLICT (list_id, media_item_id) DO NOTHING`,
+              [savedId, uniqueIds]
+            );
+          }
+        }
+
+        const [listsRes, itemsRes] = await Promise.all([
+          pool.query('SELECT id, name, color, created_at, updated_at FROM media_lists WHERE user_id = $1 ORDER BY created_at ASC', [userId]),
+          pool.query(
+            `SELECT li.list_id, li.media_item_id
+             FROM media_list_items li
+             JOIN media_lists l ON l.id = li.list_id
+             WHERE l.user_id = $1
+             ORDER BY li.added_at DESC`,
+            [userId]
+          ),
+        ]);
+        const byList = new Map();
+        for (const r of itemsRes.rows) {
+          const lid = Number(r.list_id);
+          if (!byList.has(lid)) byList.set(lid, []);
+          byList.get(lid).push(Number(r.media_item_id));
+        }
+        const customLists = listsRes.rows.map((l) => ({
+          id: Number(l.id),
+          name: l.name,
+          color: l.color || 'indigo',
+          itemIds: byList.get(Number(l.id)) || [],
+          created_at: l.created_at,
+          updated_at: l.updated_at,
+        }));
+        const savedList = customLists.find((l) => l.id === savedId) || null;
+        return jsonResponse({ list: savedList, customLists }, headers);
+      },
+
+      'delete-media-list': async (body, _env, pool, headers) => {
+        const { userId, listId } = body;
+        if (!userId || !listId) {
+          return jsonResponse({ error: 'userId and listId are required' }, headers, 400);
+        }
+        await pool.query('DELETE FROM media_lists WHERE id = $1 AND user_id = $2', [Number(listId), userId]);
+
+        const [listsRes, itemsRes] = await Promise.all([
+          pool.query('SELECT id, name, color, created_at, updated_at FROM media_lists WHERE user_id = $1 ORDER BY created_at ASC', [userId]),
+          pool.query(
+            `SELECT li.list_id, li.media_item_id
+             FROM media_list_items li
+             JOIN media_lists l ON l.id = li.list_id
+             WHERE l.user_id = $1
+             ORDER BY li.added_at DESC`,
+            [userId]
+          ),
+        ]);
+        const byList = new Map();
+        for (const r of itemsRes.rows) {
+          const lid = Number(r.list_id);
+          if (!byList.has(lid)) byList.set(lid, []);
+          byList.get(lid).push(Number(r.media_item_id));
+        }
+        const customLists = listsRes.rows.map((l) => ({
+          id: Number(l.id),
+          name: l.name,
+          color: l.color || 'indigo',
+          itemIds: byList.get(Number(l.id)) || [],
+          created_at: l.created_at,
+          updated_at: l.updated_at,
+        }));
+        return jsonResponse({ customLists }, headers);
+      },
+
+      'toggle-list-item': async (body, _env, pool, headers) => {
+        const { userId, listId, mediaItemId, present } = body;
+        if (!userId || !listId || !mediaItemId) {
+          return jsonResponse({ error: 'userId, listId, and mediaItemId are required' }, headers, 400);
+        }
+        const lid = Number(listId);
+        const mid = Number(mediaItemId);
+        const ownCheck = await pool.query('SELECT id FROM media_lists WHERE id = $1 AND user_id = $2', [lid, userId]);
+        if (ownCheck.rows.length === 0) {
+          return jsonResponse({ error: 'List not found' }, headers, 404);
+        }
+
+        if (present === true) {
+          await pool.query(
+            'INSERT INTO media_list_items (list_id, media_item_id, added_at) VALUES ($1, $2, CURRENT_TIMESTAMP) ON CONFLICT (list_id, media_item_id) DO NOTHING',
+            [lid, mid]
+          );
+        } else if (present === false) {
+          await pool.query('DELETE FROM media_list_items WHERE list_id = $1 AND media_item_id = $2', [lid, mid]);
+        } else {
+          const exists = await pool.query('SELECT id FROM media_list_items WHERE list_id = $1 AND media_item_id = $2', [lid, mid]);
+          if (exists.rows.length > 0) {
+            await pool.query('DELETE FROM media_list_items WHERE list_id = $1 AND media_item_id = $2', [lid, mid]);
+          } else {
+            await pool.query('INSERT INTO media_list_items (list_id, media_item_id, added_at) VALUES ($1, $2, CURRENT_TIMESTAMP)', [lid, mid]);
+          }
+        }
+
+        const [listsRes, itemsRes] = await Promise.all([
+          pool.query('SELECT id, name, color, created_at, updated_at FROM media_lists WHERE user_id = $1 ORDER BY created_at ASC', [userId]),
+          pool.query(
+            `SELECT li.list_id, li.media_item_id
+             FROM media_list_items li
+             JOIN media_lists l ON l.id = li.list_id
+             WHERE l.user_id = $1
+             ORDER BY li.added_at DESC`,
+            [userId]
+          ),
+        ]);
+        const byList = new Map();
+        for (const r of itemsRes.rows) {
+          const id = Number(r.list_id);
+          if (!byList.has(id)) byList.set(id, []);
+          byList.get(id).push(Number(r.media_item_id));
+        }
+        const customLists = listsRes.rows.map((l) => ({
+          id: Number(l.id),
+          name: l.name,
+          color: l.color || 'indigo',
+          itemIds: byList.get(Number(l.id)) || [],
+          created_at: l.created_at,
+          updated_at: l.updated_at,
+        }));
+        return jsonResponse({ customLists }, headers);
+      },
+
       'generate-recommendations': async (body, env, pool, headers) => {
         const {
           userId,
@@ -1050,8 +2073,10 @@ export async function onRequest(context) {
 
         const targetMediaType =
           mediaType === 'all' ? 'all' : normalizeMediaType(mediaType, 'movie');
+        const isGameScope = targetMediaType === 'game';
 
-        // Always blend reviews across movies & TV shows so tags and preferences transfer across categories
+        // Scope games to game reviews; blend movies & TV shows together so film/TV tags transfer
+        const reviewTypeWhere = isGameScope ? " AND m.media_type = 'game'" : " AND m.media_type != 'game'";
         const [reviewsRes, watchlistRes, favPeopleRes, tagPrefsRes] = await Promise.all([
           pool.query(
             `SELECT
@@ -1059,12 +2084,18 @@ export async function onRequest(context) {
               r.rating,
               r.loved_aspects,
               r.disliked_aspects,
+              r.loved_mechanics,
+              r.disliked_mechanics,
               r.loved_people,
               r.disliked_people,
               r.is_comfort_watch,
               r.watch_status,
               r.seasons_watched,
               r.progress_note,
+              r.started_at,
+              r.finished_at,
+              r.hours_played,
+              r.category_ratings,
               r.notes,
               m.media_type,
               m.title,
@@ -1075,7 +2106,7 @@ export async function onRequest(context) {
               m.external_id
             FROM media_reviews r
             JOIN media_items m ON m.id = r.media_item_id
-            WHERE r.user_id = $1
+            WHERE r.user_id = $1${reviewTypeWhere}
             ORDER BY r.rating DESC NULLS LAST, r.updated_at DESC`,
             [userId]
           ),
@@ -1099,44 +2130,61 @@ export async function onRequest(context) {
         const allReviews = reviewsRes.rows.map(normalizeReviewRow);
         if (allReviews.length === 0) {
           return jsonResponse(
-            { error: 'Please review at least one movie or TV show before generating recommendations.' },
+            {
+              error: isGameScope
+                ? 'Please review at least one video game before generating game recommendations.'
+                : 'Please review at least one movie or TV show before generating recommendations.',
+            },
             headers,
             400
           );
         }
 
         let focalReview = null;
-        let sourceTitle = 'My Taste Profile';
+        let sourceTitle = isGameScope ? 'My Gaming Taste Profile' : 'My Taste Profile';
         let profileReviews = [];
 
         const formatReviewForLlm = (r) => ({
           title: r.title,
-          type: r.media_type === 'series' ? 'TV Show' : 'Movie',
+          type: r.media_type === 'game' ? 'Video Game' : r.media_type === 'series' ? 'TV Show' : 'Movie',
           year: r.year,
-          director: r.director || undefined,
+          ...(r.media_type === 'game'
+            ? { developer: r.director || undefined }
+            : { director: r.director || undefined }),
           genres: Array.isArray(r.genres) && r.genres.length > 0 ? r.genres : undefined,
           rating: r.rating ? `${r.rating}/10` : undefined,
+          hoursPlayed: r.hours_played ? `${r.hours_played}h` : undefined,
+          categoryRatings:
+            Array.isArray(r.category_ratings) && r.category_ratings.length > 0
+              ? r.category_ratings.map((c) =>
+                  c.rating !== null ? `${c.label}: ${c.rating}/10` : `${c.label}: noted`
+                )
+              : undefined,
           watchProgress: formatWatchProgressForLlm(r),
           comfortWatch: r.is_comfort_watch ? true : undefined,
           lovedAspects: Array.isArray(r.loved_aspects) && r.loved_aspects.length > 0 ? r.loved_aspects : undefined,
           dislikedAspects: Array.isArray(r.disliked_aspects) && r.disliked_aspects.length > 0 ? r.disliked_aspects : undefined,
+          lovedMechanics: Array.isArray(r.loved_mechanics) && r.loved_mechanics.length > 0 ? r.loved_mechanics : undefined,
+          dislikedMechanics: Array.isArray(r.disliked_mechanics) && r.disliked_mechanics.length > 0 ? r.disliked_mechanics : undefined,
           lovedPeople: Array.isArray(r.loved_people) && r.loved_people.length > 0
-            ? r.loved_people.map((p) => `${p.name} (${p.role})`)
+            ? r.loved_people.map((p) => `${p.name} (${r.media_type === 'game' ? 'developer' : p.role})`)
             : undefined,
           dislikedPeople: Array.isArray(r.disliked_people) && r.disliked_people.length > 0
-            ? r.disliked_people.map((p) => `${p.name} (${p.role})`)
+            ? r.disliked_people.map((p) => `${p.name} (${r.media_type === 'game' ? 'developer' : p.role})`)
             : undefined,
           notes: r.notes || undefined,
         });
 
-        // Merge manual favorite people + people starred across reviews
+        // Merge manual favorite people (movies/TV only) + people/developers starred across scoped reviews
         const favPeopleSet = new Set();
-        for (const fp of favPeopleRes.rows) {
-          favPeopleSet.add(`${fp.name} (${fp.role})`);
+        if (!isGameScope) {
+          for (const fp of favPeopleRes.rows) {
+            favPeopleSet.add(`${fp.name} (${fp.role})`);
+          }
         }
         for (const r of allReviews) {
           for (const p of r.loved_people || []) {
-            favPeopleSet.add(`${p.name} (${p.role})`);
+            favPeopleSet.add(`${p.name} (${r.media_type === 'game' ? 'developer' : p.role})`);
           }
         }
         const favoritePeople = Array.from(favPeopleSet).slice(0, 25);
@@ -1174,8 +2222,11 @@ export async function onRequest(context) {
         // Build exclusion list from reviewed, watchlisted, watched, and dismissed items
         const excludeSet = new Set();
         const excludeNormalized = new Set();
-        const matchesExcludeScope = (itemType) =>
-          targetMediaType === 'all' || normalizeMediaType(itemType, 'movie') === targetMediaType;
+        const matchesExcludeScope = (itemType) => {
+          const norm = normalizeMediaType(itemType, 'movie');
+          if (targetMediaType === 'all') return norm !== 'game';
+          return norm === targetMediaType;
+        };
 
         for (const r of allReviews) {
           if (!matchesExcludeScope(r.media_type)) continue;
@@ -1267,7 +2318,10 @@ export async function onRequest(context) {
               targetMediaType === 'all'
                 ? normalizeMediaType(rec.mediaType, 'movie')
                 : targetMediaType;
-            const meta = await resolveMovieWithCinemeta(rec.title, rec.year, recType);
+            const meta =
+              recType === 'game'
+                ? await resolveGameWithIgdb(env, rec.title, rec.year)
+                : await resolveMovieWithCinemeta(rec.title, rec.year, recType);
             return {
               ...meta,
               predictedRating: rec.predictedRating ?? null,
@@ -1322,6 +2376,7 @@ export async function onRequest(context) {
 
         const targetType = mediaType === 'all' ? 'all' : normalizeMediaType(mediaType, 'movie');
         const filterByType = targetType !== 'all';
+        const typeWhereClause = filterByType ? ' AND m.media_type = $2' : " AND m.media_type != 'game'";
 
         const [reviewsRes, favPeopleRes, tagPrefsRes] = await Promise.all([
           pool.query(
@@ -1329,12 +2384,18 @@ export async function onRequest(context) {
               r.rating,
               r.loved_aspects,
               r.disliked_aspects,
+              r.loved_mechanics,
+              r.disliked_mechanics,
               r.loved_people,
               r.disliked_people,
               r.is_comfort_watch,
               r.watch_status,
               r.seasons_watched,
               r.progress_note,
+              r.started_at,
+              r.finished_at,
+              r.hours_played,
+              r.category_ratings,
               r.notes,
               m.media_type,
               m.title,
@@ -1344,7 +2405,7 @@ export async function onRequest(context) {
               m.season_count
             FROM media_reviews r
             JOIN media_items m ON m.id = r.media_item_id
-            WHERE r.user_id = $1${filterByType ? ' AND m.media_type = $2' : ''}
+            WHERE r.user_id = $1${typeWhereClause}
             ORDER BY r.rating DESC NULLS LAST, r.updated_at DESC`,
             filterByType ? [userId, targetType] : [userId]
           ),
@@ -1363,11 +2424,13 @@ export async function onRequest(context) {
           return jsonResponse(
             {
               error:
-                targetType === 'series'
-                  ? 'Review at least one TV show to generate a TV taste profile.'
-                  : targetType === 'movie'
-                    ? 'Review at least one movie to generate a movie taste profile.'
-                    : 'Review at least one movie or TV show to generate a taste profile.',
+                targetType === 'game'
+                  ? 'Review at least one video game to generate a gaming taste profile.'
+                  : targetType === 'series'
+                    ? 'Review at least one TV show to generate a TV taste profile.'
+                    : targetType === 'movie'
+                      ? 'Review at least one movie to generate a movie taste profile.'
+                      : 'Review at least one movie or TV show to generate a taste profile.',
             },
             headers,
             400
@@ -1380,23 +2443,38 @@ export async function onRequest(context) {
 
         const formatted = balancedReviews.map((r) => ({
           title: r.title,
-          type: r.media_type === 'series' ? 'TV Show' : 'Movie',
+          type: r.media_type === 'game' ? 'Video Game' : r.media_type === 'series' ? 'TV Show' : 'Movie',
           year: r.year || undefined,
-          director: r.director || undefined,
+          ...(r.media_type === 'game'
+            ? { developer: r.director || undefined }
+            : { director: r.director || undefined }),
           genres: r.genres.length > 0 ? r.genres : undefined,
           rating: r.rating ? `${r.rating}/10` : undefined,
+          hoursPlayed: r.hours_played ? `${r.hours_played}h` : undefined,
+          categoryRatings:
+            Array.isArray(r.category_ratings) && r.category_ratings.length > 0
+              ? r.category_ratings.map((c) =>
+                  c.rating !== null ? `${c.label}: ${c.rating}/10` : `${c.label}: noted`
+                )
+              : undefined,
           watchProgress: formatWatchProgressForLlm(r),
           comfortWatch: r.is_comfort_watch ? true : undefined,
           lovedAspects: r.loved_aspects.length > 0 ? r.loved_aspects : undefined,
           dislikedAspects: r.disliked_aspects.length > 0 ? r.disliked_aspects : undefined,
-          lovedPeople: r.loved_people.length > 0 ? r.loved_people.map((p) => `${p.name} (${p.role})`) : undefined,
-          dislikedPeople: r.disliked_people.length > 0 ? r.disliked_people.map((p) => `${p.name} (${p.role})`) : undefined,
+          lovedPeople: r.loved_people.length > 0 ? r.loved_people.map((p) => `${p.name} (${r.media_type === 'game' ? 'developer' : p.role})`) : undefined,
+          dislikedPeople: r.disliked_people.length > 0 ? r.disliked_people.map((p) => `${p.name} (${r.media_type === 'game' ? 'developer' : p.role})`) : undefined,
           notes: r.notes || undefined,
         }));
 
-        const favPeopleSet = new Set(favPeopleRes.rows.map((fp) => `${fp.name} (${fp.role})`));
+        const favPeopleSet = new Set(
+          targetType === 'game'
+            ? []
+            : favPeopleRes.rows.map((fp) => `${fp.name} (${fp.role})`)
+        );
         for (const r of reviews) {
-          for (const p of r.loved_people || []) favPeopleSet.add(`${p.name} (${p.role})`);
+          for (const p of r.loved_people || []) {
+            favPeopleSet.add(`${p.name} (${r.media_type === 'game' ? 'developer' : p.role})`);
+          }
         }
 
         const profile = await generateMediaTasteProfile(
@@ -1478,7 +2556,7 @@ export async function onRequest(context) {
       },
 
       'condense-aspect': async (body, env, pool, headers) => {
-        const { text, movieTitle = '', movieYear = '', mediaType = 'movie' } = body;
+        const { text, movieTitle = '', movieYear = '', mediaType = 'movie', kind = 'aspect' } = body;
         if (!String(text || '').trim()) {
           return jsonResponse({ error: 'text is required' }, headers, 400);
         }
@@ -1487,24 +2565,38 @@ export async function onRequest(context) {
           String(text).trim(),
           String(movieTitle || '').trim(),
           String(movieYear || '').trim(),
-          normalizeMediaType(mediaType, 'movie')
+          normalizeMediaType(mediaType, 'movie'),
+          kind === 'mechanic' ? 'mechanic' : 'aspect'
         );
         return jsonResponse({ tag }, headers);
       },
 
       'enrich-movie': async (body, env, pool, headers) => {
         const { externalId, mediaItemId, mediaType = 'movie' } = body;
-        if (!externalId || !String(externalId).startsWith('tt')) {
-          return jsonResponse({ error: 'Valid IMDb externalId is required' }, headers, 400);
+        const extStr = String(externalId || '');
+        const isImdb = extStr.startsWith('tt');
+        const isIgdb = extStr.startsWith('igdb:');
+        if (!externalId || (!isImdb && !isIgdb)) {
+          return jsonResponse({ error: 'Valid IMDb or IGDB externalId is required' }, headers, 400);
         }
 
-        const resolvedType = normalizeMediaType(mediaType, 'movie');
-        const detail = await fetchCinemetaDetail(externalId, resolvedType);
-        if (!detail) {
+        const resolvedType = isIgdb ? 'game' : normalizeMediaType(mediaType, 'movie');
+        let normalized = null;
+        if (isIgdb) {
+          if (!isIgdbConfigured(env)) {
+            return jsonResponse({ enriched: false }, headers);
+          }
+          normalized = await fetchIgdbGameDetail(env, extStr);
+        } else {
+          const detail = await fetchCinemetaDetail(extStr, resolvedType);
+          if (detail) {
+            normalized = normalizeCinemetaMeta(detail, '', '', resolvedType);
+          }
+        }
+        if (!normalized) {
           return jsonResponse({ enriched: false }, headers);
         }
 
-        const normalized = normalizeCinemetaMeta(detail, '', '', resolvedType);
         const updatedRes = await pool.query(
           `UPDATE media_items
           SET description = COALESCE(NULLIF($1, ''), media_items.description),
@@ -1550,7 +2642,8 @@ export async function onRequest(context) {
         if (!userId || !cleanTag) {
           return jsonResponse({ error: 'userId and tag are required' }, headers, 400);
         }
-        const cleanPref = preference === 'dealbreaker' ? 'dealbreaker' : 'boosted';
+        const VALID_TAG_PREFS = new Set(['boosted', 'dealbreaker', 'loved', 'disliked']);
+        const cleanPref = VALID_TAG_PREFS.has(preference) ? preference : 'boosted';
 
         const existing = await pool.query(
           'SELECT id, preference FROM media_tag_preferences WHERE user_id = $1 AND LOWER(tag) = LOWER($2)',
@@ -1584,17 +2677,26 @@ export async function onRequest(context) {
           return jsonResponse({ error: 'userId and movie are required' }, headers, 400);
         }
 
-        // Blend reviews across movies & TV shows so tags and taste transfer across categories
+        const isGameTarget = normalizeMediaType(movie.media_type, 'movie') === 'game';
+        const scopeClause = isGameTarget ? " AND m.media_type = 'game'" : " AND m.media_type != 'game'";
+
+        // Scope games to game reviews; blend movies & TV shows together
         const [reviewsRes, tagPrefsRes] = await Promise.all([
           pool.query(
             `SELECT
               r.rating,
               r.loved_aspects,
               r.disliked_aspects,
+              r.loved_mechanics,
+              r.disliked_mechanics,
               r.is_comfort_watch,
               r.watch_status,
               r.seasons_watched,
               r.progress_note,
+              r.started_at,
+              r.finished_at,
+              r.hours_played,
+              r.category_ratings,
               r.notes,
               m.media_type,
               m.title,
@@ -1603,7 +2705,7 @@ export async function onRequest(context) {
               m.season_count
             FROM media_reviews r
             JOIN media_items m ON m.id = r.media_item_id
-            WHERE r.user_id = $1
+            WHERE r.user_id = $1${scopeClause}
             ORDER BY r.rating DESC NULLS LAST, r.updated_at DESC`,
             [userId]
           ),
@@ -1616,7 +2718,11 @@ export async function onRequest(context) {
         const allReviews = reviewsRes.rows.map(normalizeReviewRow);
         if (allReviews.length === 0) {
           return jsonResponse(
-            { error: 'Review at least one movie or TV show first so AI knows your taste.' },
+            {
+              error: isGameTarget
+                ? 'Review at least one video game first so AI knows your gaming taste.'
+                : 'Review at least one movie or TV show first so AI knows your taste.',
+            },
             headers,
             400
           );
@@ -1629,14 +2735,23 @@ export async function onRequest(context) {
 
         const formatted = balancedReviews.map((r) => ({
           title: r.title,
-          type: r.media_type === 'series' ? 'TV Show' : 'Movie',
+          type: r.media_type === 'game' ? 'Video Game' : r.media_type === 'series' ? 'TV Show' : 'Movie',
           year: r.year || undefined,
           genres: r.genres.length > 0 ? r.genres : undefined,
           rating: r.rating ? `${r.rating}/10` : undefined,
+          hoursPlayed: r.hours_played ? `${r.hours_played}h` : undefined,
+          categoryRatings:
+            Array.isArray(r.category_ratings) && r.category_ratings.length > 0
+              ? r.category_ratings.map((c) =>
+                  c.rating !== null ? `${c.label}: ${c.rating}/10` : `${c.label}: noted`
+                )
+              : undefined,
           watchProgress: formatWatchProgressForLlm(r),
           comfortWatch: r.is_comfort_watch ? true : undefined,
           lovedAspects: r.loved_aspects.length > 0 ? r.loved_aspects : undefined,
           dislikedAspects: r.disliked_aspects.length > 0 ? r.disliked_aspects : undefined,
+          lovedMechanics: r.loved_mechanics.length > 0 ? r.loved_mechanics : undefined,
+          dislikedMechanics: r.disliked_mechanics.length > 0 ? r.disliked_mechanics : undefined,
           notes: r.notes || undefined,
         }));
 
@@ -1648,22 +2763,27 @@ export async function onRequest(context) {
         );
 
         const serialized = JSON.stringify(evaluation);
+        let savedSourceTitle = 'AI Taste Check';
         if (watchlistId) {
-          await pool.query(
+          const upd = await pool.query(
             `UPDATE media_watchlist
             SET rec_reason = $1,
-                rec_source_title = 'AI Taste Check',
+                rec_source_title = COALESCE(NULLIF(rec_source_title, ''), 'AI Taste Check'),
                 updated_at = CURRENT_TIMESTAMP
-            WHERE id = $2 AND user_id = $3`,
+            WHERE id = $2 AND user_id = $3
+            RETURNING rec_source_title`,
             [serialized, watchlistId, userId]
           );
+          if (upd.rows[0]?.rec_source_title) {
+            savedSourceTitle = upd.rows[0].rec_source_title;
+          }
         }
 
         return jsonResponse(
           {
             evaluation,
             rec_reason: serialized,
-            rec_source_title: 'AI Taste Check',
+            rec_source_title: savedSourceTitle,
           },
           headers
         );

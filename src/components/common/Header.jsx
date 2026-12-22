@@ -12,6 +12,7 @@ function Header({
   desktopCenter,
   desktopRight,
   bottomClassName = '',
+  hideChildrenOnMobile = false,
   children,
 }) {
   return (
@@ -56,7 +57,7 @@ function Header({
           </div>
         </div>
         {/* Bottom slot (e.g. Add Item form) */}
-        {children && (
+        {children && !hideChildrenOnMobile && (
           <div className="px-3 pb-2">
             {children}
           </div>

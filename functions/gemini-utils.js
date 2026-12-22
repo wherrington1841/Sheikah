@@ -813,16 +813,21 @@ export async function summarizeChromeHistoryGroupsBatch(env, groups) {
  * @param {object} movie - Movie metadata ({ title, year, director, genres, description, media_type }).
  * @returns {Promise<{ positive: string[], negative: string[] }>}
  */
-export async function generateMediaAspects(env, movie, existingTags = []) {
+export async function generateMediaAspects(env, movie, existingTags = [], existingMechanics = []) {
   const apiKey = getGeminiApiKey(env);
-  const mediaType = movie.media_type === 'series' ? 'series' : 'movie';
-  const systemInstruction = getMediaGenerateAspectsPrompt(mediaType, existingTags);
+  const mediaType =
+    movie.media_type === 'game'
+      ? 'game'
+      : movie.media_type === 'series'
+        ? 'series'
+        : 'movie';
+  const systemInstruction = getMediaGenerateAspectsPrompt(mediaType, existingTags, existingMechanics);
 
   const movieSummary = [
     `Title: ${movie.title}`,
-    `Type: ${mediaType === 'series' ? 'TV Series' : 'Movie'}`,
+    `Type: ${mediaType === 'game' ? 'Video Game' : mediaType === 'series' ? 'TV Series' : 'Movie'}`,
     movie.year ? `Year: ${movie.year}` : null,
-    movie.director ? `Director: ${movie.director}` : null,
+    movie.director ? `${mediaType === 'game' ? 'Developer' : 'Director'}: ${movie.director}` : null,
     Array.isArray(movie.genres) && movie.genres.length > 0 ? `Genres: ${movie.genres.join(', ')}` : null,
     movie.description ? `Synopsis: ${movie.description}` : null,
   ]
@@ -832,7 +837,14 @@ export async function generateMediaAspects(env, movie, existingTags = []) {
   const contents = [
     {
       role: 'user',
-      parts: [{ text: `Generate specific positive and negative aspect chips for:\n\n${movieSummary}` }]
+      parts: [
+        {
+          text:
+            mediaType === 'game'
+              ? `Generate player consensus summaries and concrete gameplay mechanics for:\n\n${movieSummary}`
+              : `Generate specific positive and negative aspect chips for:\n\n${movieSummary}`,
+        },
+      ],
     }
   ];
 
@@ -873,7 +885,79 @@ export async function generateMediaAspects(env, movie, existingTags = []) {
   const positive = dedupe(combinedPositive, 14);
   const negative = dedupe(rawNegative, 6);
 
-  return { positive, negative };
+  const mechSeen = new Set();
+  const mechanics = [];
+  if (mediaType === 'game' && Array.isArray(res?.mechanics)) {
+    for (const raw of res.mechanics) {
+      const clean = String(raw || '').trim();
+      const key = clean.toLowerCase();
+      if (!clean || mechSeen.has(key)) continue;
+      mechSeen.add(key);
+      mechanics.push(clean);
+      if (mechanics.length >= 14) break;
+    }
+  }
+
+  const lovedSummary = mediaType === 'game' ? String(res?.lovedSummary || '').trim() : '';
+  const dislikedSummary = mediaType === 'game' ? String(res?.dislikedSummary || '').trim() : '';
+
+  return {
+    positive,
+    negative,
+    ...(mediaType === 'game' ? { lovedSummary, dislikedSummary } : {}),
+    mechanics,
+  };
+}
+
+/**
+ * Generates concrete, reusable gameplay mechanics for a video game (used when a game
+ * already has cached aspects but does not yet have cached mechanics).
+ */
+export async function generateGameMechanics(env, game) {
+  const apiKey = getGeminiApiKey(env);
+
+  const systemInstruction = `You extract the 8 to 12 CONCRETE, REUSABLE GAMEPLAY MECHANICS & SYSTEMS of a specific video game (e.g. "Roguelike", "Skill tree", "Platforming", "Metroidvania", "Open-world traversal", "Gliding", "Stealth", "Parry combat", "Turn-based combat", "Deckbuilder", "Crafting", "Boss fights", "Side quests", "Co-op", "Meta-progression", "Dialogue choices", "Weapon durability", "Fast travel", "Puzzle dungeons").
+
+Rules:
+- Concise 1 to 3 words in sentence case. Concrete mechanics/systems only — no opinions, vibes, character names, or franchise-specific names.
+- Must realistically apply to 5+ other video games. No duplicates.
+Return ONLY valid JSON: { "mechanics": ["string"] }`;
+
+  const summary = [
+    `Title: ${game.title}`,
+    game.year ? `Year: ${game.year}` : null,
+    game.director ? `Developer: ${game.director}` : null,
+    Array.isArray(game.genres) && game.genres.length > 0 ? `Genres: ${game.genres.join(', ')}` : null,
+    game.description ? `Synopsis: ${game.description}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const res = await callGemini(
+    apiKey,
+    systemInstruction,
+    [{ role: 'user', parts: [{ text: `Extract concrete gameplay mechanics for:\n\n${summary}` }] }],
+    true,
+    {
+      models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+      generationConfig: {
+        temperature: 0.3,
+        thinkingConfig: { thinkingBudget: 0 },
+      },
+    }
+  );
+
+  const seen = new Set();
+  const out = [];
+  for (const raw of Array.isArray(res?.mechanics) ? res.mechanics : []) {
+    const clean = String(raw || '').trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= 14) break;
+  }
+  return out;
 }
 
 /**
@@ -937,13 +1021,17 @@ export async function generateMediaRecommendations(env, payload) {
           const parsedPred = parseInt(r.predictedRating, 10);
           const rawType = String(r.mediaType || '').toLowerCase();
           const resolvedType =
-            rawType === 'series' || rawType === 'tv' || rawType === 'show' || rawType === 'tv show'
-              ? 'series'
-              : rawType === 'movie' || rawType === 'film'
-                ? 'movie'
-                : mediaType === 'series'
-                  ? 'series'
-                  : 'movie';
+            rawType === 'game' || rawType === 'video game' || rawType === 'videogame'
+              ? 'game'
+              : rawType === 'series' || rawType === 'tv' || rawType === 'show' || rawType === 'tv show'
+                ? 'series'
+                : rawType === 'movie' || rawType === 'film'
+                  ? 'movie'
+                  : mediaType === 'game'
+                    ? 'game'
+                    : mediaType === 'series'
+                      ? 'series'
+                      : 'movie';
           return {
             title: String(r.title).trim(),
             year: r.year ? String(r.year).trim() : '',
@@ -1000,11 +1088,13 @@ export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie
   });
 
   const defaultHeadline =
-    mediaType === 'series'
-      ? 'Your TV Taste'
-      : mediaType === 'all'
-        ? 'Your Movie & TV Taste'
-        : 'Your Movie Taste';
+    mediaType === 'game'
+      ? 'Your Gaming Taste'
+      : mediaType === 'series'
+        ? 'Your TV Taste'
+        : mediaType === 'all'
+          ? 'Your Movie & TV Taste'
+          : 'Your Movie Taste';
 
   return {
     headline: typeof res?.headline === 'string' ? res.headline.trim() : defaultHeadline,
@@ -1027,29 +1117,55 @@ export async function generateMediaTasteProfile(env, reviews, mediaType = 'movie
  * @param {string} [mediaType='movie'] - 'movie' or 'series'.
  * @returns {Promise<string>} Condensed tag string.
  */
-export async function condenseMediaAspect(env, rawText, movieTitle = '', movieYear = '', mediaType = 'movie') {
+export async function condenseMediaAspect(env, rawText, movieTitle = '', movieYear = '', mediaType = 'movie', kind = 'aspect') {
   const apiKey = getGeminiApiKey(env);
-  const itemNoun = mediaType === 'series' ? 'TV show' : 'movie';
-  const systemInstruction = `You translate a user's vague or free-form thought about a specific ${itemNoun} into ONE short, scannable, transferable aspect tag (2 to 4 words max) that could apply to other movies and TV shows too.
+  const isGame = mediaType === 'game';
+  const isMechanic = kind === 'mechanic';
+  const itemNoun = isGame ? 'video game' : mediaType === 'series' ? 'TV show' : 'movie';
+  const scopePlural = isGame ? 'video games' : 'movies and TV shows';
 
-CRITICAL: Use your actual knowledge of the ${itemNoun} (its specific characters, scenes, dynamics, humor, and craft) to identify the underlying REUSABLE TROPE OR QUALITY the user is pointing at — do NOT just shorten their literal words!
+  const systemInstruction = isMechanic
+    ? `You translate a user's free-form description of a gameplay mechanic in a specific video game into ONE crisp, reusable mechanic tag (1 to 3 words max) that applies across video games.
+
+CRITICAL: Use your actual knowledge of the game to identify the standard, reusable GAMEPLAY MECHANIC name — strip franchise-specific or item-specific names!
 Examples:
-- Movie: The Santa Clause 2 (2002), Thought: "I like the reindeer character" -> "Clumsy animal sidekick" (NOT "Reindeer character")
+- Video Game: Marvel's Spider-Man 2 (2023), Thought: "flying around the city with the web wings" -> "Gliding"
+- Video Game: Super Mario Odyssey (2017), Thought: "throwing the hat to take control of enemies" -> "Enemy possession"
+- Video Game: Sekiro (2019), Thought: "deflecting attacks right before they land" -> "Parry combat"
+- Video Game: Hades (2020), Thought: "starting over when you die but keeping permanent upgrades" -> "Roguelike meta-progression"
+
+Rules:
+- Concise 1 to 3 words in sentence case (capitalize first word only). No quotes, no trailing punctuation, no sentiment like "I like" or "fun".
+- Never include character, item, or franchise names so the mechanic stays transferable across games.
+Return ONLY valid JSON: { "tag": "string" }`
+    : (() => {
+        const examples = isGame
+          ? `- Video Game: Hollow Knight (2017), Thought: "getting lost and finding hidden shortcuts back to earlier areas feels amazing" -> "Interconnected map design"
+- Video Game: Hades (2020), Thought: "I love how dying still advances character conversations" -> "Story-driven roguelike loop"
+- Video Game: Breath of the Wild (2017), Thought: "hated my swords breaking mid-fight" -> "Weapon durability"`
+          : `- Movie: The Santa Clause 2 (2002), Thought: "I like the reindeer character" -> "Clumsy animal sidekick" (NOT "Reindeer character")
 - Movie: Clueless (1995), Thought: "I don't like the weird sibling/dating dynamic of the main characters" -> "Step-sibling romance"
-- Movie: Drive (2011), Thought: "the music during the night driving scenes was awesome" -> "Synthwave soundtrack"
+- Movie: Drive (2011), Thought: "the music during the night driving scenes was awesome" -> "Synthwave soundtrack"`;
+
+        return `You translate a user's vague or free-form thought about a specific ${itemNoun} into ONE short, scannable, transferable aspect tag (2 to 4 words max) that could apply to other ${scopePlural} too.
+
+CRITICAL: Use your actual knowledge of the ${itemNoun} (its specific ${isGame ? 'mechanics, game feel, pacing, world, and design' : 'characters, scenes, dynamics, humor, and craft'}) to identify the underlying REUSABLE TROPE OR QUALITY the user is pointing at — do NOT just shorten their literal words!
+Examples:
+${examples}
 
 Rules:
 - Plain, direct phrasing in sentence case (capitalize first word only). No quotes, no trailing punctuation, no filler like "I like" or "I hate".
 - Strip sentiment prefixes — capture the underlying quality/trope itself.
-- Never include character names, actor names, or one-title specifics so the tag stays transferable across movies and TV shows.
+- Never include character names, ${isGame ? 'studio' : 'actor'} names, or one-title specifics so the tag stays transferable across ${scopePlural}.
 Return ONLY valid JSON: { "tag": "string" }`;
+      })();
 
   const titleLabel = movieTitle
     ? movieYear
       ? `${movieTitle} (${movieYear})`
       : movieTitle
     : '';
-  const typePrefix = mediaType === 'series' ? 'TV Show' : 'Movie';
+  const typePrefix = isGame ? 'Video Game' : mediaType === 'series' ? 'TV Show' : 'Movie';
   const promptText = titleLabel
     ? `${typePrefix}: ${titleLabel}\nUser thought: ${rawText}`
     : `User thought: ${rawText}`;
@@ -1078,9 +1194,34 @@ Return ONLY valid JSON: { "tag": "string" }`;
  */
 export async function evaluateMovieForUser(env, movie, reviews, tasteSummaryStats = null) {
   const apiKey = getGeminiApiKey(env);
+  const isGame = movie.media_type === 'game';
   const isSeries = movie.media_type === 'series';
-  const itemNoun = isSeries ? 'TV show' : 'movie';
-  const systemInstruction = `You are a perceptive film and TV curator helping a user decide whether to watch a specific ${itemNoun} based on their personal review history (across movies and TV shows), 1-10 ratings, and aggregated loved/disliked aspect tags.
+  const itemNoun = isGame ? 'video game' : isSeries ? 'TV show' : 'movie';
+  const systemInstruction = isGame
+    ? `You are a perceptive video game curator helping a user decide whether to play a specific video game based on their personal game review history, 1-10 ratings, and aggregated loved/disliked aspect tags.
+
+User's Personal 1-10 Rating Scale:
+- 10: All-time favorite, replayed multiple times or deeply cherished
+- 9: One of their favorites; defines their taste
+- 8: Truly great / near-favorite
+- 7: Fantastic, probably will replay
+- 6: Really good, a step above solid
+- 5: Good, solid game, would play again
+- 4: Good, one-time playthrough
+- 3: Fine / passing score (not bad)
+- 2: Bad (didn't actively hate)
+- 1: Hated it / bounced off hard
+
+Be honest, concrete, and grounded in their actual liked AND disliked tags (no spoilers, no generic hype). Weigh gameplay loop, combat/feel, difficulty, length/pacing, art direction, and story against their dislikes and "hardDealbreakers" — don't inflate predicted ratings if the game hits their dealbreakers. Conversely, give a meaningful boost when the game features any of their explicitly starred "highPriorityLovedTags" or rare high-average-rating tags (e.g. "avg 9.0").
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "predictedRating": 7,
+  "summary": "2-3 crisp sentences on how well this game fits their taste overall.",
+  "likelyLikes": ["2 to 4 concise points on what they will probably enjoy, tied to their loved tags/games"],
+  "likelyDislikes": ["1 to 3 concise points on potential watch-outs or things that might clash with their disliked tags/games"]
+}`
+    : `You are a perceptive film and TV curator helping a user decide whether to watch a specific ${itemNoun} based on their personal review history (across movies and TV shows), 1-10 ratings, and aggregated loved/disliked aspect tags.
 
 User's Personal 1-10 Rating Scale:
 - 10: All-time favorite, rewatched multiple times (movies 3x, series 2x)
@@ -1107,11 +1248,14 @@ Return ONLY valid JSON matching this exact schema:
   const payload = {
     targetTitle: {
       title: movie.title,
-      type: isSeries ? 'TV Series' : 'Movie',
+      type: isGame ? 'Video Game' : isSeries ? 'TV Series' : 'Movie',
       year: movie.year || undefined,
+      ...(isGame && movie.director ? { developer: movie.director } : {}),
       genres: Array.isArray(movie.genres) && movie.genres.length > 0 ? movie.genres : undefined,
       runtime: movie.runtime || undefined,
-      imdbRating: movie.imdb_rating || undefined,
+      ...(isGame
+        ? movie.imdb_rating ? { igdbRating: movie.imdb_rating } : {}
+        : movie.imdb_rating ? { imdbRating: movie.imdb_rating } : {}),
       synopsis: movie.description || undefined,
     },
     tasteProfileSummary: tasteSummaryStats || undefined,
@@ -1136,6 +1280,130 @@ Return ONLY valid JSON matching this exact schema:
     likelyLikes: Array.isArray(res?.likelyLikes) ? res.likelyLikes.map(String) : [],
     likelyDislikes: Array.isArray(res?.likelyDislikes) ? res.likelyDislikes.map(String) : [],
     debugPayload: payload,
+  };
+}
+
+/**
+ * Parses a pasted long-form video game review (e.g. from Google Docs) into
+ * structured playthrough metadata, general review, category ratings, and daily play log entries.
+ */
+export async function parseGameReviewDoc(env, rawText, gameTitle = '') {
+  const apiKey = getGeminiApiKey(env);
+  const currentYear = new Date().getFullYear();
+
+  const systemInstruction = `You extract structured data from a user's pasted video game review document (e.g. from Google Docs).
+
+Preserve the user's exact voice, wording, and details — do NOT rewrite or summarize away their notes! Keep their full prose intact for the general review, each category's notes, and each daily play log entry.
+
+Standard category keys (map matching categories to these exact keys & labels when present; for any other custom category, create a snake_case key and keep its label):
+- addictiveness -> "Addictiveness"
+- art_style -> "Art Style"
+- difficulty -> "Difficulty"
+- dlc -> "DLC"
+- finale -> "Finale"
+- gameplay_mechanics -> "Gameplay Mechanics"
+- multiplayer -> "Multiplayer"
+- pacing -> "Pacing"
+- post_game -> "Post-game"
+- replayability -> "Replayability"
+- sound_music -> "Sound/Music"
+- story -> "Story"
+
+Rules:
+- Dates MUST be formatted as "YYYY-MM-DD" (or null if not mentioned). If a daily play log date only has month/day (e.g. "10/7"), infer the year from "Dates Played" if present, otherwise use ${currentYear}.
+- "hoursPlayed" should be a number (e.g. 28 or 14.5) or null if not mentioned.
+- For each category in "categoryRatings": "rating" is an integer 1-10 or null if unrated (e.g. Post-game with notes only). Only include categories that actually have a rating or notes in the pasted text.
+- For each entry in "playLogs": extract "playedDate" ("YYYY-MM-DD"), optional "durationMinutes" (integer if a session duration like "2.5 hours" or "1 hour" is explicitly mentioned for that session, else null), optional "progressPercent" (integer 0-100 if mentioned like "60%" or "72%", else null), and "notes" (the full entry text with the leading date prefix removed).
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "startedAt": "YYYY-MM-DD or null",
+  "finishedAt": "YYYY-MM-DD or null",
+  "hoursPlayed": 28,
+  "generalReview": "Full general review text or empty string",
+  "categoryRatings": [
+    { "key": "gameplay_mechanics", "label": "Gameplay Mechanics", "rating": 9, "notes": "Full category notes" }
+  ],
+  "playLogs": [
+    { "playedDate": "YYYY-MM-DD", "durationMinutes": null, "progressPercent": 60, "notes": "Full play log entry" }
+  ]
+}`;
+
+  const promptText = gameTitle
+    ? `Game: ${gameTitle}\n\nPasted Review Document:\n${rawText}`
+    : `Pasted Review Document:\n${rawText}`;
+
+  const res = await callGemini(
+    apiKey,
+    systemInstruction,
+    [{ role: 'user', parts: [{ text: promptText }] }],
+    true,
+    {
+      models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+      generationConfig: { temperature: 0.1 },
+    }
+  );
+
+  const isoDate = (v) => {
+    const s = String(v || '').trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+  };
+
+  const hoursNum = res?.hoursPlayed !== null && res?.hoursPlayed !== undefined && res?.hoursPlayed !== ''
+    ? Number(res.hoursPlayed)
+    : null;
+
+  const categoryRatings = Array.isArray(res?.categoryRatings)
+    ? res.categoryRatings
+        .filter((c) => c && (c.label || c.key))
+        .map((c) => {
+          const label = String(c.label || c.key).trim();
+          const key = String(c.key || label)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_|_$/g, '');
+          const rNum = c.rating !== null && c.rating !== undefined && c.rating !== ''
+            ? parseInt(c.rating, 10)
+            : NaN;
+          return {
+            key,
+            label,
+            rating: !Number.isNaN(rNum) ? Math.max(1, Math.min(10, rNum)) : null,
+            notes: String(c.notes || '').trim(),
+          };
+        })
+        .filter((c) => c.rating !== null || c.notes.length > 0)
+    : [];
+
+  const playLogs = Array.isArray(res?.playLogs)
+    ? res.playLogs
+        .map((p) => {
+          const playedDate = isoDate(p?.playedDate);
+          const notes = String(p?.notes || '').trim();
+          if (!playedDate || !notes) return null;
+          const dur = p?.durationMinutes !== null && p?.durationMinutes !== undefined && p?.durationMinutes !== ''
+            ? parseInt(p.durationMinutes, 10)
+            : NaN;
+          const pct = p?.progressPercent !== null && p?.progressPercent !== undefined && p?.progressPercent !== ''
+            ? parseInt(p.progressPercent, 10)
+            : NaN;
+          return {
+            played_date: playedDate,
+            duration_minutes: !Number.isNaN(dur) && dur > 0 ? dur : null,
+            progress_percent: !Number.isNaN(pct) ? Math.max(0, Math.min(100, pct)) : null,
+            notes,
+          };
+        })
+        .filter(Boolean)
+    : [];
+
+  return {
+    started_at: isoDate(res?.startedAt),
+    finished_at: isoDate(res?.finishedAt),
+    hours_played: hoursNum !== null && !Number.isNaN(hoursNum) && hoursNum > 0 ? Number(hoursNum.toFixed(1)) : null,
+    notes: typeof res?.generalReview === 'string' ? res.generalReview.trim() : '',
+    category_ratings: categoryRatings,
+    play_logs: playLogs,
   };
 }
 
