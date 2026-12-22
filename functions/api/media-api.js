@@ -14,6 +14,7 @@ import {
   fetchIgdbGameDetail,
   resolveGameWithIgdb,
 } from '../igdb-utils.js';
+import { normalizeSteamGameTitle } from '../steam-api.js';
 
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
 
@@ -844,6 +845,8 @@ export async function onRequest(context) {
               w.source,
               w.rec_reason,
               w.rec_source_title,
+              w.is_owned,
+              w.owned_platform,
               w.created_at AS added_at,
               w.updated_at AS watchlist_updated_at,
               m.media_type,
@@ -1654,18 +1657,41 @@ export async function onRequest(context) {
 
         const mediaItem = await upsertMediaItem(pool, movie, env);
 
+        // Auto-detect if a newly added game is already owned in the synced Steam library cache
+        let autoOwned = false;
+        let autoPlatform = null;
+        if (mediaItem.media_type === 'game' && status === 'want_to_watch') {
+          try {
+            const normTitle = normalizeSteamGameTitle(mediaItem.title);
+            if (normTitle) {
+              const ownedRes = await pool.query(
+                'SELECT 1 FROM steam_owned_games WHERE normalized_name = $1 LIMIT 1',
+                [normTitle]
+              );
+              if (ownedRes.rows.length > 0) {
+                autoOwned = true;
+                autoPlatform = 'Steam';
+              }
+            }
+          } catch {
+            // steam_owned_games cache is optional
+          }
+        }
+
         const res = await pool.query(
           `INSERT INTO media_watchlist (
-            user_id, media_item_id, status, source, rec_reason, rec_source_title, created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            user_id, media_item_id, status, source, rec_reason, rec_source_title, is_owned, owned_platform, created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
           ON CONFLICT (user_id, media_item_id) DO UPDATE SET
             status = EXCLUDED.status,
             source = CASE WHEN EXCLUDED.rec_reason IS NOT NULL THEN EXCLUDED.source ELSE media_watchlist.source END,
             rec_reason = COALESCE(EXCLUDED.rec_reason, media_watchlist.rec_reason),
             rec_source_title = COALESCE(EXCLUDED.rec_source_title, media_watchlist.rec_source_title),
+            is_owned = CASE WHEN media_watchlist.is_owned THEN TRUE ELSE EXCLUDED.is_owned END,
+            owned_platform = COALESCE(media_watchlist.owned_platform, EXCLUDED.owned_platform),
             updated_at = CURRENT_TIMESTAMP
           RETURNING *`,
-          [userId, mediaItem.id, status, source, recReason, recSourceTitle]
+          [userId, mediaItem.id, status, source, recReason, recSourceTitle, autoOwned, autoPlatform]
         );
 
         const row = res.rows[0];
@@ -1679,6 +1705,8 @@ export async function onRequest(context) {
               source: row.source,
               rec_reason: row.rec_reason,
               rec_source_title: row.rec_source_title,
+              is_owned: Boolean(row.is_owned),
+              owned_platform: row.owned_platform || null,
               added_at: row.created_at,
               watchlist_updated_at: row.updated_at,
               media_type: mediaItem.media_type,
@@ -1717,6 +1745,37 @@ export async function onRequest(context) {
         }
 
         return jsonResponse({ success: true }, headers);
+      },
+
+      'update-watchlist-ownership': async (body, _env, pool, headers) => {
+        const { userId, watchlistId, isOwned, ownedPlatform = null } = body;
+        if (!userId || !watchlistId) {
+          return jsonResponse({ error: 'userId and watchlistId are required' }, headers, 400);
+        }
+        const cleanOwned = Boolean(isOwned);
+        const cleanPlatform = cleanOwned && ownedPlatform ? String(ownedPlatform).trim().slice(0, 40) : null;
+
+        const res = await pool.query(
+          `UPDATE media_watchlist
+          SET is_owned = $1,
+              owned_platform = $2,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = $3 AND user_id = $4
+          RETURNING id, is_owned, owned_platform`,
+          [cleanOwned, cleanPlatform, watchlistId, userId]
+        );
+        if (res.rows.length === 0) {
+          return jsonResponse({ error: 'Watchlist item not found' }, headers, 404);
+        }
+        const row = res.rows[0];
+        return jsonResponse(
+          {
+            watchlistId: row.id,
+            is_owned: Boolean(row.is_owned),
+            owned_platform: row.owned_platform || null,
+          },
+          headers
+        );
       },
 
       'generate-recommendations': async (body, env, pool, headers) => {

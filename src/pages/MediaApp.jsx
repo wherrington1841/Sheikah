@@ -497,6 +497,56 @@ function MediaApp() {
     }
   };
 
+  const handleUpdateWatchlistOwnership = async (item, isOwned, ownedPlatform = null) => {
+    if (!currentUser?.id || !item?.watchlist_id) return;
+    const nextOwned = Boolean(isOwned);
+    const nextPlatform = nextOwned && ownedPlatform ? ownedPlatform : null;
+    const wlId = item.watchlist_id;
+
+    // Optimistic update for instant UI feedback
+    const applyUpdate = (list) =>
+      list.map((w) =>
+        w.watchlist_id === wlId ? { ...w, is_owned: nextOwned, owned_platform: nextPlatform } : w
+      );
+    setWatchlist((prev) => applyUpdate(prev));
+    setDetailMovie((prev) =>
+      prev?.watchlist_id === wlId
+        ? { ...prev, is_owned: nextOwned, owned_platform: nextPlatform }
+        : prev
+    );
+
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-watchlist-ownership',
+          userId: currentUser.id,
+          watchlistId: wlId,
+          isOwned: nextOwned,
+          ownedPlatform: nextPlatform,
+        }),
+      });
+      if (res.ok) {
+        try {
+          const key = `media_dashboard_v1_${currentUser.id}`;
+          const raw = sessionStorage.getItem(key);
+          if (raw) {
+            const cached = JSON.parse(raw);
+            if (Array.isArray(cached.watchlist)) {
+              sessionStorage.setItem(
+                key,
+                JSON.stringify({ ...cached, watchlist: applyUpdate(cached.watchlist) })
+              );
+            }
+          }
+        } catch { /* ignore */ }
+      }
+    } catch (err) {
+      console.error('[MediaApp] Update ownership failed:', err);
+    }
+  };
+
   const handleDeleteSession = async (sessionId) => {
     if (!currentUser?.id) return;
     try {
@@ -1108,6 +1158,7 @@ function MediaApp() {
                   handleUpsertWatchlist(movie, { status: 'want_to_watch', source: 'manual' })
                 }
                 onSelectMovie={(item) => setDetailMovie(item)}
+                onUpdateOwnership={handleUpdateWatchlistOwnership}
                 onSelectWatching={(item) => {
                   if (item.media_type === 'game' && item.review_id) {
                     navigate(`/media/review/${item.review_id}`);
@@ -1217,6 +1268,7 @@ function MediaApp() {
         onRemove={handleRemoveWatchlist}
         onEvaluateMovie={handleEvaluateWatchlistMovie}
         onEnrichMovie={handleEnrichWatchlistMovie}
+        onUpdateOwnership={handleUpdateWatchlistOwnership}
         onWatchedAndReview={(item) => {
           setDetailMovie(null);
           openReviewModal(item, null);

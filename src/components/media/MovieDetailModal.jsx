@@ -17,7 +17,10 @@ import {
   Code2,
   Copy,
   PlayCircle,
+  Library,
 } from 'lucide-react';
+
+const OWNED_PLATFORMS = ['Steam', 'Switch'];
 import { setModalOpenState } from '../../App';
 
 function parseStructuredEvaluation(recReason) {
@@ -48,6 +51,7 @@ function MovieDetailModal({
   onRemove,
   onEvaluateMovie,
   onEnrichMovie,
+  onUpdateOwnership,
 }) {
   const [busyAction, setBusyAction] = useState(null);
   const [evaluating, setEvaluating] = useState(false);
@@ -335,6 +339,51 @@ function MovieDetailModal({
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
               />
+            </div>
+          )}
+
+          {/* Game Ownership & Platform Selector */}
+          {isGame && onUpdateOwnership && (
+            <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 rounded-xl px-3.5 py-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <Library className="w-3.5 h-3.5 text-emerald-500" />
+                  Ownership
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onUpdateOwnership(item, !item.is_owned, item.owned_platform)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                    item.is_owned
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                  }`}
+                >
+                  <Check className="w-3 h-3" />
+                  {item.is_owned ? 'Owned' : 'Not Owned (Wishlist)'}
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {OWNED_PLATFORMS.map((plat) => {
+                  const selected = item.is_owned && item.owned_platform === plat;
+                  return (
+                    <button
+                      key={plat}
+                      type="button"
+                      onClick={() =>
+                        onUpdateOwnership(item, true, selected ? null : plat)
+                      }
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                        selected
+                          ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                      }`}
+                    >
+                      {plat}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 

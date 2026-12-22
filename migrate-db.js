@@ -483,9 +483,31 @@ async function runMigration() {
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS finished_at DATE;
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS hours_played NUMERIC(6,1);
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS category_ratings JSONB DEFAULT '[]';
+      ALTER TABLE media_watchlist ADD COLUMN IF NOT EXISTS is_owned BOOLEAN DEFAULT FALSE;
+      ALTER TABLE media_watchlist ADD COLUMN IF NOT EXISTS owned_platform VARCHAR(40) DEFAULT NULL;
     `).catch(err => {
       console.log('Note: ALTER TABLE media columns failed/skipped:', err.message);
     });
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS steam_owned_games (
+        appid INTEGER PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        normalized_name VARCHAR(255) NOT NULL,
+        owner_steam_id VARCHAR(40),
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_steam_owned_games_norm_name ON steam_owned_games(normalized_name);
+    `);
+
+    await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS steam_wishlist_synced (
+        appid INTEGER PRIMARY KEY,
+        media_item_id INTEGER,
+        title VARCHAR(255) NOT NULL DEFAULT '',
+        synced_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
 
     await targetClient.query(`
       CREATE TABLE IF NOT EXISTS media_play_logs (

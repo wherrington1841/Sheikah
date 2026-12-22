@@ -12,6 +12,8 @@ import {
   Square,
   PlayCircle,
   ChevronDown,
+  Check,
+  Library,
 } from 'lucide-react';
 import MovieAutocomplete from './MovieAutocomplete';
 import MediaSelect from './MediaSelect';
@@ -75,17 +77,42 @@ function WatchlistTab({
   onStopBatchPredict,
   onAddManual,
   onSelectMovie,
+  onUpdateOwnership,
   onSelectWatching,
   onImportImdb,
   importingImdb = false,
 }) {
   const [filterText, setFilterText] = useState('');
   const [sortBy, setSortBy] = useState('recent');
+  const [ownershipFilter, setOwnershipFilter] = useState('all'); // 'all' | 'owned' | 'wishlist'
+  const [platformFilter, setPlatformFilter] = useState('all');
   const [addingTitle, setAddingTitle] = useState('');
   const [showWatching, setShowWatching] = useState(false);
   const [visibleCount, setVisibleCount] = useState(40);
   const fileInputRef = useRef(null);
   const loadMoreRef = useRef(null);
+
+  const gameItems = useMemo(() => watchlist.filter((i) => i.media_type === 'game'), [watchlist]);
+  const ownedGamesCount = useMemo(() => gameItems.filter((i) => i.is_owned).length, [gameItems]);
+  const wishlistGamesCount = gameItems.length - ownedGamesCount;
+  const ownedPlatforms = useMemo(() => {
+    const counts = new Map();
+    for (const g of gameItems) {
+      if (g.is_owned && g.owned_platform) {
+        counts.set(g.owned_platform, (counts.get(g.owned_platform) || 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([platform, count]) => ({ platform, count }));
+  }, [gameItems]);
+
+  useEffect(() => {
+    if (mediaTypeFilter !== 'game' && mediaTypeFilter !== 'all') {
+      setOwnershipFilter('all');
+      setPlatformFilter('all');
+    }
+  }, [mediaTypeFilter]);
 
   const unpredictedItems = useMemo(
     () => watchlist.filter((item) => getPredictedRating(item) === null),
@@ -103,16 +130,29 @@ function WatchlistTab({
 
   const filteredList = useMemo(() => {
     const q = filterText.trim().toLowerCase();
-    const list = q
+    let list = q
       ? watchlist.filter(
           (item) =>
             item.title?.toLowerCase().includes(q) ||
             item.director?.toLowerCase().includes(q) ||
             item.rec_source_title?.toLowerCase().includes(q) ||
             item.rec_reason?.toLowerCase().includes(q) ||
+            item.owned_platform?.toLowerCase().includes(q) ||
             (Array.isArray(item.genres) && item.genres.some((g) => g.toLowerCase().includes(q)))
         )
       : [...watchlist];
+
+    if (ownershipFilter === 'owned') {
+      list = list.filter((item) => item.media_type === 'game' && item.is_owned);
+    } else if (ownershipFilter === 'wishlist') {
+      list = list.filter((item) => item.media_type === 'game' && !item.is_owned);
+    }
+
+    if (platformFilter !== 'all') {
+      list = list.filter(
+        (item) => item.media_type === 'game' && item.is_owned && item.owned_platform === platformFilter
+      );
+    }
 
     if (sortBy === 'predicted') {
       list.sort((a, b) => {
@@ -133,7 +173,7 @@ function WatchlistTab({
       list.sort((a, b) => new Date(b.added_at || 0) - new Date(a.added_at || 0));
     }
     return list;
-  }, [watchlist, filterText, sortBy]);
+  }, [watchlist, filterText, sortBy, ownershipFilter, platformFilter]);
 
   useEffect(() => {
     setVisibleCount(40);
@@ -282,6 +322,66 @@ function WatchlistTab({
                     width: `${Math.max(4, Math.round((batchPredict.done / batchPredict.total) * 100))}%`,
                   }}
                 />
+              </div>
+            )}
+
+            {(mediaTypeFilter === 'game' || (mediaTypeFilter === 'all' && gameItems.length > 0)) && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {[
+                  { id: 'all', label: `All (${watchlist.length})` },
+                  { id: 'owned', label: `Owned (${ownedGamesCount})` },
+                  { id: 'wishlist', label: `Wishlist (${wishlistGamesCount})` },
+                ].map((pill) => {
+                  const active = ownershipFilter === pill.id && platformFilter === 'all';
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => {
+                        setOwnershipFilter(pill.id);
+                        setPlatformFilter('all');
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                        active
+                          ? pill.id === 'owned'
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                            : 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  );
+                })}
+                {ownedPlatforms.length > 0 && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-700 text-xs px-0.5">|</span>
+                    {ownedPlatforms.map(({ platform, count }) => {
+                      const active = platformFilter === platform;
+                      return (
+                        <button
+                          key={platform}
+                          type="button"
+                          onClick={() => {
+                            if (active) {
+                              setPlatformFilter('all');
+                            } else {
+                              setOwnershipFilter('owned');
+                              setPlatformFilter(platform);
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                            active
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                              : 'bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/20'
+                          }`}
+                        >
+                          {platform} ({count})
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -470,6 +570,41 @@ function WatchlistTab({
                       <>
                         <Film className="w-2.5 h-2.5" />
                         Movie
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* Game ownership badge + hover quick-toggle */}
+                {isGame && (item.is_owned || onUpdateOwnership) && (
+                  <div
+                    role="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      if (!onUpdateOwnership) return;
+                      e.stopPropagation();
+                      onUpdateOwnership(item, !item.is_owned, item.owned_platform);
+                    }}
+                    title={
+                      item.is_owned
+                        ? `Owned${item.owned_platform ? ` on ${item.owned_platform}` : ''} — click to mark not owned`
+                        : 'Click to mark as Owned'
+                    }
+                    className={`absolute bottom-2 right-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold backdrop-blur-sm transition-opacity ${
+                      item.is_owned
+                        ? 'bg-emerald-600/95 text-white shadow-sm'
+                        : 'bg-slate-950/75 text-slate-200 opacity-0 group-hover:opacity-100 hover:bg-emerald-600/90 hover:text-white'
+                    }`}
+                  >
+                    {item.is_owned ? (
+                      <>
+                        <Check className="w-2.5 h-2.5" />
+                        <span>{item.owned_platform || 'Owned'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Library className="w-2.5 h-2.5" />
+                        <span>Own</span>
                       </>
                     )}
                   </div>

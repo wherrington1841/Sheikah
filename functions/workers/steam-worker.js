@@ -1,5 +1,5 @@
 import { getDbClient } from '../db-client.js';
-import { syncSteamHistory } from '../steam-api.js';
+import { syncSteamHistory, syncSteamOwnedGames, syncSteamWishlist } from '../steam-api.js';
 import { sendWorkerErrorNotification } from '../push-api.js';
 
 function formatLogArg(arg) {
@@ -30,6 +30,8 @@ export default {
     const client = getDbClient(env);
     try {
       await syncSteamHistory(env, client);
+      await syncSteamOwnedGames(env, client, { force: isManual });
+      await syncSteamWishlist(env, client, { force: isManual });
       const durationMs = Date.now() - startTime;
       console.log(`[Steam Worker] Completed run successfully in ${durationMs}ms.`);
     } catch (err) {
