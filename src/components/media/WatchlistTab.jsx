@@ -18,6 +18,7 @@ import {
   Pencil,
   ListPlus,
   X,
+  StickyNote,
 } from 'lucide-react';
 import MovieAutocomplete from './MovieAutocomplete';
 import MediaSelect from './MediaSelect';
@@ -199,6 +200,7 @@ function WatchlistTab({
           item.director?.toLowerCase().includes(q) ||
           item.rec_source_title?.toLowerCase().includes(q) ||
           item.rec_reason?.toLowerCase().includes(q) ||
+          item.notes?.toLowerCase().includes(q) ||
           item.owned_platform?.toLowerCase().includes(q) ||
           (Array.isArray(item.genres) && item.genres.some((g) => g.toLowerCase().includes(q)))
       );
@@ -673,11 +675,23 @@ function WatchlistTab({
                   </div>
                 ) : null}
 
-                {/* Subtle IMDb rating pill */}
-                {item.imdb_rating && (
-                  <div className="absolute top-2 right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-amber-400 text-[10px] font-bold backdrop-blur-sm">
-                    <Star className="w-2.5 h-2.5 fill-current" />
-                    {item.imdb_rating}
+                {/* Subtle IMDb rating pill + Note indicator */}
+                {(item.imdb_rating || item.notes?.trim()) && (
+                  <div className="absolute top-2 right-2 flex items-center gap-1">
+                    {item.notes?.trim() && (
+                      <div
+                        className="p-1 rounded-md bg-amber-500/90 text-white shadow-sm backdrop-blur-sm"
+                        title={item.notes.trim()}
+                      >
+                        <StickyNote className="w-2.5 h-2.5" />
+                      </div>
+                    )}
+                    {item.imdb_rating && (
+                      <div className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-amber-400 text-[10px] font-bold backdrop-blur-sm">
+                        <Star className="w-2.5 h-2.5 fill-current" />
+                        {item.imdb_rating}
+                      </div>
+                    )}
                   </div>
                 )}
 

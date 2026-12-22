@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   X,
   Film,
@@ -18,10 +18,17 @@ import {
   Copy,
   PlayCircle,
   Library,
+  StickyNote,
 } from 'lucide-react';
-
-const OWNED_PLATFORMS = ['Steam', 'Switch'];
 import { setModalOpenState } from '../../App';
+import MediaSelect from './MediaSelect';
+
+const OWNERSHIP_OPTIONS = [
+  { value: 'wishlist', label: 'Wishlist (Not Owned)' },
+  { value: 'owned', label: 'Owned' },
+  { value: 'owned:Steam', label: 'Owned · Steam' },
+  { value: 'owned:Switch', label: 'Owned · Switch' },
+];
 
 function parseStructuredEvaluation(recReason) {
   if (!recReason || typeof recReason !== 'string') return null;
@@ -54,6 +61,7 @@ function MovieDetailModal({
   onEvaluateMovie,
   onEnrichMovie,
   onUpdateOwnership,
+  onUpdateNotes,
 }) {
   const [busyAction, setBusyAction] = useState(null);
   const [evaluating, setEvaluating] = useState(false);
@@ -66,6 +74,9 @@ function MovieDetailModal({
   const [showTrailer, setShowTrailer] = useState(false);
   const [loadingTrailer, setLoadingTrailer] = useState(false);
   const [noTrailerFound, setNoTrailerFound] = useState(false);
+  const [notesDraft, setNotesDraft] = useState('');
+  const [notesSaveState, setNotesSaveState] = useState(''); // '' | 'saving' | 'saved'
+  const notesRef = useRef(null);
 
   useEffect(() => {
     setModalOpenState(Boolean(item));
@@ -78,8 +89,30 @@ function MovieDetailModal({
     setShowTrailer(false);
     setLoadingTrailer(false);
     setNoTrailerFound(false);
+    setNotesDraft(item?.notes || '');
+    setNotesSaveState('');
     return () => setModalOpenState(false);
-  }, [item]);
+  }, [item?.watchlist_id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const el = notesRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(60, el.scrollHeight)}px`;
+  }, [notesDraft, item]);
+
+  const handleSaveNotes = async () => {
+    if (!item || !onUpdateNotes) return;
+    if ((item.notes || '') === notesDraft) return;
+    setNotesSaveState('saving');
+    try {
+      await onUpdateNotes(item, notesDraft);
+      setNotesSaveState('saved');
+      setTimeout(() => setNotesSaveState(''), 1800);
+    } catch {
+      setNotesSaveState('');
+    }
+  };
 
   // Lazy-fetch synopsis (and seasons/year range for TV shows) from Cinemeta when missing
   const itemId = item?.media_item_id;
@@ -145,60 +178,58 @@ function MovieDetailModal({
         className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex-shrink-0">
-          <div className="flex items-center gap-2 min-w-0 pr-4">
-            <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 truncate">
-              {item.title}
-            </h2>
-            {isGame && (
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold uppercase flex-shrink-0">
-                <Gamepad2 className="w-2.5 h-2.5" />
-                Game
-              </span>
-            )}
-            {isSeries && (
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-[10px] font-bold uppercase flex-shrink-0">
-                <Tv className="w-2.5 h-2.5" />
-                TV
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex-shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
         {/* Body */}
         <div className="overflow-y-auto p-5 space-y-4 flex-1">
-          <div className="flex gap-4 items-start">
+          <div className="flex gap-3.5 items-start">
             {item.poster_url ? (
               <img
                 src={item.poster_url}
                 alt={item.title}
-                className="w-24 h-36 object-cover rounded-xl bg-slate-100 dark:bg-slate-800 flex-shrink-0 shadow-md"
+                className="w-[72px] h-[108px] object-cover rounded-xl bg-slate-100 dark:bg-slate-800 flex-shrink-0 shadow-md"
               />
             ) : (
-              <div className="w-24 h-36 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
-                {isGame ? <Gamepad2 className="w-8 h-8" /> : isSeries ? <Tv className="w-8 h-8" /> : <Film className="w-8 h-8" />}
+              <div className="w-[72px] h-[108px] rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
+                {isGame ? <Gamepad2 className="w-6 h-6" /> : isSeries ? <Tv className="w-6 h-6" /> : <Film className="w-6 h-6" />}
               </div>
             )}
 
-            <div className="min-w-0 flex-1 space-y-2">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                      {item.title}
+                      {item.year && (
+                        <span className="text-slate-400 dark:text-slate-500 font-normal ml-1.5">
+                          ({item.year})
+                        </span>
+                      )}
+                    </h3>
+                    {isGame && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold uppercase flex-shrink-0">
+                        <Gamepad2 className="w-2.5 h-2.5" />
+                        Game
+                      </span>
+                    )}
+                    {isSeries && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-[10px] font-bold uppercase flex-shrink-0">
+                        <Tv className="w-2.5 h-2.5" />
+                        TV
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close"
+                  className="p-1.5 -mt-1 -mr-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex-shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 leading-snug">
-                  {item.title}
-                  {item.year && (
-                    <span className="text-slate-400 dark:text-slate-500 font-normal ml-1.5">
-                      ({item.year})
-                    </span>
-                  )}
-                </h3>
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                   {item.imdb_rating && (
                     <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-semibold">
                       <Star className="w-3.5 h-3.5 fill-current" />
@@ -341,51 +372,6 @@ function MovieDetailModal({
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
               />
-            </div>
-          )}
-
-          {/* Game Ownership & Platform Selector */}
-          {isGame && onUpdateOwnership && (
-            <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 rounded-xl px-3.5 py-2.5 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  <Library className="w-3.5 h-3.5 text-emerald-500" />
-                  Ownership
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onUpdateOwnership(item, !item.is_owned, item.owned_platform)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
-                    item.is_owned
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
-                  }`}
-                >
-                  <Check className="w-3 h-3" />
-                  {item.is_owned ? 'Owned' : 'Not Owned (Wishlist)'}
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {OWNED_PLATFORMS.map((plat) => {
-                  const selected = item.is_owned && item.owned_platform === plat;
-                  return (
-                    <button
-                      key={plat}
-                      type="button"
-                      onClick={() =>
-                        onUpdateOwnership(item, true, selected ? null : plat)
-                      }
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
-                        selected
-                          ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30'
-                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
-                      }`}
-                    >
-                      {plat}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
           )}
 
@@ -605,6 +591,70 @@ function MovieDetailModal({
               </div>
             </div>
           ) : null}
+
+          {/* Notes & Game Ownership (compact bottom card) */}
+          {(onUpdateNotes || (isGame && onUpdateOwnership)) && (
+            <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 rounded-xl px-3.5 py-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <StickyNote className="w-3.5 h-3.5 text-amber-500" />
+                    Notes
+                  </label>
+                  {notesSaveState === 'saving' && (
+                    <span className="text-[11px] text-slate-400 inline-flex items-center gap-1">
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      Saving...
+                    </span>
+                  )}
+                  {notesSaveState === 'saved' && (
+                    <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
+                      <Check className="w-3 h-3" />
+                      Saved
+                    </span>
+                  )}
+                </div>
+
+                {isGame && onUpdateOwnership && (
+                  <MediaSelect
+                    value={
+                      !item.is_owned
+                        ? 'wishlist'
+                        : item.owned_platform
+                          ? `owned:${item.owned_platform}`
+                          : 'owned'
+                    }
+                    onChange={(val) => {
+                      if (val === 'wishlist') {
+                        onUpdateOwnership(item, false, null);
+                      } else if (val.startsWith('owned:')) {
+                        onUpdateOwnership(item, true, val.slice('owned:'.length));
+                      } else {
+                        onUpdateOwnership(item, true, null);
+                      }
+                    }}
+                    options={OWNERSHIP_OPTIONS}
+                  />
+                )}
+              </div>
+
+              {onUpdateNotes && (
+                <textarea
+                  ref={notesRef}
+                  value={notesDraft}
+                  onChange={(e) => setNotesDraft(e.target.value)}
+                  onBlur={handleSaveNotes}
+                  rows={2}
+                  placeholder={
+                    isGame
+                      ? 'What type of game is it, why it caught your eye, who recommended it...'
+                      : 'Why you want to watch it, who recommended it, mood notes...'
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 resize-none overflow-hidden leading-relaxed"
+                />
+              )}
+            </div>
+          )}
         </div>
 
         {/* Footer Actions */}

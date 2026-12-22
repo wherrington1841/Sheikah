@@ -562,6 +562,49 @@ function MediaApp() {
     }
   };
 
+  const handleUpdateWatchlistNotes = async (item, notes) => {
+    if (!currentUser?.id || !item?.watchlist_id) return;
+    const wlId = item.watchlist_id;
+    const cleanNotes = String(notes || '');
+
+    const applyUpdate = (list) =>
+      list.map((w) => (w.watchlist_id === wlId ? { ...w, notes: cleanNotes } : w));
+    setWatchlist((prev) => applyUpdate(prev));
+    setDetailMovie((prev) =>
+      prev?.watchlist_id === wlId ? { ...prev, notes: cleanNotes } : prev
+    );
+
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-watchlist-notes',
+          userId: currentUser.id,
+          watchlistId: wlId,
+          notes: cleanNotes,
+        }),
+      });
+      if (res.ok) {
+        try {
+          const key = `media_dashboard_v1_${currentUser.id}`;
+          const raw = sessionStorage.getItem(key);
+          if (raw) {
+            const cached = JSON.parse(raw);
+            if (Array.isArray(cached.watchlist)) {
+              sessionStorage.setItem(
+                key,
+                JSON.stringify({ ...cached, watchlist: applyUpdate(cached.watchlist) })
+              );
+            }
+          }
+        } catch { /* ignore */ }
+      }
+    } catch (err) {
+      console.error('[MediaApp] Update watchlist notes failed:', err);
+    }
+  };
+
   const syncCustomListsCache = (nextLists) => {
     setCustomLists(nextLists);
     try {
@@ -1379,6 +1422,7 @@ function MediaApp() {
         onEvaluateMovie={handleEvaluateWatchlistMovie}
         onEnrichMovie={handleEnrichWatchlistMovie}
         onUpdateOwnership={handleUpdateWatchlistOwnership}
+        onUpdateNotes={handleUpdateWatchlistNotes}
         onWatchedAndReview={(item) => {
           setDetailMovie(null);
           openReviewModal(item, null);

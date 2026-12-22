@@ -686,6 +686,18 @@ function ReviewModal({
                 </div>
               </div>
 
+              {/* Backlog / Watchlist Note Reminder (when reviewing from Watchlist) */}
+              {!existingReview && initialMovie?.notes?.trim() && (
+                <div className="bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/25 rounded-xl px-3.5 py-2.5 space-y-1">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                    Your {isGame ? 'Backlog' : 'Watchlist'} Note
+                  </div>
+                  <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                    {initialMovie.notes.trim()}
+                  </p>
+                </div>
+              )}
+
               {/* Overall 1-10 Rating + Comfort Watch Toggle */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">

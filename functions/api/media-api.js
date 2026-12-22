@@ -906,6 +906,7 @@ export async function onRequest(context) {
               w.rec_source_title,
               w.is_owned,
               w.owned_platform,
+              w.notes,
               w.created_at AS added_at,
               w.updated_at AS watchlist_updated_at,
               m.media_type,
@@ -1797,6 +1798,7 @@ export async function onRequest(context) {
               rec_source_title: row.rec_source_title,
               is_owned: Boolean(row.is_owned),
               owned_platform: row.owned_platform || null,
+              notes: row.notes || '',
               added_at: row.created_at,
               watchlist_updated_at: row.updated_at,
               media_type: mediaItem.media_type,
@@ -1863,6 +1865,31 @@ export async function onRequest(context) {
             watchlistId: row.id,
             is_owned: Boolean(row.is_owned),
             owned_platform: row.owned_platform || null,
+          },
+          headers
+        );
+      },
+
+      'update-watchlist-notes': async (body, _env, pool, headers) => {
+        const { userId, watchlistId, notes = '' } = body;
+        if (!userId || !watchlistId) {
+          return jsonResponse({ error: 'userId and watchlistId are required' }, headers, 400);
+        }
+        const cleanNotes = String(notes || '').slice(0, 4000);
+        const res = await pool.query(
+          `UPDATE media_watchlist
+           SET notes = $1, updated_at = CURRENT_TIMESTAMP
+           WHERE id = $2 AND user_id = $3
+           RETURNING id, notes`,
+          [cleanNotes, Number(watchlistId), userId]
+        );
+        if (res.rows.length === 0) {
+          return jsonResponse({ error: 'Watchlist item not found' }, headers, 404);
+        }
+        return jsonResponse(
+          {
+            watchlistId: res.rows[0].id,
+            notes: res.rows[0].notes || '',
           },
           headers
         );

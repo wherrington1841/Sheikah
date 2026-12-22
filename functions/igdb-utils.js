@@ -21,6 +21,7 @@ const IGDB_GAME_FIELDS = [
   'total_rating_count',
   'platforms.name',
   'platforms.abbreviation',
+  'parent_game',
   'version_parent',
   'videos.name',
   'videos.video_id',
@@ -238,10 +239,10 @@ export function normalizeIgdbGame(game, fallbackTitle = '', fallbackYear = '') {
  */
 async function queryIgdbByTitleAndSearch(env, cleanQuery, limit = 25) {
   const safeLim = Math.max(1, Math.min(50, Number(limit) || 25));
-  const [nameRows, searchRows] = await Promise.all([
+  const [baseNameRows, searchRows] = await Promise.all([
     queryIgdbGames(
       env,
-      `fields ${IGDB_GAME_FIELDS}; where name ~ *"${cleanQuery}"*; limit ${safeLim};`
+      `fields ${IGDB_GAME_FIELDS}; where name ~ *"${cleanQuery}"* & parent_game = null & version_parent = null; sort total_rating_count desc; limit ${safeLim};`
     ).catch(() => []),
     queryIgdbGames(
       env,
@@ -250,7 +251,7 @@ async function queryIgdbByTitleAndSearch(env, cleanQuery, limit = 25) {
   ]);
 
   const byId = new Map();
-  for (const g of [...nameRows, ...searchRows]) {
+  for (const g of [...baseNameRows, ...searchRows]) {
     if (g?.id && !byId.has(g.id)) {
       byId.set(g.id, g);
     }
@@ -276,7 +277,8 @@ export async function searchIgdbGames(env, query, limit = 12) {
     else if (gNorm.startsWith(targetNorm)) score += 80;
     else if (gNorm.includes(targetNorm)) score += 40;
     if (g.cover?.image_id) score += 20;
-    if (!g.version_parent) score += 15;
+    if (!g.parent_game && !g.version_parent) score += 30;
+    else if (!g.version_parent) score += 10;
     if (g.total_rating_count) score += Math.min(55, Math.log10(g.total_rating_count + 1) * 18);
     if (g.first_release_date) score += 5;
     return { game: g, score };

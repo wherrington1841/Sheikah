@@ -485,6 +485,7 @@ async function runMigration() {
       ALTER TABLE media_reviews ADD COLUMN IF NOT EXISTS category_ratings JSONB DEFAULT '[]';
       ALTER TABLE media_watchlist ADD COLUMN IF NOT EXISTS is_owned BOOLEAN DEFAULT FALSE;
       ALTER TABLE media_watchlist ADD COLUMN IF NOT EXISTS owned_platform VARCHAR(40) DEFAULT NULL;
+      ALTER TABLE media_watchlist ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
     `).catch(err => {
       console.log('Note: ALTER TABLE media columns failed/skipped:', err.message);
     });
