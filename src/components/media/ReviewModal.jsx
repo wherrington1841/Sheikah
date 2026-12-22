@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { setModalOpenState } from '../../App';
 import MovieAutocomplete from './MovieAutocomplete';
+import MediaSelect from './MediaSelect';
 import ratingGuides from './ratingGuides.json';
 
 function getRatingGuide(mediaType = 'movie') {
@@ -701,76 +702,64 @@ function ReviewModal({
               {/* Overall 1-10 Rating + Comfort Watch Toggle */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Overall Rating (1–10)
-                    </label>
-                    {rating && (
-                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                        {rating}/10
-                      </span>
-                    )}
-                  </div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Overall Rating
+                  </label>
                   <button
                     type="button"
                     onClick={() => setIsComfortWatch((prev) => !prev)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all whitespace-nowrap flex-shrink-0 ${
                       isComfortWatch
                         ? 'bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-400 dark:border-amber-500/60 ring-1 ring-amber-400/30'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-700 dark:hover:text-slate-200'
                     }`}
                   >
-                    <Coffee className="w-3.5 h-3.5" />
-                    {isGame ? 'Comfort Game' : 'Comfort Watch'}
+                    <Coffee className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span>{isGame ? 'Comfort Game' : 'Comfort Watch'}</span>
                   </button>
                 </div>
-                <div
-                  className="grid grid-cols-5 sm:grid-cols-10 gap-1.5"
-                  onMouseLeave={() => setHoveredRating(null)}
-                >
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
-                    <button
-                      key={num}
-                      type="button"
-                      onMouseEnter={() => setHoveredRating(num)}
-                      onFocus={() => setHoveredRating(num)}
-                      onBlur={() => setHoveredRating(null)}
-                      onClick={() => setRating(rating === num ? null : num)}
-                      className={`py-2 rounded-lg text-sm font-bold border transition-all ${getRatingButtonStyle(
-                        num,
-                        rating === num
-                      )}`}
-                    >
-                      {num}
-                    </button>
-                  ))}
-                </div>
-                {(() => {
-                  const activeNum = hoveredRating ?? rating;
-                  const guide = activeNum ? getRatingGuide(movie.media_type)[activeNum] : null;
-                  if (!guide) {
+                <div className="flex items-start gap-2.5">
+                  <MediaSelect
+                    value={typeof rating === 'number' ? String(rating) : ''}
+                    onChange={(val) => setRating(val ? Number(val) : null)}
+                    align="left"
+                    className="flex-shrink-0"
+                    options={[
+                      { value: '', label: '— / 10' },
+                      ...[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => ({
+                        value: String(n),
+                        label: `${n}/10`,
+                      })),
+                    ]}
+                    buttonClassName={`!py-2 !px-3 !rounded-xl !text-sm !font-bold ${
+                      typeof rating === 'number'
+                        ? getRatingButtonStyle(rating, true)
+                        : '!bg-slate-50 dark:!bg-slate-800 !text-slate-500 dark:!text-slate-400'
+                    }`}
+                  />
+                  {(() => {
+                    const guide = rating ? getRatingGuide(movie.media_type)[rating] : null;
+                    if (!guide) {
+                      return (
+                        <div className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-xs text-slate-400 dark:text-slate-500 leading-snug">
+                          Pick a score to see your rating guide.
+                        </div>
+                      );
+                    }
                     return (
-                      <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
-                        Hover or tap a number to see your rating guide.
-                      </p>
+                      <div className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs text-slate-700 dark:text-slate-200 leading-snug">
+                        <span className="font-medium">{guide.summary}</span>
+                        {guide.details && (
+                          <ul className="mt-1 space-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 pl-4 list-disc">
+                            {guide.details.map((line) => (
+                              <li key={line}>{line}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
                     );
-                  }
-                  return (
-                    <div className="mt-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs text-slate-700 dark:text-slate-200">
-                      <span className="font-bold text-indigo-600 dark:text-indigo-400 mr-1.5">
-                        {activeNum}/10:
-                      </span>
-                      <span className="font-medium">{guide.summary}</span>
-                      {guide.details && (
-                        <ul className="mt-1 space-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 pl-4 list-disc">
-                          {guide.details.map((line) => (
-                            <li key={line}>{line}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  );
-                })()}
+                  })()}
+                </div>
               </div>
 
               {/* TV Show / Game Progress */}
@@ -1165,7 +1154,7 @@ function ReviewModal({
                           setShowAspectSuggestions(false);
                         }
                       }}
-                      placeholder="Add your own aspect (or pick a previous one)..."
+                      placeholder="Add aspect..."
                       className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
                     />
                     <button
@@ -1467,7 +1456,7 @@ function ReviewModal({
 
         {/* Footer */}
         {movie && (
-          <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 flex-shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 flex-shrink-0">
             {existingReview && onDelete && (
               <button
                 type="button"
@@ -1478,16 +1467,18 @@ function ReviewModal({
                     onClose();
                   }
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 mr-auto disabled:opacity-50"
+                title="Delete review"
+                aria-label="Delete review"
+                className="inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 mr-auto disabled:opacity-50 flex-shrink-0"
               >
                 <Trash2 className="w-4 h-4" />
-                Delete
+                <span className="hidden sm:inline">Delete</span>
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+              className="hidden sm:inline-flex px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
             >
               Cancel
             </button>
@@ -1495,41 +1486,37 @@ function ReviewModal({
               type="button"
               disabled={saving}
               onClick={() => handleSave('close')}
-              className="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-800 dark:bg-slate-700 text-white hover:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-50"
+              className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white shadow-sm disabled:opacity-50 whitespace-nowrap ${
+                hasNextUntagged
+                  ? 'bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600'
+                  : 'bg-indigo-600 hover:bg-indigo-700'
+              }`}
             >
-              {saving ? 'Saving...' : 'Save Review'}
+              <span className="sm:hidden">{saving ? '...' : 'Save'}</span>
+              <span className="hidden sm:inline">{saving ? 'Saving...' : 'Save Review'}</span>
             </button>
             {isGame && (
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => handleSave('full-review')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50 whitespace-nowrap"
                 title="Save and jump straight into editing the full game review & play log"
               >
-                <BookOpen className="w-4 h-4" />
-                <span>{saving ? 'Saving...' : 'Save & Full Review'}</span>
+                <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span className="sm:hidden">{saving ? '...' : 'Full Review'}</span>
+                <span className="hidden sm:inline">{saving ? 'Saving...' : 'Save & Full Review'}</span>
               </button>
             )}
-            {hasNextUntagged ? (
+            {hasNextUntagged && (
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => handleSave('next')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-50 whitespace-nowrap"
               >
                 <span>{saving ? 'Saving...' : 'Save & Next'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleSave('recommend')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-50"
-              >
-                <Sparkles className="w-4 h-4" />
-                {saving ? 'Saving...' : 'Save & Get Recs'}
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
             )}
           </div>

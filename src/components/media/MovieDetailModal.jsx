@@ -19,12 +19,14 @@ import {
   PlayCircle,
   Library,
   StickyNote,
+  ListPlus,
 } from 'lucide-react';
 import { setModalOpenState } from '../../App';
 import MediaSelect from './MediaSelect';
+import { LIST_COLOR_STYLES } from './ListEditorModal';
 
 const OWNERSHIP_OPTIONS = [
-  { value: 'wishlist', label: 'Wishlist (Not Owned)' },
+  { value: 'wishlist', label: 'Wishlist' },
   { value: 'owned', label: 'Owned' },
   { value: 'owned:Steam', label: 'Owned · Steam' },
   { value: 'owned:Switch', label: 'Owned · Switch' },
@@ -62,6 +64,8 @@ function MovieDetailModal({
   onEnrichMovie,
   onUpdateOwnership,
   onUpdateNotes,
+  customLists = [],
+  onToggleListItem,
 }) {
   const [busyAction, setBusyAction] = useState(null);
   const [evaluating, setEvaluating] = useState(false);
@@ -76,7 +80,9 @@ function MovieDetailModal({
   const [noTrailerFound, setNoTrailerFound] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
   const [notesSaveState, setNotesSaveState] = useState(''); // '' | 'saving' | 'saved'
+  const [listMenuOpen, setListMenuOpen] = useState(false);
   const notesRef = useRef(null);
+  const listMenuRef = useRef(null);
 
   useEffect(() => {
     setModalOpenState(Boolean(item));
@@ -91,8 +97,24 @@ function MovieDetailModal({
     setNoTrailerFound(false);
     setNotesDraft(item?.notes || '');
     setNotesSaveState('');
+    setListMenuOpen(false);
     return () => setModalOpenState(false);
   }, [item?.watchlist_id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!listMenuOpen) return;
+    const handleOutside = (e) => {
+      if (listMenuRef.current && !listMenuRef.current.contains(e.target)) {
+        setListMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [listMenuOpen]);
 
   useEffect(() => {
     const el = notesRef.current;
@@ -168,6 +190,96 @@ function MovieDetailModal({
 
   const isGame = item.media_type === 'game';
   const isSeries = item.media_type === 'series';
+
+  const handleToggleTrailer = async () => {
+    if (showTrailer) {
+      setShowTrailer(false);
+      return;
+    }
+    if (trailerId) {
+      setShowTrailer(true);
+      return;
+    }
+    setLoadingTrailer(true);
+    setNoTrailerFound(false);
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'get-game-trailer',
+          externalId: item.external_id || '',
+          title: item.title || '',
+          year: item.year || '',
+        }),
+      });
+      const data = await res.json();
+      if (data.steamUrl) setSteamUrl(data.steamUrl);
+      if (data.trailerYoutubeId) {
+        setTrailerId(data.trailerYoutubeId);
+        setShowTrailer(true);
+      } else {
+        setNoTrailerFound(true);
+        window.open(
+          `https://www.youtube.com/results?search_query=${encodeURIComponent(`${item.title} game trailer`)}`,
+          '_blank',
+          'noopener,noreferrer'
+        );
+      }
+    } catch {
+      window.open(
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(`${item.title} game trailer`)}`,
+        '_blank',
+        'noopener,noreferrer'
+      );
+    } finally {
+      setLoadingTrailer(false);
+    }
+  };
+
+  const gameLinks = item.media_type === 'game' && item.title ? (
+    <>
+      <button
+        type="button"
+        disabled={loadingTrailer}
+        onClick={handleToggleTrailer}
+        className={`inline-flex items-center gap-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
+          showTrailer
+            ? 'text-rose-600 dark:text-rose-400 hover:underline'
+            : 'text-indigo-600 dark:text-indigo-400 hover:underline'
+        }`}
+      >
+        {loadingTrailer ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        ) : showTrailer ? (
+          <X className="w-3.5 h-3.5" />
+        ) : (
+          <PlayCircle className="w-3.5 h-3.5" />
+        )}
+        {loadingTrailer ? 'Loading...' : showTrailer ? 'Hide Trailer' : noTrailerFound ? 'YouTube Trailer' : 'Watch Trailer'}
+      </button>
+      <span className="text-slate-300 dark:text-slate-700 text-xs">•</span>
+      <a
+        href={steamUrl || `https://store.steampowered.com/search/?term=${encodeURIComponent(item.title)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+      >
+        Steam
+        <ExternalLink className="w-3.5 h-3.5" />
+      </a>
+      <span className="text-slate-300 dark:text-slate-700 text-xs">•</span>
+      <a
+        href={`https://www.dekudeals.com/search?q=${encodeURIComponent(item.title)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+      >
+        Deku Deals
+        <ExternalLink className="w-3.5 h-3.5" />
+      </a>
+    </>
+  ) : null;
 
   return (
     <div
@@ -273,95 +385,19 @@ function MovieDetailModal({
                 </div>
               )}
 
-              {item.media_type === 'game' && item.title && (
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    disabled={loadingTrailer}
-                    onClick={async () => {
-                      if (showTrailer) {
-                        setShowTrailer(false);
-                        return;
-                      }
-                      if (trailerId) {
-                        setShowTrailer(true);
-                        return;
-                      }
-                      setLoadingTrailer(true);
-                      setNoTrailerFound(false);
-                      try {
-                        const res = await fetch('/api/media-api', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            action: 'get-game-trailer',
-                            externalId: item.external_id || '',
-                            title: item.title || '',
-                            year: item.year || '',
-                          }),
-                        });
-                        const data = await res.json();
-                        if (data.steamUrl) setSteamUrl(data.steamUrl);
-                        if (data.trailerYoutubeId) {
-                          setTrailerId(data.trailerYoutubeId);
-                          setShowTrailer(true);
-                        } else {
-                          setNoTrailerFound(true);
-                          window.open(
-                            `https://www.youtube.com/results?search_query=${encodeURIComponent(`${item.title} game trailer`)}`,
-                            '_blank',
-                            'noopener,noreferrer'
-                          );
-                        }
-                      } catch {
-                        window.open(
-                          `https://www.youtube.com/results?search_query=${encodeURIComponent(`${item.title} game trailer`)}`,
-                          '_blank',
-                          'noopener,noreferrer'
-                        );
-                      } finally {
-                        setLoadingTrailer(false);
-                      }
-                    }}
-                    className={`inline-flex items-center gap-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
-                      showTrailer
-                        ? 'text-rose-600 dark:text-rose-400 hover:underline'
-                        : 'text-indigo-600 dark:text-indigo-400 hover:underline'
-                    }`}
-                  >
-                    {loadingTrailer ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : showTrailer ? (
-                      <X className="w-3.5 h-3.5" />
-                    ) : (
-                      <PlayCircle className="w-3.5 h-3.5" />
-                    )}
-                    {loadingTrailer ? 'Loading...' : showTrailer ? 'Hide Trailer' : noTrailerFound ? 'YouTube Trailer' : 'Watch Trailer'}
-                  </button>
-                  <span className="text-slate-300 dark:text-slate-700 text-xs">•</span>
-                  <a
-                    href={steamUrl || `https://store.steampowered.com/search/?term=${encodeURIComponent(item.title)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-                  >
-                    Steam
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                  <span className="text-slate-300 dark:text-slate-700 text-xs">•</span>
-                  <a
-                    href={`https://www.dekudeals.com/search?q=${encodeURIComponent(item.title)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-                  >
-                    Deku Deals
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+              {gameLinks && (
+                <div className="hidden sm:flex flex-wrap items-center gap-2.5 pt-1">
+                  {gameLinks}
                 </div>
               )}
             </div>
           </div>
+
+          {gameLinks && (
+            <div className="flex sm:hidden flex-wrap items-center gap-2.5 -mt-1">
+              {gameLinks}
+            </div>
+          )}
 
           {showTrailer && trailerId && (
             <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-sm">
@@ -458,8 +494,8 @@ function MovieDetailModal({
               </div>
 
               {item.rec_source_title && item.rec_source_title !== 'AI Taste Check' && (
-                <div className="text-[11px] font-medium text-indigo-600/90 dark:text-indigo-300/90 bg-white/70 dark:bg-slate-900/50 border border-indigo-200/70 dark:border-indigo-500/25 rounded-lg px-2.5 py-1.5">
-                  <span className="font-bold">Discovered via:</span> {item.rec_source_title}
+                <div className="text-[11px] font-medium text-indigo-600/80 dark:text-indigo-300/80 -mt-1">
+                  Discovered via <span className="font-semibold text-indigo-700 dark:text-indigo-200">{item.rec_source_title}</span>
                 </div>
               )}
 
@@ -658,24 +694,90 @@ function MovieDetailModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-wrap items-center gap-2 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 flex-shrink-0">
-          <button
-            type="button"
-            disabled={busyAction !== null}
-            onClick={() => handleAction('remove', () => onRemove(item.watchlist_id))}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:opacity-50"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            {busyAction === 'remove' ? 'Removing...' : 'Remove'}
-          </button>
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 flex-shrink-0">
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => handleAction('remove', () => onRemove(item.watchlist_id))}
+              title="Remove from watchlist"
+              aria-label="Remove from watchlist"
+              className="inline-flex items-center justify-center p-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:opacity-50"
+            >
+              {busyAction === 'remove' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Trash2 className="w-4 h-4" />
+              )}
+            </button>
 
-          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {customLists.length > 0 && onToggleListItem && (
+              <div ref={listMenuRef} className="relative">
+                {(() => {
+                  const itemMid = Number(item.media_item_id);
+                  const memberCount = customLists.filter((l) => (l.itemIds || []).includes(itemMid)).length;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setListMenuOpen((prev) => !prev)}
+                        title="Add or remove from lists"
+                        aria-label="Add or remove from lists"
+                        className={`relative inline-flex items-center justify-center p-2 rounded-xl transition-colors ${
+                          listMenuOpen || memberCount > 0
+                            ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25'
+                            : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        <ListPlus className="w-4 h-4" />
+                        {memberCount > 0 && (
+                          <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-1 rounded-full bg-indigo-600 text-white text-[9px] font-bold flex items-center justify-center leading-none">
+                            {memberCount}
+                          </span>
+                        )}
+                      </button>
+
+                      {listMenuOpen && (
+                        <div className="absolute bottom-full left-0 mb-2 w-52 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-1.5 space-y-0.5 z-50">
+                          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Lists
+                          </div>
+                          {customLists.map((list) => {
+                            const style = LIST_COLOR_STYLES[list.color] || LIST_COLOR_STYLES.indigo;
+                            const inList = (list.itemIds || []).includes(itemMid);
+                            return (
+                              <button
+                                key={list.id}
+                                type="button"
+                                onClick={() => onToggleListItem(list.id, item.media_item_id, !inList)}
+                                className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left"
+                              >
+                                <span className="inline-flex items-center gap-2 min-w-0">
+                                  <span className={`w-2 h-2 rounded-full flex-shrink-0 ${style.dot}`} />
+                                  <span className="truncate">{list.name}</span>
+                                </span>
+                                {inList && (
+                                  <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 flex-shrink-0" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 ml-auto">
             {(isSeries || isGame) && onStartWatching && (
               <button
                 type="button"
                 disabled={busyAction !== null}
                 onClick={() => handleAction('watching', () => onStartWatching(item))}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 hover:bg-sky-100 dark:hover:bg-sky-500/25 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 hover:bg-sky-100 dark:hover:bg-sky-500/25 disabled:opacity-50 whitespace-nowrap"
               >
                 <PlayCircle className="w-3.5 h-3.5" />
                 {busyAction === 'watching' ? 'Starting...' : isGame ? 'Start Playing' : 'Start Watching'}
@@ -684,17 +786,8 @@ function MovieDetailModal({
             <button
               type="button"
               disabled={busyAction !== null}
-              onClick={() => handleAction('watched', () => onMarkWatched(item))}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
-            >
-              <Check className="w-3.5 h-3.5" />
-              {busyAction === 'watched' ? 'Marking...' : isGame ? 'Mark Played' : 'Mark Watched'}
-            </button>
-            <button
-              type="button"
-              disabled={busyAction !== null}
               onClick={() => onWatchedAndReview(item)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-50 whitespace-nowrap"
             >
               <PenLine className="w-3.5 h-3.5" />
               Review

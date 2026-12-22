@@ -7,11 +7,9 @@ import {
   Star,
   Search,
   Bookmark,
-  Upload,
   Loader2,
   Square,
   PlayCircle,
-  ChevronDown,
   Check,
   Library,
   Plus,
@@ -103,22 +101,46 @@ function WatchlistTab({
   const [ownershipFilter, setOwnershipFilter] = useState('all'); // 'all' | 'owned' | 'wishlist'
   const [platformFilter, setPlatformFilter] = useState('all');
   const [addingTitle, setAddingTitle] = useState('');
-  const [showWatching, setShowWatching] = useState(false);
+  const [showAddBar, setShowAddBar] = useState(false);
   const [visibleCount, setVisibleCount] = useState(40);
-  const fileInputRef = useRef(null);
   const loadMoreRef = useRef(null);
 
+  const isInProgressView = activeListId === 'in_progress';
+
   const activeList = useMemo(
-    () => (activeListId !== null ? customLists.find((l) => l.id === activeListId) || null : null),
+    () => (typeof activeListId === 'number' ? customLists.find((l) => l.id === activeListId) || null : null),
     [customLists, activeListId]
   );
 
-  // If the active list was deleted, fall back to All Watchlist
+  // If the active list was deleted or in-progress emptied out, fall back to All Watchlist
   useEffect(() => {
-    if (activeListId !== null && !customLists.some((l) => l.id === activeListId)) {
+    if (typeof activeListId === 'number' && !customLists.some((l) => l.id === activeListId)) {
+      setActiveListId(null);
+    } else if (activeListId === 'in_progress' && currentlyWatching.length === 0) {
       setActiveListId(null);
     }
-  }, [customLists, activeListId]);
+  }, [customLists, activeListId, currentlyWatching.length]);
+
+  const inProgressLabel = useMemo(() => {
+    if (mediaTypeFilter === 'game' || (currentlyWatching.length > 0 && currentlyWatching.every((i) => i.media_type === 'game'))) {
+      return 'Playing';
+    }
+    if (currentlyWatching.length > 0 && currentlyWatching.every((i) => i.media_type !== 'game')) {
+      return 'Watching';
+    }
+    return 'In Progress';
+  }, [mediaTypeFilter, currentlyWatching]);
+
+  const filteredInProgress = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    if (!q) return currentlyWatching;
+    return currentlyWatching.filter(
+      (item) =>
+        item.title?.toLowerCase().includes(q) ||
+        item.director?.toLowerCase().includes(q) ||
+        (Array.isArray(item.genres) && item.genres.some((g) => g.toLowerCase().includes(q)))
+    );
+  }, [currentlyWatching, filterText]);
 
   // Close quick-assign popover on outside click
   useEffect(() => {
@@ -266,324 +288,379 @@ function WatchlistTab({
   );
 
   return (
-    <div className="space-y-5">
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".csv,text/csv"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file && onImportImdb) onImportImdb(file);
-          e.target.value = '';
-        }}
-        className="hidden"
-      />
-
-      {/* Add to Watchlist + Filter Bar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-sm space-y-2.5">
-        <div className="flex items-center gap-2">
-          <div className="flex-1 min-w-0">
-            <MovieAutocomplete
-              onSelect={handleManualAdd}
-              mediaType={mediaTypeFilter}
-              disabledIds={
-                activeList
-                  ? new Set(
-                      watchlist
-                        .filter((i) => (activeList.itemIds || []).includes(Number(i.media_item_id)))
-                        .map((i) => i.external_id)
-                    )
-                  : watchlistExternalIds
-              }
-              disabledLabel={activeList ? `In ${activeList.name}` : mediaTypeFilter === 'game' ? 'In Backlog' : 'In Watchlist'}
-              actionLabel={activeList ? `+ ${activeList.name}` : mediaTypeFilter === 'game' ? '+ Backlog' : '+ Watchlist'}
-              placeholder={
-                activeList
-                  ? `Add title to "${activeList.name}"...`
-                  : mediaTypeFilter === 'game'
-                    ? 'Add video game to backlog...'
-                    : mediaTypeFilter === 'series'
-                      ? 'Add TV show to watchlist...'
-                      : mediaTypeFilter === 'movie'
-                        ? 'Add movie to watchlist...'
-                        : 'Add movie, TV show, or game...'
-              }
-            />
-          </div>
-          {addingTitle && (
-            <div className="hidden sm:block text-xs text-indigo-600 dark:text-indigo-400 self-center font-medium">
-              Adding {addingTitle}...
+    <div className="space-y-4">
+      {/* Toolbar + Collapsible Add Bar + List Pills */}
+      <div className="space-y-2.5">
+        {watchlist.length > 0 && (
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <div className="relative flex-1 min-w-[140px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+                placeholder="Filter watchlist..."
+                className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl pl-8 pr-8 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+              />
+              {filterText && (
+                <button
+                  type="button"
+                  onClick={() => setFilterText('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
-          )}
-          {mediaTypeFilter !== 'game' && (
+            <MediaSelect
+              value={sortBy}
+              onChange={setSortBy}
+              options={[
+                { value: 'recent', label: 'Recent' },
+                { value: 'predicted', label: 'Predicted' },
+                { value: 'rating', label: mediaTypeFilter === 'game' ? 'IGDB' : mediaTypeFilter === 'all' ? 'Rating' : 'IMDb' },
+                { value: 'title', label: 'A–Z' },
+                { value: 'newest', label: 'Newest' },
+                { value: 'oldest', label: 'Oldest' },
+              ]}
+            />
+            {batchPredict.running ? (
+              <button
+                type="button"
+                onClick={onStopBatchPredict}
+                title="Stop predicting remaining watchlist items"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-300 dark:border-indigo-500/50 text-indigo-700 dark:text-indigo-300 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-500/40 transition-colors flex-shrink-0"
+              >
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>
+                  {batchPredict.done}/{batchPredict.total}
+                </span>
+                <Square className="w-2.5 h-2.5 fill-current ml-0.5" />
+              </button>
+            ) : (
+              unpredictedItems.length > 0 &&
+              hasReviews &&
+              onBatchPredict && (
+                <button
+                  type="button"
+                  onClick={() => onBatchPredict(unpredictedItems)}
+                  title={`Run AI Taste Check on all ${unpredictedItems.length} unrated watchlist ${unpredictedItems.length === 1 ? 'title' : 'titles'}`}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors flex-shrink-0"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Predict All ({unpredictedItems.length})</span>
+                </button>
+              )
+            )}
             <button
               type="button"
-              disabled={importingImdb}
-              onClick={() => fileInputRef.current?.click()}
-              title="Import an IMDb Watchlist or Ratings CSV export"
-              className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 flex-shrink-0"
+              onClick={() => setShowAddBar((prev) => !prev)}
+              title={showAddBar ? 'Close add search' : 'Add to watchlist'}
+              className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm transition-colors flex-shrink-0 ${
+                showAddBar
+                  ? 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
+                  : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+              }`}
             >
-              {importingImdb ? (
-                <Loader2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 animate-spin" />
-              ) : (
-                <Upload className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-              )}
-              <span className="hidden sm:inline">
-                {importingImdb ? 'Importing...' : 'Import IMDb'}
-              </span>
+              {showAddBar ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              <span className="hidden sm:inline">{showAddBar ? 'Close' : 'Add'}</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
-        {watchlist.length > 0 && (
-          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-              <div className="relative flex-1 min-w-[140px]">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={filterText}
-                  onChange={(e) => setFilterText(e.target.value)}
-                  placeholder="Filter watchlist..."
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-              <MediaSelect
-                value={sortBy}
-                onChange={setSortBy}
-                options={[
-                  { value: 'recent', label: 'Recent' },
-                  { value: 'predicted', label: 'Predicted' },
-                  { value: 'rating', label: mediaTypeFilter === 'game' ? 'IGDB' : mediaTypeFilter === 'all' ? 'Rating' : 'IMDb' },
-                  { value: 'title', label: 'A–Z' },
-                  { value: 'newest', label: 'Newest' },
-                  { value: 'oldest', label: 'Oldest' },
-                ]}
+        {(showAddBar || watchlist.length === 0) && (
+          <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0">
+              <MovieAutocomplete
+                onSelect={handleManualAdd}
+                mediaType={mediaTypeFilter}
+                disabledIds={
+                  activeList
+                    ? new Set(
+                        watchlist
+                          .filter((i) => (activeList.itemIds || []).includes(Number(i.media_item_id)))
+                          .map((i) => i.external_id)
+                      )
+                    : watchlistExternalIds
+                }
+                disabledLabel={activeList ? `In ${activeList.name}` : mediaTypeFilter === 'game' ? 'In Backlog' : 'In Watchlist'}
+                actionLabel={activeList ? `+ ${activeList.name}` : mediaTypeFilter === 'game' ? '+ Backlog' : '+ Watchlist'}
+                placeholder={
+                  activeList
+                    ? `Add title to "${activeList.name}"...`
+                    : mediaTypeFilter === 'game'
+                      ? 'Add video game to backlog...'
+                      : mediaTypeFilter === 'series'
+                        ? 'Add TV show to watchlist...'
+                        : mediaTypeFilter === 'movie'
+                          ? 'Add movie to watchlist...'
+                          : 'Add movie, TV show, or game...'
+                }
               />
-              {mediaTypeFilter === 'game' && (
-                <MediaSelect
-                  value={platformFilter !== 'all' ? `platform:${platformFilter}` : ownershipFilter}
-                  onChange={(val) => {
-                    if (val.startsWith('platform:')) {
-                      setOwnershipFilter('owned');
-                      setPlatformFilter(val.slice('platform:'.length));
-                    } else {
-                      setOwnershipFilter(val);
-                      setPlatformFilter('all');
-                    }
-                  }}
-                  options={[
-                    { value: 'all', label: 'All Games' },
-                    { value: 'owned', label: `Owned (${ownedGamesCount})` },
-                    { value: 'wishlist', label: `Wishlist (${wishlistGamesCount})` },
-                    ...ownedPlatforms.map(({ platform, count }) => ({
-                      value: `platform:${platform}`,
-                      label: `${platform} (${count})`,
-                    })),
-                  ]}
-                />
-              )}
-              {batchPredict.running ? (
-                <button
-                  type="button"
-                  onClick={onStopBatchPredict}
-                  title="Stop predicting remaining watchlist items"
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-300 dark:border-indigo-500/50 text-indigo-700 dark:text-indigo-300 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-500/40 transition-colors flex-shrink-0"
-                >
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>
-                    {batchPredict.done}/{batchPredict.total}
-                  </span>
-                  <Square className="w-2.5 h-2.5 fill-current ml-0.5" />
-                </button>
-              ) : (
-                unpredictedItems.length > 0 &&
-                hasReviews &&
-                onBatchPredict && (
-                  <button
-                    type="button"
-                    onClick={() => onBatchPredict(unpredictedItems)}
-                    title={`Run AI Taste Check on all ${unpredictedItems.length} unrated watchlist ${unpredictedItems.length === 1 ? 'title' : 'titles'}`}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors flex-shrink-0"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Predict All ({unpredictedItems.length})</span>
-                  </button>
-                )
-              )}
             </div>
-
-            {batchPredict.running && batchPredict.total > 0 && (
-              <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div
-                  className="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-300"
-                  style={{
-                    width: `${Math.max(4, Math.round((batchPredict.done / batchPredict.total) * 100))}%`,
-                  }}
-                />
+            {addingTitle && (
+              <div className="hidden sm:block text-xs text-indigo-600 dark:text-indigo-400 self-center font-medium">
+                Adding {addingTitle}...
               </div>
             )}
+          </div>
+        )}
 
-            {onSaveList && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => setActiveListId(null)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
-                    activeListId === null
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                      : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                  }`}
+        {batchPredict.running && batchPredict.total > 0 && (
+          <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div
+              className="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-300"
+              style={{
+                width: `${Math.max(4, Math.round((batchPredict.done / batchPredict.total) * 100))}%`,
+              }}
+            />
+          </div>
+        )}
+
+        {(watchlist.length > 0 || currentlyWatching.length > 0) && (
+          <div className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] pb-0.5">
+            <button
+              type="button"
+              onClick={() => setActiveListId(null)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors flex-shrink-0 ${
+                activeListId === null
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <span>All ({watchlist.length})</span>
+            </button>
+
+            {currentlyWatching.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveListId(isInProgressView ? null : 'in_progress')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors flex-shrink-0 whitespace-nowrap ${
+                  isInProgressView
+                    ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                    : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30 hover:bg-sky-100 dark:hover:bg-sky-500/25'
+                }`}
+              >
+                <PlayCircle className="w-3 h-3 flex-shrink-0" />
+                <span>{inProgressLabel}</span>
+                <span className="opacity-80">({currentlyWatching.length})</span>
+              </button>
+            )}
+
+            {onSaveList && customLists.map((list) => {
+              const style = LIST_COLOR_STYLES[list.color] || LIST_COLOR_STYLES.indigo;
+              const isActive = activeListId === list.id;
+              const visibleInListCount = (list.itemIds || []).filter((id) =>
+                watchlistIdSet.has(Number(id))
+              ).length;
+              return isActive ? (
+                <div
+                  key={list.id}
+                  className={`inline-flex items-center rounded-full text-[11px] font-semibold border transition-colors flex-shrink-0 ${style.pillActive}`}
                 >
-                  <span>All ({watchlist.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveListId(null)}
+                    className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 whitespace-nowrap"
+                  >
+                    <span>{list.name}</span>
+                    <span className="opacity-80">({visibleInListCount})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingList(list);
+                      setListEditorOpen(true);
+                    }}
+                    title={`Edit "${list.name}"`}
+                    className="inline-flex items-center justify-center p-1 mr-0.5 rounded-full hover:bg-white/20 transition-colors"
+                  >
+                    <Pencil className="w-3 h-3" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  key={list.id}
+                  type="button"
+                  onClick={() => setActiveListId(list.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors flex-shrink-0 whitespace-nowrap ${style.pillInactive}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+                  <span>{list.name}</span>
+                  <span className="opacity-80">({visibleInListCount})</span>
                 </button>
+              );
+            })}
 
-                {customLists.map((list) => {
-                  const style = LIST_COLOR_STYLES[list.color] || LIST_COLOR_STYLES.indigo;
-                  const isActive = activeListId === list.id;
-                  const visibleInListCount = (list.itemIds || []).filter((id) =>
-                    watchlistIdSet.has(Number(id))
-                  ).length;
-                  return isActive ? (
-                    <div
-                      key={list.id}
-                      className={`inline-flex items-center rounded-full text-[11px] font-semibold border transition-colors ${style.pillActive}`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setActiveListId(null)}
-                        className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1"
-                      >
-                        <span>{list.name}</span>
-                        <span className="opacity-80">({visibleInListCount})</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingList(list);
-                          setListEditorOpen(true);
-                        }}
-                        title={`Edit "${list.name}"`}
-                        className="inline-flex items-center justify-center p-1 mr-0.5 rounded-full hover:bg-white/20 transition-colors"
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      key={list.id}
-                      type="button"
-                      onClick={() => setActiveListId(list.id)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${style.pillInactive}`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
-                      <span>{list.name}</span>
-                      <span className="opacity-80">({visibleInListCount})</span>
-                    </button>
-                  );
-                })}
-
+            {mediaTypeFilter === 'game' && !isInProgressView && (
+              <>
+                <span className="w-px h-4 bg-slate-200 dark:bg-slate-700 flex-shrink-0 mx-0.5" aria-hidden="true" />
                 <button
                   type="button"
                   onClick={() => {
-                    setEditingList(null);
-                    setListEditorOpen(true);
+                    const active = ownershipFilter === 'owned' && platformFilter === 'all';
+                    setOwnershipFilter(active ? 'all' : 'owned');
+                    setPlatformFilter('all');
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-400 dark:hover:border-indigo-500/60 transition-colors"
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors flex-shrink-0 whitespace-nowrap ${
+                    ownershipFilter === 'owned' && platformFilter === 'all'
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
                 >
-                  <Plus className="w-3 h-3" />
-                  <span>New List</span>
+                  <span>Owned</span>
+                  <span className="opacity-80">({ownedGamesCount})</span>
                 </button>
-              </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const active = ownershipFilter === 'wishlist';
+                    setOwnershipFilter(active ? 'all' : 'wishlist');
+                    setPlatformFilter('all');
+                  }}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors flex-shrink-0 whitespace-nowrap ${
+                    ownershipFilter === 'wishlist'
+                      ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span>Wishlist</span>
+                  <span className="opacity-80">({wishlistGamesCount})</span>
+                </button>
+                {ownedPlatforms.map(({ platform, count }) => {
+                  const active = platformFilter === platform;
+                  return (
+                    <button
+                      key={platform}
+                      type="button"
+                      onClick={() => {
+                        if (active) {
+                          setPlatformFilter('all');
+                          setOwnershipFilter('all');
+                        } else {
+                          setOwnershipFilter('owned');
+                          setPlatformFilter(platform);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors flex-shrink-0 whitespace-nowrap ${
+                        active
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                          : 'bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/20'
+                      }`}
+                    >
+                      <span>{platform}</span>
+                      <span className="opacity-80">({count})</span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
+
+            {onSaveList && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingList(null);
+                  setListEditorOpen(true);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-400 dark:hover:border-indigo-500/60 transition-colors flex-shrink-0 whitespace-nowrap"
+              >
+                <Plus className="w-3 h-3" />
+                <span>New List</span>
+              </button>
             )}
           </div>
         )}
       </div>
 
-      {/* Currently Watching Collapsible Bar (collapsed by default) */}
-      {currentlyWatching.length > 0 && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowWatching((prev) => !prev)}
-            aria-expanded={showWatching}
-            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <PlayCircle className="w-4 h-4 text-sky-500 flex-shrink-0" />
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                {mediaTypeFilter === 'game'
-                  ? 'Currently Playing'
-                  : currentlyWatching.some((i) => i.media_type === 'game') &&
-                      currentlyWatching.some((i) => i.media_type === 'series')
-                    ? 'Currently Watching & Playing'
-                    : currentlyWatching.every((i) => i.media_type === 'game')
-                      ? 'Currently Playing'
-                      : 'Currently Watching'}
-              </span>
-              <span className="text-[11px] font-bold px-1.5 py-0.25 rounded-full bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300">
-                {currentlyWatching.length}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 dark:text-slate-500 flex-shrink-0">
-              <span>{showWatching ? 'Hide' : 'Show'}</span>
-              <ChevronDown
-                className={`w-4 h-4 transition-transform duration-200 ${showWatching ? 'rotate-180' : ''}`}
-              />
-            </div>
-          </button>
+      {/* In Progress View (when Playing / Watching pill is active) */}
+      {isInProgressView ? (
+        filteredInProgress.length === 0 ? (
+          <div className="text-center py-8 text-xs text-slate-400">
+            No in-progress titles match &ldquo;{filterText}&rdquo;.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+            {filteredInProgress.map((show) => {
+              const progress = formatWatchProgress(show);
+              const isGame = show.media_type === 'game';
+              const isSeries = show.media_type === 'series';
+              const progressLabel = progress
+                ? progress.label.replace(/^(?:Watching|Playing)\s*·\s*/, '')
+                : isGame
+                  ? 'Playing'
+                  : 'Watching';
+              return (
+                <button
+                  key={show.review_id || show.media_item_id}
+                  type="button"
+                  onClick={() => onSelectWatching && onSelectWatching(show)}
+                  className="group relative text-left flex flex-col focus:outline-none cursor-pointer"
+                >
+                  <div className="relative w-full aspect-[2/3] rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-800 shadow-sm group-hover:shadow-md group-hover:border-sky-400 dark:group-hover:border-sky-500/60 transition-all">
+                    <WatchlistPoster url={show.poster_url} title={show.title} mediaType={show.media_type || 'series'} />
 
-          {showWatching && (
-            <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {currentlyWatching.map((show) => {
-                const progress = formatWatchProgress(show);
-                return (
-                  <button
-                    key={show.review_id || show.media_item_id}
-                    type="button"
-                    onClick={() => onSelectWatching && onSelectWatching(show)}
-                    className="group flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-sky-400 dark:hover:border-sky-400/70 transition-all text-left focus:outline-none"
-                  >
-                    <div className="w-11 h-16 rounded-lg overflow-hidden bg-slate-200 dark:bg-slate-800 flex-shrink-0">
-                      <WatchlistPoster url={show.poster_url} title={show.title} mediaType={show.media_type || 'series'} />
+                    {/* Progress badge */}
+                    <div className="absolute top-2 left-2 inline-flex items-center gap-1 max-w-[calc(100%-3.5rem)] px-1.5 py-0.5 rounded-md bg-sky-600/95 text-white text-[10px] font-bold shadow-sm backdrop-blur-sm truncate">
+                      <PlayCircle className="w-2.5 h-2.5 flex-shrink-0" />
+                      <span className="truncate">{progressLabel}</span>
                     </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
-                        {show.title}
+
+                    {/* Rating badge (user rating if set, else IMDb/IGDB) */}
+                    {show.rating ? (
+                      <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-slate-950/80 text-white text-[10px] font-extrabold backdrop-blur-sm">
+                        {show.rating}/10
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[11px] font-semibold">
-                          <PlayCircle className="w-3 h-3 flex-shrink-0" />
-                          {progress
-                            ? progress.label.replace(/^(?:Watching|Playing)\s*·\s*/, '')
-                            : show.media_type === 'game'
-                              ? 'Playing'
-                              : 'Watching'}
+                    ) : show.imdb_rating ? (
+                      <div className="absolute top-2 right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-amber-400 text-[10px] font-bold backdrop-blur-sm">
+                        <Star className="w-2.5 h-2.5 fill-current" />
+                        {show.imdb_rating}
+                      </div>
+                    ) : null}
+
+                    {/* Media type badge when viewing All */}
+                    {mediaTypeFilter === 'all' && (
+                      <div className="absolute bottom-2 left-2">
+                        <span
+                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wide backdrop-blur-sm ${
+                            isGame
+                              ? 'bg-emerald-950/85 text-emerald-200 border border-emerald-500/30'
+                              : isSeries
+                                ? 'bg-purple-950/85 text-purple-200 border border-purple-500/30'
+                                : 'bg-slate-950/80 text-slate-200 border border-slate-600/40'
+                          }`}
+                        >
+                          {isGame ? (
+                            <Gamepad2 className="w-2.5 h-2.5" />
+                          ) : isSeries ? (
+                            <Tv className="w-2.5 h-2.5" />
+                          ) : (
+                            <Film className="w-2.5 h-2.5" />
+                          )}
+                          {isGame ? 'Game' : isSeries ? 'TV' : 'Movie'}
                         </span>
-                        {show.rating && (
-                          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                            {show.rating}/10
-                          </span>
-                        )}
                       </div>
-                      {show.year && (
-                        <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                          {show.year}
-                          {show.season_count > 0 &&
-                            ` · ${show.season_count} ${show.season_count === 1 ? 'season' : 'seasons'}`}
-                        </div>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      )}
+                    )}
+                  </div>
 
-      {/* Empty State */}
-      {watchlist.length === 0 && currentlyWatching.length === 0 ? (
+                  <div className="mt-2 px-0.5">
+                    <div className="text-xs font-bold text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                      {show.title}
+                    </div>
+                    {show.year && (
+                      <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                        {show.year}
+                        {show.season_count > 0 &&
+                          ` · ${show.season_count} ${show.season_count === 1 ? 'season' : 'seasons'}`}
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )
+      ) : watchlist.length === 0 && currentlyWatching.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-2">
           <Bookmark className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
           <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">

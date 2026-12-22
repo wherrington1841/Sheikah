@@ -81,7 +81,7 @@ function ReviewedMovieAutocomplete({ reviews, selectedMovieItemId, onSelect, med
         <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
-          value={open ? query : selectedReview ? `${selectedReview.title}${selectedReview.year ? ` (${selectedReview.year})` : ''}${selectedReview.rating ? ` — ${selectedReview.rating}/10` : ''}` : ''}
+          value={open ? query : selectedReview ? `${selectedReview.title}${selectedReview.year ? ` (${selectedReview.year})` : ''}` : ''}
           onFocus={() => {
             setOpen(true);
             setQuery('');
@@ -103,6 +103,15 @@ function ReviewedMovieAutocomplete({ reviews, selectedMovieItemId, onSelect, med
             onClick={() => setQuery('')}
             className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
             aria-label="Clear search"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        ) : !open && selectedReview ? (
+          <button
+            type="button"
+            onClick={() => onSelect(null)}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            aria-label="Clear selected title"
           >
             <X className="w-4 h-4" />
           </button>
@@ -229,12 +238,22 @@ function DiscoverTab({
   onOpenReviewModal,
   onMoreLikeThis,
 }) {
+  const [mobileFormOpen, setMobileFormOpen] = useState(false);
+
   const activeSession =
     recentSessions.find((s) => s.id === activeSessionId) || recentSessions[0] || null;
 
   const activeRecs = Array.isArray(activeSession?.recommendations)
     ? activeSession.recommendations
     : [];
+
+  useEffect(() => {
+    if (generating) {
+      setMobileFormOpen(false);
+    }
+  }, [generating]);
+
+  const hasSessions = recentSessions.length > 0;
 
   const canGenerate =
     reviews.length > 0 &&
@@ -251,40 +270,63 @@ function DiscoverTab({
           : 'movies & TV shows';
 
   return (
-    <div className="space-y-5">
-      {/* Control Panel */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+    <div className="space-y-4">
+      {/* Control Panel (collapsible on mobile once sessions exist) */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm">
+        {hasSessions && reviews.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setMobileFormOpen((prev) => !prev)}
+            aria-expanded={mobileFormOpen}
+            className={`md:hidden w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors ${
+              mobileFormOpen ? 'rounded-t-2xl' : 'rounded-2xl'
+            }`}
+          >
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+              <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+              <span>New Recommendations</span>
+            </div>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${mobileFormOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+        )}
+
+        <div
+          className={`p-4 sm:p-5 space-y-4 ${
+            hasSessions && reviews.length > 0
+              ? mobileFormOpen
+                ? 'border-t border-slate-100 dark:border-slate-800 md:border-t-0'
+                : 'hidden md:block'
+              : ''
+          }`}
+        >
         {/* Mode Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
-            <button
-              type="button"
-              onClick={() => setRecMode('single')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                recMode === 'single'
-                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              {isGameMode ? <Gamepad2 className="w-3.5 h-3.5" /> : <Film className="w-3.5 h-3.5" />}
-              {isGameMode ? 'More Like a Game' : 'More Like a Title'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setRecMode('profile')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                recMode === 'profile'
-                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              <Compass className="w-3.5 h-3.5" />
-              My Taste Profile
-            </button>
-          </div>
-          <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-            Recommending <strong className="text-slate-600 dark:text-slate-300">{targetLabel}</strong>
-          </span>
+        <div className="grid grid-cols-2 w-full p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <button
+            type="button"
+            onClick={() => setRecMode('single')}
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              recMode === 'single'
+                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            {isGameMode ? <Gamepad2 className="w-3.5 h-3.5" /> : <Film className="w-3.5 h-3.5" />}
+            {isGameMode ? 'More Like a Game' : 'More Like a Title'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setRecMode('profile')}
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              recMode === 'profile'
+                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5" />
+            My Taste Profile
+          </button>
         </div>
 
         {reviews.length === 0 ? (
@@ -405,6 +447,7 @@ function DiscoverTab({
             )}
           </>
         )}
+        </div>
       </div>
 
       {/* Loading State */}
@@ -426,8 +469,8 @@ function DiscoverTab({
 
       {/* Recent Sessions Bar */}
       {!generating && recentSessions.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] pb-0.5">
             <History className="w-4 h-4 text-slate-400 flex-shrink-0" />
             {recentSessions.map((session) => {
               const isSelected = activeSession?.id === session.id;
@@ -476,9 +519,9 @@ function DiscoverTab({
 
           {/* Taste Summary Banner */}
           {activeSession?.modifiers?.tasteSummary && (
-            <div className="bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-500/10 dark:to-purple-500/10 border border-indigo-200/70 dark:border-indigo-500/20 rounded-2xl px-4 py-3 flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-indigo-500 flex-shrink-0 mt-0.5" />
-              <div className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+            <div className="bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-500/10 dark:to-purple-500/10 border border-indigo-200/70 dark:border-indigo-500/20 rounded-xl px-3 py-2 flex items-start gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0 mt-0.5" />
+              <div className="text-[11px] sm:text-xs text-slate-700 dark:text-slate-200 leading-snug">
                 <span className="font-bold text-indigo-700 dark:text-indigo-300 mr-1.5">
                   {activeSession.mode === 'profile'
                     ? 'Taste Profile Target:'
@@ -486,7 +529,7 @@ function DiscoverTab({
                 </span>
                 {activeSession.modifiers.tasteSummary}
                 {activeSession.modifiers.moodPrompt && (
-                  <span className="ml-2 inline-block px-2 py-0.5 rounded-md bg-white/70 dark:bg-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                  <span className="ml-2 inline-block px-2 py-0.5 rounded-md bg-white/70 dark:bg-slate-800 text-[10px] font-medium text-slate-600 dark:text-slate-300">
                     Mood: {activeSession.modifiers.moodPrompt}
                   </span>
                 )}

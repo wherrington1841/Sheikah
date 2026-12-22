@@ -90,6 +90,8 @@ function TasteTab({
   const [mechanicSearch, setMechanicSearch] = useState('');
   const [lovedMechSort, setLovedMechSort] = useState('count');
   const [dislikedMechSort, setDislikedMechSort] = useState('count');
+  const [mobileMechTab, setMobileMechTab] = useState('loved');
+  const [mobileAspectTab, setMobileAspectTab] = useState('loved');
   const [topTagsMinTwo, setTopTagsMinTwo] = useState(true);
 
   const stats = useMemo(() => {
@@ -424,38 +426,44 @@ function TasteTab({
   return (
     <div className="space-y-5">
       {/* Quick Stats */}
-      <div className={`grid grid-cols-2 ${isGameMode ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3`}>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            {isGameMode
-              ? 'Games Reviewed'
-              : mediaTypeFilter === 'series'
-                ? 'Shows Reviewed'
-                : mediaTypeFilter === 'movie'
-                  ? 'Movies Reviewed'
-                  : 'Titles Reviewed'}
+      <div className={`grid ${isGameMode ? 'grid-cols-3 gap-2 sm:gap-3' : 'grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3'}`}>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-sm min-w-0">
+          <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 truncate">
+            {isGameMode ? (
+              <>
+                <span className="sm:hidden">Reviewed</span>
+                <span className="hidden sm:inline">Games Reviewed</span>
+              </>
+            ) : mediaTypeFilter === 'series' ? (
+              'Shows Reviewed'
+            ) : mediaTypeFilter === 'movie' ? (
+              'Movies Reviewed'
+            ) : (
+              'Titles Reviewed'
+            )}
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
             {stats.total}
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            Average Rating
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-sm min-w-0">
+          <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 truncate">
+            <span className="sm:hidden">Avg Rating</span>
+            <span className="hidden sm:inline">Average Rating</span>
           </div>
-          <div className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">
-            {stats.avgRating ? `${stats.avgRating} / 10` : '—'}
+          <div className="text-xl sm:text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1 whitespace-nowrap">
+            {stats.avgRating ? `${stats.avgRating}/10` : '—'}
           </div>
         </div>
 
         {!isGameMode && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
-              <Clock className="w-3 h-3" />
-              Runtime Sweet Spot
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-sm min-w-0">
+            <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1 truncate">
+              <Clock className="w-3 h-3 flex-shrink-0" />
+              <span className="truncate">Runtime Sweet Spot</span>
             </div>
-            <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+            <div className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
               {stats.avgHighRuntime ? `${stats.avgHighRuntime} min` : stats.avgAllRuntime ? `${stats.avgAllRuntime} min` : '—'}
             </div>
             {stats.avgHighRuntime && stats.avgAllRuntime && (
@@ -470,37 +478,46 @@ function TasteTab({
           type="button"
           onClick={() => stats.comfortCount > 0 && onClickComfortWatches && onClickComfortWatches()}
           disabled={stats.comfortCount === 0}
-          className="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:border-amber-400 dark:hover:border-amber-500/60 transition-colors disabled:opacity-80 disabled:cursor-default"
+          className="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-sm hover:border-amber-400 dark:hover:border-amber-500/60 transition-colors disabled:opacity-80 disabled:cursor-default min-w-0"
         >
-          <div className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
-            <Coffee className="w-3 h-3" />
-            {isGameMode ? 'Comfort Games' : 'Comfort Watches'}
+          <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1 truncate">
+            <Coffee className="w-3 h-3 flex-shrink-0" />
+            <span className="truncate">
+              {isGameMode ? (
+                <>
+                  <span className="sm:hidden">Comfort</span>
+                  <span className="hidden sm:inline">Comfort Games</span>
+                </>
+              ) : (
+                'Comfort Watches'
+              )}
+            </span>
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
             {stats.comfortCount}
           </div>
           {stats.comfortCount > 0 && (
-            <div className="text-[10px] text-slate-400 mt-0.5">Click to view</div>
+            <div className="hidden sm:block text-[10px] text-slate-400 mt-0.5">Click to view</div>
           )}
         </button>
       </div>
 
       {/* Auto-Derived Taste Signals */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-sm space-y-3 sm:space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
           {/* Top Genres */}
-          <div className="space-y-2">
+          <div className="space-y-1.5 sm:space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Top Genres
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto md:flex-wrap [&::-webkit-scrollbar]:hidden [scrollbar-width:none] pb-0.5">
               {stats.topGenres.length > 0 ? (
                 stats.topGenres.map((g) => (
                   <button
                     key={g}
                     type="button"
                     onClick={() => onClickChip(g)}
-                    className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors"
+                    className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors flex-shrink-0 whitespace-nowrap"
                   >
                     {g}
                   </button>
@@ -512,17 +529,17 @@ function TasteTab({
           </div>
 
           {/* Favorite Decades */}
-          <div className="space-y-2">
+          <div className="space-y-1.5 sm:space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
               <Calendar className="w-3 h-3" />
               Favorite Decades (7+ Rated)
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto md:flex-wrap [&::-webkit-scrollbar]:hidden [scrollbar-width:none] pb-0.5">
               {stats.topDecades.length > 0 ? (
                 stats.topDecades.map(({ decade, count }) => (
                   <span
                     key={decade}
-                    className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg bg-indigo-50/80 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                    className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg bg-indigo-50/80 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 flex-shrink-0 whitespace-nowrap"
                   >
                     {decade}
                     <span className="text-[10px] opacity-70">({count})</span>
@@ -535,12 +552,12 @@ function TasteTab({
           </div>
 
           {/* Auto-derived Highest-Rated Directors / Developers */}
-          <div className="space-y-2">
+          <div className="space-y-1.5 sm:space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
               <Clapperboard className="w-3 h-3" />
               {isGameMode ? 'Highest-Rated Studios (2+ Games)' : 'Highest-Rated Directors (2+ Films)'}
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto md:flex-wrap [&::-webkit-scrollbar]:hidden [scrollbar-width:none] pb-0.5">
               {stats.topAutoDirectors.length > 0 ? (
                 stats.topAutoDirectors.map((d) => (
                   <button
@@ -548,7 +565,7 @@ function TasteTab({
                     type="button"
                     onClick={() => onClickChip(d.name)}
                     title={`Average ${d.avg.toFixed(1)}/10 across ${d.count} ${isGameMode ? 'games' : 'titles'} — click to view`}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors flex-shrink-0 whitespace-nowrap"
                   >
                     <span>{d.name}</span>
                     <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
@@ -567,7 +584,7 @@ function TasteTab({
 
         {/* Highest-Rated Tags Spotlight */}
         {stats.topLoved.some((t) => t.avg !== null) && (
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+          <div className="pt-3 sm:pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1">
                 <TrendingUp className="w-3 h-3 text-emerald-500" />
@@ -600,7 +617,7 @@ function TasteTab({
             </div>
 
             {highestRatedTags.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto md:flex-wrap [&::-webkit-scrollbar]:hidden [scrollbar-width:none] pb-0.5">
                 {highestRatedTags.map((t) => {
                   const isBoosted = boostedSet.has(t.label.toLowerCase());
                   return (
@@ -609,7 +626,7 @@ function TasteTab({
                       type="button"
                       onClick={() => onClickChip(t.label)}
                       title={`Average ${t.avg.toFixed(1)}/10 across ${t.count} ${t.count === 1 ? 'movie' : 'movies'} — click to view`}
-                      className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg transition-colors ${
+                      className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg transition-colors flex-shrink-0 whitespace-nowrap ${
                         isBoosted
                           ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-300/80 dark:border-amber-500/40'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300'
@@ -660,18 +677,46 @@ function TasteTab({
             )}
           </div>
 
+          {/* Mobile Loved / Disliked switcher for Mechanics */}
+          <div className="md:hidden grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+            <button
+              type="button"
+              onClick={() => setMobileMechTab('loved')}
+              className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                mobileMechTab === 'loved'
+                  ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <ThumbsUp className="w-3.5 h-3.5" />
+              <span>Loved ({sortedLovedMechanics.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMechTab('disliked')}
+              className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                mobileMechTab === 'disliked'
+                  ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <ThumbsDown className="w-3.5 h-3.5" />
+              <span>Disliked ({sortedDislikedMechanics.length})</span>
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3.5 space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className={`${mobileMechTab === 'loved' ? '' : 'hidden md:block'} bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-2.5 sm:space-y-3`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                  <h3 className="hidden md:flex text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 items-center gap-1.5">
                     <ThumbsUp className="w-3.5 h-3.5" />
                     Top Loved Mechanics
                     <span className="text-[11px] font-semibold text-slate-400 ml-0.5">
                       ({sortedLovedMechanics.length})
                     </span>
                   </h3>
-                  <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                  <p className="hidden sm:block text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
                     Tap ★ on any mechanic to boost it in AI recommendations
                   </p>
                 </div>
@@ -706,13 +751,13 @@ function TasteTab({
                   {mechanicSearch ? `No loved mechanics matching "${mechanicSearch}".` : 'No loved mechanics tagged yet.'}
                 </p>
               ) : (
-                <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto pr-1 content-start">
+                <div className="flex flex-wrap gap-1.5 max-h-44 md:max-h-64 overflow-y-auto pr-1 content-start">
                   {sortedLovedMechanics.map(({ label, count, avg }) => {
                     const isBoosted = boostedSet.has(label.toLowerCase());
                     return (
                       <span
                         key={label}
-                        className={`inline-flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                        className={`inline-flex items-center gap-1 pl-1.5 pr-2 py-0.5 sm:pr-2.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-medium border transition-colors ${
                           isBoosted
                             ? 'bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-400 dark:border-amber-500/60 ring-1 ring-amber-400/30'
                             : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30'
@@ -763,17 +808,17 @@ function TasteTab({
               )}
             </div>
 
-            <div className="bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3.5 space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className={`${mobileMechTab === 'disliked' ? '' : 'hidden md:block'} bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-2.5 sm:space-y-3`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                  <h3 className="hidden md:flex text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 items-center gap-1.5">
                     <ThumbsDown className="w-3.5 h-3.5" />
                     Top Disliked Mechanics
                     <span className="text-[11px] font-semibold text-slate-400 ml-0.5">
                       ({sortedDislikedMechanics.length})
                     </span>
                   </h3>
-                  <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                  <p className="hidden sm:block text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
                     Tap ⊘ on any mechanic to mark as a hard dealbreaker for AI
                   </p>
                 </div>
@@ -808,13 +853,13 @@ function TasteTab({
                   {mechanicSearch ? `No disliked mechanics matching "${mechanicSearch}".` : 'No disliked mechanics tagged yet.'}
                 </p>
               ) : (
-                <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto pr-1 content-start">
+                <div className="flex flex-wrap gap-1.5 max-h-44 md:max-h-64 overflow-y-auto pr-1 content-start">
                   {sortedDislikedMechanics.map(({ label, count, avg }) => {
                     const isDealbreaker = dealbreakerSet.has(label.toLowerCase());
                     return (
                       <span
                         key={label}
-                        className={`inline-flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                        className={`inline-flex items-center gap-1 pl-1.5 pr-2 py-0.5 sm:pr-2.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-medium border transition-colors ${
                           isDealbreaker
                             ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
                             : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-500/30'
@@ -957,18 +1002,46 @@ function TasteTab({
           })()}
         </div>
 
+        {/* Mobile Loved / Disliked switcher for Aspects */}
+        <div className="md:hidden grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <button
+            type="button"
+            onClick={() => setMobileAspectTab('loved')}
+            className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              mobileAspectTab === 'loved'
+                ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <ThumbsUp className="w-3.5 h-3.5" />
+            <span>Loved ({sortedLoved.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileAspectTab('disliked')}
+            className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              mobileAspectTab === 'disliked'
+                ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <ThumbsDown className="w-3.5 h-3.5" />
+            <span>Disliked ({sortedDisliked.length})</span>
+          </button>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3.5 space-y-3">
-            <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className={`${mobileAspectTab === 'loved' ? '' : 'hidden md:block'} bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-2.5 sm:space-y-3`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                <h3 className="hidden md:flex text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 items-center gap-1.5">
                   <ThumbsUp className="w-3.5 h-3.5" />
                   Top Loved Aspects
                   <span className="text-[11px] font-semibold text-slate-400 ml-0.5">
                     ({sortedLoved.length})
                   </span>
                 </h3>
-                <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                <p className="hidden sm:block text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
                   Tap ★ on any chip to boost it in AI recommendations
                 </p>
               </div>
@@ -1003,13 +1076,13 @@ function TasteTab({
                 {tagSearch ? `No loved tags matching "${tagSearch}".` : 'No loved chips tagged yet.'}
               </p>
             ) : (
-              <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto pr-1 content-start">
+              <div className="flex flex-wrap gap-1.5 max-h-44 md:max-h-64 overflow-y-auto pr-1 content-start">
                 {sortedLoved.map(({ label, count, avg, isManual, manualPref }) => {
                   const isBoosted = boostedSet.has(label.toLowerCase());
                   return (
                     <span
                       key={label}
-                      className={`inline-flex items-center gap-1 pl-1.5 ${isManual ? 'pr-1.5' : 'pr-2.5'} py-1 rounded-full text-xs font-medium border transition-colors ${
+                      className={`inline-flex items-center gap-1 pl-1.5 ${isManual ? 'pr-1.5' : 'pr-2 sm:pr-2.5'} py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-medium border transition-colors ${
                         isBoosted
                           ? 'bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-400 dark:border-amber-500/60 ring-1 ring-amber-400/30'
                           : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30'
@@ -1075,17 +1148,17 @@ function TasteTab({
             )}
           </div>
 
-          <div className="bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3.5 space-y-3">
-            <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className={`${mobileAspectTab === 'disliked' ? '' : 'hidden md:block'} bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-2.5 sm:space-y-3`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                <h3 className="hidden md:flex text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 items-center gap-1.5">
                   <ThumbsDown className="w-3.5 h-3.5" />
                   Top Disliked Aspects
                   <span className="text-[11px] font-semibold text-slate-400 ml-0.5">
                     ({sortedDisliked.length})
                   </span>
                 </h3>
-                <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                <p className="hidden sm:block text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
                   Tap ⊘ on any chip to mark as a hard dealbreaker for AI
                 </p>
               </div>
@@ -1120,13 +1193,13 @@ function TasteTab({
                 {tagSearch ? `No disliked tags matching "${tagSearch}".` : 'No disliked chips tagged yet.'}
               </p>
             ) : (
-              <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto pr-1 content-start">
+              <div className="flex flex-wrap gap-1.5 max-h-44 md:max-h-64 overflow-y-auto pr-1 content-start">
                 {sortedDisliked.map(({ label, count, avg, isManual, manualPref }) => {
                   const isDealbreaker = dealbreakerSet.has(label.toLowerCase());
                   return (
                     <span
                       key={label}
-                      className={`inline-flex items-center gap-1 pl-1.5 ${isManual ? 'pr-1.5' : 'pr-2.5'} py-1 rounded-full text-xs font-medium border transition-colors ${
+                      className={`inline-flex items-center gap-1 pl-1.5 ${isManual ? 'pr-1.5' : 'pr-2 sm:pr-2.5'} py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-medium border transition-colors ${
                         isDealbreaker
                           ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
                           : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-500/30'

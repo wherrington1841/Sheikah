@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2, Film, Tv, Gamepad2, Layers } from 'lucide-react';
+import { Sparkles, Bookmark, Star, Plus, Compass, X, CheckCircle2, Film, Tv, Gamepad2, LayoutGrid } from 'lucide-react';
 import { useUser } from '../context/UserContext';
 import Header from '../components/common/Header';
 import DiscoverTab from '../components/media/DiscoverTab';
@@ -10,10 +10,11 @@ import TasteTab from '../components/media/TasteTab';
 import ReviewModal from '../components/media/ReviewModal';
 import MovieDetailModal from '../components/media/MovieDetailModal';
 import ReviewDetailModal from '../components/media/ReviewDetailModal';
+import MediaSelect from '../components/media/MediaSelect';
 import { parseImdbCsv, isUntaggedReview } from '../utils/imdbCsvParser';
 
 const MEDIA_TYPE_OPTIONS = [
-  { id: 'all', label: 'All', icon: Layers },
+  { id: 'all', label: 'All', icon: LayoutGrid },
   { id: 'movie', label: 'Movies', icon: Film },
   { id: 'series', label: 'TV Shows', shortLabel: 'TV', icon: Tv },
   { id: 'game', label: 'Games', icon: Gamepad2 },
@@ -131,9 +132,6 @@ function MediaApp() {
           if (cached.recentSessions?.length > 0) {
             setActiveSessionId((prev) => prev || cached.recentSessions[0].id);
           }
-          if (cached.reviews?.length > 0) {
-            setSelectedMovieItemId((prev) => prev || cached.reviews[0].media_item_id);
-          }
           hydratedFromCache = true;
           setLoading(false);
         }
@@ -196,9 +194,6 @@ function MediaApp() {
       if (loadedSessions.length > 0) {
         setActiveSessionId((prev) => prev || loadedSessions[0].id);
       }
-      if (loadedReviews.length > 0) {
-        setSelectedMovieItemId((prev) => prev || loadedReviews[0].media_item_id);
-      }
     } catch (err) {
       console.error('[MediaApp] Failed to load dashboard:', err);
       if (!hydratedFromCache) {
@@ -256,14 +251,10 @@ function MediaApp() {
   );
 
   useEffect(() => {
-    if (discoverReviews.length === 0) {
-      setSelectedMovieItemId(null);
-      return;
-    }
     setSelectedMovieItemId((prev) =>
-      discoverReviews.some((r) => Number(r.media_item_id) === Number(prev))
+      prev && discoverReviews.some((r) => Number(r.media_item_id) === Number(prev))
         ? prev
-        : discoverReviews[0].media_item_id
+        : null
     );
   }, [discoverReviews]);
 
@@ -1177,17 +1168,32 @@ function MediaApp() {
     </button>
   );
 
+  const mobileMediaTypeDropdown = (
+    <MediaSelect
+      value={mediaTypeFilter}
+      onChange={setMediaTypeFilter}
+      iconOnly
+      options={MEDIA_TYPE_OPTIONS.map((opt) => ({
+        value: opt.id,
+        label: opt.label,
+        icon: opt.icon,
+      }))}
+      buttonClassName="!rounded-lg !px-2.5 !py-1.5 shadow-sm"
+    />
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       <Header
         title="Watchlist"
         loading={loading || generating}
-        mobileRight={headerReviewButton}
+        mobileRight={mobileMediaTypeDropdown}
         desktopRight={headerReviewButton}
+        hideChildrenOnMobile
       >
-        {/* Tab Bar + Media Type Switcher */}
+        {/* Tab Bar + Media Type Switcher (md+) */}
         <div className="max-w-5xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 pt-1">
-          <div className="grid grid-cols-4 lg:flex lg:items-center gap-1 sm:gap-1.5">
+          <div className="grid grid-cols-4 lg:flex lg:items-center gap-1.5">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -1196,7 +1202,7 @@ function MediaApp() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all min-w-0 ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all min-w-0 ${
                     isActive
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -1223,15 +1229,14 @@ function MediaApp() {
                   key={opt.id}
                   type="button"
                   onClick={() => setMediaTypeFilter(opt.id)}
-                  className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
                     isSelected
                       ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span className="sm:hidden">{opt.shortLabel || opt.label}</span>
-                  <span className="hidden sm:inline">{opt.label}</span>
+                  <span>{opt.label}</span>
                 </button>
               );
             })}
@@ -1239,7 +1244,7 @@ function MediaApp() {
         </div>
       </Header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-4 py-5 pb-16">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-4 py-4 md:py-5 pb-24 md:pb-16">
         {importNotice && (
           <div
             className={`mb-4 rounded-2xl px-4 py-3 text-xs font-medium flex items-center justify-between gap-3 border ${
@@ -1423,6 +1428,8 @@ function MediaApp() {
         onEnrichMovie={handleEnrichWatchlistMovie}
         onUpdateOwnership={handleUpdateWatchlistOwnership}
         onUpdateNotes={handleUpdateWatchlistNotes}
+        customLists={customLists}
+        onToggleListItem={handleToggleListItem}
         onWatchedAndReview={(item) => {
           setDetailMovie(null);
           openReviewModal(item, null);
@@ -1441,6 +1448,40 @@ function MediaApp() {
         onGetRecsForMovie={handleGetRecsForMovie}
         onEnrichMovie={handleEnrichWatchlistMovie}
       />
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav
+        aria-label="Media sections"
+        className="md:hidden fixed -bottom-0.5 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-[calc(env(safe-area-inset-bottom)+2px)]"
+      >
+        <div className="grid grid-cols-4 px-2 py-1.5">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                  isActive
+                    ? 'text-indigo-600 dark:text-indigo-400'
+                    : 'text-slate-500 dark:text-slate-400 active:text-slate-800 dark:active:text-slate-200'
+                }`}
+              >
+                <span
+                  className={`flex items-center justify-center w-10 h-6 rounded-full transition-colors ${
+                    isActive ? 'bg-indigo-100 dark:bg-indigo-500/20' : ''
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                </span>
+                <span className="leading-none">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       <ReviewModal
         isOpen={reviewModalOpen}
