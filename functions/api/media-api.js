@@ -787,6 +787,65 @@ export async function onRequest(context) {
         }
       },
 
+      'search-imdb': async (body, _env, _pool, headers) => {
+        const { query = '', mediaType = 'all' } = body;
+        const trimmed = String(query || '').trim();
+        if (!trimmed) return jsonResponse({ results: [] }, headers);
+        try {
+          const url = `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(trimmed)}.json`;
+          const res = await fetch(url, {
+            headers: {
+              Accept: 'application/json',
+              'User-Agent': 'Mozilla/5.0',
+            },
+          });
+          if (!res.ok) return jsonResponse({ results: [] }, headers);
+          const data = await res.json();
+          const raw = Array.isArray(data?.d) ? data.d : [];
+          const movieQids = new Set(['movie', 'tvMovie', 'video', 'short']);
+          const seriesQids = new Set(['tvSeries', 'tvMiniSeries']);
+
+          const results = [];
+          for (const item of raw) {
+            if (!item?.id || !String(item.id).startsWith('tt') || !item?.l) continue;
+            const qid = item.qid || '';
+            let resolvedType = null;
+            if (movieQids.has(qid)) resolvedType = 'movie';
+            else if (seriesQids.has(qid)) resolvedType = 'series';
+            if (!resolvedType) continue;
+            if (mediaType === 'movie' && resolvedType !== 'movie') continue;
+            if (mediaType === 'series' && resolvedType !== 'series') continue;
+
+            // Skip behind-the-scenes / deleted scenes clutter unless explicitly searched
+            const lowerTitle = String(item.l).toLowerCase();
+            if (
+              (lowerTitle.includes('deleted scenes') ||
+                lowerTitle.startsWith('behind the scenes') ||
+                lowerTitle.startsWith('the making of')) &&
+              !trimmed.toLowerCase().includes('making') &&
+              !trimmed.toLowerCase().includes('behind') &&
+              !trimmed.toLowerCase().includes('deleted')
+            ) {
+              continue;
+            }
+
+            results.push({
+              id: item.id,
+              imdb_id: item.id,
+              name: item.l,
+              releaseInfo: item.y ? String(item.y) : '',
+              poster: item.i?.imageUrl || '',
+              _mediaType: resolvedType,
+              _qid: qid,
+            });
+          }
+          return jsonResponse({ results }, headers);
+        } catch (err) {
+          console.warn('[MediaAPI] search-imdb failed:', err.message);
+          return jsonResponse({ results: [] }, headers);
+        }
+      },
+
       'get-dashboard-data': async (body, env, pool, headers) => {
         const { userId, mediaType = 'all' } = body;
         if (!userId) return jsonResponse({ error: 'userId is required' }, headers, 400);
@@ -795,7 +854,7 @@ export async function onRequest(context) {
         const typeClause = filterByType ? ' AND m.media_type = $2' : '';
         const queryParams = filterByType ? [userId, normalizeMediaType(mediaType)] : [userId];
 
-        const [reviewsRes, watchlistRes, watchlistStatusRes, sessionsRes, favPeopleRes, tagPrefsRes] = await Promise.all([
+        const [reviewsRes, watchlistRes, watchlistStatusRes, sessionsRes, favPeopleRes, tagPrefsRes, listsRes, listItemsRes] = await Promise.all([
           pool.query(
             `SELECT
               r.id AS review_id,
@@ -895,6 +954,21 @@ export async function onRequest(context) {
             ORDER BY created_at DESC`,
             [userId]
           ),
+          pool.query(
+            `SELECT id, name, color, created_at, updated_at
+            FROM media_lists
+            WHERE user_id = $1
+            ORDER BY created_at ASC`,
+            [userId]
+          ).catch(() => ({ rows: [] })),
+          pool.query(
+            `SELECT li.list_id, li.media_item_id
+            FROM media_list_items li
+            JOIN media_lists l ON l.id = li.list_id
+            WHERE l.user_id = $1
+            ORDER BY li.added_at DESC`,
+            [userId]
+          ).catch(() => ({ rows: [] })),
         ]);
 
         const reviews = reviewsRes.rows.map(normalizeReviewRow);
@@ -902,6 +976,21 @@ export async function onRequest(context) {
         const watched = watchlistStatusRes.rows.filter(r => r.status === 'watched');
         const dismissed = watchlistStatusRes.rows.filter(r => r.status === 'dismissed');
         const recentSessions = sessionsRes.rows.map(normalizeSessionRow);
+
+        const listItemsByListId = new Map();
+        for (const row of listItemsRes.rows) {
+          const lid = Number(row.list_id);
+          if (!listItemsByListId.has(lid)) listItemsByListId.set(lid, []);
+          listItemsByListId.get(lid).push(Number(row.media_item_id));
+        }
+        const customLists = listsRes.rows.map((l) => ({
+          id: Number(l.id),
+          name: l.name,
+          color: l.color || 'indigo',
+          itemIds: listItemsByListId.get(Number(l.id)) || [],
+          created_at: l.created_at,
+          updated_at: l.updated_at,
+        }));
 
         return jsonResponse(
           {
@@ -918,6 +1007,7 @@ export async function onRequest(context) {
             recentSessions,
             favoritePeople: favPeopleRes.rows,
             tagPreferences: tagPrefsRes.rows,
+            customLists,
           },
           headers
         );
@@ -1776,6 +1866,170 @@ export async function onRequest(context) {
           },
           headers
         );
+      },
+
+      'save-media-list': async (body, _env, pool, headers) => {
+        const { userId, listId = null, name, color = 'indigo', mediaItemIds = null } = body;
+        const cleanName = String(name || '').trim().slice(0, 120);
+        if (!userId || !cleanName) {
+          return jsonResponse({ error: 'userId and name are required' }, headers, 400);
+        }
+        const allowedColors = new Set(['indigo', 'rose', 'amber', 'emerald', 'sky', 'purple']);
+        const cleanColor = allowedColors.has(color) ? color : 'indigo';
+
+        let savedId = listId ? Number(listId) : null;
+        if (savedId) {
+          const upd = await pool.query(
+            `UPDATE media_lists
+             SET name = $1, color = $2, updated_at = CURRENT_TIMESTAMP
+             WHERE id = $3 AND user_id = $4
+             RETURNING id`,
+            [cleanName, cleanColor, savedId, userId]
+          );
+          if (upd.rows.length === 0) {
+            return jsonResponse({ error: 'List not found' }, headers, 404);
+          }
+        } else {
+          const ins = await pool.query(
+            `INSERT INTO media_lists (user_id, name, color, created_at, updated_at)
+             VALUES ($1, $2, $3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+             RETURNING id`,
+            [userId, cleanName, cleanColor]
+          );
+          savedId = Number(ins.rows[0].id);
+        }
+
+        if (Array.isArray(mediaItemIds)) {
+          const uniqueIds = [...new Set(mediaItemIds.map(Number).filter((n) => Number.isFinite(n) && n > 0))];
+          await pool.query('DELETE FROM media_list_items WHERE list_id = $1', [savedId]);
+          if (uniqueIds.length > 0) {
+            await pool.query(
+              `INSERT INTO media_list_items (list_id, media_item_id, added_at)
+               SELECT $1, id, CURRENT_TIMESTAMP FROM unnest($2::int[]) AS id
+               ON CONFLICT (list_id, media_item_id) DO NOTHING`,
+              [savedId, uniqueIds]
+            );
+          }
+        }
+
+        const [listsRes, itemsRes] = await Promise.all([
+          pool.query('SELECT id, name, color, created_at, updated_at FROM media_lists WHERE user_id = $1 ORDER BY created_at ASC', [userId]),
+          pool.query(
+            `SELECT li.list_id, li.media_item_id
+             FROM media_list_items li
+             JOIN media_lists l ON l.id = li.list_id
+             WHERE l.user_id = $1
+             ORDER BY li.added_at DESC`,
+            [userId]
+          ),
+        ]);
+        const byList = new Map();
+        for (const r of itemsRes.rows) {
+          const lid = Number(r.list_id);
+          if (!byList.has(lid)) byList.set(lid, []);
+          byList.get(lid).push(Number(r.media_item_id));
+        }
+        const customLists = listsRes.rows.map((l) => ({
+          id: Number(l.id),
+          name: l.name,
+          color: l.color || 'indigo',
+          itemIds: byList.get(Number(l.id)) || [],
+          created_at: l.created_at,
+          updated_at: l.updated_at,
+        }));
+        const savedList = customLists.find((l) => l.id === savedId) || null;
+        return jsonResponse({ list: savedList, customLists }, headers);
+      },
+
+      'delete-media-list': async (body, _env, pool, headers) => {
+        const { userId, listId } = body;
+        if (!userId || !listId) {
+          return jsonResponse({ error: 'userId and listId are required' }, headers, 400);
+        }
+        await pool.query('DELETE FROM media_lists WHERE id = $1 AND user_id = $2', [Number(listId), userId]);
+
+        const [listsRes, itemsRes] = await Promise.all([
+          pool.query('SELECT id, name, color, created_at, updated_at FROM media_lists WHERE user_id = $1 ORDER BY created_at ASC', [userId]),
+          pool.query(
+            `SELECT li.list_id, li.media_item_id
+             FROM media_list_items li
+             JOIN media_lists l ON l.id = li.list_id
+             WHERE l.user_id = $1
+             ORDER BY li.added_at DESC`,
+            [userId]
+          ),
+        ]);
+        const byList = new Map();
+        for (const r of itemsRes.rows) {
+          const lid = Number(r.list_id);
+          if (!byList.has(lid)) byList.set(lid, []);
+          byList.get(lid).push(Number(r.media_item_id));
+        }
+        const customLists = listsRes.rows.map((l) => ({
+          id: Number(l.id),
+          name: l.name,
+          color: l.color || 'indigo',
+          itemIds: byList.get(Number(l.id)) || [],
+          created_at: l.created_at,
+          updated_at: l.updated_at,
+        }));
+        return jsonResponse({ customLists }, headers);
+      },
+
+      'toggle-list-item': async (body, _env, pool, headers) => {
+        const { userId, listId, mediaItemId, present } = body;
+        if (!userId || !listId || !mediaItemId) {
+          return jsonResponse({ error: 'userId, listId, and mediaItemId are required' }, headers, 400);
+        }
+        const lid = Number(listId);
+        const mid = Number(mediaItemId);
+        const ownCheck = await pool.query('SELECT id FROM media_lists WHERE id = $1 AND user_id = $2', [lid, userId]);
+        if (ownCheck.rows.length === 0) {
+          return jsonResponse({ error: 'List not found' }, headers, 404);
+        }
+
+        if (present === true) {
+          await pool.query(
+            'INSERT INTO media_list_items (list_id, media_item_id, added_at) VALUES ($1, $2, CURRENT_TIMESTAMP) ON CONFLICT (list_id, media_item_id) DO NOTHING',
+            [lid, mid]
+          );
+        } else if (present === false) {
+          await pool.query('DELETE FROM media_list_items WHERE list_id = $1 AND media_item_id = $2', [lid, mid]);
+        } else {
+          const exists = await pool.query('SELECT id FROM media_list_items WHERE list_id = $1 AND media_item_id = $2', [lid, mid]);
+          if (exists.rows.length > 0) {
+            await pool.query('DELETE FROM media_list_items WHERE list_id = $1 AND media_item_id = $2', [lid, mid]);
+          } else {
+            await pool.query('INSERT INTO media_list_items (list_id, media_item_id, added_at) VALUES ($1, $2, CURRENT_TIMESTAMP)', [lid, mid]);
+          }
+        }
+
+        const [listsRes, itemsRes] = await Promise.all([
+          pool.query('SELECT id, name, color, created_at, updated_at FROM media_lists WHERE user_id = $1 ORDER BY created_at ASC', [userId]),
+          pool.query(
+            `SELECT li.list_id, li.media_item_id
+             FROM media_list_items li
+             JOIN media_lists l ON l.id = li.list_id
+             WHERE l.user_id = $1
+             ORDER BY li.added_at DESC`,
+            [userId]
+          ),
+        ]);
+        const byList = new Map();
+        for (const r of itemsRes.rows) {
+          const id = Number(r.list_id);
+          if (!byList.has(id)) byList.set(id, []);
+          byList.get(id).push(Number(r.media_item_id));
+        }
+        const customLists = listsRes.rows.map((l) => ({
+          id: Number(l.id),
+          name: l.name,
+          color: l.color || 'indigo',
+          itemIds: byList.get(Number(l.id)) || [],
+          created_at: l.created_at,
+          updated_at: l.updated_at,
+        }));
+        return jsonResponse({ customLists }, headers);
       },
 
       'generate-recommendations': async (body, env, pool, headers) => {

@@ -510,6 +510,27 @@ async function runMigration() {
     `);
 
     await targetClient.query(`
+      CREATE TABLE IF NOT EXISTS media_lists (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL,
+        name VARCHAR(120) NOT NULL,
+        color VARCHAR(30) NOT NULL DEFAULT 'indigo',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_lists_user ON media_lists(user_id);
+
+      CREATE TABLE IF NOT EXISTS media_list_items (
+        id SERIAL PRIMARY KEY,
+        list_id INTEGER NOT NULL REFERENCES media_lists(id) ON DELETE CASCADE,
+        media_item_id INTEGER NOT NULL REFERENCES media_items(id) ON DELETE CASCADE,
+        added_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (list_id, media_item_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_list_items_list ON media_list_items(list_id);
+    `);
+
+    await targetClient.query(`
       CREATE TABLE IF NOT EXISTS media_play_logs (
         id SERIAL PRIMARY KEY,
         user_id VARCHAR(255) NOT NULL,

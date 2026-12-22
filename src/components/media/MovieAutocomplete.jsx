@@ -71,6 +71,42 @@ function MovieAutocomplete({
           return metas.map((m) => ({ ...m, _mediaType: type }));
         };
 
+        const fetchImdbSuggestions = async (type) => {
+          const res = await fetch('/api/media-api', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'search-imdb', query: trimmed, mediaType: type }),
+          });
+          if (!res.ok) return [];
+          const data = await res.json();
+          return Array.isArray(data?.results) ? data.results : [];
+        };
+
+        const mergeTitleResults = (imdbList, cinemetaList, limit) => {
+          const byId = new Map();
+          // Start with IMDb suggestions (better direct-to-video & alternate title matching)
+          // and enrich with Cinemeta metadata (ratings/genres) when both return the same tt ID
+          for (const item of imdbList) {
+            const id = item.imdb_id || item.id;
+            if (id && !byId.has(id)) byId.set(id, item);
+          }
+          for (const item of cinemetaList) {
+            const id = item.imdb_id || item.id;
+            if (!id) continue;
+            if (byId.has(id)) {
+              const prev = byId.get(id);
+              byId.set(id, {
+                ...item,
+                poster: item.poster || prev.poster,
+                releaseInfo: item.releaseInfo || prev.releaseInfo,
+              });
+            } else {
+              byId.set(id, item);
+            }
+          }
+          return Array.from(byId.values()).slice(0, limit);
+        };
+
         const fetchGames = async (limit = 12) => {
           const res = await fetch('/api/media-api', {
             method: 'POST',
@@ -94,17 +130,36 @@ function MovieAutocomplete({
 
         let merged = [];
         if (mediaType === 'movie') {
-          merged = (await fetchCatalog('movie')).slice(0, 12);
+          const [imdbMovies, cinemetaMovies] = await Promise.all([
+            fetchImdbSuggestions('movie').catch(() => []),
+            fetchCatalog('movie').catch(() => []),
+          ]);
+          merged = mergeTitleResults(imdbMovies, cinemetaMovies, 12);
         } else if (mediaType === 'series') {
-          merged = (await fetchCatalog('series')).slice(0, 12);
+          const [imdbSeries, cinemetaSeries] = await Promise.all([
+            fetchImdbSuggestions('series').catch(() => []),
+            fetchCatalog('series').catch(() => []),
+          ]);
+          merged = mergeTitleResults(imdbSeries, cinemetaSeries, 12);
         } else if (mediaType === 'game') {
           merged = (await fetchGames(12)).slice(0, 12);
         } else {
-          const [movies, series, games] = await Promise.all([
+          const [imdbAll, cinemetaMovies, cinemetaSeries, games] = await Promise.all([
+            fetchImdbSuggestions('all').catch(() => []),
             fetchCatalog('movie').catch(() => []),
             fetchCatalog('series').catch(() => []),
             fetchGames(8).catch(() => []),
           ]);
+          const movies = mergeTitleResults(
+            imdbAll.filter((x) => x._mediaType === 'movie'),
+            cinemetaMovies,
+            10
+          );
+          const series = mergeTitleResults(
+            imdbAll.filter((x) => x._mediaType === 'series'),
+            cinemetaSeries,
+            10
+          );
           // Interleave top movies, series, & games so all appear prominently
           const maxLen = Math.max(movies.length, series.length, games.length);
           for (let i = 0; i < maxLen && merged.length < 18; i++) {

@@ -75,6 +75,7 @@ function MediaApp() {
   const [recentSessions, setRecentSessions] = useState([]);
   const [favoritePeople, setFavoritePeople] = useState([]);
   const [tagPreferences, setTagPreferences] = useState([]);
+  const [customLists, setCustomLists] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
 
   // Discover controls state
@@ -126,6 +127,7 @@ function MediaApp() {
           setRecentSessions(Array.isArray(cached.recentSessions) ? cached.recentSessions : []);
           setFavoritePeople(Array.isArray(cached.favoritePeople) ? cached.favoritePeople : []);
           setTagPreferences(Array.isArray(cached.tagPreferences) ? cached.tagPreferences : []);
+          setCustomLists(Array.isArray(cached.customLists) ? cached.customLists : []);
           if (cached.recentSessions?.length > 0) {
             setActiveSessionId((prev) => prev || cached.recentSessions[0].id);
           }
@@ -162,6 +164,7 @@ function MediaApp() {
       const loadedDismissedIds = Array.isArray(data.dismissedExternalIds) ? data.dismissedExternalIds : [];
       const loadedFavPeople = Array.isArray(data.favoritePeople) ? data.favoritePeople : [];
       const loadedTagPrefs = Array.isArray(data.tagPreferences) ? data.tagPreferences : [];
+      const loadedCustomLists = Array.isArray(data.customLists) ? data.customLists : [];
 
       setReviews(loadedReviews);
       setWatchlist(loadedWatchlist);
@@ -170,6 +173,7 @@ function MediaApp() {
       setRecentSessions(loadedSessions);
       setFavoritePeople(loadedFavPeople);
       setTagPreferences(loadedTagPrefs);
+      setCustomLists(loadedCustomLists);
 
       try {
         sessionStorage.setItem(
@@ -182,6 +186,7 @@ function MediaApp() {
             recentSessions: loadedSessions,
             favoritePeople: loadedFavPeople,
             tagPreferences: loadedTagPrefs,
+            customLists: loadedCustomLists,
           })
         );
       } catch {
@@ -273,6 +278,10 @@ function MediaApp() {
   const watchlistExternalIdSet = useMemo(
     () => new Set(watchlist.map((w) => w.external_id)),
     [watchlist]
+  );
+  const reviewsByMediaItemId = useMemo(
+    () => new Map(reviews.map((r) => [Number(r.media_item_id), r])),
+    [reviews]
   );
   const watchedExternalIdSet = useMemo(
     () => new Set(watchedExternalIds),
@@ -454,12 +463,17 @@ function MediaApp() {
       });
       setDismissedExternalIds((prev) => prev.filter((id) => id !== item.external_id));
 
-      // Automatically run AI rating prediction for newly added items without one
+      // Automatically run AI rating prediction for newly added items without one (skip already-reviewed rewatches)
+      const alreadyReviewed = reviews.some(
+        (r) =>
+          Number(r.media_item_id) === Number(item.media_item_id) ||
+          (item.external_id && r.external_id === item.external_id)
+      );
       const hasScopedReviews =
         item.media_type === 'game'
           ? reviews.some((r) => r.media_type === 'game')
           : reviews.some((r) => r.media_type !== 'game');
-      if (!item.rec_reason && hasScopedReviews) {
+      if (!item.rec_reason && !alreadyReviewed && hasScopedReviews) {
         handleEvaluateWatchlistMovie(item).catch((err) => {
           console.warn(`[MediaApp] Auto-predict failed for "${item.title}":`, err.message);
         });
@@ -475,6 +489,7 @@ function MediaApp() {
         prev.includes(item.external_id) ? prev : [...prev, item.external_id]
       );
     }
+    return item;
   };
 
   const handleRemoveWatchlist = async (watchlistId) => {
@@ -544,6 +559,92 @@ function MediaApp() {
       }
     } catch (err) {
       console.error('[MediaApp] Update ownership failed:', err);
+    }
+  };
+
+  const syncCustomListsCache = (nextLists) => {
+    setCustomLists(nextLists);
+    try {
+      const key = `media_dashboard_v1_${currentUser.id}`;
+      const raw = sessionStorage.getItem(key);
+      if (raw) {
+        const cached = JSON.parse(raw);
+        sessionStorage.setItem(key, JSON.stringify({ ...cached, customLists: nextLists }));
+      }
+    } catch { /* ignore */ }
+  };
+
+  const handleSaveMediaList = async ({ listId, name, color, mediaItemIds }) => {
+    if (!currentUser?.id) return null;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'save-media-list',
+        userId: currentUser.id,
+        listId,
+        name,
+        color,
+        mediaItemIds,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to save list');
+    if (Array.isArray(data.customLists)) syncCustomListsCache(data.customLists);
+    return data.list || null;
+  };
+
+  const handleDeleteMediaList = async (listId) => {
+    if (!currentUser?.id || !listId) return;
+    const res = await fetch('/api/media-api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'delete-media-list',
+        userId: currentUser.id,
+        listId,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to delete list');
+    if (Array.isArray(data.customLists)) syncCustomListsCache(data.customLists);
+  };
+
+  const handleToggleListItem = async (listId, mediaItemId, present) => {
+    if (!currentUser?.id || !listId || !mediaItemId) return;
+    const lid = Number(listId);
+    const mid = Number(mediaItemId);
+
+    // Optimistic update
+    setCustomLists((prev) =>
+      prev.map((l) => {
+        if (l.id !== lid) return l;
+        const has = l.itemIds.includes(mid);
+        const shouldHave = present !== undefined ? Boolean(present) : !has;
+        if (shouldHave && !has) return { ...l, itemIds: [mid, ...l.itemIds] };
+        if (!shouldHave && has) return { ...l, itemIds: l.itemIds.filter((id) => id !== mid) };
+        return l;
+      })
+    );
+
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'toggle-list-item',
+          userId: currentUser.id,
+          listId: lid,
+          mediaItemId: mid,
+          present,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.customLists)) {
+        syncCustomListsCache(data.customLists);
+      }
+    } catch (err) {
+      console.error('[MediaApp] Toggle list item failed:', err);
     }
   };
 
@@ -1060,17 +1161,6 @@ function MediaApp() {
                 >
                   <Icon className="w-3.5 h-3.5 flex-shrink-0" />
                   <span className="truncate">{tab.label}</span>
-                  {tab.count !== null && tab.count > 0 && (
-                    <span
-                      className={`hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                        isActive
-                          ? 'bg-white/20 text-white'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -1154,11 +1244,20 @@ function MediaApp() {
                 predictingWatchlistIds={predictingWatchlistIds}
                 onBatchPredict={handleBatchPredictWatchlist}
                 onStopBatchPredict={handleStopBatchPredict}
-                onAddManual={(movie) =>
-                  handleUpsertWatchlist(movie, { status: 'want_to_watch', source: 'manual' })
-                }
+                onAddManual={async (movie, targetListId = null) => {
+                  const savedItem = await handleUpsertWatchlist(movie, { status: 'want_to_watch', source: 'manual' });
+                  if (targetListId && savedItem?.media_item_id) {
+                    await handleToggleListItem(targetListId, savedItem.media_item_id, true);
+                  }
+                }}
                 onSelectMovie={(item) => setDetailMovie(item)}
                 onUpdateOwnership={handleUpdateWatchlistOwnership}
+                reviewsByMediaItemId={reviewsByMediaItemId}
+                customLists={customLists}
+                allWatchlist={watchlist}
+                onSaveList={handleSaveMediaList}
+                onDeleteList={handleDeleteMediaList}
+                onToggleListItem={handleToggleListItem}
                 onSelectWatching={(item) => {
                   if (item.media_type === 'game' && item.review_id) {
                     navigate(`/media/review/${item.review_id}`);
@@ -1262,6 +1361,17 @@ function MediaApp() {
 
       <MovieDetailModal
         item={detailMovie}
+        existingReview={
+          detailMovie ? reviewsByMediaItemId.get(Number(detailMovie.media_item_id)) || null : null
+        }
+        onOpenExistingReview={(rev) => {
+          setDetailMovie(null);
+          if (rev.media_type === 'game' && rev.review_id) {
+            navigate(`/media/review/${rev.review_id}`);
+          } else {
+            setDetailReview(rev);
+          }
+        }}
         onClose={() => setDetailMovie(null)}
         onMarkWatched={(item) => handleUpsertWatchlist(item, { status: 'watched' })}
         onStartWatching={handleStartWatching}

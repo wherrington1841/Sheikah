@@ -14,9 +14,14 @@ import {
   ChevronDown,
   Check,
   Library,
+  Plus,
+  Pencil,
+  ListPlus,
+  X,
 } from 'lucide-react';
 import MovieAutocomplete from './MovieAutocomplete';
 import MediaSelect from './MediaSelect';
+import ListEditorModal, { LIST_COLOR_STYLES } from './ListEditorModal';
 import { formatWatchProgress } from '../../utils/imdbCsvParser';
 
 function getPredictedRating(item) {
@@ -78,12 +83,22 @@ function WatchlistTab({
   onAddManual,
   onSelectMovie,
   onUpdateOwnership,
+  reviewsByMediaItemId = new Map(),
+  customLists = [],
+  allWatchlist = null,
+  onSaveList,
+  onDeleteList,
+  onToggleListItem,
   onSelectWatching,
   onImportImdb,
   importingImdb = false,
 }) {
   const [filterText, setFilterText] = useState('');
   const [sortBy, setSortBy] = useState('recent');
+  const [activeListId, setActiveListId] = useState(null); // null = All Watchlist
+  const [listEditorOpen, setListEditorOpen] = useState(false);
+  const [editingList, setEditingList] = useState(null);
+  const [openListPopoverId, setOpenListPopoverId] = useState(null);
   const [ownershipFilter, setOwnershipFilter] = useState('all'); // 'all' | 'owned' | 'wishlist'
   const [platformFilter, setPlatformFilter] = useState('all');
   const [addingTitle, setAddingTitle] = useState('');
@@ -91,6 +106,44 @@ function WatchlistTab({
   const [visibleCount, setVisibleCount] = useState(40);
   const fileInputRef = useRef(null);
   const loadMoreRef = useRef(null);
+
+  const activeList = useMemo(
+    () => (activeListId !== null ? customLists.find((l) => l.id === activeListId) || null : null),
+    [customLists, activeListId]
+  );
+
+  // If the active list was deleted, fall back to All Watchlist
+  useEffect(() => {
+    if (activeListId !== null && !customLists.some((l) => l.id === activeListId)) {
+      setActiveListId(null);
+    }
+  }, [customLists, activeListId]);
+
+  // Close quick-assign popover on outside click
+  useEffect(() => {
+    if (openListPopoverId === null) return;
+    const handleOutside = () => setOpenListPopoverId(null);
+    document.addEventListener('click', handleOutside);
+    return () => document.removeEventListener('click', handleOutside);
+  }, [openListPopoverId]);
+
+  // Map media_item_id -> array of customLists containing it
+  const listsByMediaItemId = useMemo(() => {
+    const map = new Map();
+    for (const list of customLists) {
+      for (const mid of list.itemIds || []) {
+        const key = Number(mid);
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(list);
+      }
+    }
+    return map;
+  }, [customLists]);
+
+  const watchlistIdSet = useMemo(
+    () => new Set(watchlist.map((i) => Number(i.media_item_id))),
+    [watchlist]
+  );
 
   const gameItems = useMemo(() => watchlist.filter((i) => i.media_type === 'game'), [watchlist]);
   const ownedGamesCount = useMemo(() => gameItems.filter((i) => i.is_owned).length, [gameItems]);
@@ -115,14 +168,19 @@ function WatchlistTab({
   }, [mediaTypeFilter]);
 
   const unpredictedItems = useMemo(
-    () => watchlist.filter((item) => getPredictedRating(item) === null),
-    [watchlist]
+    () =>
+      watchlist.filter(
+        (item) =>
+          !reviewsByMediaItemId.has(Number(item.media_item_id)) &&
+          getPredictedRating(item) === null
+      ),
+    [watchlist, reviewsByMediaItemId]
   );
 
   const handleManualAdd = async (movie) => {
     setAddingTitle(movie.title);
     try {
-      await onAddManual(movie);
+      await onAddManual(movie, activeList?.id || null);
     } finally {
       setAddingTitle('');
     }
@@ -130,17 +188,21 @@ function WatchlistTab({
 
   const filteredList = useMemo(() => {
     const q = filterText.trim().toLowerCase();
-    let list = q
-      ? watchlist.filter(
-          (item) =>
-            item.title?.toLowerCase().includes(q) ||
-            item.director?.toLowerCase().includes(q) ||
-            item.rec_source_title?.toLowerCase().includes(q) ||
-            item.rec_reason?.toLowerCase().includes(q) ||
-            item.owned_platform?.toLowerCase().includes(q) ||
-            (Array.isArray(item.genres) && item.genres.some((g) => g.toLowerCase().includes(q)))
-        )
+    let list = activeList
+      ? watchlist.filter((item) => (activeList.itemIds || []).includes(Number(item.media_item_id)))
       : [...watchlist];
+
+    if (q) {
+      list = list.filter(
+        (item) =>
+          item.title?.toLowerCase().includes(q) ||
+          item.director?.toLowerCase().includes(q) ||
+          item.rec_source_title?.toLowerCase().includes(q) ||
+          item.rec_reason?.toLowerCase().includes(q) ||
+          item.owned_platform?.toLowerCase().includes(q) ||
+          (Array.isArray(item.genres) && item.genres.some((g) => g.toLowerCase().includes(q)))
+      );
+    }
 
     if (ownershipFilter === 'owned') {
       list = list.filter((item) => item.media_type === 'game' && item.is_owned);
@@ -156,8 +218,10 @@ function WatchlistTab({
 
     if (sortBy === 'predicted') {
       list.sort((a, b) => {
-        const pa = getPredictedRating(a) ?? -1;
-        const pb = getPredictedRating(b) ?? -1;
+        const revA = reviewsByMediaItemId.get(Number(a.media_item_id));
+        const revB = reviewsByMediaItemId.get(Number(b.media_item_id));
+        const pa = revA?.rating ?? getPredictedRating(a) ?? -1;
+        const pb = revB?.rating ?? getPredictedRating(b) ?? -1;
         if (pb !== pa) return pb - pa;
         return (parseFloat(b.imdb_rating) || 0) - (parseFloat(a.imdb_rating) || 0);
       });
@@ -173,7 +237,7 @@ function WatchlistTab({
       list.sort((a, b) => new Date(b.added_at || 0) - new Date(a.added_at || 0));
     }
     return list;
-  }, [watchlist, filterText, sortBy, ownershipFilter, platformFilter]);
+  }, [watchlist, activeList, filterText, sortBy, ownershipFilter, platformFilter, reviewsByMediaItemId]);
 
   useEffect(() => {
     setVisibleCount(40);
@@ -220,17 +284,27 @@ function WatchlistTab({
             <MovieAutocomplete
               onSelect={handleManualAdd}
               mediaType={mediaTypeFilter}
-              disabledIds={watchlistExternalIds}
-              disabledLabel={mediaTypeFilter === 'game' ? 'In Backlog' : 'In Watchlist'}
-              actionLabel={mediaTypeFilter === 'game' ? '+ Backlog' : '+ Watchlist'}
+              disabledIds={
+                activeList
+                  ? new Set(
+                      watchlist
+                        .filter((i) => (activeList.itemIds || []).includes(Number(i.media_item_id)))
+                        .map((i) => i.external_id)
+                    )
+                  : watchlistExternalIds
+              }
+              disabledLabel={activeList ? `In ${activeList.name}` : mediaTypeFilter === 'game' ? 'In Backlog' : 'In Watchlist'}
+              actionLabel={activeList ? `+ ${activeList.name}` : mediaTypeFilter === 'game' ? '+ Backlog' : '+ Watchlist'}
               placeholder={
-                mediaTypeFilter === 'game'
-                  ? 'Add video game to backlog...'
-                  : mediaTypeFilter === 'series'
-                    ? 'Add TV show to watchlist...'
-                    : mediaTypeFilter === 'movie'
-                      ? 'Add movie to watchlist...'
-                      : 'Add movie, TV show, or game...'
+                activeList
+                  ? `Add title to "${activeList.name}"...`
+                  : mediaTypeFilter === 'game'
+                    ? 'Add video game to backlog...'
+                    : mediaTypeFilter === 'series'
+                      ? 'Add TV show to watchlist...'
+                      : mediaTypeFilter === 'movie'
+                        ? 'Add movie to watchlist...'
+                        : 'Add movie, TV show, or game...'
               }
             />
           </div>
@@ -284,6 +358,29 @@ function WatchlistTab({
                   { value: 'oldest', label: 'Oldest' },
                 ]}
               />
+              {mediaTypeFilter === 'game' && (
+                <MediaSelect
+                  value={platformFilter !== 'all' ? `platform:${platformFilter}` : ownershipFilter}
+                  onChange={(val) => {
+                    if (val.startsWith('platform:')) {
+                      setOwnershipFilter('owned');
+                      setPlatformFilter(val.slice('platform:'.length));
+                    } else {
+                      setOwnershipFilter(val);
+                      setPlatformFilter('all');
+                    }
+                  }}
+                  options={[
+                    { value: 'all', label: 'All Games' },
+                    { value: 'owned', label: `Owned (${ownedGamesCount})` },
+                    { value: 'wishlist', label: `Wishlist (${wishlistGamesCount})` },
+                    ...ownedPlatforms.map(({ platform, count }) => ({
+                      value: `platform:${platform}`,
+                      label: `${platform} (${count})`,
+                    })),
+                  ]}
+                />
+              )}
               {batchPredict.running ? (
                 <button
                   type="button"
@@ -325,63 +422,76 @@ function WatchlistTab({
               </div>
             )}
 
-            {(mediaTypeFilter === 'game' || (mediaTypeFilter === 'all' && gameItems.length > 0)) && (
+            {onSaveList && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                {[
-                  { id: 'all', label: `All (${watchlist.length})` },
-                  { id: 'owned', label: `Owned (${ownedGamesCount})` },
-                  { id: 'wishlist', label: `Wishlist (${wishlistGamesCount})` },
-                ].map((pill) => {
-                  const active = ownershipFilter === pill.id && platformFilter === 'all';
-                  return (
-                    <button
-                      key={pill.id}
-                      type="button"
-                      onClick={() => {
-                        setOwnershipFilter(pill.id);
-                        setPlatformFilter('all');
-                      }}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
-                        active
-                          ? pill.id === 'owned'
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                            : 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                          : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                      }`}
+                <button
+                  type="button"
+                  onClick={() => setActiveListId(null)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                    activeListId === null
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                      : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <span>All ({watchlist.length})</span>
+                </button>
+
+                {customLists.map((list) => {
+                  const style = LIST_COLOR_STYLES[list.color] || LIST_COLOR_STYLES.indigo;
+                  const isActive = activeListId === list.id;
+                  const visibleInListCount = (list.itemIds || []).filter((id) =>
+                    watchlistIdSet.has(Number(id))
+                  ).length;
+                  return isActive ? (
+                    <div
+                      key={list.id}
+                      className={`inline-flex items-center rounded-full text-[11px] font-semibold border transition-colors ${style.pillActive}`}
                     >
-                      {pill.label}
+                      <button
+                        type="button"
+                        onClick={() => setActiveListId(null)}
+                        className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1"
+                      >
+                        <span>{list.name}</span>
+                        <span className="opacity-80">({visibleInListCount})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingList(list);
+                          setListEditorOpen(true);
+                        }}
+                        title={`Edit "${list.name}"`}
+                        className="inline-flex items-center justify-center p-1 mr-0.5 rounded-full hover:bg-white/20 transition-colors"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      key={list.id}
+                      type="button"
+                      onClick={() => setActiveListId(list.id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${style.pillInactive}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+                      <span>{list.name}</span>
+                      <span className="opacity-80">({visibleInListCount})</span>
                     </button>
                   );
                 })}
-                {ownedPlatforms.length > 0 && (
-                  <>
-                    <span className="text-slate-300 dark:text-slate-700 text-xs px-0.5">|</span>
-                    {ownedPlatforms.map(({ platform, count }) => {
-                      const active = platformFilter === platform;
-                      return (
-                        <button
-                          key={platform}
-                          type="button"
-                          onClick={() => {
-                            if (active) {
-                              setPlatformFilter('all');
-                            } else {
-                              setOwnershipFilter('owned');
-                              setPlatformFilter(platform);
-                            }
-                          }}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
-                            active
-                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                              : 'bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/20'
-                          }`}
-                        >
-                          {platform} ({count})
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingList(null);
+                    setListEditorOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-400 dark:hover:border-indigo-500/60 transition-colors"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>New List</span>
+                </button>
               </div>
             )}
           </div>
@@ -489,27 +599,49 @@ function WatchlistTab({
         </div>
       ) : watchlist.length === 0 ? null : filteredList.length === 0 ? (
         <div className="text-center py-8 text-xs text-slate-400">
-          No watchlist titles match &ldquo;{filterText}&rdquo;.
+          {filterText.trim()
+            ? `No titles match "${filterText}".`
+            : activeList
+              ? `No titles in "${activeList.name}" yet — add one above or click the edit icon to pick from your watchlist.`
+              : 'No watchlist titles match the active filter.'}
         </div>
       ) : (
         <div className="space-y-4">
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
           {visibleList.map((item) => {
-            const predicted = getPredictedRating(item);
+            const existingReview = reviewsByMediaItemId.get(Number(item.media_item_id)) || null;
+            const predicted = existingReview ? null : getPredictedRating(item);
             const isGame = item.media_type === 'game';
             const isSeries = item.media_type === 'series';
+            const itemLists = listsByMediaItemId.get(Number(item.media_item_id)) || [];
+            const isPopoverOpen = openListPopoverId === item.watchlist_id;
             return (
-            <button
+            <div
               key={item.watchlist_id}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => onSelectMovie(item)}
-              className="group text-left flex flex-col focus:outline-none"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectMovie(item);
+                }
+              }}
+              className="group relative text-left flex flex-col focus:outline-none cursor-pointer"
             >
               <div className="relative w-full aspect-[2/3] rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-800 shadow-sm group-hover:shadow-md group-hover:border-indigo-400 dark:group-hover:border-indigo-500/60 transition-all">
                 <WatchlistPoster url={item.poster_url} title={item.title} mediaType={item.media_type || 'movie'} />
 
-                {/* Subtle AI Rec / Predicted Rating badge */}
-                {predictingWatchlistIds.has(item.watchlist_id) ? (
+                {/* Actual Review Rating (if already reviewed) OR AI Predicted Rating badge */}
+                {existingReview?.rating ? (
+                  <div
+                    className="absolute top-2 left-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-600/95 text-white text-[10px] font-extrabold shadow-sm backdrop-blur-sm"
+                    title={`Your rating: ${existingReview.rating}/10 (${isGame ? 'Replay' : 'Rewatch'})`}
+                  >
+                    <Check className="w-2.5 h-2.5" />
+                    {existingReview.rating}/10
+                  </div>
+                ) : predictingWatchlistIds.has(item.watchlist_id) ? (
                   <div
                     className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-600/90 text-white text-[10px] font-bold shadow-sm backdrop-blur-sm"
                     title="Predicting your rating..."
@@ -549,28 +681,78 @@ function WatchlistTab({
                   </div>
                 )}
 
-                {/* Media type badge (only when viewing All) */}
-                {mediaTypeFilter === 'all' && (
-                  <div
-                    className={`absolute bottom-2 left-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/80 text-[10px] font-bold uppercase tracking-wide backdrop-blur-sm ${
-                      isGame ? 'text-emerald-300' : isSeries ? 'text-purple-300' : 'text-sky-300'
+                {/* Quick List Assign (All Watchlist) or Quick Remove (Active List) */}
+                {activeList && onToggleListItem ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleListItem(activeList.id, item.media_item_id, false);
+                    }}
+                    title={`Remove from "${activeList.name}"`}
+                    className={`absolute ${item.imdb_rating ? 'top-8' : 'top-2'} right-2 p-1 rounded-md bg-slate-950/80 text-slate-200 hover:bg-rose-600 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                ) : !activeList && customLists.length > 0 && onToggleListItem ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenListPopoverId((prev) =>
+                        prev === item.watchlist_id ? null : item.watchlist_id
+                      );
+                    }}
+                    title="Add to or remove from lists"
+                    className={`absolute ${item.imdb_rating ? 'top-8' : 'top-2'} right-2 p-1 rounded-md bg-slate-950/80 text-slate-200 hover:bg-indigo-600 hover:text-white transition-opacity backdrop-blur-sm ${
+                      isPopoverOpen ? 'opacity-100 bg-indigo-600 text-white' : 'opacity-0 group-hover:opacity-100'
                     }`}
                   >
-                    {isGame ? (
-                      <>
-                        <Gamepad2 className="w-2.5 h-2.5" />
-                        Game
-                      </>
-                    ) : isSeries ? (
-                      <>
-                        <Tv className="w-2.5 h-2.5" />
-                        TV
-                      </>
-                    ) : (
-                      <>
-                        <Film className="w-2.5 h-2.5" />
-                        Movie
-                      </>
+                    <ListPlus className="w-3 h-3" />
+                  </button>
+                ) : null}
+
+                {/* Bottom-left badges: Custom List flag (in All Watchlist) + Media Type */}
+                {((!activeList && itemLists.length > 0) || mediaTypeFilter === 'all') && (
+                  <div className="absolute bottom-2 left-2 flex flex-col items-start gap-1 max-w-[calc(100%-4.5rem)]">
+                    {!activeList && itemLists.length > 0 && (() => {
+                      const primary = itemLists[0];
+                      const pStyle = LIST_COLOR_STYLES[primary.color] || LIST_COLOR_STYLES.indigo;
+                      return (
+                        <div
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold shadow-sm backdrop-blur-sm max-w-full ${pStyle.badge}`}
+                          title={`In lists: ${itemLists.map((l) => l.name).join(', ')}`}
+                        >
+                          <span className="truncate">{primary.name}</span>
+                          {itemLists.length > 1 && (
+                            <span className="flex-shrink-0 opacity-90">+{itemLists.length - 1}</span>
+                          )}
+                        </div>
+                      );
+                    })()}
+                    {mediaTypeFilter === 'all' && (
+                      <div
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/80 text-[10px] font-bold uppercase tracking-wide backdrop-blur-sm ${
+                          isGame ? 'text-emerald-300' : isSeries ? 'text-purple-300' : 'text-sky-300'
+                        }`}
+                      >
+                        {isGame ? (
+                          <>
+                            <Gamepad2 className="w-2.5 h-2.5" />
+                            Game
+                          </>
+                        ) : isSeries ? (
+                          <>
+                            <Tv className="w-2.5 h-2.5" />
+                            TV
+                          </>
+                        ) : (
+                          <>
+                            <Film className="w-2.5 h-2.5" />
+                            Movie
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
@@ -611,6 +793,41 @@ function WatchlistTab({
                 )}
               </div>
 
+              {/* Quick List Checklist Popover */}
+              {isPopoverOpen && onToggleListItem && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute top-14 right-1 z-30 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1.5 space-y-0.5"
+                >
+                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Add to Lists
+                  </div>
+                  {customLists.map((list) => {
+                    const checked = (list.itemIds || []).includes(Number(item.media_item_id));
+                    const style = LIST_COLOR_STYLES[list.color] || LIST_COLOR_STYLES.indigo;
+                    return (
+                      <button
+                        key={list.id}
+                        type="button"
+                        onClick={() => onToggleListItem(list.id, item.media_item_id, !checked)}
+                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-left"
+                      >
+                        <span
+                          className={`w-4 h-4 rounded flex items-center justify-center border flex-shrink-0 ${
+                            checked
+                              ? `${style.dot} border-transparent text-white`
+                              : 'border-slate-300 dark:border-slate-600'
+                          }`}
+                        >
+                          {checked && <Check className="w-3 h-3" />}
+                        </span>
+                        <span className="truncate">{list.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="mt-2 px-0.5">
                 <div className="text-xs font-bold text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                   {item.title}
@@ -621,7 +838,7 @@ function WatchlistTab({
                   </div>
                 )}
               </div>
-            </button>
+            </div>
             );
           })}
         </div>
@@ -637,6 +854,24 @@ function WatchlistTab({
           </div>
         )}
         </div>
+      )}
+
+      {/* Create / Bulk-Edit List Modal */}
+      {onSaveList && (
+        <ListEditorModal
+          isOpen={listEditorOpen}
+          existingList={editingList}
+          watchlist={allWatchlist || watchlist}
+          onClose={() => {
+            setListEditorOpen(false);
+            setEditingList(null);
+          }}
+          onSave={async (payload) => {
+            const saved = await onSaveList(payload);
+            if (saved?.id) setActiveListId(saved.id);
+          }}
+          onDelete={onDeleteList}
+        />
       )}
     </div>
   );

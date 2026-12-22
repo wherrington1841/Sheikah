@@ -44,6 +44,8 @@ function parseStructuredEvaluation(recReason) {
  */
 function MovieDetailModal({
   item,
+  existingReview = null,
+  onOpenExistingReview,
   onClose,
   onWatchedAndReview,
   onMarkWatched,
@@ -387,8 +389,50 @@ function MovieDetailModal({
             </div>
           )}
 
-          {/* AI Recommendation / Taste Check Section */}
-          {structuredEval ? (
+          {/* Existing Review (if already reviewed) OR AI Recommendation / Taste Check Section */}
+          {existingReview ? (
+            <div className="bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/25 rounded-xl p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  <Check className="w-3.5 h-3.5" />
+                  Already Reviewed
+                </div>
+                <div className="flex items-center gap-2">
+                  {existingReview.rating && (
+                    <span className="px-2 py-0.5 rounded-lg text-xs font-extrabold bg-emerald-600 text-white">
+                      {existingReview.rating}/10
+                    </span>
+                  )}
+                  {onOpenExistingReview && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenExistingReview(existingReview)}
+                      className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:underline"
+                    >
+                      View Review →
+                    </button>
+                  )}
+                </div>
+              </div>
+              {existingReview.notes && (
+                <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed line-clamp-3">
+                  {existingReview.notes}
+                </p>
+              )}
+              {Array.isArray(existingReview.loved_aspects) && existingReview.loved_aspects.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {existingReview.loved_aspects.slice(0, 5).map((tag) => (
+                    <span
+                      key={tag}
+                      className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : structuredEval ? (
             <div className="bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400">
