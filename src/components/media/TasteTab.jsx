@@ -87,6 +87,9 @@ function TasteTab({
   const [tagSearch, setTagSearch] = useState('');
   const [lovedSort, setLovedSort] = useState('count');
   const [dislikedSort, setDislikedSort] = useState('count');
+  const [mechanicSearch, setMechanicSearch] = useState('');
+  const [lovedMechSort, setLovedMechSort] = useState('count');
+  const [dislikedMechSort, setDislikedMechSort] = useState('count');
   const [topTagsMinTwo, setTopTagsMinTwo] = useState(true);
 
   const stats = useMemo(() => {
@@ -234,9 +237,41 @@ function TasteTab({
     [tagPreferences]
   );
 
+  const manualLovedSet = useMemo(
+    () =>
+      new Set(
+        tagPreferences
+          .filter((p) => p.preference === 'loved')
+          .map((p) => p.tag.toLowerCase())
+      ),
+    [tagPreferences]
+  );
+
+  const manualDislikedSet = useMemo(
+    () =>
+      new Set(
+        tagPreferences
+          .filter((p) => p.preference === 'disliked')
+          .map((p) => p.tag.toLowerCase())
+      ),
+    [tagPreferences]
+  );
+
   const sortedLoved = useMemo(() => {
     const q = tagSearch.trim().toLowerCase();
-    return [...stats.topLoved]
+    const existingKeys = new Set(stats.topLoved.map((t) => t.label.toLowerCase()));
+    const mechKeys = new Set(stats.topLovedMechanics.map((t) => t.label.toLowerCase()));
+    const manualEntries = tagPreferences
+      .filter(
+        (p) =>
+          (p.preference === 'boosted' || p.preference === 'loved') &&
+          p.tag &&
+          !existingKeys.has(p.tag.toLowerCase()) &&
+          !(mediaTypeFilter === 'game' && mechKeys.has(p.tag.toLowerCase()))
+      )
+      .map((p) => ({ label: p.tag, count: 0, avg: null, isManual: true, manualPref: p.preference }));
+
+    return [...stats.topLoved, ...manualEntries]
       .filter((t) => !q || t.label.toLowerCase().includes(q))
       .sort((a, b) => {
         if (lovedSort === 'avg') {
@@ -250,14 +285,27 @@ function TasteTab({
           Number(boostedSet.has(b.label.toLowerCase())) -
             Number(boostedSet.has(a.label.toLowerCase())) ||
           b.count - a.count ||
-          (b.avg ?? 0) - (a.avg ?? 0)
+          (b.avg ?? 0) - (a.avg ?? 0) ||
+          a.label.localeCompare(b.label)
         );
       });
-  }, [stats.topLoved, boostedSet, tagSearch, lovedSort]);
+  }, [stats.topLoved, stats.topLovedMechanics, tagPreferences, mediaTypeFilter, boostedSet, tagSearch, lovedSort]);
 
   const sortedDisliked = useMemo(() => {
     const q = tagSearch.trim().toLowerCase();
-    return [...stats.topDisliked]
+    const existingKeys = new Set(stats.topDisliked.map((t) => t.label.toLowerCase()));
+    const mechKeys = new Set(stats.topDislikedMechanics.map((t) => t.label.toLowerCase()));
+    const manualEntries = tagPreferences
+      .filter(
+        (p) =>
+          (p.preference === 'dealbreaker' || p.preference === 'disliked') &&
+          p.tag &&
+          !existingKeys.has(p.tag.toLowerCase()) &&
+          !(mediaTypeFilter === 'game' && mechKeys.has(p.tag.toLowerCase()))
+      )
+      .map((p) => ({ label: p.tag, count: 0, avg: null, isManual: true, manualPref: p.preference }));
+
+    return [...stats.topDisliked, ...manualEntries]
       .filter((t) => !q || t.label.toLowerCase().includes(q))
       .sort((a, b) => {
         if (dislikedSort === 'avg') {
@@ -271,10 +319,53 @@ function TasteTab({
           Number(dealbreakerSet.has(b.label.toLowerCase())) -
             Number(dealbreakerSet.has(a.label.toLowerCase())) ||
           b.count - a.count ||
+          (a.avg ?? 99) - (b.avg ?? 99) ||
+          a.label.localeCompare(b.label)
+        );
+      });
+  }, [stats.topDisliked, stats.topDislikedMechanics, tagPreferences, mediaTypeFilter, dealbreakerSet, tagSearch, dislikedSort]);
+
+  const sortedLovedMechanics = useMemo(() => {
+    const q = mechanicSearch.trim().toLowerCase();
+    return [...stats.topLovedMechanics]
+      .filter((t) => !q || t.label.toLowerCase().includes(q))
+      .sort((a, b) => {
+        if (lovedMechSort === 'avg') {
+          return (
+            (b.avg ?? -1) - (a.avg ?? -1) ||
+            b.count - a.count ||
+            a.label.localeCompare(b.label)
+          );
+        }
+        return (
+          Number(boostedSet.has(b.label.toLowerCase())) -
+            Number(boostedSet.has(a.label.toLowerCase())) ||
+          b.count - a.count ||
+          (b.avg ?? 0) - (a.avg ?? 0)
+        );
+      });
+  }, [stats.topLovedMechanics, boostedSet, mechanicSearch, lovedMechSort]);
+
+  const sortedDislikedMechanics = useMemo(() => {
+    const q = mechanicSearch.trim().toLowerCase();
+    return [...stats.topDislikedMechanics]
+      .filter((t) => !q || t.label.toLowerCase().includes(q))
+      .sort((a, b) => {
+        if (dislikedMechSort === 'avg') {
+          return (
+            (a.avg ?? 99) - (b.avg ?? 99) ||
+            b.count - a.count ||
+            a.label.localeCompare(b.label)
+          );
+        }
+        return (
+          Number(dealbreakerSet.has(b.label.toLowerCase())) -
+            Number(dealbreakerSet.has(a.label.toLowerCase())) ||
+          b.count - a.count ||
           (a.avg ?? 99) - (b.avg ?? 99)
         );
       });
-  }, [stats.topDisliked, dealbreakerSet, tagSearch, dislikedSort]);
+  }, [stats.topDislikedMechanics, dealbreakerSet, mechanicSearch, dislikedMechSort]);
 
   const highestRatedTags = useMemo(() => {
     return stats.topLoved
@@ -547,68 +638,229 @@ function TasteTab({
 
       {/* Top Game Mechanics (Games mode) */}
       {isGameMode && (stats.topLovedMechanics.length > 0 || stats.topDislikedMechanics.length > 0) && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-            <Wrench className="w-3.5 h-3.5 text-emerald-500" />
-            Top Game Mechanics
-          </h3>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={mechanicSearch}
+              onChange={(e) => setMechanicSearch(e.target.value)}
+              placeholder="Search your loved & disliked mechanics to boost (★) or mark dealbreakers (⊘)..."
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+            />
+            {mechanicSearch && (
+              <button
+                type="button"
+                onClick={() => setMechanicSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                aria-label="Clear mechanics search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3.5 space-y-2.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                <ThumbsUp className="w-3 h-3" />
-                Loved Mechanics ({stats.topLovedMechanics.length})
+            <div className="bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3.5 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                    <ThumbsUp className="w-3.5 h-3.5" />
+                    Top Loved Mechanics
+                    <span className="text-[11px] font-semibold text-slate-400 ml-0.5">
+                      ({sortedLovedMechanics.length})
+                    </span>
+                  </h3>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                    Tap ★ on any mechanic to boost it in AI recommendations
+                  </p>
+                </div>
+                <div className="inline-flex items-center rounded-lg bg-slate-200/70 dark:bg-slate-800 p-0.5 text-[10px] font-bold flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setLovedMechSort('count')}
+                    className={`px-2 py-0.5 rounded-md transition-colors ${
+                      lovedMechSort === 'count'
+                        ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    Most Used
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLovedMechSort('avg')}
+                    className={`px-2 py-0.5 rounded-md transition-colors ${
+                      lovedMechSort === 'avg'
+                        ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    Highest Rated
+                  </button>
+                </div>
               </div>
-              {stats.topLovedMechanics.length === 0 ? (
-                <p className="text-xs text-slate-400 italic">None tagged yet.</p>
+
+              {sortedLovedMechanics.length === 0 ? (
+                <p className="text-xs text-slate-400 italic">
+                  {mechanicSearch ? `No loved mechanics matching "${mechanicSearch}".` : 'No loved mechanics tagged yet.'}
+                </p>
               ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {stats.topLovedMechanics.map(({ label, count, avg }) => (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() => onClickChip(label)}
-                      title={`Filter games by "${label}"${avg !== null ? ` (avg ${avg.toFixed(1)}/10)` : ''}`}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 hover:underline"
-                    >
-                      <span>{label}</span>
-                      {(avg !== null || count > 1) && (
-                        <span className="text-[10px] font-bold px-1.5 rounded-full bg-emerald-200/80 dark:bg-emerald-500/30">
-                          {avg !== null ? avg.toFixed(1) : ''}
-                          {avg !== null && count > 1 ? ` · ×${count}` : count > 1 ? `×${count}` : ''}
-                        </span>
-                      )}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto pr-1 content-start">
+                  {sortedLovedMechanics.map(({ label, count, avg }) => {
+                    const isBoosted = boostedSet.has(label.toLowerCase());
+                    return (
+                      <span
+                        key={label}
+                        className={`inline-flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                          isBoosted
+                            ? 'bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-400 dark:border-amber-500/60 ring-1 ring-amber-400/30'
+                            : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30'
+                        }`}
+                      >
+                        {onToggleTagPreference && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleTagPreference(label, 'boosted')}
+                            title={
+                              isBoosted
+                                ? 'Remove AI boost'
+                                : 'Boost this mechanic in AI recommendations & predicted ratings'
+                            }
+                            className={`p-0.5 rounded-full transition-colors ${
+                              isBoosted
+                                ? 'text-amber-500 hover:text-amber-600'
+                                : 'text-emerald-600/60 dark:text-emerald-300/60 hover:text-amber-500'
+                            }`}
+                          >
+                            <Star className={`w-3.5 h-3.5 ${isBoosted ? 'fill-current' : ''}`} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onClickChip(label)}
+                          title={`Filter games by "${label}"${avg !== null ? ` (avg ${avg.toFixed(1)}/10)` : ''}`}
+                          className="inline-flex items-center gap-1.5 hover:underline"
+                        >
+                          <span>{label}</span>
+                          {(avg !== null || count > 1) && (
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                                isBoosted
+                                  ? 'bg-amber-200/80 dark:bg-amber-500/30'
+                                  : 'bg-emerald-200/80 dark:bg-emerald-500/30'
+                              }`}
+                            >
+                              {avg !== null ? avg.toFixed(1) : ''}
+                              {avg !== null && count > 1 ? ` · ×${count}` : count > 1 ? `×${count}` : ''}
+                            </span>
+                          )}
+                        </button>
+                      </span>
+                    );
+                  })}
                 </div>
               )}
             </div>
 
-            <div className="bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3.5 space-y-2.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1">
-                <ThumbsDown className="w-3 h-3" />
-                Disliked Mechanics ({stats.topDislikedMechanics.length})
+            <div className="bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3.5 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                    <ThumbsDown className="w-3.5 h-3.5" />
+                    Top Disliked Mechanics
+                    <span className="text-[11px] font-semibold text-slate-400 ml-0.5">
+                      ({sortedDislikedMechanics.length})
+                    </span>
+                  </h3>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                    Tap ⊘ on any mechanic to mark as a hard dealbreaker for AI
+                  </p>
+                </div>
+                <div className="inline-flex items-center rounded-lg bg-slate-200/70 dark:bg-slate-800 p-0.5 text-[10px] font-bold flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDislikedMechSort('count')}
+                    className={`px-2 py-0.5 rounded-md transition-colors ${
+                      dislikedMechSort === 'count'
+                        ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    Most Used
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDislikedMechSort('avg')}
+                    className={`px-2 py-0.5 rounded-md transition-colors ${
+                      dislikedMechSort === 'avg'
+                        ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    Lowest Rated
+                  </button>
+                </div>
               </div>
-              {stats.topDislikedMechanics.length === 0 ? (
-                <p className="text-xs text-slate-400 italic">None tagged yet.</p>
+
+              {sortedDislikedMechanics.length === 0 ? (
+                <p className="text-xs text-slate-400 italic">
+                  {mechanicSearch ? `No disliked mechanics matching "${mechanicSearch}".` : 'No disliked mechanics tagged yet.'}
+                </p>
               ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {stats.topDislikedMechanics.map(({ label, count, avg }) => (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() => onClickChip(label)}
-                      title={`Filter games by "${label}"${avg !== null ? ` (avg ${avg.toFixed(1)}/10)` : ''}`}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30 hover:underline"
-                    >
-                      <span>{label}</span>
-                      {(avg !== null || count > 1) && (
-                        <span className="text-[10px] font-bold px-1.5 rounded-full bg-rose-200/80 dark:bg-rose-500/30">
-                          {avg !== null ? avg.toFixed(1) : ''}
-                          {avg !== null && count > 1 ? ` · ×${count}` : count > 1 ? `×${count}` : ''}
-                        </span>
-                      )}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto pr-1 content-start">
+                  {sortedDislikedMechanics.map(({ label, count, avg }) => {
+                    const isDealbreaker = dealbreakerSet.has(label.toLowerCase());
+                    return (
+                      <span
+                        key={label}
+                        className={`inline-flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                          isDealbreaker
+                            ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                            : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-500/30'
+                        }`}
+                      >
+                        {onToggleTagPreference && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleTagPreference(label, 'dealbreaker')}
+                            title={
+                              isDealbreaker
+                                ? 'Remove hard dealbreaker'
+                                : 'Mark as a hard dealbreaker in AI recommendations & predicted ratings'
+                            }
+                            className={`p-0.5 rounded-full transition-colors ${
+                              isDealbreaker
+                                ? 'text-white hover:opacity-80'
+                                : 'text-rose-600/60 dark:text-rose-300/60 hover:text-rose-600'
+                            }`}
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onClickChip(label)}
+                          title={`Filter games by "${label}"${avg !== null ? ` (avg ${avg.toFixed(1)}/10)` : ''}`}
+                          className="inline-flex items-center gap-1.5 hover:underline"
+                        >
+                          <span>{label}</span>
+                          {(avg !== null || count > 1) && (
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                                isDealbreaker
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-rose-200/80 dark:bg-rose-500/30'
+                              }`}
+                            >
+                              {avg !== null ? avg.toFixed(1) : ''}
+                              {avg !== null && count > 1 ? ` · ×${count}` : count > 1 ? `×${count}` : ''}
+                            </span>
+                          )}
+                        </button>
+                      </span>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -618,25 +870,91 @@ function TasteTab({
 
       {/* Top Loved & Disliked Chips */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={tagSearch}
-            onChange={(e) => setTagSearch(e.target.value)}
-            placeholder="Search your loved & disliked tags to boost (★) or mark dealbreakers (⊘)..."
-            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
-          />
-          {tagSearch && (
-            <button
-              type="button"
-              onClick={() => setTagSearch('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              aria-label="Clear tag search"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={tagSearch}
+              onChange={(e) => setTagSearch(e.target.value)}
+              placeholder="Search tags — or type a new one (e.g. Horror) to boost (★) or ban (⊘)..."
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+            />
+            {tagSearch && (
+              <button
+                type="button"
+                onClick={() => setTagSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                aria-label="Clear tag search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          {onToggleTagPreference && tagSearch.trim() && (() => {
+            const trimmed = tagSearch.trim();
+            const lower = trimmed.toLowerCase();
+            return (
+              <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+                {!manualLovedSet.has(lower) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onToggleTagPreference(trimmed, 'loved');
+                      setTagSearch('');
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/40 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
+                    title={`Add "${trimmed}" as a liked tag`}
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5" />
+                    <span>Like</span>
+                  </button>
+                )}
+                {!boostedSet.has(lower) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onToggleTagPreference(trimmed, 'boosted');
+                      setTagSearch('');
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-500/50 hover:bg-amber-100 dark:hover:bg-amber-500/30 transition-colors whitespace-nowrap"
+                    title={`Add "${trimmed}" as a boosted tag for AI recommendations`}
+                  >
+                    <Star className="w-3.5 h-3.5 fill-current text-amber-500" />
+                    <span>Boost</span>
+                  </button>
+                )}
+                {!manualDislikedSet.has(lower) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onToggleTagPreference(trimmed, 'disliked');
+                      setTagSearch('');
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition-colors whitespace-nowrap"
+                    title={`Add "${trimmed}" as a disliked tag`}
+                  >
+                    <ThumbsDown className="w-3.5 h-3.5" />
+                    <span>Dislike</span>
+                  </button>
+                )}
+                {!dealbreakerSet.has(lower) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onToggleTagPreference(trimmed, 'dealbreaker');
+                      setTagSearch('');
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-colors whitespace-nowrap"
+                    title={`Add "${trimmed}" as a hard dealbreaker for AI recommendations`}
+                  >
+                    <Ban className="w-3.5 h-3.5" />
+                    <span>Dealbreaker</span>
+                  </button>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -686,12 +1004,12 @@ function TasteTab({
               </p>
             ) : (
               <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto pr-1 content-start">
-                {sortedLoved.map(({ label, count, avg }) => {
+                {sortedLoved.map(({ label, count, avg, isManual, manualPref }) => {
                   const isBoosted = boostedSet.has(label.toLowerCase());
                   return (
                     <span
                       key={label}
-                      className={`inline-flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      className={`inline-flex items-center gap-1 pl-1.5 ${isManual ? 'pr-1.5' : 'pr-2.5'} py-1 rounded-full text-xs font-medium border transition-colors ${
                         isBoosted
                           ? 'bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-400 dark:border-amber-500/60 ring-1 ring-amber-400/30'
                           : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30'
@@ -717,9 +1035,13 @@ function TasteTab({
                       )}
                       <button
                         type="button"
-                        onClick={() => onClickChip(label)}
-                        title={`Filter reviews by "${label}"${avg !== null ? ` (avg ${avg.toFixed(1)}/10)` : ''}`}
-                        className="inline-flex items-center gap-1.5 hover:underline"
+                        onClick={() => !isManual && onClickChip(label)}
+                        title={
+                          isManual
+                            ? 'Manual preference (not yet in any reviews)'
+                            : `Filter reviews by "${label}"${avg !== null ? ` (avg ${avg.toFixed(1)}/10)` : ''}`
+                        }
+                        className={`inline-flex items-center gap-1.5 ${isManual ? 'cursor-default' : 'hover:underline'}`}
                       >
                         <span>{label}</span>
                         {(avg !== null || count > 1) && (
@@ -735,6 +1057,17 @@ function TasteTab({
                           </span>
                         )}
                       </button>
+                      {isManual && onToggleTagPreference && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleTagPreference(label, manualPref || 'loved')}
+                          title="Remove manual tag"
+                          aria-label={`Remove ${label}`}
+                          className="p-0.5 rounded-full opacity-60 hover:opacity-100 transition-opacity"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
                     </span>
                   );
                 })}
@@ -788,12 +1121,12 @@ function TasteTab({
               </p>
             ) : (
               <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto pr-1 content-start">
-                {sortedDisliked.map(({ label, count, avg }) => {
+                {sortedDisliked.map(({ label, count, avg, isManual, manualPref }) => {
                   const isDealbreaker = dealbreakerSet.has(label.toLowerCase());
                   return (
                     <span
                       key={label}
-                      className={`inline-flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      className={`inline-flex items-center gap-1 pl-1.5 ${isManual ? 'pr-1.5' : 'pr-2.5'} py-1 rounded-full text-xs font-medium border transition-colors ${
                         isDealbreaker
                           ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
                           : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-500/30'
@@ -819,9 +1152,13 @@ function TasteTab({
                       )}
                       <button
                         type="button"
-                        onClick={() => onClickChip(label)}
-                        title={`Filter reviews by "${label}"${avg !== null ? ` (avg ${avg.toFixed(1)}/10)` : ''}`}
-                        className="inline-flex items-center gap-1.5 hover:underline"
+                        onClick={() => !isManual && onClickChip(label)}
+                        title={
+                          isManual
+                            ? 'Manual preference (not yet in any reviews)'
+                            : `Filter reviews by "${label}"${avg !== null ? ` (avg ${avg.toFixed(1)}/10)` : ''}`
+                        }
+                        className={`inline-flex items-center gap-1.5 ${isManual ? 'cursor-default' : 'hover:underline'}`}
                       >
                         <span>{label}</span>
                         {(avg !== null || count > 1) && (
@@ -837,6 +1174,17 @@ function TasteTab({
                           </span>
                         )}
                       </button>
+                      {isManual && onToggleTagPreference && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleTagPreference(label, manualPref || 'disliked')}
+                          title="Remove manual tag"
+                          aria-label={`Remove ${label}`}
+                          className="p-0.5 rounded-full opacity-60 hover:opacity-100 transition-opacity"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
                     </span>
                   );
                 })}

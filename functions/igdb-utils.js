@@ -22,6 +22,9 @@ const IGDB_GAME_FIELDS = [
   'platforms.name',
   'platforms.abbreviation',
   'version_parent',
+  'videos.name',
+  'videos.video_id',
+  'websites.url',
   'slug',
   'url',
 ].join(', ');
@@ -163,6 +166,24 @@ function formatIgdbRating(game) {
   return (raw / 10).toFixed(1);
 }
 
+function extractBestTrailerId(videos) {
+  if (!Array.isArray(videos) || videos.length === 0) return '';
+  const valid = videos.filter((v) => v?.video_id && /^[A-Za-z0-9_-]{6,20}$/.test(String(v.video_id).trim()));
+  if (valid.length === 0) return '';
+  const preferred =
+    valid.find((v) => /launch\s*trailer|official\s*trailer|gameplay\s*trailer/i.test(v.name || '')) ||
+    valid.find((v) => /trailer/i.test(v.name || '')) ||
+    valid.find((v) => /teaser|gameplay/i.test(v.name || '')) ||
+    valid[0];
+  return String(preferred.video_id).trim();
+}
+
+function extractSteamUrl(websites) {
+  if (!Array.isArray(websites) || websites.length === 0) return '';
+  const match = websites.find((w) => typeof w?.url === 'string' && /store\.steampowered\.com\/app\//i.test(w.url));
+  return match ? match.url.trim() : '';
+}
+
 export function normalizeIgdbGame(game, fallbackTitle = '', fallbackYear = '') {
   if (!game) {
     const year = extractIgdbYear(null, fallbackYear);
@@ -204,6 +225,8 @@ export function normalizeIgdbGame(game, fallbackTitle = '', fallbackYear = '') {
     runtime: '',
     season_count: null,
     igdb_url: game.url || (game.slug ? `https://www.igdb.com/games/${game.slug}` : ''),
+    trailer_youtube_id: extractBestTrailerId(game.videos),
+    steam_url: extractSteamUrl(game.websites),
   };
 }
 

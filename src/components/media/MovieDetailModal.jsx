@@ -55,6 +55,11 @@ function MovieDetailModal({
   const [loadingSynopsis, setLoadingSynopsis] = useState(false);
   const [showDebugPayload, setShowDebugPayload] = useState(false);
   const [copiedPayload, setCopiedPayload] = useState(false);
+  const [trailerId, setTrailerId] = useState('');
+  const [steamUrl, setSteamUrl] = useState('');
+  const [showTrailer, setShowTrailer] = useState(false);
+  const [loadingTrailer, setLoadingTrailer] = useState(false);
+  const [noTrailerFound, setNoTrailerFound] = useState(false);
 
   useEffect(() => {
     setModalOpenState(Boolean(item));
@@ -62,6 +67,11 @@ function MovieDetailModal({
     setEvaluating(false);
     setShowDebugPayload(false);
     setCopiedPayload(false);
+    setTrailerId(item?.trailer_youtube_id || '');
+    setSteamUrl(item?.steam_url || '');
+    setShowTrailer(false);
+    setLoadingTrailer(false);
+    setNoTrailerFound(false);
     return () => setModalOpenState(false);
   }, [item]);
 
@@ -225,8 +235,108 @@ function MovieDetailModal({
                   </a>
                 </div>
               )}
+
+              {item.media_type === 'game' && item.title && (
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={loadingTrailer}
+                    onClick={async () => {
+                      if (showTrailer) {
+                        setShowTrailer(false);
+                        return;
+                      }
+                      if (trailerId) {
+                        setShowTrailer(true);
+                        return;
+                      }
+                      setLoadingTrailer(true);
+                      setNoTrailerFound(false);
+                      try {
+                        const res = await fetch('/api/media-api', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            action: 'get-game-trailer',
+                            externalId: item.external_id || '',
+                            title: item.title || '',
+                            year: item.year || '',
+                          }),
+                        });
+                        const data = await res.json();
+                        if (data.steamUrl) setSteamUrl(data.steamUrl);
+                        if (data.trailerYoutubeId) {
+                          setTrailerId(data.trailerYoutubeId);
+                          setShowTrailer(true);
+                        } else {
+                          setNoTrailerFound(true);
+                          window.open(
+                            `https://www.youtube.com/results?search_query=${encodeURIComponent(`${item.title} game trailer`)}`,
+                            '_blank',
+                            'noopener,noreferrer'
+                          );
+                        }
+                      } catch {
+                        window.open(
+                          `https://www.youtube.com/results?search_query=${encodeURIComponent(`${item.title} game trailer`)}`,
+                          '_blank',
+                          'noopener,noreferrer'
+                        );
+                      } finally {
+                        setLoadingTrailer(false);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                      showTrailer
+                        ? 'text-rose-600 dark:text-rose-400 hover:underline'
+                        : 'text-indigo-600 dark:text-indigo-400 hover:underline'
+                    }`}
+                  >
+                    {loadingTrailer ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : showTrailer ? (
+                      <X className="w-3.5 h-3.5" />
+                    ) : (
+                      <PlayCircle className="w-3.5 h-3.5" />
+                    )}
+                    {loadingTrailer ? 'Loading...' : showTrailer ? 'Hide Trailer' : noTrailerFound ? 'YouTube Trailer' : 'Watch Trailer'}
+                  </button>
+                  <span className="text-slate-300 dark:text-slate-700 text-xs">•</span>
+                  <a
+                    href={steamUrl || `https://store.steampowered.com/search/?term=${encodeURIComponent(item.title)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                  >
+                    Steam
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                  <span className="text-slate-300 dark:text-slate-700 text-xs">•</span>
+                  <a
+                    href={`https://www.dekudeals.com/search?q=${encodeURIComponent(item.title)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                  >
+                    Deku Deals
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              )}
             </div>
           </div>
+
+          {showTrailer && trailerId && (
+            <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <iframe
+                src={`https://www.youtube.com/embed/${trailerId}?autoplay=1&rel=0`}
+                title={`${item.title} Trailer`}
+                className="w-full h-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+          )}
 
           {/* AI Recommendation / Taste Check Section */}
           {structuredEval ? (
@@ -267,6 +377,12 @@ function MovieDetailModal({
                   </button>
                 </div>
               </div>
+
+              {item.rec_source_title && item.rec_source_title !== 'AI Taste Check' && (
+                <div className="text-[11px] font-medium text-indigo-600/90 dark:text-indigo-300/90 bg-white/70 dark:bg-slate-900/50 border border-indigo-200/70 dark:border-indigo-500/25 rounded-lg px-2.5 py-1.5">
+                  <span className="font-bold">Discovered via:</span> {item.rec_source_title}
+                </div>
+              )}
 
               {structuredEval.summary && (
                 <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">

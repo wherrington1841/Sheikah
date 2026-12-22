@@ -505,11 +505,19 @@ function DiscoverTab({
                 <RecommendationCard
                   key={rec.external_id || rec.title}
                   rec={rec}
-                  sourceTitle={
-                    activeSession.mode === 'profile'
-                      ? 'Taste Profile'
-                      : activeSession.source_title
-                  }
+                  sourceTitle={(() => {
+                    const parts = [
+                      activeSession.mode === 'profile'
+                        ? 'Taste Profile'
+                        : activeSession.source_title || 'Discover',
+                    ];
+                    const mode = activeSession.modifiers?.discoveryMode;
+                    if (mode === 'hidden_gems') parts.push('Hidden Gems');
+                    else if (mode === 'acclaimed') parts.push('Critically Acclaimed');
+                    const mood = String(activeSession.modifiers?.moodPrompt || '').trim();
+                    if (mood) parts.push(`"${mood}"`);
+                    return parts.join(' · ');
+                  })()}
                   isInWatchlist={watchlistExternalIds.has(rec.external_id)}
                   isWatched={watchedExternalIds.has(rec.external_id)}
                   isDismissed={dismissedExternalIds.has(rec.external_id)}

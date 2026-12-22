@@ -108,6 +108,7 @@ function WatchlistTab({
           (item) =>
             item.title?.toLowerCase().includes(q) ||
             item.director?.toLowerCase().includes(q) ||
+            item.rec_source_title?.toLowerCase().includes(q) ||
             item.rec_reason?.toLowerCase().includes(q) ||
             (Array.isArray(item.genres) && item.genres.some((g) => g.toLowerCase().includes(q)))
         )
@@ -418,7 +419,11 @@ function WatchlistTab({
                 ) : predicted !== null ? (
                   <div
                     className="absolute top-2 left-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-600/95 text-white text-[10px] font-extrabold shadow-sm backdrop-blur-sm"
-                    title={`AI Predicted Rating: ${predicted}/10`}
+                    title={
+                      item.rec_source_title && item.rec_source_title !== 'AI Taste Check'
+                        ? `AI Predicted Rating: ${predicted}/10 · Discovered via ${item.rec_source_title}`
+                        : `AI Predicted Rating: ${predicted}/10`
+                    }
                   >
                     <Sparkles className="w-2.5 h-2.5" />
                     {predicted}/10

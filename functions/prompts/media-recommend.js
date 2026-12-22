@@ -54,7 +54,6 @@ Return ONLY valid JSON matching this exact schema:
       "title": "Exact Canonical Game Title",
       "year": "YYYY",
       "mediaType": "game",
-      "predictedRating": 8,
       "pitch": "2-3 concrete sentences explaining the match.",
       "matchedAspects": ["Aspect 1", "Aspect 2"],
       "caveat": ""
@@ -128,7 +127,6 @@ Return ONLY valid JSON matching this exact schema:
       "title": "Exact Canonical Title",
       "year": "YYYY",
       "mediaType": "${isSeries ? 'series' : 'movie'}",
-      "predictedRating": 8,
       "pitch": "2-3 concrete sentences explaining the match.",
       "matchedAspects": ["Aspect 1", "Aspect 2"],
       "caveat": ""

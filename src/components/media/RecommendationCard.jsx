@@ -12,6 +12,9 @@ import {
   Star,
   AlertCircle,
   PenLine,
+  Play,
+  Loader2,
+  X,
 } from 'lucide-react';
 
 /**
@@ -32,6 +35,57 @@ function RecommendationCard({
 }) {
   const [busyAction, setBusyAction] = useState(null);
   const [justMarkedSeen, setJustMarkedSeen] = useState(false);
+  const [trailerId, setTrailerId] = useState(rec.trailer_youtube_id || '');
+  const [steamUrl, setSteamUrl] = useState(rec.steam_url || '');
+  const [showTrailer, setShowTrailer] = useState(false);
+  const [loadingTrailer, setLoadingTrailer] = useState(false);
+  const [noTrailerFound, setNoTrailerFound] = useState(false);
+
+  const handleToggleTrailer = async () => {
+    if (showTrailer) {
+      setShowTrailer(false);
+      return;
+    }
+    if (trailerId) {
+      setShowTrailer(true);
+      return;
+    }
+    setLoadingTrailer(true);
+    setNoTrailerFound(false);
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'get-game-trailer',
+          externalId: rec.external_id || '',
+          title: rec.title || '',
+          year: rec.year || '',
+        }),
+      });
+      const data = await res.json();
+      if (data.steamUrl) setSteamUrl(data.steamUrl);
+      if (data.trailerYoutubeId) {
+        setTrailerId(data.trailerYoutubeId);
+        setShowTrailer(true);
+      } else {
+        setNoTrailerFound(true);
+        window.open(
+          `https://www.youtube.com/results?search_query=${encodeURIComponent(`${rec.title} game trailer`)}`,
+          '_blank',
+          'noopener,noreferrer'
+        );
+      }
+    } catch {
+      window.open(
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(`${rec.title} game trailer`)}`,
+        '_blank',
+        'noopener,noreferrer'
+      );
+    } finally {
+      setLoadingTrailer(false);
+    }
+  };
 
   const imdbUrl = rec.external_id?.startsWith('tt')
     ? `https://www.imdb.com/title/${rec.external_id}/`
@@ -99,6 +153,50 @@ function RecommendationCard({
             )}
           </div>
 
+          {isGame && rec.title && (
+            <div className="flex flex-wrap items-center gap-2 mt-1">
+              <button
+                type="button"
+                disabled={loadingTrailer}
+                onClick={handleToggleTrailer}
+                className={`inline-flex items-center gap-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                  showTrailer
+                    ? 'text-rose-600 dark:text-rose-400 hover:underline'
+                    : 'text-indigo-600 dark:text-indigo-400 hover:underline'
+                }`}
+              >
+                {loadingTrailer ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : showTrailer ? (
+                  <X className="w-3 h-3" />
+                ) : (
+                  <Play className="w-3 h-3 fill-current" />
+                )}
+                {loadingTrailer ? 'Loading...' : showTrailer ? 'Hide Trailer' : noTrailerFound ? 'YouTube Trailer' : 'Trailer'}
+              </button>
+              <span className="text-slate-300 dark:text-slate-700 text-[10px]">•</span>
+              <a
+                href={steamUrl || `https://store.steampowered.com/search/?term=${encodeURIComponent(rec.title)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+              >
+                Steam
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              <span className="text-slate-300 dark:text-slate-700 text-[10px]">•</span>
+              <a
+                href={`https://www.dekudeals.com/search?q=${encodeURIComponent(rec.title)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+              >
+                Deku Deals
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1">
             {isGame && (
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold uppercase">
@@ -110,12 +208,6 @@ function RecommendationCard({
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-[10px] font-bold uppercase">
                 <Tv className="w-2.5 h-2.5" />
                 TV
-              </span>
-            )}
-            {rec.predictedRating && (
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[11px] font-extrabold">
-                <Sparkles className="w-2.5 h-2.5" />
-                Est. {rec.predictedRating}/10
               </span>
             )}
             {rec.imdb_rating && (
@@ -147,6 +239,19 @@ function RecommendationCard({
           )}
         </div>
       </div>
+
+      {/* Inline Embedded Trailer */}
+      {showTrailer && trailerId && (
+        <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <iframe
+            src={`https://www.youtube.com/embed/${trailerId}?autoplay=1&rel=0`}
+            title={`${rec.title} Trailer`}
+            className="w-full h-full"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        </div>
+      )}
 
       {/* AI Pitch */}
       {rec.pitch && (

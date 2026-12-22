@@ -638,6 +638,14 @@ function MediaApp() {
     const data = await res.json();
     if (res.ok && Array.isArray(data.tagPreferences)) {
       setTagPreferences(data.tagPreferences);
+      try {
+        const key = `media_dashboard_v1_${currentUser.id}`;
+        const raw = sessionStorage.getItem(key);
+        if (raw) {
+          const cached = JSON.parse(raw);
+          sessionStorage.setItem(key, JSON.stringify({ ...cached, tagPreferences: data.tagPreferences }));
+        }
+      } catch { /* ignore */ }
     }
   };
 
@@ -1134,22 +1142,14 @@ function MediaApp() {
                 watchlistExternalIds={watchlistExternalIdSet}
                 watchedExternalIds={watchedExternalIdSet}
                 dismissedExternalIds={dismissedExternalIdSet}
-                onAddWatchlist={(rec, sourceTitle) => {
-                  const recReason = rec.predictedRating
-                    ? JSON.stringify({
-                        predictedRating: rec.predictedRating,
-                        summary: rec.pitch || '',
-                        likelyLikes: Array.isArray(rec.matchedAspects) ? rec.matchedAspects : [],
-                        likelyDislikes: rec.caveat ? [rec.caveat] : [],
-                      })
-                    : rec.pitch || null;
-                  return handleUpsertWatchlist(rec, {
+                onAddWatchlist={(rec, sourceTitle) =>
+                  handleUpsertWatchlist(rec, {
                     status: 'want_to_watch',
                     source: 'recommendation',
-                    recReason,
+                    recReason: null,
                     recSourceTitle: sourceTitle || null,
-                  });
-                }}
+                  })
+                }
                 onMarkSeen={(rec) =>
                   handleUpsertWatchlist(rec, { status: 'watched', source: 'recommendation' })
                 }

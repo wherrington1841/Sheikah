@@ -561,6 +561,12 @@ function buildBalancedTasteContext(
   const hardDealbreakers = (Array.isArray(tagPreferences) ? tagPreferences : [])
     .filter((p) => p.preference === 'dealbreaker')
     .map((p) => p.tag);
+  const manualLovedTags = (Array.isArray(tagPreferences) ? tagPreferences : [])
+    .filter((p) => p.preference === 'loved')
+    .map((p) => p.tag);
+  const manualDislikedTags = (Array.isArray(tagPreferences) ? tagPreferences : [])
+    .filter((p) => p.preference === 'disliked')
+    .map((p) => p.tag);
 
   const genreCounts = new Map();
   for (const r of allReviews) {
@@ -666,14 +672,30 @@ function buildBalancedTasteContext(
   const topLovedMechanics = aggregate(allReviews, 'loved_mechanics', 25);
   const topDislikedMechanics = aggregate(allReviews, 'disliked_mechanics', 25);
 
+  const baseLovedTags = aggregate(allReviews, 'loved_aspects', 40);
+  const baseDislikedTags = aggregate(allReviews, 'disliked_aspects', 40);
+  const mergeManualTags = (baseList, extras) => {
+    if (!extras.length) return baseList;
+    const seen = new Set(baseList.map((s) => s.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase()));
+    const merged = [...baseList];
+    for (const tag of extras) {
+      const k = String(tag || '').trim().toLowerCase();
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        merged.push(tag);
+      }
+    }
+    return merged;
+  };
+
   const tasteSummaryStats = {
     totalReviewed: allReviews.length,
     topGenres,
     ...(highPriorityLovedTags.length > 0 ? { highPriorityLovedTags } : {}),
     ...(hardDealbreakers.length > 0 ? { hardDealbreakers } : {}),
-    topLovedTags: aggregate(allReviews, 'loved_aspects', 40),
+    topLovedTags: mergeManualTags(baseLovedTags, manualLovedTags),
     ...(highRatingRareTags.length > 0 ? { highRatingRareTags } : {}),
-    topDislikedTags: aggregate(allReviews, 'disliked_aspects', 40),
+    topDislikedTags: mergeManualTags(baseDislikedTags, manualDislikedTags),
     ...(topLovedMechanics.length > 0 ? { topLovedMechanics } : {}),
     ...(topDislikedMechanics.length > 0 ? { topDislikedMechanics } : {}),
     ...(genreSpecificSummary ? { genreSpecificSummary } : {}),
@@ -735,6 +757,32 @@ export async function onRequest(context) {
             headers,
             502
           );
+        }
+      },
+
+      'get-game-trailer': async (body, env, _pool, headers) => {
+        const { externalId = '', title = '', year = '' } = body;
+        if (!isIgdbConfigured(env)) {
+          return jsonResponse({ trailerYoutubeId: '', steamUrl: '' }, headers);
+        }
+        try {
+          let detail = null;
+          if (String(externalId).startsWith('igdb:')) {
+            detail = await fetchIgdbGameDetail(env, externalId);
+          }
+          if (!detail && title) {
+            detail = await resolveGameWithIgdb(env, title, year);
+          }
+          return jsonResponse(
+            {
+              trailerYoutubeId: detail?.trailer_youtube_id || '',
+              steamUrl: detail?.steam_url || '',
+            },
+            headers
+          );
+        } catch (err) {
+          console.warn('[MediaAPI] get-game-trailer failed:', err.message);
+          return jsonResponse({ trailerYoutubeId: '', steamUrl: '' }, headers);
         }
       },
 
@@ -2254,7 +2302,8 @@ export async function onRequest(context) {
         if (!userId || !cleanTag) {
           return jsonResponse({ error: 'userId and tag are required' }, headers, 400);
         }
-        const cleanPref = preference === 'dealbreaker' ? 'dealbreaker' : 'boosted';
+        const VALID_TAG_PREFS = new Set(['boosted', 'dealbreaker', 'loved', 'disliked']);
+        const cleanPref = VALID_TAG_PREFS.has(preference) ? preference : 'boosted';
 
         const existing = await pool.query(
           'SELECT id, preference FROM media_tag_preferences WHERE user_id = $1 AND LOWER(tag) = LOWER($2)',
@@ -2298,6 +2347,8 @@ export async function onRequest(context) {
               r.rating,
               r.loved_aspects,
               r.disliked_aspects,
+              r.loved_mechanics,
+              r.disliked_mechanics,
               r.is_comfort_watch,
               r.watch_status,
               r.seasons_watched,
@@ -2359,6 +2410,8 @@ export async function onRequest(context) {
           comfortWatch: r.is_comfort_watch ? true : undefined,
           lovedAspects: r.loved_aspects.length > 0 ? r.loved_aspects : undefined,
           dislikedAspects: r.disliked_aspects.length > 0 ? r.disliked_aspects : undefined,
+          lovedMechanics: r.loved_mechanics.length > 0 ? r.loved_mechanics : undefined,
+          dislikedMechanics: r.disliked_mechanics.length > 0 ? r.disliked_mechanics : undefined,
           notes: r.notes || undefined,
         }));
 
@@ -2370,22 +2423,27 @@ export async function onRequest(context) {
         );
 
         const serialized = JSON.stringify(evaluation);
+        let savedSourceTitle = 'AI Taste Check';
         if (watchlistId) {
-          await pool.query(
+          const upd = await pool.query(
             `UPDATE media_watchlist
             SET rec_reason = $1,
-                rec_source_title = 'AI Taste Check',
+                rec_source_title = COALESCE(NULLIF(rec_source_title, ''), 'AI Taste Check'),
                 updated_at = CURRENT_TIMESTAMP
-            WHERE id = $2 AND user_id = $3`,
+            WHERE id = $2 AND user_id = $3
+            RETURNING rec_source_title`,
             [serialized, watchlistId, userId]
           );
+          if (upd.rows[0]?.rec_source_title) {
+            savedSourceTitle = upd.rows[0].rec_source_title;
+          }
         }
 
         return jsonResponse(
           {
             evaluation,
             rec_reason: serialized,
-            rec_source_title: 'AI Taste Check',
+            rec_source_title: savedSourceTitle,
           },
           headers
         );
