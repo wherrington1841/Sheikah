@@ -837,7 +837,14 @@ export async function generateMediaAspects(env, movie, existingTags = [], existi
   const contents = [
     {
       role: 'user',
-      parts: [{ text: `Generate specific positive and negative aspect chips for:\n\n${movieSummary}` }]
+      parts: [
+        {
+          text:
+            mediaType === 'game'
+              ? `Generate player consensus summaries and concrete gameplay mechanics for:\n\n${movieSummary}`
+              : `Generate specific positive and negative aspect chips for:\n\n${movieSummary}`,
+        },
+      ],
     }
   ];
 
@@ -891,22 +898,26 @@ export async function generateMediaAspects(env, movie, existingTags = [], existi
     }
   }
 
-  return { positive, negative, mechanics };
+  const lovedSummary = mediaType === 'game' ? String(res?.lovedSummary || '').trim() : '';
+  const dislikedSummary = mediaType === 'game' ? String(res?.dislikedSummary || '').trim() : '';
+
+  return {
+    positive,
+    negative,
+    ...(mediaType === 'game' ? { lovedSummary, dislikedSummary } : {}),
+    mechanics,
+  };
 }
 
 /**
  * Generates concrete, reusable gameplay mechanics for a video game (used when a game
  * already has cached aspects but does not yet have cached mechanics).
  */
-export async function generateGameMechanics(env, game, existingMechanics = []) {
+export async function generateGameMechanics(env, game) {
   const apiKey = getGeminiApiKey(env);
-  const vocabSection =
-    Array.isArray(existingMechanics) && existingMechanics.length > 0
-      ? `\nUSER'S EXISTING MECHANICS VOCABULARY:\n${existingMechanics.join(', ')}\n- Reuse the user's exact mechanic name verbatim whenever a mechanic is already in this list.\n`
-      : '';
 
   const systemInstruction = `You extract the 8 to 12 CONCRETE, REUSABLE GAMEPLAY MECHANICS & SYSTEMS of a specific video game (e.g. "Roguelike", "Skill tree", "Platforming", "Metroidvania", "Open-world traversal", "Gliding", "Stealth", "Parry combat", "Turn-based combat", "Deckbuilder", "Crafting", "Boss fights", "Side quests", "Co-op", "Meta-progression", "Dialogue choices", "Weapon durability", "Fast travel", "Puzzle dungeons").
-${vocabSection}
+
 Rules:
 - Concise 1 to 3 words in sentence case. Concrete mechanics/systems only — no opinions, vibes, character names, or franchise-specific names.
 - Must realistically apply to 5+ other video games. No duplicates.

@@ -277,7 +277,7 @@ function MediaReviewPage() {
   const [categories, setCategories] = useState(() => buildEditableCategories([]));
   const [activeCategoryKeys, setActiveCategoryKeys] = useState(() => new Set());
   const [newCatLabel, setNewCatLabel] = useState('');
-  const [cachedAspects, setCachedAspects] = useState({ positive: [], negative: [] });
+  const [cachedAspects, setCachedAspects] = useState({ positive: [], negative: [], lovedSummary: '', dislikedSummary: '' });
   const [lovedAspects, setLovedAspects] = useState([]);
   const [dislikedAspects, setDislikedAspects] = useState([]);
   const [existingAspects, setExistingAspects] = useState([]);
@@ -334,6 +334,8 @@ function MediaReviewPage() {
     setCachedAspects({
       positive: Array.isArray(r?.cached_aspects?.positive) ? r.cached_aspects.positive : [],
       negative: Array.isArray(r?.cached_aspects?.negative) ? r.cached_aspects.negative : [],
+      lovedSummary: String(r?.cached_aspects?.lovedSummary || '').trim(),
+      dislikedSummary: String(r?.cached_aspects?.dislikedSummary || '').trim(),
     });
     setLovedAspects(Array.isArray(r?.loved_aspects) ? r.loved_aspects : []);
     setDislikedAspects(Array.isArray(r?.disliked_aspects) ? r.disliked_aspects : []);
@@ -722,6 +724,8 @@ function MediaReviewPage() {
           const nextAspects = {
             positive: Array.isArray(data.aspects.positive) ? data.aspects.positive : [],
             negative: Array.isArray(data.aspects.negative) ? data.aspects.negative : [],
+            lovedSummary: String(data.aspects.lovedSummary || '').trim(),
+            dislikedSummary: String(data.aspects.dislikedSummary || '').trim(),
           };
           setCachedAspects(nextAspects);
           setReview((prev) => (prev ? { ...prev, cached_aspects: nextAspects } : prev));
@@ -1338,45 +1342,25 @@ function MediaReviewPage() {
             {/* Story, World & Style + Game Mechanics Chips */}
             {review.media_type === 'game' && (
               <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-5">
-                {/* Story, World & Style + Divisive / Taste Choices */}
+                {/* Story, World & Style (Player Consensus + User Tags) */}
                 {(() => {
-                  const posList = isEditing ? cachedAspects.positive : review.cached_aspects?.positive || [];
-                  const negList = isEditing ? cachedAspects.negative : review.cached_aspects?.negative || [];
+                  const lovedSummary = isEditing
+                    ? cachedAspects.lovedSummary
+                    : review.cached_aspects?.lovedSummary || '';
+                  const dislikedSummary = isEditing
+                    ? cachedAspects.dislikedSummary
+                    : review.cached_aspects?.dislikedSummary || '';
+                  const hasConsensus = Boolean(lovedSummary || dislikedSummary);
                   const lovedList = isEditing ? lovedAspects : review.loved_aspects || [];
                   const dislikedList = isEditing ? dislikedAspects : review.disliked_aspects || [];
-                  const knownSet = new Set([...posList, ...negList].map((a) => a.toLowerCase()));
-                  const customExtras = [...lovedList, ...dislikedList].filter(
-                    (a) => !knownSet.has(a.toLowerCase())
-                  );
 
-                  const renderAspectButton = (chip, defaultSentiment) => {
-                    const isLoved = hasMech(lovedAspects, chip);
-                    const isDisliked = hasMech(dislikedAspects, chip);
-                    let cls =
-                      'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300';
-                    if (isLoved) {
-                      cls =
-                        'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30';
-                    } else if (isDisliked) {
-                      cls =
-                        'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30';
-                    }
-                    return (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => handleToggleAspect(chip, defaultSentiment)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${cls}`}
-                      >
-                        {isLoved && <ThumbsUp className="w-3 h-3" />}
-                        {isDisliked && <ThumbsDown className="w-3 h-3" />}
-                        <span>{chip}</span>
-                      </button>
-                    );
+                  const handleRemoveAspect = (label) => {
+                    setLovedAspects((prev) => withoutMech(prev, label));
+                    setDislikedAspects((prev) => withoutMech(prev, label));
                   };
 
                   return (
-                    <div className="space-y-4">
+                    <div className="space-y-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                           Story, World &amp; Style
@@ -1386,11 +1370,11 @@ function MediaReviewPage() {
                           disabled={loadingMechanics}
                           onClick={() =>
                             handleFetchMechanics(
-                              cachedMechanics.length > 0 || cachedAspects.positive.length > 0
+                              hasConsensus && cachedMechanics.length > 0
                             )
                           }
                           className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
-                          title="Extract or refresh chips with AI"
+                          title="Extract or refresh player consensus & mechanics with AI"
                         >
                           {loadingMechanics ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1398,7 +1382,7 @@ function MediaReviewPage() {
                             <RefreshCw className="w-3.5 h-3.5" />
                           )}
                           <span>
-                            {cachedMechanics.length > 0 || cachedAspects.positive.length > 0
+                            {hasConsensus && cachedMechanics.length > 0
                               ? 'Refresh'
                               : 'Extract with AI'}
                           </span>
@@ -1406,32 +1390,90 @@ function MediaReviewPage() {
                       </div>
 
                       {isEditing ? (
-                        <div className="space-y-4">
-                          {posList.length > 0 && (
+                        <div className="space-y-3.5">
+                          {hasConsensus ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {lovedSummary && (
+                                <div className="bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/25 rounded-xl p-3 space-y-1">
+                                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                                    <ThumbsUp className="w-3 h-3" />
+                                    What players love
+                                  </div>
+                                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                                    {lovedSummary}
+                                  </p>
+                                </div>
+                              )}
+                              {dislikedSummary && (
+                                <div className="bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/25 rounded-xl p-3 space-y-1">
+                                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                                    <ThumbsDown className="w-3 h-3" />
+                                    Common criticisms
+                                  </div>
+                                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                                    {dislikedSummary}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-slate-400 italic">
+                              Click &ldquo;Extract with AI&rdquo; above for a quick summary of what players love and dislike about this game.
+                            </p>
+                          )}
+
+                          {(lovedList.length > 0 || dislikedList.length > 0) && (
                             <div className="flex flex-wrap gap-1.5">
-                              {posList.map((chip) => renderAspectButton(chip, 'loved'))}
-                            </div>
-                          )}
-
-                          {negList.length > 0 && (
-                            <div>
-                              <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2">
-                                Divisive / Taste Choices
-                              </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {negList.map((chip) => renderAspectButton(chip, 'disliked'))}
-                              </div>
-                            </div>
-                          )}
-
-                          {customExtras.length > 0 && (
-                            <div>
-                              <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2">
-                                Custom Aspects
-                              </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {customExtras.map((chip) => renderAspectButton(chip, 'loved'))}
-                              </div>
+                              {lovedList.map((chip) => (
+                                <span
+                                  key={`l-${chip}`}
+                                  className="inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full text-xs font-medium border bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleAspect(chip, 'loved')}
+                                    className="inline-flex items-center gap-1.5"
+                                    title="Click to flip to Disliked"
+                                  >
+                                    <ThumbsUp className="w-3 h-3" />
+                                    <span>{chip}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveAspect(chip)}
+                                    className="p-0.5 rounded-full hover:bg-emerald-200/70 dark:hover:bg-emerald-500/30 opacity-70 hover:opacity-100"
+                                    title="Remove tag"
+                                    aria-label={`Remove ${chip}`}
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </span>
+                              ))}
+                              {dislikedList.map((chip) => (
+                                <span
+                                  key={`d-${chip}`}
+                                  className="inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full text-xs font-medium border bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleAspect(chip, 'disliked')}
+                                    className="inline-flex items-center gap-1.5"
+                                    title="Click to flip to Loved"
+                                  >
+                                    <ThumbsDown className="w-3 h-3" />
+                                    <span>{chip}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveAspect(chip)}
+                                    className="p-0.5 rounded-full hover:bg-rose-200/70 dark:hover:bg-rose-500/30 opacity-70 hover:opacity-100"
+                                    title="Remove tag"
+                                    aria-label={`Remove ${chip}`}
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </span>
+                              ))}
                             </div>
                           )}
 

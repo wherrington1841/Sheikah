@@ -71,7 +71,7 @@ function ReviewModal({
   const [movie, setMovie] = useState(null);
   const [rating, setRating] = useState(null);
   const [hoveredRating, setHoveredRating] = useState(null);
-  const [aspects, setAspects] = useState({ positive: [], negative: [] });
+  const [aspects, setAspects] = useState({ positive: [], negative: [], lovedSummary: '', dislikedSummary: '' });
   const [mechanics, setMechanics] = useState([]);
   const [lovedAspects, setLovedAspects] = useState([]);
   const [dislikedAspects, setDislikedAspects] = useState([]);
@@ -193,6 +193,8 @@ function ReviewModal({
       setAspects({
         positive: Array.isArray(data.aspects?.positive) ? data.aspects.positive : [],
         negative: Array.isArray(data.aspects?.negative) ? data.aspects.negative : [],
+        lovedSummary: String(data.aspects?.lovedSummary || '').trim(),
+        dislikedSummary: String(data.aspects?.dislikedSummary || '').trim(),
       });
       if (Array.isArray(data.mechanics)) {
         setMechanics(data.mechanics);
@@ -229,12 +231,15 @@ function ReviewModal({
       setProgressNote(existingReview.progress_note || '');
       setNotes(existingReview.notes || '');
 
+      const isExistingGame = existingReview.media_type === 'game';
       const hasAspects =
         existingReview.cached_aspects &&
-        Array.isArray(existingReview.cached_aspects.positive) &&
-        existingReview.cached_aspects.positive.length > 0;
+        (isExistingGame
+          ? Boolean(existingReview.cached_aspects.lovedSummary || existingReview.cached_aspects.dislikedSummary)
+          : Array.isArray(existingReview.cached_aspects.positive) &&
+            existingReview.cached_aspects.positive.length > 0);
       const hasMechanics =
-        existingReview.media_type !== 'game' ||
+        !isExistingGame ||
         (Array.isArray(existingReview.cached_mechanics) && existingReview.cached_mechanics.length > 0);
       const hasCast =
         Array.isArray(existingReview.cast_members) && existingReview.cast_members.length > 0;
@@ -243,6 +248,8 @@ function ReviewModal({
         setAspects({
           positive: existingReview.cached_aspects.positive || [],
           negative: existingReview.cached_aspects.negative || [],
+          lovedSummary: String(existingReview.cached_aspects.lovedSummary || '').trim(),
+          dislikedSummary: String(existingReview.cached_aspects.dislikedSummary || '').trim(),
         });
         setMechanics(Array.isArray(existingReview.cached_mechanics) ? existingReview.cached_mechanics : []);
         const needsSeriesMeta = existingReview.media_type === 'series' && !existingReview.season_count;
@@ -251,7 +258,7 @@ function ReviewModal({
           fetchAspects(existingReview, false);
         }
       } else {
-        setAspects({ positive: [], negative: [] });
+        setAspects({ positive: [], negative: [], lovedSummary: '', dislikedSummary: '' });
         setMechanics([]);
         fetchAspects(existingReview, false);
       }
@@ -269,7 +276,7 @@ function ReviewModal({
       setSeasonsWatched(null);
       setProgressNote('');
       setNotes('');
-      setAspects({ positive: [], negative: [] });
+      setAspects({ positive: [], negative: [], lovedSummary: '', dislikedSummary: '' });
       setMechanics([]);
       fetchAspects(initialMovie, false);
     } else {
@@ -493,11 +500,14 @@ function ReviewModal({
     setDislikedAspects((prev) => withoutTag(prev, label));
   };
 
-  // Custom aspects not present in the generated lists (case-insensitive)
+  // For games, all selected aspects are user-curated tags (no AI aspect chips).
+  // For movies/TV, only show tags not already in the AI-generated chip lists.
   const generatedSet = new Set(
-    [...aspects.positive, ...aspects.negative].map((a) =>
-      String(a || '').trim().toLowerCase()
-    )
+    movie?.media_type === 'game'
+      ? []
+      : [...aspects.positive, ...aspects.negative].map((a) =>
+          String(a || '').trim().toLowerCase()
+        )
   );
   const customLoved = lovedAspects.filter((a) => !generatedSet.has(String(a || '').trim().toLowerCase()));
   const customDisliked = dislikedAspects.filter((a) => !generatedSet.has(String(a || '').trim().toLowerCase()));
@@ -962,60 +972,111 @@ function ReviewModal({
                       </div>
                     )}
 
-                    {aspects.positive.length > 0 && (
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
+                    {isGame ? (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
                           <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                            {isGame ? 'Story, World & Style' : 'Story, Vibe & Characters'}
+                            Story, World &amp; Style
                           </div>
                           <button
                             type="button"
                             disabled={loadingAspects}
                             onClick={() => fetchAspects(movie, true)}
                             className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
-                            title="Regenerate chips with AI"
+                            title="Regenerate player consensus & mechanics with AI"
                           >
                             <RefreshCw className={`w-3 h-3 ${loadingAspects ? 'animate-spin' : ''}`} />
                             Refresh
                           </button>
                         </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {aspects.positive.map((chip) => renderChip(chip, 'loved'))}
-                        </div>
-                      </div>
-                    )}
 
-                    {aspects.positive.length === 0 && (
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          disabled={loadingAspects}
-                          onClick={() => fetchAspects(movie, true)}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
-                          title="Regenerate chips with AI"
-                        >
-                          <RefreshCw className={`w-3 h-3 ${loadingAspects ? 'animate-spin' : ''}`} />
-                          Refresh
-                        </button>
+                        {(aspects.lovedSummary || aspects.dislikedSummary) && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {aspects.lovedSummary && (
+                              <div className="bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/25 rounded-xl p-3 space-y-1">
+                                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                                  <ThumbsUp className="w-3 h-3" />
+                                  What players love
+                                </div>
+                                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                                  {aspects.lovedSummary}
+                                </p>
+                              </div>
+                            )}
+                            {aspects.dislikedSummary && (
+                              <div className="bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/25 rounded-xl p-3 space-y-1">
+                                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                                  <ThumbsDown className="w-3 h-3" />
+                                  Common criticisms
+                                </div>
+                                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                                  {aspects.dislikedSummary}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    ) : (
+                      <>
+                        {aspects.positive.length > 0 && (
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                                Story, Vibe &amp; Characters
+                              </div>
+                              <button
+                                type="button"
+                                disabled={loadingAspects}
+                                onClick={() => fetchAspects(movie, true)}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
+                                title="Regenerate chips with AI"
+                              >
+                                <RefreshCw className={`w-3 h-3 ${loadingAspects ? 'animate-spin' : ''}`} />
+                                Refresh
+                              </button>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {aspects.positive.map((chip) => renderChip(chip, 'loved'))}
+                            </div>
+                          </div>
+                        )}
 
-                    {aspects.negative.length > 0 && (
-                      <div>
-                        <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2">
-                          Divisive / Taste Choices
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {aspects.negative.map((chip) => renderChip(chip, 'disliked'))}
-                        </div>
-                      </div>
+                        {aspects.positive.length === 0 && (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              disabled={loadingAspects}
+                              onClick={() => fetchAspects(movie, true)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
+                              title="Regenerate chips with AI"
+                            >
+                              <RefreshCw className={`w-3 h-3 ${loadingAspects ? 'animate-spin' : ''}`} />
+                              Refresh
+                            </button>
+                          </div>
+                        )}
+
+                        {aspects.negative.length > 0 && (
+                          <div>
+                            <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2">
+                              Divisive / Taste Choices
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {aspects.negative.map((chip) => renderChip(chip, 'disliked'))}
+                            </div>
+                          </div>
+                        )}
+                      </>
                     )}
 
                     {(customLoved.length > 0 || customDisliked.length > 0) && (
                       <div>
-                        <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2">
-                          Your Custom Aspects
-                        </div>
+                        {!isGame && (
+                          <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2">
+                            Your Custom Aspects
+                          </div>
+                        )}
                         <div className="flex flex-wrap gap-1.5">
                           {customLoved.map((chip) => (
                             <span

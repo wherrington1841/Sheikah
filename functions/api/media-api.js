@@ -890,8 +890,9 @@ export async function onRequest(context) {
         const hasCachedAspects =
           !forceRefresh &&
           mediaItem.cached_aspects &&
-          Array.isArray(mediaItem.cached_aspects.positive) &&
-          mediaItem.cached_aspects.positive.length > 0;
+          (isGameItem
+            ? Boolean(mediaItem.cached_aspects.lovedSummary || mediaItem.cached_aspects.dislikedSummary)
+            : Array.isArray(mediaItem.cached_aspects.positive) && mediaItem.cached_aspects.positive.length > 0);
         const hasCachedMechanics =
           !isGameItem ||
           (!forceRefresh &&
@@ -910,10 +911,10 @@ export async function onRequest(context) {
           );
         }
 
-        // Fetch user's top existing tags & mechanics scoped to games vs movies/TV so vocabulary stays relevant
+        // Fetch user's top existing tags for movies/TV (video games generate blind to avoid anchoring bias)
         let existingTags = [];
         let existingMechanics = [];
-        if ((!hasCachedAspects || !hasCachedMechanics) && userId) {
+        if (!isGameItem && !hasCachedAspects && userId) {
           try {
             const tagsRes = await pool.query(
               `SELECT r.loved_aspects, r.disliked_aspects, r.loved_mechanics, r.disliked_mechanics
@@ -979,6 +980,12 @@ export async function onRequest(context) {
         const freshAspects = {
           positive: Array.isArray(freshResult?.positive) ? freshResult.positive : [],
           negative: Array.isArray(freshResult?.negative) ? freshResult.negative : [],
+          ...(isGameItem
+            ? {
+                lovedSummary: String(freshResult?.lovedSummary || '').trim(),
+                dislikedSummary: String(freshResult?.dislikedSummary || '').trim(),
+              }
+            : {}),
         };
         const freshMechanics = isGameItem
           ? Array.isArray(backfillMechanics)
