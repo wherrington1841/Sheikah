@@ -1,7 +1,21 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Film, Tv, Gamepad2, Plus, Search, X, Tag, Loader2, Coffee, Trash2 } from 'lucide-react';
+import {
+  Film,
+  Tv,
+  Gamepad2,
+  Plus,
+  Search,
+  X,
+  Tag,
+  Loader2,
+  Coffee,
+  Trash2,
+  LayoutGrid,
+  CalendarDays,
+} from 'lucide-react';
 import { isUntaggedReview, formatWatchProgress } from '../../utils/imdbCsvParser';
 import MediaSelect from './MediaSelect';
+import MediaDiaryTimeline from './MediaDiaryTimeline';
 
 function getPosterRatingBadgeStyle(rating) {
   if (rating >= 9) return 'bg-emerald-600/95 text-white';
@@ -45,6 +59,7 @@ function PosterCardImage({ url, title, mediaType = 'movie' }) {
  * filtering, direct tagging for untagged titles, and one-click IMDb CSV import.
  */
 function ReviewsTab({
+  userId,
   reviews,
   mediaTypeFilter = 'all',
   initialFilter = '',
@@ -52,20 +67,66 @@ function ReviewsTab({
   onClearInitialFilter,
   onNewReview,
   onSelectReview,
+  onOpenFullReview,
   onRemoveAspectTag,
   onImportImdb,
   importingImdb = false,
 }) {
+  const [viewMode, setViewMode] = useState(() => {
+    if (initialFilter || initialTagFilter) return 'grid';
+    try {
+      return sessionStorage.getItem('media_reviews_view_mode') === 'diary' ? 'diary' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
   const [filterText, setFilterText] = useState(initialFilter);
-  const [tagFilter, setTagFilter] = useState(initialTagFilter || 'all'); // 'all' | 'tagged' | 'untagged' | 'comfort'
-  const [ratingFilter, setRatingFilter] = useState('all'); // 'all' | '1'..'10'
-  const [sortBy, setSortBy] = useState('recent');
+  const [tagFilter, setTagFilter] = useState(() => {
+    if (initialTagFilter) return initialTagFilter;
+    if (initialFilter) return 'all';
+    try {
+      return sessionStorage.getItem('media_reviews_tag_filter') || 'all';
+    } catch {
+      return 'all';
+    }
+  }); // 'all' | 'tagged' | 'untagged' | 'comfort'
+  const [ratingFilter, setRatingFilter] = useState(() => {
+    try {
+      return sessionStorage.getItem('media_reviews_rating_filter') || 'all';
+    } catch {
+      return 'all';
+    }
+  }); // 'all' | '1'..'10'
+  const [sortBy, setSortBy] = useState(() => {
+    try {
+      return localStorage.getItem('media_reviews_sort') || 'recent';
+    } catch {
+      return 'recent';
+    }
+  });
   const [removingTag, setRemovingTag] = useState(false);
   const [visibleCount, setVisibleCount] = useState(40);
   const loadMoreRef = useRef(null);
 
   useEffect(() => {
+    try { sessionStorage.setItem('media_reviews_view_mode', viewMode); } catch { /* ignore */ }
+  }, [viewMode]);
+
+  useEffect(() => {
+    try { localStorage.setItem('media_reviews_sort', sortBy); } catch { /* ignore */ }
+  }, [sortBy]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('media_reviews_tag_filter', tagFilter); } catch { /* ignore */ }
+  }, [tagFilter]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('media_reviews_rating_filter', ratingFilter); } catch { /* ignore */ }
+  }, [ratingFilter]);
+
+  useEffect(() => {
     if (initialFilter) {
+      setViewMode('grid');
       setFilterText(initialFilter);
       setTagFilter('all');
     }
@@ -73,6 +134,7 @@ function ReviewsTab({
 
   useEffect(() => {
     if (initialTagFilter) {
+      setViewMode('grid');
       setTagFilter(initialTagFilter);
       setFilterText('');
     }
@@ -160,21 +222,24 @@ function ReviewsTab({
       list = [...list];
     }
 
+    const tieBreak = (a, b) =>
+      (a.title || '').localeCompare(b.title || '') || (a.review_id || 0) - (b.review_id || 0);
+
     if (sortBy === 'highest') {
-      list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+      list.sort((a, b) => (b.rating || 0) - (a.rating || 0) || tieBreak(a, b));
     } else if (sortBy === 'lowest') {
-      list.sort((a, b) => (a.rating || 99) - (b.rating || 99));
+      list.sort((a, b) => (a.rating || 99) - (b.rating || 99) || tieBreak(a, b));
     } else if (sortBy === 'title') {
-      list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+      list.sort(tieBreak);
     } else if (sortBy === 'newest') {
-      list.sort((a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0));
+      list.sort((a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0) || tieBreak(a, b));
     } else if (sortBy === 'oldest') {
-      list.sort((a, b) => (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999));
+      list.sort((a, b) => (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999) || tieBreak(a, b));
     } else {
       list.sort(
         (a, b) =>
           new Date(b.review_updated_at || b.reviewed_at || 0) -
-          new Date(a.review_updated_at || a.reviewed_at || 0)
+          new Date(a.review_updated_at || a.reviewed_at || 0) || tieBreak(a, b)
       );
     }
     return list;
@@ -278,18 +343,52 @@ function ReviewsTab({
           className="hidden sm:block"
         />
 
-        <MediaSelect
-          value={sortBy}
-          onChange={setSortBy}
-          options={[
-            { value: 'recent', label: 'Recent' },
-            { value: 'highest', label: 'Highest' },
-            { value: 'lowest', label: 'Lowest' },
-            { value: 'title', label: 'A–Z' },
-            { value: 'newest', label: 'Newest' },
-            { value: 'oldest', label: 'Oldest' },
-          ]}
-        />
+        {viewMode === 'grid' && (
+          <MediaSelect
+            value={sortBy}
+            onChange={setSortBy}
+            options={[
+              { value: 'recent', label: 'Recent' },
+              { value: 'highest', label: 'Highest' },
+              { value: 'lowest', label: 'Lowest' },
+              { value: 'title', label: 'A–Z' },
+              { value: 'newest', label: 'Newest' },
+              { value: 'oldest', label: 'Oldest' },
+            ]}
+          />
+        )}
+
+        {/* Grid / Diary Toggle */}
+        <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-200/70 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => setViewMode('grid')}
+            title="Poster Grid view"
+            aria-pressed={viewMode === 'grid'}
+            className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all ${
+              viewMode === 'grid'
+                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Grid</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('diary')}
+            title="Chronological Diary Timeline"
+            aria-pressed={viewMode === 'diary'}
+            className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all ${
+              viewMode === 'diary'
+                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+            }`}
+          >
+            <CalendarDays className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Diary</span>
+          </button>
+        </div>
 
         <button
           type="button"
@@ -316,7 +415,7 @@ function ReviewsTab({
             }`}
         />
 
-        {(untaggedCount > 0 || comfortCount > 0 || completedCount > 0 || shelvedCount > 0 || droppedCount > 0) && (
+        {viewMode === 'grid' && (untaggedCount > 0 || comfortCount > 0 || completedCount > 0 || shelvedCount > 0 || droppedCount > 0) && (
           <div className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] pb-0.5 min-w-0 flex-1">
             {[
               { id: 'all', label: `All (${reviews.length})` },
@@ -362,7 +461,7 @@ function ReviewsTab({
       </div>
 
       {/* Bulk Remove Tag banner when filtered to an exact aspect tag */}
-      {exactTagMatch && onRemoveAspectTag && (
+      {viewMode === 'grid' && exactTagMatch && onRemoveAspectTag && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100/90 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs">
           <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
             <Tag className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
@@ -392,8 +491,17 @@ function ReviewsTab({
         </div>
       )}
 
-      {/* Empty State */}
-      {reviews.length === 0 ? (
+      {/* Diary Timeline View vs Poster Grid View */}
+      {viewMode === 'diary' ? (
+        <MediaDiaryTimeline
+          userId={userId}
+          reviews={reviews}
+          mediaTypeFilter={mediaTypeFilter}
+          filterText={filterText}
+          ratingFilter={ratingFilter}
+          onOpenFullReview={onOpenFullReview}
+        />
+      ) : reviews.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-3">
           {mediaTypeFilter === 'game' ? (
             <Gamepad2 className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />

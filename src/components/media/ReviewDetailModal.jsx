@@ -7,7 +7,6 @@ import {
   Sparkles,
   ThumbsUp,
   ThumbsDown,
-  PenLine,
   Trash2,
   ExternalLink,
   Coffee,
@@ -37,7 +36,6 @@ function getRatingBadgeStyle(rating) {
 function ReviewDetailModal({
   review,
   onClose,
-  onEdit,
   onDelete,
   onGetRecsForMovie,
   onEnrichMovie,
@@ -340,7 +338,7 @@ function ReviewDetailModal({
 
           {loved.length === 0 && disliked.length === 0 && !review.notes && (
             <p className="text-xs text-slate-400 dark:text-slate-500 italic">
-              No aspect chips or notes saved yet — click Edit to add them.
+              No aspect chips or notes saved yet — open the full review to add them.
             </p>
           )}
         </div>
@@ -362,7 +360,7 @@ function ReviewDetailModal({
           </button>
 
           <div className="flex flex-wrap items-center gap-2 ml-auto">
-            {isGame && onOpenFullReview && (
+            {onOpenFullReview && review.review_id && (
               <button
                 type="button"
                 onClick={() => {
@@ -372,17 +370,9 @@ function ReviewDetailModal({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/25"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                Full Review &amp; Log
+                {isGame ? 'Full Review & Play Log' : 'Full Review & Watch Log'}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onEdit(review)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
-            >
-              <PenLine className="w-3.5 h-3.5" />
-              Edit
-            </button>
             <button
               type="button"
               onClick={() => {
