@@ -2,6 +2,10 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Gamepad2,
+  Film,
+  Tv,
+  Users,
+  ExternalLink,
   Calendar,
   Clock,
   Star,
@@ -33,6 +37,8 @@ import { DatePicker } from '../components/common/DateTimePickers';
 import MediaSelect from '../components/media/MediaSelect';
 import ratingGuides from '../components/media/ratingGuides.json';
 import defaultGameCategories from '../components/media/gameReviewCategories.json';
+import defaultMovieCategories from '../components/media/movieReviewCategories.json';
+import defaultSeriesCategories from '../components/media/seriesReviewCategories.json';
 import { formatWatchProgress } from '../utils/imdbCsvParser';
 
 function AutoResizeTextarea({ value, minHeight = 96, className = '', ...props }) {
@@ -137,6 +143,33 @@ const GAME_STATUS_OPTIONS = [
   },
 ];
 
+const SERIES_STATUS_OPTIONS = [
+  {
+    id: 'watching',
+    label: 'Watching',
+    icon: PlayCircle,
+    activeClass: 'bg-sky-50 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-400 dark:border-sky-500/60',
+  },
+  {
+    id: 'finished',
+    label: 'Finished',
+    icon: CheckCircle2,
+    activeClass: 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60',
+  },
+  {
+    id: 'dropped',
+    label: 'Dropped',
+    icon: XCircle,
+    activeClass: 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60',
+  },
+];
+
+function getDefaultCategoriesForType(mediaType) {
+  if (mediaType === 'game') return defaultGameCategories;
+  if (mediaType === 'series') return defaultSeriesCategories;
+  return defaultMovieCategories;
+}
+
 function getReviewCacheKey(userId, reviewId) {
   return `media_full_review_v1_${userId}_${reviewId}`;
 }
@@ -202,12 +235,13 @@ function patchDashboardReviewCache(userId, updatedReview, { removeReviewId = nul
   }
 }
 
-function buildEditableCategories(savedCategories = []) {
+function buildEditableCategories(savedCategories = [], mediaType = 'game') {
   const byKey = new Map();
   for (const c of Array.isArray(savedCategories) ? savedCategories : []) {
     if (c?.key) byKey.set(c.key, c);
   }
-  const merged = defaultGameCategories.map((tpl) => {
+  const presets = getDefaultCategoriesForType(mediaType);
+  const merged = presets.map((tpl) => {
     const saved = byKey.get(tpl.key);
     byKey.delete(tpl.key);
     return {
@@ -270,13 +304,14 @@ function MediaReviewPage() {
   const [rating, setRating] = useState(null);
   const [hoveredRating, setHoveredRating] = useState(null);
   const [watchStatus, setWatchStatus] = useState(null);
+  const [seasonsWatched, setSeasonsWatched] = useState('');
   const [progressNote, setProgressNote] = useState('');
   const [isComfortWatch, setIsComfortWatch] = useState(false);
   const [startedAt, setStartedAt] = useState('');
   const [finishedAt, setFinishedAt] = useState('');
   const [hoursPlayed, setHoursPlayed] = useState('');
   const [notes, setNotes] = useState('');
-  const [categories, setCategories] = useState(() => buildEditableCategories([]));
+  const [categories, setCategories] = useState(() => buildEditableCategories([], 'game'));
   const [activeCategoryKeys, setActiveCategoryKeys] = useState(() => new Set());
   const [newCatLabel, setNewCatLabel] = useState('');
   const [cachedAspects, setCachedAspects] = useState({ positive: [], negative: [], lovedSummary: '', dislikedSummary: '' });
@@ -296,6 +331,18 @@ function MediaReviewPage() {
   const customMechanicBoxRef = useRef(null);
   const [condensingMechanic, setCondensingMechanic] = useState(false);
   const [loadingMechanics, setLoadingMechanics] = useState(false);
+  const [lovedPeople, setLovedPeople] = useState([]);
+  const [dislikedPeople, setDislikedPeople] = useState([]);
+  const [existingPeople, setExistingPeople] = useState([]);
+  const [customPerson, setCustomPerson] = useState('');
+  const [customPersonRole, setCustomPersonRole] = useState('actor');
+  const [showPersonSuggestions, setShowPersonSuggestions] = useState(false);
+  const customPersonBoxRef = useRef(null);
+  const [castDetails, setCastDetails] = useState([]);
+  const [loadingCast, setLoadingCast] = useState(false);
+  const [showAllCast, setShowAllCast] = useState(false);
+  const [tmdbConfigured, setTmdbConfigured] = useState(false);
+  const fetchedCastForRef = useRef(null);
   const [showConsensus, setShowConsensus] = useState(false);
   const [mobileTagsOpen, setMobileTagsOpen] = useState(true);
   const [pendingImportLogs, setPendingImportLogs] = useState([]);
@@ -320,13 +367,14 @@ function MediaReviewPage() {
   const hydrateEditForm = useCallback((r) => {
     setRating(r?.rating ?? null);
     setWatchStatus(r?.watch_status || null);
+    setSeasonsWatched(r?.seasons_watched !== null && r?.seasons_watched !== undefined ? String(r.seasons_watched) : '');
     setProgressNote(r?.progress_note || '');
     setIsComfortWatch(Boolean(r?.is_comfort_watch));
     setStartedAt(r?.started_at || '');
     setFinishedAt(r?.finished_at || '');
     setHoursPlayed(r?.hours_played !== null && r?.hours_played !== undefined ? String(r.hours_played) : '');
     setNotes(r?.notes || '');
-    const builtCategories = buildEditableCategories(r?.category_ratings || []);
+    const builtCategories = buildEditableCategories(r?.category_ratings || [], r?.media_type || 'game');
     setCategories(builtCategories);
     setActiveCategoryKeys(
       new Set(
@@ -348,6 +396,10 @@ function MediaReviewPage() {
     setLovedMechanics(Array.isArray(r?.loved_mechanics) ? r.loved_mechanics : []);
     setDislikedMechanics(Array.isArray(r?.disliked_mechanics) ? r.disliked_mechanics : []);
     setCustomMechanic('');
+    setLovedPeople(Array.isArray(r?.loved_people) ? r.loved_people : []);
+    setDislikedPeople(Array.isArray(r?.disliked_people) ? r.disliked_people : []);
+    setCustomPerson('');
+    setCustomPersonRole('actor');
     setPendingImportLogs([]);
   }, []);
 
@@ -364,6 +416,7 @@ function MediaReviewPage() {
       setPlayLogs(Array.isArray(cachedFull.playLogs) ? cachedFull.playLogs : []);
       setExistingAspects(Array.isArray(cachedFull.existingAspects) ? cachedFull.existingAspects : []);
       setExistingMechanics(Array.isArray(cachedFull.existingMechanics) ? cachedFull.existingMechanics : []);
+      setExistingPeople(Array.isArray(cachedFull.existingPeople) ? cachedFull.existingPeople : []);
       hydrateEditForm(cachedFull.review);
       hydratedFromCache = true;
       setLoading(false);
@@ -415,11 +468,16 @@ function MediaReviewPage() {
       const loadedPlayLogs = Array.isArray(data.playLogs) ? data.playLogs : [];
       const loadedAspects = Array.isArray(data.existingAspects) ? data.existingAspects : [];
       const loadedMechanics = Array.isArray(data.existingMechanics) ? data.existingMechanics : [];
+      const loadedPeople = Array.isArray(data.existingPeople) ? data.existingPeople : [];
 
       setReview(data.review);
       setPlayLogs(loadedPlayLogs);
       setExistingAspects(loadedAspects);
       setExistingMechanics(loadedMechanics);
+      setExistingPeople(loadedPeople);
+      if (typeof data.tmdbConfigured === 'boolean') {
+        setTmdbConfigured(data.tmdbConfigured);
+      }
 
       // Avoid clobbering form inputs if user already entered Edit mode while background refresh was running
       if (!isEditingRef.current) {
@@ -437,6 +495,7 @@ function MediaReviewPage() {
         playLogs: loadedPlayLogs,
         existingAspects: loadedAspects,
         existingMechanics: loadedMechanics,
+        existingPeople: loadedPeople,
       });
       patchDashboardReviewCache(currentUser.id, data.review);
     } catch (err) {
@@ -482,6 +541,74 @@ function MediaReviewPage() {
     };
   }, [showMechanicSuggestions]);
 
+  useEffect(() => {
+    if (!showPersonSuggestions) return;
+    const handleDown = (e) => {
+      if (customPersonBoxRef.current && !customPersonBoxRef.current.contains(e.target)) {
+        setShowPersonSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handleDown);
+    document.addEventListener('touchstart', handleDown);
+    return () => {
+      document.removeEventListener('mousedown', handleDown);
+      document.removeEventListener('touchstart', handleDown);
+    };
+  }, [showPersonSuggestions]);
+
+  const handleFetchFullCast = useCallback(async () => {
+    if (!review || review.media_type === 'game' || !review.external_id?.startsWith('tt') || loadingCast) return;
+    setLoadingCast(true);
+    try {
+      const res = await fetch('/api/media-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'fetch-full-cast',
+          externalId: review.external_id,
+          mediaItemId: review.media_item_id,
+          mediaType: review.media_type,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.cast) && data.cast.length > 0) {
+        setCastDetails(Array.isArray(data.castDetails) ? data.castDetails : []);
+        setReview((prev) => {
+          if (!prev) return prev;
+          const next = {
+            ...prev,
+            cast_members: data.cast,
+            director: prev.director || data.director || '',
+          };
+          if (currentUser?.id) {
+            patchReviewCache(currentUser.id, prev.review_id, (c) => ({ ...c, review: next }));
+            patchDashboardReviewCache(currentUser.id, next);
+          }
+          return next;
+        });
+      }
+    } finally {
+      setLoadingCast(false);
+    }
+  }, [review, loadingCast, currentUser?.id]);
+
+  // Auto-fetch full cast from TMDB when a Movie/TV review only has sparse Cinemeta cast
+  useEffect(() => {
+    if (
+      !review ||
+      review.media_type === 'game' ||
+      !tmdbConfigured ||
+      !review.external_id?.startsWith('tt')
+    ) {
+      return;
+    }
+    const castCount = Array.isArray(review.cast_members) ? review.cast_members.length : 0;
+    if (castCount > 6) return;
+    if (fetchedCastForRef.current === review.media_item_id) return;
+    fetchedCastForRef.current = review.media_item_id;
+    handleFetchFullCast();
+  }, [review, tmdbConfigured, handleFetchFullCast]);
+
   const aspectSuggestions = useMemo(() => {
     if (!Array.isArray(existingAspects) || existingAspects.length === 0) return [];
     const selected = new Set([...lovedAspects, ...dislikedAspects].map((a) => a.toLowerCase()));
@@ -508,6 +635,21 @@ function MediaReviewPage() {
       .slice(0, 8);
   }, [existingMechanics, lovedMechanics, dislikedMechanics, customMechanic]);
 
+  const personSuggestions = useMemo(() => {
+    if (!Array.isArray(existingPeople) || existingPeople.length === 0) return [];
+    const selected = new Set(
+      [...lovedPeople, ...dislikedPeople].map((p) => `${p.role}:${p.name.toLowerCase()}`)
+    );
+    const q = customPerson.trim().toLowerCase();
+    return existingPeople
+      .filter((item) => {
+        const key = `${item.role}:${item.name.toLowerCase()}`;
+        if (selected.has(key)) return false;
+        return !q || item.name.toLowerCase().includes(q);
+      })
+      .slice(0, 8);
+  }, [existingPeople, lovedPeople, dislikedPeople, customPerson]);
+
   const categoryAvg = useMemo(() => {
     const src = isEditing ? categories : review?.category_ratings || [];
     const rated = src.filter((c) => typeof c.rating === 'number');
@@ -529,6 +671,9 @@ function MediaReviewPage() {
           notes: c.notes.trim(),
         }));
 
+      const isGameReview = review.media_type === 'game';
+      const isSeriesReview = review.media_type === 'series';
+
       const res = await fetch('/api/media-api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -537,17 +682,20 @@ function MediaReviewPage() {
           userId: currentUser.id,
           reviewId: review.review_id,
           rating,
-          watchStatus,
-          progressNote,
+          watchStatus: isGameReview || isSeriesReview ? watchStatus : null,
+          seasonsWatched: isSeriesReview && seasonsWatched !== '' ? Number(seasonsWatched) : null,
+          progressNote: isGameReview || isSeriesReview ? progressNote : '',
           isComfortWatch,
-          startedAt: startedAt || null,
-          finishedAt: finishedAt || null,
-          hoursPlayed: hoursPlayed !== '' ? Number(hoursPlayed) : null,
+          startedAt: isGameReview || isSeriesReview ? startedAt || null : null,
+          finishedAt: isGameReview || isSeriesReview ? finishedAt || null : review.finished_at || null,
+          hoursPlayed: isGameReview && hoursPlayed !== '' ? Number(hoursPlayed) : null,
           categoryRatings: cleanedCategories,
           lovedAspects,
           dislikedAspects,
           lovedMechanics,
           dislikedMechanics,
+          lovedPeople,
+          dislikedPeople,
           notes,
           importPlayLogs: pendingImportLogs.length > 0 ? pendingImportLogs : null,
         }),
@@ -566,6 +714,7 @@ function MediaReviewPage() {
         playLogs: savedPlayLogs,
         existingAspects: nextAspects,
         existingMechanics: nextMechanics,
+        existingPeople,
       });
       patchDashboardReviewCache(currentUser.id, data.review);
       hydrateEditForm(data.review);
@@ -792,9 +941,45 @@ function MediaReviewPage() {
     setShowLogForm(true);
   };
 
+  const handleTogglePerson = (name, role = 'actor') => {
+    const matches = (p) => p.name.toLowerCase() === name.toLowerCase() && p.role === role;
+    const isLoved = lovedPeople.some(matches);
+    const isDisliked = dislikedPeople.some(matches);
+    if (!isLoved && !isDisliked) {
+      setLovedPeople((prev) => [...prev, { name, role }]);
+    } else if (isLoved) {
+      setLovedPeople((prev) => prev.filter((p) => !matches(p)));
+      setDislikedPeople((prev) => [...prev.filter((p) => !matches(p)), { name, role }]);
+    } else {
+      setDislikedPeople((prev) => prev.filter((p) => !matches(p)));
+    }
+  };
+
+  const handleAddCustomPerson = (sentiment, explicitName = null, explicitRole = null) => {
+    const trimmed = String(explicitName ?? customPerson).trim();
+    if (!trimmed) return;
+    const role = explicitRole ?? customPersonRole;
+    const matches = (p) => p.name.toLowerCase() === trimmed.toLowerCase() && p.role === role;
+    if (sentiment === 'loved') {
+      setLovedPeople((prev) => (prev.some(matches) ? prev : [...prev, { name: trimmed, role }]));
+      setDislikedPeople((prev) => prev.filter((p) => !matches(p)));
+    } else {
+      setDislikedPeople((prev) => (prev.some(matches) ? prev : [...prev, { name: trimmed, role }]));
+      setLovedPeople((prev) => prev.filter((p) => !matches(p)));
+    }
+    setCustomPerson('');
+    setShowPersonSuggestions(false);
+  };
+
+  const handleRemovePerson = (name, role) => {
+    const matches = (p) => p.name.toLowerCase() === name.toLowerCase() && p.role === role;
+    setLovedPeople((prev) => prev.filter((p) => !matches(p)));
+    setDislikedPeople((prev) => prev.filter((p) => !matches(p)));
+  };
+
   const handleSavePlayLog = async (e) => {
     e.preventDefault();
-    if (!currentUser?.id || !review || !logNotes.trim()) return;
+    if (!currentUser?.id || !review || !logDate) return;
     setSavingLog(true);
     try {
       const durationMinutes =
@@ -890,7 +1075,7 @@ function MediaReviewPage() {
     if (parsedDoc.hours_played) setHoursPlayed(String(parsedDoc.hours_played));
     if (parsedDoc.notes) setNotes(parsedDoc.notes);
     if (Array.isArray(parsedDoc.category_ratings) && parsedDoc.category_ratings.length > 0) {
-      const built = buildEditableCategories(parsedDoc.category_ratings);
+      const built = buildEditableCategories(parsedDoc.category_ratings, review?.media_type || 'game');
       setCategories(built);
       setActiveCategoryKeys(
         new Set(
@@ -910,8 +1095,38 @@ function MediaReviewPage() {
     setNotice('Imported from doc! Review the fields below and click Save Changes.');
   };
 
+  const isGame = review?.media_type === 'game';
+  const isSeries = review?.media_type === 'series';
+  const isMovie = Boolean(review && !isGame && !isSeries);
+  const pageTitle = !review
+    ? 'Media Review'
+    : isGame
+      ? 'Game Review'
+      : isSeries
+        ? 'TV Show Review'
+        : 'Movie Review';
+  const imdbUrl =
+    !isGame && review?.external_id?.startsWith('tt')
+      ? `https://www.imdb.com/title/${review.external_id}/`
+      : null;
+
   const progress = review ? formatWatchProgress(review) : null;
-  const activeGuide = (hoveredRating ?? rating) ? ratingGuides.game[hoveredRating ?? rating] : null;
+  const movieWatchBadgeLabel = useMemo(() => {
+    if (!isMovie || !review) return null;
+    if (playLogs.length === 1) {
+      return `Watched ${formatDisplayDate(playLogs[0].played_date)}`;
+    }
+    if (playLogs.length > 1) {
+      const latest = playLogs[playLogs.length - 1];
+      return `Last watched ${formatDisplayDate(latest.played_date)} (${playLogs.length}x)`;
+    }
+    if (review.finished_at || review.started_at) {
+      return `Watched ${formatDisplayDate(review.finished_at || review.started_at)}`;
+    }
+    return null;
+  }, [isMovie, review, playLogs]);
+  const ratingGuideMap = ratingGuides[review?.media_type] || ratingGuides.game;
+  const activeGuide = (hoveredRating ?? rating) ? ratingGuideMap?.[hoveredRating ?? rating] : null;
   const savedCategories = Array.isArray(review?.category_ratings) ? review.category_ratings : [];
 
   const handleQuickLogSession = () => {
@@ -949,10 +1164,10 @@ function MediaReviewPage() {
           type="button"
           onClick={handleQuickLogSession}
           className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25"
-          title="Jump to Daily Play Log and add a new session"
+          title={isGame ? 'Jump to Daily Play Log and add a new session' : 'Jump to Watch Log and record a watch'}
         >
           <Plus className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Log Session</span>
+          <span className="hidden sm:inline">{isGame ? 'Log Session' : 'Log Watch'}</span>
         </button>
       )}
       {isEditing ? (
@@ -1013,7 +1228,7 @@ function MediaReviewPage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       <Header
-        title="Game Review"
+        title={pageTitle}
         backTo={isEditing ? null : backToUrl}
         loading={loading || saving}
         mobileLeft={cancelEditButton}
@@ -1060,7 +1275,13 @@ function MediaReviewPage() {
                   />
                 ) : (
                   <div className="w-[76px] h-[114px] sm:w-28 sm:h-40 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-400">
-                    <Gamepad2 className="w-7 h-7 sm:w-9 sm:h-9" />
+                    {isGame ? (
+                      <Gamepad2 className="w-7 h-7 sm:w-9 sm:h-9" />
+                    ) : isSeries ? (
+                      <Tv className="w-7 h-7 sm:w-9 sm:h-9" />
+                    ) : (
+                      <Film className="w-7 h-7 sm:w-9 sm:h-9" />
+                    )}
                   </div>
                 )}
 
@@ -1078,12 +1299,33 @@ function MediaReviewPage() {
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        {review.director && <span className="line-clamp-1">Dev. {review.director}</span>}
+                        {isSeries && review.season_count > 0 && (
+                          <span className="font-medium text-slate-600 dark:text-slate-300">
+                            {review.season_count} {review.season_count === 1 ? 'season' : 'seasons'}
+                          </span>
+                        )}
+                        {review.director && (
+                          <span className="line-clamp-1">
+                            {isGame ? 'Dev.' : 'Dir.'} {review.director}
+                          </span>
+                        )}
+                        {!isGame && review.runtime && <span>{review.runtime}</span>}
                         {review.imdb_rating && (
                           <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-semibold whitespace-nowrap">
                             <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
-                            IGDB {review.imdb_rating}
+                            {isGame ? 'IGDB' : 'IMDb'} {review.imdb_rating}
                           </span>
+                        )}
+                        {imdbUrl && (
+                          <a
+                            href={imdbUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-0.5 text-indigo-600 dark:text-indigo-400 font-semibold hover:underline whitespace-nowrap"
+                          >
+                            IMDb
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
                         )}
                       </div>
                     </div>
@@ -1123,7 +1365,7 @@ function MediaReviewPage() {
 
                   {!isEditing && (
                     <div className="hidden sm:flex flex-wrap items-center gap-2 pt-1">
-                      {progress && (
+                      {!isMovie && progress && (
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${progress.status === 'completed'
                             ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
@@ -1153,20 +1395,22 @@ function MediaReviewPage() {
                       {review.is_comfort_watch && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                           <Coffee className="w-3.5 h-3.5" />
-                          Comfort Game
+                          {isGame ? 'Comfort Game' : 'Comfort Watch'}
                         </span>
                       )}
-                      {(review.started_at || review.finished_at) && (
+                      {(isMovie ? Boolean(movieWatchBadgeLabel) : Boolean(review.started_at || review.finished_at)) && (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                           <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                          {review.started_at && review.finished_at
-                            ? `${formatDisplayDate(review.started_at)} – ${formatDisplayDate(review.finished_at)}`
-                            : review.started_at
-                              ? `Started ${formatDisplayDate(review.started_at)}`
-                              : `Finished ${formatDisplayDate(review.finished_at)}`}
+                          {isMovie
+                            ? movieWatchBadgeLabel
+                            : review.started_at && review.finished_at
+                              ? `${formatDisplayDate(review.started_at)} – ${formatDisplayDate(review.finished_at)}`
+                              : review.started_at
+                                ? `Started ${formatDisplayDate(review.started_at)}`
+                                : `Finished ${formatDisplayDate(review.finished_at)}`}
                         </span>
                       )}
-                      {review.hours_played && (
+                      {isGame && review.hours_played && (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                           <Clock className="w-3.5 h-3.5 text-slate-400" />
                           {review.hours_played} {Number(review.hours_played) === 1 ? 'Hour' : 'Hours'}
@@ -1177,9 +1421,9 @@ function MediaReviewPage() {
                 </div>
               </div>
 
-              {!isEditing && (progress || review.is_comfort_watch || review.started_at || review.finished_at || review.hours_played) && (
+              {!isEditing && ((!isMovie && progress) || review.is_comfort_watch || (isMovie ? Boolean(movieWatchBadgeLabel) : Boolean(review.started_at || review.finished_at)) || (isGame && review.hours_played)) && (
                 <div className="flex sm:hidden flex-wrap items-center gap-1.5">
-                  {progress && (
+                  {!isMovie && progress && (
                     <span
                       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${progress.status === 'completed'
                         ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
@@ -1209,20 +1453,22 @@ function MediaReviewPage() {
                   {review.is_comfort_watch && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                       <Coffee className="w-3 h-3" />
-                      Comfort Game
+                      {isGame ? 'Comfort Game' : 'Comfort Watch'}
                     </span>
                   )}
-                  {(review.started_at || review.finished_at) && (
+                  {(isMovie ? Boolean(movieWatchBadgeLabel) : Boolean(review.started_at || review.finished_at)) && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                       <Calendar className="w-3 h-3 text-slate-400" />
-                      {review.started_at && review.finished_at
-                        ? `${formatDisplayDate(review.started_at)} – ${formatDisplayDate(review.finished_at)}`
-                        : review.started_at
-                          ? `Started ${formatDisplayDate(review.started_at)}`
-                          : `Finished ${formatDisplayDate(review.finished_at)}`}
+                      {isMovie
+                        ? movieWatchBadgeLabel
+                        : review.started_at && review.finished_at
+                          ? `${formatDisplayDate(review.started_at)} – ${formatDisplayDate(review.finished_at)}`
+                          : review.started_at
+                            ? `Started ${formatDisplayDate(review.started_at)}`
+                            : `Finished ${formatDisplayDate(review.finished_at)}`}
                     </span>
                   )}
-                  {review.hours_played && (
+                  {isGame && review.hours_played && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                       <Clock className="w-3 h-3 text-slate-400" />
                       {review.hours_played} {Number(review.hours_played) === 1 ? 'Hour' : 'Hours'}
@@ -1254,7 +1500,7 @@ function MediaReviewPage() {
                           }`}
                       >
                         <Coffee className="w-3.5 h-3.5 flex-shrink-0" />
-                        <span>Comfort Game</span>
+                        <span>{isGame ? 'Comfort Game' : 'Comfort Watch'}</span>
                       </button>
                     </div>
                     <div
@@ -1286,74 +1532,165 @@ function MediaReviewPage() {
                     )}
                   </div>
 
-                  {/* Play Status */}
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Play Status
-                    </label>
-                    <MediaSelect
-                      value={watchStatus || ''}
-                      onChange={(val) => setWatchStatus(val || null)}
-                      align="left"
-                      options={[
-                        { value: '', label: 'No Status' },
-                        ...GAME_STATUS_OPTIONS.map((opt) => ({
-                          value: opt.id,
-                          label: opt.label,
-                          icon: opt.icon,
-                        })),
-                      ]}
-                      buttonClassName="!bg-slate-50 dark:!bg-slate-800"
-                    />
-                  </div>
+                  {/* Game Status & Dates */}
+                  {isGame && (
+                    <>
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Play Status
+                        </label>
+                        <MediaSelect
+                          value={watchStatus || ''}
+                          onChange={(val) => setWatchStatus(val || null)}
+                          align="left"
+                          options={[
+                            { value: '', label: 'No Status' },
+                            ...GAME_STATUS_OPTIONS.map((opt) => ({
+                              value: opt.id,
+                              label: opt.label,
+                              icon: opt.icon,
+                            })),
+                          ]}
+                          buttonClassName="!bg-slate-50 dark:!bg-slate-800"
+                        />
+                      </div>
 
-                  {/* Dates Played & Time to Beat */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                        Date Started
-                      </label>
-                      <DatePicker
-                        value={startedAt}
-                        onChange={setStartedAt}
-                        inputCls="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                        {watchStatus === 'completed'
-                          ? 'Date Completed'
-                          : watchStatus === 'dropped'
-                            ? 'Date Dropped'
-                            : watchStatus === 'shelved'
-                              ? 'Last Played'
-                              : 'Date Finished'}
-                      </label>
-                      <DatePicker
-                        value={finishedAt}
-                        onChange={setFinishedAt}
-                        inputCls="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                        {watchStatus === 'finished'
-                          ? 'Time to Beat (Hours)'
-                          : watchStatus === 'completed'
-                            ? 'Time to 100% (Hours)'
-                            : 'Hours Played'}
-                      </label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min="0"
-                        value={hoursPlayed}
-                        onChange={(e) => setHoursPlayed(e.target.value)}
-                        placeholder={watchStatus === 'finished' || watchStatus === 'completed' ? 'e.g. 28' : 'e.g. 10'}
-                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                  </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                            Date Started
+                          </label>
+                          <DatePicker
+                            value={startedAt}
+                            onChange={setStartedAt}
+                            inputCls="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                            {watchStatus === 'completed'
+                              ? 'Date Completed'
+                              : watchStatus === 'dropped'
+                                ? 'Date Dropped'
+                                : watchStatus === 'shelved'
+                                  ? 'Last Played'
+                                  : 'Date Finished'}
+                          </label>
+                          <DatePicker
+                            value={finishedAt}
+                            onChange={setFinishedAt}
+                            inputCls="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                            {watchStatus === 'finished'
+                              ? 'Time to Beat (Hours)'
+                              : watchStatus === 'completed'
+                                ? 'Time to 100% (Hours)'
+                                : 'Hours Played'}
+                          </label>
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            value={hoursPlayed}
+                            onChange={(e) => setHoursPlayed(e.target.value)}
+                            placeholder={watchStatus === 'finished' || watchStatus === 'completed' ? 'e.g. 28' : 'e.g. 10'}
+                            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {/* TV Show Status, Seasons & Dates */}
+                  {isSeries && (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                            Watch Status
+                          </label>
+                          <MediaSelect
+                            value={watchStatus || ''}
+                            onChange={(val) => {
+                              const next = val || null;
+                              setWatchStatus(next);
+                              if (next === 'finished' && review.season_count > 0 && !seasonsWatched) {
+                                setSeasonsWatched(String(review.season_count));
+                              }
+                            }}
+                            align="left"
+                            options={[
+                              { value: '', label: 'No Status' },
+                              ...SERIES_STATUS_OPTIONS.map((opt) => ({
+                                value: opt.id,
+                                label: opt.label,
+                                icon: opt.icon,
+                              })),
+                            ]}
+                            buttonClassName="!bg-slate-50 dark:!bg-slate-800"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                            Seasons Watched
+                            {review.season_count > 0 && (
+                              <span className="ml-1 font-normal normal-case text-slate-400">
+                                (of {review.season_count})
+                              </span>
+                            )}
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            max={review.season_count || 99}
+                            value={seasonsWatched}
+                            onChange={(e) => setSeasonsWatched(e.target.value)}
+                            placeholder={review.season_count ? `1–${review.season_count}` : 'e.g. 2'}
+                            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                            Progress Note
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={100}
+                            value={progressNote}
+                            onChange={(e) => setProgressNote(e.target.value)}
+                            placeholder="e.g. S2E5, caught up"
+                            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                            Date Started (Optional)
+                          </label>
+                          <DatePicker
+                            value={startedAt}
+                            onChange={setStartedAt}
+                            inputCls="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                            {watchStatus === 'dropped' ? 'Date Dropped (Optional)' : 'Date Finished (Optional)'}
+                          </label>
+                          <DatePicker
+                            value={finishedAt}
+                            onChange={setFinishedAt}
+                            inputCls="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </section>
@@ -1385,11 +1722,13 @@ function MediaReviewPage() {
               )}
             </section>
 
-            {/* Story, World & Style + Game Mechanics Chips */}
-            {review.media_type === 'game' && (() => {
+            {/* Tags & Aspects + Game Mechanics (Games) / Director & Cast (Movies & TV) */}
+            {(() => {
               const totalTagCount =
                 (isEditing ? lovedAspects.length + dislikedAspects.length : (review.loved_aspects?.length || 0) + (review.disliked_aspects?.length || 0)) +
-                (isEditing ? lovedMechanics.length + dislikedMechanics.length : (review.loved_mechanics?.length || 0) + (review.disliked_mechanics?.length || 0));
+                (isGame
+                  ? (isEditing ? lovedMechanics.length + dislikedMechanics.length : (review.loved_mechanics?.length || 0) + (review.disliked_mechanics?.length || 0))
+                  : (isEditing ? lovedPeople.length + dislikedPeople.length : (review.loved_people?.length || 0) + (review.disliked_people?.length || 0)));
               return (
               <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm">
                 <button
@@ -1403,7 +1742,7 @@ function MediaReviewPage() {
                   <div className="inline-flex items-center gap-2">
                     <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                      Tags &amp; Mechanics
+                      {isGame ? 'Tags & Mechanics' : 'Tags & Cast'}
                     </span>
                     {totalTagCount > 0 && (
                       <span className="text-[11px] font-bold px-1.5 py-0.25 rounded-full bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300">
@@ -1417,7 +1756,7 @@ function MediaReviewPage() {
                 </button>
 
                 <div className={`${mobileTagsOpen ? 'block' : 'hidden sm:block'} p-4 sm:p-5 space-y-4 sm:space-y-5`}>
-                {/* Story, World & Style (Player Consensus + User Tags) */}
+                {/* Aspects / Story, World & Style */}
                 {(() => {
                   const lovedSummary = isEditing
                     ? cachedAspects.lovedSummary
@@ -1426,6 +1765,13 @@ function MediaReviewPage() {
                     ? cachedAspects.dislikedSummary
                     : review.cached_aspects?.dislikedSummary || '';
                   const hasConsensus = Boolean(lovedSummary || dislikedSummary);
+                  const cachedPos = isEditing
+                    ? cachedAspects.positive
+                    : review.cached_aspects?.positive || [];
+                  const cachedNeg = isEditing
+                    ? cachedAspects.negative
+                    : review.cached_aspects?.negative || [];
+                  const hasCachedChips = cachedPos.length > 0 || cachedNeg.length > 0;
                   const lovedList = isEditing ? lovedAspects : review.loved_aspects || [];
                   const dislikedList = isEditing ? dislikedAspects : review.disliked_aspects || [];
 
@@ -1438,18 +1784,24 @@ function MediaReviewPage() {
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                          Story, World &amp; Style
+                          {isGame ? 'Story, World & Style' : 'Aspects & Themes'}
                         </h2>
                         <button
                           type="button"
                           disabled={loadingMechanics}
                           onClick={() =>
                             handleFetchMechanics(
-                              hasConsensus && cachedMechanics.length > 0
+                              isGame
+                                ? hasConsensus && cachedMechanics.length > 0
+                                : hasCachedChips
                             )
                           }
                           className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
-                          title="Extract or refresh player consensus & mechanics with AI"
+                          title={
+                            isGame
+                              ? 'Extract or refresh player consensus & mechanics with AI'
+                              : 'Generate or refresh aspect tags with AI'
+                          }
                         >
                           {loadingMechanics ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1457,7 +1809,7 @@ function MediaReviewPage() {
                             <RefreshCw className="w-3.5 h-3.5" />
                           )}
                           <span>
-                            {hasConsensus && cachedMechanics.length > 0
+                            {(isGame ? hasConsensus && cachedMechanics.length > 0 : hasCachedChips)
                               ? 'Refresh'
                               : 'Extract with AI'}
                           </span>
@@ -1466,50 +1818,109 @@ function MediaReviewPage() {
 
                       {isEditing ? (
                         <div className="space-y-3">
-                          {hasConsensus ? (
+                          {isGame ? (
+                            hasConsensus ? (
+                              <div className="space-y-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowConsensus((prev) => !prev)}
+                                  aria-expanded={showConsensus}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                                >
+                                  <Sparkles className="w-3 h-3 text-indigo-500" />
+                                  <span>Player Consensus</span>
+                                  <ChevronDown
+                                    className={`w-3.5 h-3.5 transition-transform ${showConsensus ? 'rotate-180' : ''}`}
+                                  />
+                                </button>
+                                {showConsensus && (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    {lovedSummary && (
+                                      <div className="bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/25 rounded-xl p-3 space-y-1">
+                                        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                                          <ThumbsUp className="w-3 h-3" />
+                                          What players love
+                                        </div>
+                                        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                                          {lovedSummary}
+                                        </p>
+                                      </div>
+                                    )}
+                                    {dislikedSummary && (
+                                      <div className="bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/25 rounded-xl p-3 space-y-1">
+                                        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                                          <ThumbsDown className="w-3 h-3" />
+                                          Common criticisms
+                                        </div>
+                                        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                                          {dislikedSummary}
+                                        </p>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-slate-400 italic">
+                                Click &ldquo;Extract with AI&rdquo; above for a quick summary of what players love and dislike about this game.
+                              </p>
+                            )
+                          ) : hasCachedChips ? (
                             <div className="space-y-2">
-                              <button
-                                type="button"
-                                onClick={() => setShowConsensus((prev) => !prev)}
-                                aria-expanded={showConsensus}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
-                              >
-                                <Sparkles className="w-3 h-3 text-indigo-500" />
-                                <span>Player Consensus</span>
-                                <ChevronDown
-                                  className={`w-3.5 h-3.5 transition-transform ${showConsensus ? 'rotate-180' : ''}`}
-                                />
-                              </button>
-                              {showConsensus && (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                  {lovedSummary && (
-                                    <div className="bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/25 rounded-xl p-3 space-y-1">
-                                      <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                                        <ThumbsUp className="w-3 h-3" />
-                                        What players love
-                                      </div>
-                                      <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                                        {lovedSummary}
-                                      </p>
-                                    </div>
-                                  )}
-                                  {dislikedSummary && (
-                                    <div className="bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/25 rounded-xl p-3 space-y-1">
-                                      <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
-                                        <ThumbsDown className="w-3 h-3" />
-                                        Common criticisms
-                                      </div>
-                                      <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                                        {dislikedSummary}
-                                      </p>
-                                    </div>
-                                  )}
+                              {cachedPos.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {cachedPos.map((chip) => {
+                                    const isLoved = hasMech(lovedAspects, chip);
+                                    const isDisliked = hasMech(dislikedAspects, chip);
+                                    const cls = isLoved
+                                      ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30'
+                                      : isDisliked
+                                        ? 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300';
+                                    return (
+                                      <button
+                                        key={`cp-${chip}`}
+                                        type="button"
+                                        onClick={() => handleToggleAspect(chip, 'loved')}
+                                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-all ${cls}`}
+                                      >
+                                        {isLoved && <ThumbsUp className="w-3 h-3 flex-shrink-0" />}
+                                        {isDisliked && <ThumbsDown className="w-3 h-3 flex-shrink-0" />}
+                                        <span>{chip}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                              {cachedNeg.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {cachedNeg.map((chip) => {
+                                    const isLoved = hasMech(lovedAspects, chip);
+                                    const isDisliked = hasMech(dislikedAspects, chip);
+                                    const cls = isLoved
+                                      ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30'
+                                      : isDisliked
+                                        ? 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-slate-300';
+                                    return (
+                                      <button
+                                        key={`cn-${chip}`}
+                                        type="button"
+                                        onClick={() => handleToggleAspect(chip, 'disliked')}
+                                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-all ${cls}`}
+                                      >
+                                        {isLoved && <ThumbsUp className="w-3 h-3 flex-shrink-0" />}
+                                        {isDisliked && <ThumbsDown className="w-3 h-3 flex-shrink-0" />}
+                                        <span>{chip}</span>
+                                      </button>
+                                    );
+                                  })}
                                 </div>
                               )}
                             </div>
                           ) : (
                             <p className="text-xs text-slate-400 italic">
-                              Click &ldquo;Extract with AI&rdquo; above for a quick summary of what players love and dislike about this game.
+                              Click &ldquo;Extract with AI&rdquo; above to generate clickable aspect tags, or add your own below.
                             </p>
                           )}
 
@@ -1691,7 +2102,8 @@ function MediaReviewPage() {
                   );
                 })()}
 
-                {/* Game Mechanics */}
+                {/* Game Mechanics (Games) OR Director & Cast (Movies & TV) */}
+                {isGame ? (
                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-2">
                     Game Mechanics
@@ -1866,6 +2278,300 @@ function MediaReviewPage() {
                     );
                   })()}
                 </div>
+                ) : (
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-indigo-500" />
+                      Director &amp; Cast
+                    </h2>
+                    {review.external_id?.startsWith('tt') && tmdbConfigured && (
+                      <button
+                        type="button"
+                        disabled={loadingCast}
+                        onClick={handleFetchFullCast}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 disabled:opacity-50"
+                        title="Load full cast (including supporting roles) from TMDB"
+                      >
+                        {loadingCast ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {(review.cast_members?.length || 0) > 6 ? 'Refresh Cast' : 'Load Full Cast'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+
+                  {(() => {
+                    const directors = String(review.director || '')
+                      .split(',')
+                      .map((d) => d.trim())
+                      .filter(Boolean);
+                    const cast = Array.isArray(review.cast_members) ? review.cast_members : [];
+                    const charByActor = new Map(
+                      castDetails
+                        .filter((c) => c?.name && c?.character)
+                        .map((c) => [c.name.toLowerCase(), c.character])
+                    );
+                    const lovedP = isEditing ? lovedPeople : review.loved_people || [];
+                    const dislikedP = isEditing ? dislikedPeople : review.disliked_people || [];
+
+                    if (isEditing) {
+                      const baseKeys = new Set([
+                        ...directors.map((d) => `director:${d.toLowerCase()}`),
+                        ...cast.map((a) => `actor:${a.toLowerCase()}`),
+                      ]);
+                      const customTagged = [...lovedP, ...dislikedP].filter(
+                        (p) => !baseKeys.has(`${p.role}:${p.name.toLowerCase()}`)
+                      );
+                      const visibleCast = showAllCast ? cast : cast.slice(0, 10);
+                      const hiddenCount = cast.length - visibleCast.length;
+
+                      const renderPersonBtn = (name, role) => {
+                        const matches = (p) => p.name.toLowerCase() === name.toLowerCase() && p.role === role;
+                        const isLoved = lovedPeople.some(matches);
+                        const isDisliked = dislikedPeople.some(matches);
+                        const character = role === 'actor' ? charByActor.get(name.toLowerCase()) : '';
+                        let cls =
+                          'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300';
+                        if (isLoved) {
+                          cls =
+                            'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30';
+                        } else if (isDisliked) {
+                          cls =
+                            'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30';
+                        }
+                        return (
+                          <button
+                            key={`${role}-${name}`}
+                            type="button"
+                            onClick={() => handleTogglePerson(name, role)}
+                            title={character ? `as ${character}` : undefined}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-all ${cls}`}
+                          >
+                            {isLoved && <ThumbsUp className="w-3 h-3 flex-shrink-0" />}
+                            {isDisliked && <ThumbsDown className="w-3 h-3 flex-shrink-0" />}
+                            {role === 'director' && (
+                              <span className="text-[10px] font-bold uppercase opacity-70">Dir</span>
+                            )}
+                            <span>{name}</span>
+                            {character && (
+                              <span className="text-[10px] opacity-60 hidden sm:inline">
+                                ({character.split('/')[0].trim()})
+                              </span>
+                            )}
+                          </button>
+                        );
+                      };
+
+                      return (
+                        <div className="space-y-2.5">
+                          {(directors.length > 0 || cast.length > 0 || customTagged.length > 0) && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {directors.map((d) => renderPersonBtn(d, 'director'))}
+                              {visibleCast.map((a) => renderPersonBtn(a, 'actor'))}
+                              {customTagged.map((p) => {
+                                const isLoved = lovedPeople.some(
+                                  (x) => x.name.toLowerCase() === p.name.toLowerCase() && x.role === p.role
+                                );
+                                return (
+                                  <span
+                                    key={`custom-${p.role}-${p.name}`}
+                                    className={`inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-full text-xs font-medium border ${
+                                      isLoved
+                                        ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-400/30'
+                                        : 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-400 dark:border-rose-500/60 ring-1 ring-rose-400/30'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => handleTogglePerson(p.name, p.role)}
+                                      className="inline-flex items-center gap-1"
+                                    >
+                                      {isLoved ? <ThumbsUp className="w-3 h-3" /> : <ThumbsDown className="w-3 h-3" />}
+                                      {p.role === 'director' && (
+                                        <span className="text-[10px] font-bold uppercase opacity-70">Dir</span>
+                                      )}
+                                      <span>{p.name}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemovePerson(p.name, p.role)}
+                                      className="p-0.5 rounded-full opacity-70 hover:opacity-100"
+                                      aria-label={`Remove ${p.name}`}
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </span>
+                                );
+                              })}
+                              {hiddenCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowAllCast(true)}
+                                  className="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/25"
+                                >
+                                  +{hiddenCount} more cast
+                                </button>
+                              )}
+                              {showAllCast && cast.length > 10 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowAllCast(false)}
+                                  className="px-2.5 py-1 rounded-full text-xs font-semibold text-slate-500 hover:text-slate-700 dark:text-slate-400"
+                                >
+                                  Show less
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Add custom actor / director */}
+                          <div ref={customPersonBoxRef} className="relative">
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCustomPersonRole((r) => (r === 'actor' ? 'director' : 'actor'))
+                                }
+                                className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300 flex-shrink-0"
+                                title="Click to switch between Actor and Director"
+                              >
+                                {customPersonRole === 'director' ? 'Dir' : 'Actor'}
+                              </button>
+                              <input
+                                type="text"
+                                value={customPerson}
+                                onFocus={() => setShowPersonSuggestions(true)}
+                                onChange={(e) => {
+                                  setCustomPerson(e.target.value);
+                                  setShowPersonSuggestions(true);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleAddCustomPerson('loved');
+                                  } else if (e.key === 'Escape') {
+                                    setShowPersonSuggestions(false);
+                                  }
+                                }}
+                                placeholder={`Add ${customPersonRole}...`}
+                                className="flex-1 min-w-0 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                              />
+                              <button
+                                type="button"
+                                disabled={!customPerson.trim()}
+                                onClick={() => handleAddCustomPerson('loved')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 disabled:opacity-40"
+                              >
+                                <Plus className="w-3 h-3" />
+                                <ThumbsUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!customPerson.trim()}
+                                onClick={() => handleAddCustomPerson('disliked')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 disabled:opacity-40"
+                              >
+                                <Plus className="w-3 h-3" />
+                                <ThumbsDown className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {showPersonSuggestions && personSuggestions.length > 0 && (
+                              <div className="mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg max-h-44 overflow-y-auto p-1 space-y-0.5">
+                                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  Previously Tagged People
+                                </div>
+                                {personSuggestions.map((item) => (
+                                  <div
+                                    key={`${item.role}:${item.name}`}
+                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setCustomPerson(item.name);
+                                        setCustomPersonRole(item.role);
+                                      }}
+                                      className="flex-1 text-left text-slate-700 dark:text-slate-200 font-medium truncate"
+                                    >
+                                      {item.role === 'director' && (
+                                        <span className="mr-1.5 text-[10px] font-bold uppercase text-slate-400">
+                                          Dir
+                                        </span>
+                                      )}
+                                      <span>{item.name}</span>
+                                      {item.count > 1 && (
+                                        <span className="ml-1.5 text-[10px] text-slate-400">×{item.count}</span>
+                                      )}
+                                    </button>
+                                    <div className="flex items-center gap-1 flex-shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAddCustomPerson('loved', item.name, item.role)}
+                                        className="p-1 rounded-md text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
+                                      >
+                                        <ThumbsUp className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAddCustomPerson('disliked', item.name, item.role)}
+                                        className="p-1 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20"
+                                      >
+                                        <ThumbsDown className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    if (lovedP.length === 0 && dislikedP.length === 0) {
+                      return (
+                        <p className="text-xs text-slate-400 italic">
+                          No director or cast tagged yet. Click Edit to tag standout performances.
+                        </p>
+                      );
+                    }
+
+                    return (
+                      <div className="flex flex-wrap gap-1.5">
+                        {lovedP.map((p) => (
+                          <span
+                            key={`lp-${p.role}-${p.name}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30"
+                          >
+                            <ThumbsUp className="w-3 h-3" />
+                            {p.role === 'director' && (
+                              <span className="text-[10px] font-bold uppercase opacity-70">Dir</span>
+                            )}
+                            {p.name}
+                          </span>
+                        ))}
+                        {dislikedP.map((p) => (
+                          <span
+                            key={`dp-${p.role}-${p.name}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30"
+                          >
+                            <ThumbsDown className="w-3 h-3" />
+                            {p.role === 'director' && (
+                              <span className="text-[10px] font-bold uppercase opacity-70">Dir</span>
+                            )}
+                            {p.name}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+                )}
                 </div>
               </section>
               );
@@ -2034,12 +2740,14 @@ function MediaReviewPage() {
                 </div>
               ) : (
                 <p className="text-xs text-slate-400 italic">
-                  No category breakdowns yet. Click Edit Review to rate categories like Gameplay Mechanics, Pacing, Difficulty, or Story.
+                  {isGame
+                    ? 'No category breakdowns yet. Click Edit to rate categories like Gameplay Mechanics, Pacing, Difficulty, or Story.'
+                    : 'No category breakdowns yet. Click Edit to rate categories like Story / Writing, Performances, Direction / Visuals, or Pacing.'}
                 </p>
               )}
             </section>
 
-            {/* Daily Play Log */}
+            {/* Daily Play Log (Games) / Watch Log (Movies & TV) */}
             <section
               ref={playLogSectionRef}
               className="scroll-mt-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4"
@@ -2048,7 +2756,7 @@ function MediaReviewPage() {
                 <div className="flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-indigo-500" />
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                    Daily Play Log
+                    {isGame ? 'Daily Play Log' : 'Watch Log'}
                   </h2>
                   {playLogs.length > 0 && (
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
@@ -2073,7 +2781,7 @@ function MediaReviewPage() {
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/25"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Log Session
+                  {isGame ? 'Log Session' : 'Log Watch'}
                 </button>
               </div>
 
@@ -2101,7 +2809,7 @@ function MediaReviewPage() {
                     onSubmit={handleSavePlayLog}
                     className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3"
                   >
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className={isGame ? 'grid grid-cols-1 sm:grid-cols-3 gap-2.5' : 'max-w-xs'}>
                       <div>
                         <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
                           Date
@@ -2113,41 +2821,48 @@ function MediaReviewPage() {
                           inputCls="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
                         />
                       </div>
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                          Session Hours (Optional)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.25"
-                          min="0"
-                          value={logHours}
-                          onChange={(e) => setLogHours(e.target.value)}
-                          placeholder="e.g. 2.5"
-                          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                          Progress % (Optional)
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={logPercent}
-                          onChange={(e) => setLogPercent(e.target.value)}
-                          placeholder="e.g. 60"
-                          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-                        />
-                      </div>
+                      {isGame && (
+                        <>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                              Session Hours (Optional)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.25"
+                              min="0"
+                              value={logHours}
+                              onChange={(e) => setLogHours(e.target.value)}
+                              placeholder="e.g. 2.5"
+                              className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                              Progress % (Optional)
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              value={logPercent}
+                              onChange={(e) => setLogPercent(e.target.value)}
+                              placeholder="e.g. 60"
+                              className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                            />
+                          </div>
+                        </>
+                      )}
                     </div>
                     <AutoResizeTextarea
-                      minHeight={96}
-                      required
+                      minHeight={isGame ? 96 : 72}
                       value={logNotes}
                       onChange={(e) => setLogNotes(e.target.value)}
-                      placeholder="What happened in today's session? Bosses fought, story beats, impressions..."
+                      placeholder={
+                        isGame
+                          ? "What happened in today's session? Bosses fought, story beats, impressions (optional)..."
+                          : 'Notes from this watch or rewatch (optional)...'
+                      }
                       className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 leading-relaxed"
                     />
                     <div className="flex justify-end gap-2">
@@ -2160,7 +2875,7 @@ function MediaReviewPage() {
                       </button>
                       <button
                         type="submit"
-                        disabled={savingLog || !logNotes.trim()}
+                        disabled={savingLog || !logDate}
                         className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
                       >
                         {savingLog ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
@@ -2176,7 +2891,9 @@ function MediaReviewPage() {
 
                     {playLogs.length === 0 ? (
                       <p className="text-xs text-slate-400 italic">
-                        No play log entries yet. Click Log Session to jot down notes as you play!
+                        {isGame
+                          ? 'No play log entries yet. Click Log Session to jot down notes or hours as you play!'
+                          : 'No watch log entries yet. Click Log Watch to record a watch date or rewatch notes!'}
                       </p>
                     ) : (
                       <div className="space-y-3">
@@ -2223,9 +2940,11 @@ function MediaReviewPage() {
                                   </button>
                                 </div>
                               </div>
-                              <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
-                                {entry.notes}
-                              </p>
+                              {entry.notes && (
+                                <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                                  {entry.notes}
+                                </p>
+                              )}
                             </div>
                           )
                         )}

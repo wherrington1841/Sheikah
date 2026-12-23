@@ -57,12 +57,44 @@ function ReviewsTab({
   importingImdb = false,
 }) {
   const [filterText, setFilterText] = useState(initialFilter);
-  const [tagFilter, setTagFilter] = useState(initialTagFilter || 'all'); // 'all' | 'tagged' | 'untagged' | 'comfort'
-  const [ratingFilter, setRatingFilter] = useState('all'); // 'all' | '1'..'10'
-  const [sortBy, setSortBy] = useState('recent');
+  const [tagFilter, setTagFilter] = useState(() => {
+    if (initialTagFilter) return initialTagFilter;
+    if (initialFilter) return 'all';
+    try {
+      return sessionStorage.getItem('media_reviews_tag_filter') || 'all';
+    } catch {
+      return 'all';
+    }
+  }); // 'all' | 'tagged' | 'untagged' | 'comfort'
+  const [ratingFilter, setRatingFilter] = useState(() => {
+    try {
+      return sessionStorage.getItem('media_reviews_rating_filter') || 'all';
+    } catch {
+      return 'all';
+    }
+  }); // 'all' | '1'..'10'
+  const [sortBy, setSortBy] = useState(() => {
+    try {
+      return localStorage.getItem('media_reviews_sort') || 'recent';
+    } catch {
+      return 'recent';
+    }
+  });
   const [removingTag, setRemovingTag] = useState(false);
   const [visibleCount, setVisibleCount] = useState(40);
   const loadMoreRef = useRef(null);
+
+  useEffect(() => {
+    try { localStorage.setItem('media_reviews_sort', sortBy); } catch { /* ignore */ }
+  }, [sortBy]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('media_reviews_tag_filter', tagFilter); } catch { /* ignore */ }
+  }, [tagFilter]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('media_reviews_rating_filter', ratingFilter); } catch { /* ignore */ }
+  }, [ratingFilter]);
 
   useEffect(() => {
     if (initialFilter) {
@@ -160,21 +192,24 @@ function ReviewsTab({
       list = [...list];
     }
 
+    const tieBreak = (a, b) =>
+      (a.title || '').localeCompare(b.title || '') || (a.review_id || 0) - (b.review_id || 0);
+
     if (sortBy === 'highest') {
-      list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+      list.sort((a, b) => (b.rating || 0) - (a.rating || 0) || tieBreak(a, b));
     } else if (sortBy === 'lowest') {
-      list.sort((a, b) => (a.rating || 99) - (b.rating || 99));
+      list.sort((a, b) => (a.rating || 99) - (b.rating || 99) || tieBreak(a, b));
     } else if (sortBy === 'title') {
-      list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+      list.sort(tieBreak);
     } else if (sortBy === 'newest') {
-      list.sort((a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0));
+      list.sort((a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0) || tieBreak(a, b));
     } else if (sortBy === 'oldest') {
-      list.sort((a, b) => (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999));
+      list.sort((a, b) => (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999) || tieBreak(a, b));
     } else {
       list.sort(
         (a, b) =>
           new Date(b.review_updated_at || b.reviewed_at || 0) -
-          new Date(a.review_updated_at || a.reviewed_at || 0)
+          new Date(a.review_updated_at || a.reviewed_at || 0) || tieBreak(a, b)
       );
     }
     return list;

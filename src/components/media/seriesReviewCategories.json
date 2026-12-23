@@ -1,0 +1,37 @@
+[
+  {
+    "key": "story_writing",
+    "label": "Story / Writing",
+    "placeholder": "Notes on overarching plot, episode writing, dialogue, and themes..."
+  },
+  {
+    "key": "characters_performances",
+    "label": "Characters & Performances",
+    "placeholder": "Notes on character arcs, ensemble chemistry, and standout acting..."
+  },
+  {
+    "key": "direction_visuals",
+    "label": "Direction / Visuals",
+    "placeholder": "Notes on cinematography, production value, editing, and visual identity..."
+  },
+  {
+    "key": "pacing_consistency",
+    "label": "Pacing & Consistency",
+    "placeholder": "Notes on season-to-season quality, filler vs. momentum, and bingeability..."
+  },
+  {
+    "key": "score_soundtrack",
+    "label": "Score / Soundtrack",
+    "placeholder": "Notes on theme music, score, needle drops, and sound design..."
+  },
+  {
+    "key": "finale_payoff",
+    "label": "Finale / Payoff",
+    "placeholder": "Notes on season finales, series ending, and narrative payoff..."
+  },
+  {
+    "key": "rewatchability",
+    "label": "Rewatchability",
+    "placeholder": "Notes on comfort value, standout episodes, and desire to rewatch..."
+  }
+]

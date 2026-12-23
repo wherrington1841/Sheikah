@@ -1,0 +1,37 @@
+[
+  {
+    "key": "story_writing",
+    "label": "Story / Writing",
+    "placeholder": "Notes on plot, script, dialogue, themes, and emotional resonance..."
+  },
+  {
+    "key": "performances",
+    "label": "Performances",
+    "placeholder": "Notes on lead and supporting acting, chemistry, and standout scenes..."
+  },
+  {
+    "key": "direction_visuals",
+    "label": "Direction / Visuals",
+    "placeholder": "Notes on cinematography, framing, editing, set design, and visual style..."
+  },
+  {
+    "key": "pacing",
+    "label": "Pacing",
+    "placeholder": "Notes on runtime feel, momentum, act structure, and whether it dragged or flew by..."
+  },
+  {
+    "key": "score_soundtrack",
+    "label": "Score / Soundtrack",
+    "placeholder": "Notes on original score, needle drops, and overall sound design..."
+  },
+  {
+    "key": "ending",
+    "label": "Ending",
+    "placeholder": "Notes on the climax, payoff, and how well it stuck the landing..."
+  },
+  {
+    "key": "rewatchability",
+    "label": "Rewatchability",
+    "placeholder": "Notes on lasting appeal, comfort factor, and desire to revisit..."
+  }
+]

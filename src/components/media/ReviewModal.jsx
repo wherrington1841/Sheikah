@@ -1382,7 +1382,8 @@ function ReviewModal({
                   .split(',')
                   .map((d) => d.trim())
                   .filter(Boolean);
-                const cast = Array.isArray(movie.cast_members) ? movie.cast_members.slice(0, 6) : [];
+                const fullCast = Array.isArray(movie.cast_members) ? movie.cast_members : [];
+                const cast = fullCast.slice(0, 12);
                 if (directors.length === 0 && cast.length === 0) return null;
 
                 const renderPersonChip = (name, role) => {
@@ -1495,19 +1496,21 @@ function ReviewModal({
               <span className="sm:hidden">{saving ? '...' : 'Save'}</span>
               <span className="hidden sm:inline">{saving ? 'Saving...' : 'Save Review'}</span>
             </button>
-            {isGame && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleSave('full-review')}
-                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50 whitespace-nowrap"
-                title="Save and jump straight into editing the full game review & play log"
-              >
-                <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span className="sm:hidden">{saving ? '...' : 'Full Review'}</span>
-                <span className="hidden sm:inline">{saving ? 'Saving...' : 'Save & Full Review'}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSave('full-review')}
+              className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50 whitespace-nowrap"
+              title={
+                isGame
+                  ? 'Save and jump straight into editing the full game review & play log'
+                  : 'Save and jump straight into editing the full review & watch log'
+              }
+            >
+              <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span className="sm:hidden">{saving ? '...' : 'Full Review'}</span>
+              <span className="hidden sm:inline">{saving ? 'Saving...' : 'Save & Full Review'}</span>
+            </button>
             {hasNextUntagged && (
               <button
                 type="button"

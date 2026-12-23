@@ -1307,8 +1307,8 @@ function MediaApp() {
                 onDeleteList={handleDeleteMediaList}
                 onToggleListItem={handleToggleListItem}
                 onSelectWatching={(item) => {
-                  if (item.media_type === 'game' && item.review_id) {
-                    navigate(`/media/review/${item.review_id}`);
+                  if (item.review_id) {
+                    setDetailReview(item);
                   } else {
                     openReviewModal(null, item);
                   }
@@ -1371,9 +1371,7 @@ function MediaApp() {
                 }}
                 onNewReview={() => openReviewModal(null, null)}
                 onSelectReview={(review, isUntagged) => {
-                  if (review.media_type === 'game' && review.review_id) {
-                    navigate(`/media/review/${review.review_id}${isUntagged ? '?edit=1' : ''}`);
-                  } else if (isUntagged) {
+                  if (isUntagged) {
                     openReviewModal(null, review);
                   } else {
                     setDetailReview(review);
@@ -1414,11 +1412,7 @@ function MediaApp() {
         }
         onOpenExistingReview={(rev) => {
           setDetailMovie(null);
-          if (rev.media_type === 'game' && rev.review_id) {
-            navigate(`/media/review/${rev.review_id}`);
-          } else {
-            setDetailReview(rev);
-          }
+          setDetailReview(rev);
         }}
         onClose={() => setDetailMovie(null)}
         onMarkWatched={(item) => handleUpsertWatchlist(item, { status: 'watched' })}
@@ -1439,10 +1433,6 @@ function MediaApp() {
       <ReviewDetailModal
         review={detailReview}
         onClose={() => setDetailReview(null)}
-        onEdit={(review) => {
-          setDetailReview(null);
-          openReviewModal(null, review);
-        }}
         onOpenFullReview={(review) => navigate(`/media/review/${review.review_id}`)}
         onDelete={handleDeleteReview}
         onGetRecsForMovie={handleGetRecsForMovie}
