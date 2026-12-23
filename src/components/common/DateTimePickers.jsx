@@ -162,16 +162,35 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
           placeholder="Select date…"
           className={`${inputCls} pr-7 flex-1 text-left ${isMobile ? 'cursor-pointer' : 'cursor-text'}`}
         />
-        <button
-          type="button"
-          tabIndex={-1}
-          onClick={() => setOpen((o) => !o)}
-          className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
-        >
-          <ChevronDown
-            className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-          />
-        </button>
+        {value && !required ? (
+          <button
+            type="button"
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.stopPropagation()
+              onChange('')
+              setInputText('')
+              setOpen(false)
+            }}
+            title="Clear date"
+            aria-label="Clear date"
+            className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5 flex-shrink-0" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={() => setOpen((o) => !o)}
+            className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+          >
+            <ChevronDown
+              className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+            />
+          </button>
+        )}
       </div>
       {/* Hidden native input for form validation */}
       <input
@@ -219,7 +238,7 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
           </div>
 
           {/* Day grid */}
-          <div className="grid grid-cols-7 px-3 pb-4 gap-y-0.5">
+          <div className={`grid grid-cols-7 px-3 ${value && !required ? 'pb-2' : 'pb-4'} gap-y-0.5`}>
             {days.map((day) => {
               const isSelected = validSelected && isSameDay(day, validSelected)
               const isCurrentMonth = isSameMonth(day, viewDate)
@@ -250,6 +269,22 @@ export function DatePicker({ value, onChange, inputCls, required, popoverPlaceme
               )
             })}
           </div>
+
+          {value && !required && (
+            <div className="px-3 pb-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onChange('')
+                  setInputText('')
+                  setOpen(false)
+                }}
+                className="w-full py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition-all active:scale-95 cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
