@@ -1013,6 +1013,7 @@ function MediaReviewPage() {
           (a, b) => (a.played_date || '').localeCompare(b.played_date || '') || a.id - b.id
         );
         patchReviewCache(currentUser.id, review.review_id, (c) => ({ ...c, playLogs: nextLogs }));
+        try { sessionStorage.removeItem(`media_timeline_v1_${currentUser.id}`); } catch { /* ignore */ }
         return nextLogs;
       });
       resetLogForm();
@@ -1038,6 +1039,7 @@ function MediaReviewPage() {
       setPlayLogs((prev) => {
         const nextLogs = prev.filter((p) => p.id !== logId);
         patchReviewCache(currentUser.id, review.review_id, (c) => ({ ...c, playLogs: nextLogs }));
+        try { sessionStorage.removeItem(`media_timeline_v1_${currentUser.id}`); } catch { /* ignore */ }
         return nextLogs;
       });
     }

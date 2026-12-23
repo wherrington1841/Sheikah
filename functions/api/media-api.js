@@ -1797,6 +1797,51 @@ export async function onRequest(context) {
         return jsonResponse({ success: true }, headers);
       },
 
+      'get-media-timeline': async (body, env, pool, headers) => {
+        const { userId } = body;
+        if (!userId) {
+          return jsonResponse({ error: 'userId is required' }, headers, 400);
+        }
+
+        const res = await pool.query(
+          `SELECT
+            l.id,
+            l.review_id,
+            l.media_item_id,
+            l.played_date,
+            l.duration_minutes,
+            l.progress_percent,
+            l.notes,
+            l.source,
+            r.rating,
+            r.watch_status,
+            r.is_comfort_watch,
+            m.media_type,
+            m.title,
+            m.year,
+            m.poster_url
+          FROM media_play_logs l
+          JOIN media_reviews r ON r.id = l.review_id
+          JOIN media_items m ON m.id = l.media_item_id
+          WHERE l.user_id = $1
+          ORDER BY l.played_date DESC, l.id DESC`,
+          [userId]
+        );
+
+        const logs = res.rows.map((row) => ({
+          ...normalizePlayLogRow(row),
+          rating: row.rating !== null && row.rating !== undefined ? Number(row.rating) : null,
+          watch_status: row.watch_status || null,
+          is_comfort_watch: Boolean(row.is_comfort_watch),
+          media_type: row.media_type,
+          title: row.title,
+          year: row.year || '',
+          poster_url: row.poster_url || '',
+        }));
+
+        return jsonResponse({ logs }, headers);
+      },
+
       'parse-game-review-doc': async (body, env, pool, headers) => {
         const { rawText = '', gameTitle = '' } = body;
         const trimmed = String(rawText || '').trim();

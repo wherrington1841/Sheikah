@@ -1361,6 +1361,7 @@ function MediaApp() {
 
             {activeTab === 'reviews' && (
               <ReviewsTab
+                userId={currentUser?.id}
                 reviews={filteredReviews}
                 mediaTypeFilter={mediaTypeFilter}
                 initialFilter={reviewFilterChip}
@@ -1377,6 +1378,7 @@ function MediaApp() {
                     setDetailReview(review);
                   }
                 }}
+                onOpenFullReview={(reviewId) => navigate(`/media/review/${reviewId}`)}
                 onRemoveAspectTag={handleRemoveAspectTag}
                 onImportImdb={handleImportImdb}
                 importingImdb={importingImdb}
